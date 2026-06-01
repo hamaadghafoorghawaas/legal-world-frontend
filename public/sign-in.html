@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sign In - Legal World</title>
+  <meta name="description" content="Sign in to Legal World, Pakistan's AI-powered legal operating system." />
+  <style>
+    :root {
+      --black: #050505;
+      --ink: #111111;
+      --muted: #6b7280;
+      --line: #e5e7eb;
+      --soft: #f5f5f5;
+      --white: #ffffff;
+      --radius: 8px;
+      --shadow: 0 22px 60px rgba(0,0,0,.10);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--ink);
+      background:
+        linear-gradient(135deg, rgba(0,0,0,.74), rgba(0,0,0,.46)),
+        url("https://images.unsplash.com/photo-1589829545856-d10d557cf95f?auto=format&fit=crop&w=2200&q=85") center / cover;
+    }
+    a { color: inherit; text-decoration: none; }
+    button, input, select { font: inherit; }
+    .page {
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(380px, 520px);
+    }
+    .left {
+      display: grid;
+      align-content: space-between;
+      padding: clamp(24px, 5vw, 56px);
+      color: var(--white);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: max-content;
+    }
+    .mark {
+      display: grid;
+      place-items: center;
+      width: 48px;
+      height: 48px;
+      border-radius: var(--radius);
+      background: var(--white);
+      color: var(--black);
+      font-weight: 900;
+    }
+    .brand strong { display: block; font-size: 26px; line-height: 1; }
+    .brand strong span { font-weight: 400; }
+    .brand small { display: block; color: #d1d5db; margin-top: 4px; font-size: 11px; font-weight: 800; }
+    .headline {
+      max-width: 720px;
+      animation: rise .55s ease both;
+    }
+    .eyebrow {
+      color: #d1d5db;
+      font-size: 12px;
+      font-weight: 900;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+    }
+    h1 {
+      margin: 12px 0 14px;
+      font-size: clamp(42px, 6vw, 76px);
+      line-height: 1.02;
+      letter-spacing: 0;
+    }
+    p { line-height: 1.65; }
+    .headline p { color: #e5e7eb; font-size: 18px; }
+    .trust {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 20px;
+    }
+    .pill {
+      display: inline-flex;
+      min-height: 32px;
+      align-items: center;
+      padding: 0 11px;
+      border: 1px solid rgba(255,255,255,.22);
+      border-radius: 999px;
+      background: rgba(255,255,255,.08);
+      color: #f9fafb;
+      font-size: 13px;
+      font-weight: 850;
+    }
+    .signin-panel {
+      min-height: 100vh;
+      display: grid;
+      align-items: center;
+      padding: 22px;
+      background: rgba(255,255,255,.96);
+      backdrop-filter: blur(18px);
+    }
+    .card {
+      width: 100%;
+      max-width: 430px;
+      margin: 0 auto;
+      padding: 28px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--white);
+      box-shadow: var(--shadow);
+      animation: rise .55s ease .08s both;
+    }
+    h2 {
+      margin: 8px 0 8px;
+      font-size: clamp(30px, 5vw, 42px);
+      line-height: 1.08;
+    }
+    .card p { color: var(--muted); margin-bottom: 22px; }
+    form { display: grid; gap: 14px; }
+    label {
+      display: grid;
+      gap: 7px;
+      color: #111827;
+      font-weight: 850;
+    }
+    input, select {
+      width: 100%;
+      min-height: 50px;
+      border: 1px solid #cfd5df;
+      border-radius: var(--radius);
+      background: #fff;
+      color: var(--ink);
+      padding: 0 12px;
+      outline: 0;
+    }
+    input:focus, select:focus {
+      border-color: var(--black);
+      box-shadow: 0 0 0 3px rgba(0,0,0,.08);
+    }
+    .row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .remember {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 650;
+    }
+    .remember input { width: 18px; min-height: 18px; }
+    .btn {
+      display: inline-flex;
+      min-height: 50px;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid var(--black);
+      border-radius: 999px;
+      background: var(--white);
+      color: var(--black);
+      padding: 0 18px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+    .btn-primary {
+      width: 100%;
+      background: var(--black);
+      color: var(--white);
+    }
+    .divider {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 10px;
+      align-items: center;
+      color: var(--muted);
+      font-size: 13px;
+      margin: 4px 0;
+    }
+    .divider::before, .divider::after {
+      content: "";
+      height: 1px;
+      background: var(--line);
+    }
+    .help-box {
+      margin-top: 16px;
+      padding: 14px;
+      border-radius: var(--radius);
+      background: #f8fafc;
+      border: 1px solid var(--line);
+      color: #374151;
+      font-size: 14px;
+      line-height: 1.55;
+    }
+    .footer-link {
+      margin-top: 18px;
+      text-align: center;
+      color: var(--muted);
+    }
+    .footer-link a { color: var(--black); font-weight: 900; }
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(18px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * { animation: none !important; transition: none !important; }
+    }
+    @media (max-width: 900px) {
+      .page { grid-template-columns: 1fr; }
+      .left {
+        min-height: 42vh;
+        padding: 22px;
+      }
+      .headline { align-self: end; }
+      .signin-panel {
+        min-height: auto;
+        padding: 16px;
+      }
+      .card {
+        max-width: none;
+        padding: 20px;
+      }
+      h1 { font-size: clamp(38px, 12vw, 56px); }
+    }
+    @media (max-width: 520px) {
+      .brand small { display: none; }
+      .row {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+      .trust { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <section class="left">
+      <a class="brand" href="legal-world-marketing-site.html">
+        <div class="mark">LW</div>
+        <div><strong>Legal<span>World</span></strong><small>AI Powered Legal Operating System</small></div>
+      </a>
+
+      <div class="headline">
+        <span class="eyebrow">Secure legal workspace</span>
+        <h1>Sign in to manage your legal practice.</h1>
+        <p>Access your cases, clients, hearings, documents, billing, team workflows, and Ask Lex AI from one black-and-white legal operating system.</p>
+        <div class="trust">
+          <span class="pill">Pakistan-first</span>
+          <span class="pill">Role-based access</span>
+          <span class="pill">Audit trail ready</span>
+          <span class="pill">AI legal workspace</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="signin-panel">
+      <div class="card">
+        <span class="eyebrow">Welcome back</span>
+        <h2>Sign in</h2>
+        <p>Continue to Legal World using your lawyer or law firm account.</p>
+
+        <form>
+          <label>Account type
+            <select>
+              <option>Individual Lawyer</option>
+              <option>Law Firm User</option>
+              <option>Firm Administrator</option>
+            </select>
+          </label>
+          <label>Email address
+            <input type="email" placeholder="you@example.com" />
+          </label>
+          <label>Password
+            <input type="password" placeholder="Enter password" />
+          </label>
+          <div class="row">
+            <label class="remember"><input type="checkbox" /> Remember me</label>
+            <a href="#">Forgot password?</a>
+          </div>
+          <button class="btn btn-primary" type="button">Sign in</button>
+          <div class="divider">or</div>
+          <button class="btn" type="button">Continue with firm SSO</button>
+        </form>
+
+        <div class="help-box">
+          For law firm accounts, your administrator may require two-factor authentication or firm SSO after sign in.
+        </div>
+
+        <div class="footer-link">
+          New to Legal World? <a href="start-free-trial.html">Start 14-day free trial</a>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

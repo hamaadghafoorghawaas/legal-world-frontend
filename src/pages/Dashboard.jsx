@@ -1,0 +1,144 @@
+import {
+  BarChart3,
+  BadgeDollarSign,
+  Bot,
+  BriefcaseBusiness,
+  CalendarClock,
+  CheckCircle2,
+  FileText,
+  Gavel,
+  MessageSquareText,
+  Plus,
+  ShieldCheck,
+  UsersRound,
+} from 'lucide-react'
+import { Link } from 'react-router-dom'
+import ContentCard from '../components/ContentCard'
+import PageHeader from '../components/PageHeader'
+import { Badge } from '../components/UI'
+
+const stats = [
+  ['Hearings Today', '7', 'Across courts', '12%', 'blue', Gavel],
+  ['Active Cases', '62', 'Currently moving', '8%', 'teal', BriefcaseBusiness],
+  ['Pending Tasks', '37', 'Assigned to team', '5%', 'purple', CheckCircle2],
+  ['Outstanding', 'PKR 8.1M', 'Billing follow-up', '7%', 'orange', BadgeDollarSign],
+]
+
+const todayItems = [
+  ['10:30 AM', 'Sindh High Court hearing', 'Khan v Federation', 'High'],
+  ['12:15 PM', 'Evidence documents due', 'Estate of Rahman', 'High'],
+  ['03:00 PM', 'Client reply pending', 'Apex Textiles', 'Medium'],
+  ['05:00 PM', 'Invoice reminder', 'Ahmed Khan', 'Medium'],
+]
+
+const modules = [
+  ['Case Management', 'Cases, hearings, parties', '/cases', BriefcaseBusiness],
+  ['Clients', 'Client records and KYC', '/clients', UsersRound],
+  ['My Briefcase', 'Files and uploads', '/documents', FileText],
+  ['Tasks & Reminders', 'Tasks and follow-ups', '/calendar', CheckCircle2],
+  ['Hearings & Calendar', 'Cause list and deadlines', '/court-deadlines', CalendarClock],
+  ['Conflict Check', 'Screen related parties', '/conflict-check', ShieldCheck],
+  ['Billing & Invoices', 'Invoices and payments', '/billing', BadgeDollarSign],
+  ['Firm Reports', 'Firm performance overview', '/reports', BarChart3],
+  ['Team & Users', 'Roles and permissions', '/team', UsersRound],
+  ['Ask Lex AI', 'Research and drafting', '/ask-lex-ai', Bot],
+]
+
+const aiUsage = {
+  total: '1,000,000',
+  remaining: '358,000',
+  usedPercent: 64,
+}
+
+function Dashboard() {
+  return (
+    <section className="dashboard-page">
+      <PageHeader
+        eyebrow="Dashboard"
+        title="Legal World"
+        description="AI Powered Legal Operating System"
+        action={<Link className="primary-button" to="/cases/new"><Plus size={17} />Add Case</Link>}
+      />
+
+      <section className="cases-stat-grid" aria-label="Dashboard summary">
+        {stats.map(([label, value, detail, trend, tone, Icon]) => (
+          <article className={`cases-stat cases-stat-${tone}`} key={label}>
+            <div className="cases-stat-icon"><Icon size={25} /></div>
+            <span className="cases-stat-trend">+ {trend}</span>
+            <p>{label}</p>
+            <strong>{value}</strong>
+            <small>{detail}</small>
+            <Icon className="cases-stat-watermark" size={92} strokeWidth={1.1} />
+          </article>
+        ))}
+      </section>
+
+      <section className="dashboard-main-grid" aria-label="Today and quick actions">
+        <ContentCard title="Today" description="Most important work for the firm.">
+          <div className="dashboard-today-list" role="list">
+            {todayItems.map(([time, title, matter, priority]) => (
+              <div className="dashboard-today-item" key={title} role="listitem">
+                <time>{time}</time>
+                <div>
+                  <strong>{title}</strong>
+                  <p>{matter}</p>
+                </div>
+                <Badge tone={priority === 'High' ? 'danger' : 'warning'}>{priority}</Badge>
+              </div>
+            ))}
+          </div>
+        </ContentCard>
+
+        <ContentCard title="Quick Start" description="Open common work fast.">
+          <nav className="dashboard-action-list" aria-label="Quick start actions">
+            <Link to="/cases/new"><Plus size={17} />Add Case</Link>
+            <Link to="/clients/new"><UsersRound size={17} />Add Client</Link>
+            <Link to="/documents/upload"><FileText size={17} />Upload File</Link>
+            <Link to="/billing/new"><BadgeDollarSign size={17} />Create Invoice</Link>
+            <Link to="/court-deadlines/new"><Gavel size={17} />Add Hearing</Link>
+            <Link to="/feedback"><MessageSquareText size={17} />Feedback</Link>
+          </nav>
+        </ContentCard>
+      </section>
+
+      <section className="dashboard-main-grid" aria-label="Modules and AI briefing">
+        <ContentCard title="Modules" description="Your complete legal operating system.">
+          <nav className="dashboard-module-grid" aria-label="Module shortcuts">
+            {modules.map(([title, detail, to, Icon]) => (
+              <Link to={to} key={title}>
+                <Icon size={20} />
+                <div>
+                  <strong>{title}</strong>
+                  <span>{detail}</span>
+                </div>
+              </Link>
+            ))}
+          </nav>
+        </ContentCard>
+
+        <ContentCard title="AI Briefing" description="Short daily summary.">
+          <div className="dashboard-briefing">
+            <Bot size={24} />
+            <p>7 hearings, 37 tasks, 12 overdue invoices, and 5 client replies need attention today.</p>
+          </div>
+          <div className="dashboard-ai-usage" aria-label="AI Usage">
+            <div className="dashboard-ai-usage-head">
+              <span>AI Tokens</span>
+              <strong>{aiUsage.remaining} remaining</strong>
+            </div>
+            <div className="dashboard-ai-meter" aria-hidden="true">
+              <i style={{ width: `${aiUsage.usedPercent}%` }} />
+            </div>
+            <div className="dashboard-ai-usage-values">
+              <span>Total {aiUsage.total}</span>
+              <span>Used {aiUsage.usedPercent}%</span>
+            </div>
+          </div>
+          <Link className="secondary-button dashboard-full-button" to="/ask-lex-ai">Ask Lex AI</Link>
+        </ContentCard>
+      </section>
+    </section>
+  )
+}
+
+export default Dashboard

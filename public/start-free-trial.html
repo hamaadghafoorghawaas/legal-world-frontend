@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Start Free Trial - Legal World</title>
+  <meta name="description" content="Start your 14-day Legal World free trial for individual lawyers and law firms in Pakistan with online subscription payment setup." />
+  <style>
+    :root {
+      --black: #050505;
+      --ink: #111111;
+      --muted: #6b7280;
+      --line: #e5e7eb;
+      --soft: #f5f5f5;
+      --white: #ffffff;
+      --radius: 8px;
+      --shadow: 0 22px 60px rgba(0,0,0,.08);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--soft); color: var(--ink); }
+    a { color: inherit; text-decoration: none; }
+    button, input, select, textarea { font: inherit; }
+    .page {
+      min-height: 100vh;
+      display: grid;
+      grid-template-rows: auto 1fr;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(255,255,255,.92);
+      border-bottom: 1px solid var(--line);
+      backdrop-filter: blur(14px);
+    }
+    .nav {
+      width: min(1180px, calc(100% - 28px));
+      min-height: 72px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .mark {
+      display: grid;
+      place-items: center;
+      width: 42px;
+      height: 42px;
+      border-radius: var(--radius);
+      background: var(--black);
+      color: var(--white);
+      font-weight: 900;
+    }
+    .brand strong { display: block; font-size: 22px; line-height: 1; }
+    .brand strong span { font-weight: 400; }
+    .brand small { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; font-weight: 800; }
+    .nav-actions { display: flex; align-items: center; gap: 10px; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 0 16px;
+      border-radius: 999px;
+      border: 1px solid var(--black);
+      background: var(--white);
+      color: var(--black);
+      font-weight: 850;
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--black); color: var(--white); }
+    main {
+      width: min(1180px, calc(100% - 28px));
+      margin: 0 auto;
+      padding: 34px 0 60px;
+    }
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, .9fr) minmax(360px, .7fr);
+      gap: 18px;
+      align-items: stretch;
+      margin-bottom: 18px;
+    }
+    .intro, .trial-card, .form-card, .summary-card, .plan-card {
+      background: var(--white);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+    }
+    .intro {
+      padding: clamp(24px, 5vw, 48px);
+      background:
+        linear-gradient(135deg, rgba(0,0,0,.06), transparent 45%),
+        var(--white);
+      animation: rise .55s ease both;
+    }
+    .eyebrow {
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 900;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+    }
+    h1 {
+      margin: 10px 0 12px;
+      max-width: 780px;
+      font-size: clamp(36px, 7vw, 64px);
+      line-height: 1.02;
+      letter-spacing: 0;
+    }
+    p { color: var(--muted); line-height: 1.65; }
+    .intro p { max-width: 720px; font-size: 17px; }
+    .trial-card {
+      padding: 24px;
+      display: grid;
+      align-content: center;
+      gap: 14px;
+      animation: rise .55s ease .08s both;
+    }
+    .trial-number {
+      display: grid;
+      place-items: center;
+      width: 96px;
+      height: 96px;
+      border-radius: 50%;
+      background: var(--black);
+      color: var(--white);
+      font-size: 34px;
+      font-weight: 900;
+    }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; }
+    .badge {
+      display: inline-flex;
+      min-height: 30px;
+      align-items: center;
+      padding: 0 10px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: #fafafa;
+      color: #111827;
+      font-size: 12px;
+      font-weight: 850;
+    }
+    .content-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(320px, .45fr);
+      gap: 18px;
+      align-items: start;
+    }
+    .form-card, .summary-card { padding: 22px; }
+    h2 { margin: 0 0 8px; font-size: clamp(26px, 4vw, 38px); }
+    h3 { margin: 0 0 8px; font-size: 20px; }
+    .category-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0,1fr));
+      gap: 12px;
+      margin: 16px 0 18px;
+    }
+    .plan-card {
+      position: relative;
+      padding: 16px;
+      box-shadow: none;
+      cursor: pointer;
+      transition: transform .18s ease, border-color .18s ease;
+    }
+    .plan-card:hover { transform: translateY(-2px); border-color: #111; }
+    .plan-card input { position: absolute; inset: 16px 16px auto auto; }
+    .price { margin-top: 12px; font-size: 26px; font-weight: 900; }
+    .price span { color: var(--muted); font-size: 13px; font-weight: 800; }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0,1fr));
+      gap: 14px;
+      margin-top: 16px;
+    }
+    label {
+      display: grid;
+      gap: 7px;
+      font-weight: 800;
+      color: #111827;
+    }
+    input, select, textarea {
+      width: 100%;
+      min-height: 48px;
+      border: 1px solid #cfd5df;
+      border-radius: var(--radius);
+      background: var(--white);
+      color: var(--ink);
+      padding: 0 12px;
+      outline: 0;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: #111;
+      box-shadow: 0 0 0 3px rgba(0,0,0,.08);
+    }
+    textarea {
+      min-height: 128px;
+      padding-top: 12px;
+      resize: vertical;
+    }
+    .full { grid-column: 1 / -1; }
+    .check-row {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      color: var(--muted);
+      font-weight: 650;
+      line-height: 1.5;
+    }
+    .check-row input { width: 20px; min-height: 20px; margin-top: 2px; }
+    .summary-list {
+      display: grid;
+      gap: 10px;
+      padding: 0;
+      margin: 16px 0;
+      list-style: none;
+    }
+    .summary-list li {
+      display: grid;
+      grid-template-columns: 20px 1fr;
+      gap: 9px;
+      color: #374151;
+      line-height: 1.5;
+    }
+    .summary-list li::before {
+      content: "";
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--black);
+      margin-top: 2px;
+    }
+    .notice {
+      padding: 14px;
+      border: 1px solid #d1d5db;
+      border-radius: var(--radius);
+      background: #fafafa;
+      color: #374151;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+    .payment-section {
+      grid-column: 1 / -1;
+      display: grid;
+      gap: 12px;
+      padding: 16px;
+      border: 1px solid #d1d5db;
+      border-radius: var(--radius);
+      background: #fafafa;
+    }
+    .payment-section .form-grid {
+      margin-top: 0;
+    }
+    .billing-note {
+      color: #4b5563;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+    .submit-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-top: 16px;
+    }
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(18px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * { animation: none !important; transition: none !important; }
+    }
+    @media (max-width: 900px) {
+      .hero, .content-grid, .category-grid { grid-template-columns: 1fr; }
+      main { padding-top: 20px; }
+      .trial-card { align-content: start; }
+    }
+    @media (max-width: 620px) {
+      .nav { width: min(100% - 22px, 520px); }
+      .brand small { display: none; }
+      .nav-actions .btn:not(.btn-primary) { display: none; }
+      main { width: min(100% - 22px, 520px); }
+      .intro, .trial-card, .form-card, .summary-card { padding: 18px; }
+      .form-grid { grid-template-columns: 1fr; }
+      .full { grid-column: auto; }
+      h1 { font-size: clamp(34px, 12vw, 48px); }
+      .submit-row .btn { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <div class="nav">
+        <a class="brand" href="legal-world-marketing-site.html">
+          <div class="mark">LW</div>
+          <div><strong>Legal<span>World</span></strong><small>AI Powered Legal Operating System</small></div>
+        </a>
+        <div class="nav-actions">
+          <a class="btn" href="sign-in.html">Sign In</a>
+          <a class="btn btn-primary" href="#trial-form">Start Trial</a>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="intro">
+          <span class="eyebrow">14-day free trial</span>
+          <h1>Start Legal World for your practice.</h1>
+          <p>
+            Choose Individual Lawyer or Law Firm, select your package, add payment details, and start a guided trial
+            built for Pakistan's legal workflows, court practice, documents, clients, billing, and AI.
+          </p>
+          <div class="badges">
+            <span class="badge">Black & white legal theme</span>
+            <span class="badge">Payment details required</span>
+            <span class="badge">Automatic activation</span>
+            <span class="badge">Cancel before billing</span>
+          </div>
+        </div>
+        <aside class="trial-card">
+          <div class="trial-number">14</div>
+          <h2>Days free</h2>
+          <p>Explore cases, Ask Lex AI, My Briefcase, billing, court deadlines, and team workflows. Billing starts only after the trial period unless cancelled.</p>
+        </aside>
+      </section>
+
+      <section class="content-grid" id="trial-form">
+        <div class="form-card">
+          <span class="eyebrow">Choose package</span>
+          <h2>Select your trial plan</h2>
+          <p>Select a package, create your account, and add payment details to activate the trial without manual approval.</p>
+
+          <div class="category-grid">
+            <label class="plan-card">
+              <input type="radio" name="plan" checked />
+              <span class="eyebrow">Individual Lawyer</span>
+              <h3>Basic</h3>
+              <p>For new or solo lawyers.</p>
+              <div class="price">PKR 3,000 <span>/ month after trial</span></div>
+            </label>
+            <label class="plan-card">
+              <input type="radio" name="plan" />
+              <span class="eyebrow">Individual Lawyer</span>
+              <h3>Pro</h3>
+              <p>For active lawyers using AI and documents.</p>
+              <div class="price">PKR 7,000 <span>/ month after trial</span></div>
+            </label>
+            <label class="plan-card">
+              <input type="radio" name="plan" />
+              <span class="eyebrow">Law Firm</span>
+              <h3>Starter</h3>
+              <p>For small chambers and teams.</p>
+              <div class="price">PKR 5,000 <span>/ user/month</span></div>
+            </label>
+            <label class="plan-card">
+              <input type="radio" name="plan" />
+              <span class="eyebrow">Law Firm</span>
+              <h3>Professional</h3>
+              <p>For growing professional firms.</p>
+              <div class="price">PKR 10,000 <span>/ user/month</span></div>
+            </label>
+          </div>
+
+          <form class="form-grid">
+            <label>Full name<input placeholder="Your full name" /></label>
+            <label>Email address<input type="email" placeholder="you@example.com" /></label>
+            <label>Phone number<input placeholder="+92..." /></label>
+            <label>City<select><option>Islamabad</option><option>Lahore</option><option>Karachi</option><option>Rawalpindi</option><option>Peshawar</option><option>Quetta</option><option>Other</option></select></label>
+            <label>Practice type<select><option>Individual lawyer</option><option>Law firm</option><option>Chamber</option><option>Corporate legal team</option></select></label>
+            <label>Team size<select><option>1 user</option><option>2-5 users</option><option>6-20 users</option><option>21+ users</option></select></label>
+            <label class="full">Main practice areas<select><option>Civil, criminal, family, property, corporate, tax</option><option>Civil litigation</option><option>Criminal litigation</option><option>Family law</option><option>Corporate/commercial</option><option>Tax/customs</option><option>Mixed practice</option></select></label>
+            <label class="full">What do you want to manage first?<textarea placeholder="Example: cases, court dates, documents, AI drafting, invoices, team tasks..."></textarea></label>
+            <div class="payment-section full">
+              <span class="eyebrow">Payment and billing</span>
+              <h3>Add subscription payment details</h3>
+              <div class="form-grid">
+                <label class="full">Name on card<input placeholder="Cardholder name" /></label>
+                <label class="full">Card number<input inputmode="numeric" placeholder="1234 5678 9012 3456" /></label>
+                <label>Expiry<input placeholder="MM / YY" /></label>
+                <label>CVC<input inputmode="numeric" placeholder="123" /></label>
+                <label>Billing cycle<select><option>Monthly billing</option><option>Annual billing - 2 months free</option></select></label>
+                <label>Billing country<select><option>Pakistan</option><option>Other</option></select></label>
+              </div>
+              <div class="billing-note">This HTML prototype shows the subscription flow. In production, payment must run through a secure payment gateway; Legal World should not store raw card details.</div>
+            </div>
+            <label class="full check-row"><input type="checkbox" /> I agree to Legal World Terms, Privacy Policy, and subscription billing after the 14-day trial unless I cancel before the trial ends.</label>
+            <div class="submit-row full">
+              <button class="btn btn-primary" type="button">Start trial and subscribe</button>
+              <a class="btn" href="sign-in.html">Already have an account?</a>
+            </div>
+          </form>
+        </div>
+
+        <aside class="summary-card">
+          <span class="eyebrow">Trial includes</span>
+          <h2>What you can test</h2>
+          <ul class="summary-list">
+            <li>Dashboard and Today view</li>
+            <li>Case management and clients</li>
+            <li>Ask Lex AI basic workspace</li>
+            <li>My Briefcase folder and upload procedure</li>
+            <li>Tasks, hearings, and deadlines</li>
+            <li>Invoices and billing workflow</li>
+            <li>Team controls for law firms</li>
+          </ul>
+          <div class="notice">
+            Your selected package starts with a 14-day trial. Payment details are added now, and subscription billing begins after the trial unless cancelled before expiry.
+          </div>
+        </aside>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

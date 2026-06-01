@@ -1,0 +1,439 @@
+import {
+  BadgeDollarSign,
+  Bot,
+  BriefcaseBusiness,
+  CalendarCheck,
+  ChartNoAxesCombined,
+  CheckCheck,
+  ClipboardCheck,
+  FileClock,
+  FileSignature,
+  MessageSquareText,
+  FilePenLine,
+  Files,
+  FolderKanban,
+  Gavel,
+  LayoutDashboard,
+  LockKeyhole,
+  ReceiptText,
+  ScanSearch,
+  UserRoundCog,
+  Users,
+  UsersRound,
+} from 'lucide-react'
+import AskLexAI from '../pages/AskLexAI'
+import AccountingExpenses from '../pages/AccountingExpenses'
+import AuthFlow from '../pages/AuthFlow'
+import AddCase from '../pages/AddCase'
+import AddClient from '../pages/AddClient'
+import AddCommunicationNote from '../pages/AddCommunicationNote'
+import AddDeadline from '../pages/AddDeadline'
+import AddExpense from '../pages/AddExpense'
+import AddHearing from '../pages/AddHearing'
+import AddMember from '../pages/AddMember'
+import AddTask from '../pages/AddTask'
+import ApprovalsWorkflow from '../pages/ApprovalsWorkflow'
+import AssignWork from '../pages/AssignWork'
+import AuditTrail from '../pages/AuditTrail'
+import Billing from '../pages/Billing'
+import Clients from '../pages/Clients'
+import ClientPortal from '../pages/ClientPortal'
+import ClientPortalAction from '../pages/ClientPortalAction'
+import ClientLedger from '../pages/ClientLedger'
+import CommunicationsNotes from '../pages/CommunicationsNotes'
+import Compliance from '../pages/Compliance'
+import ConflictCheck from '../pages/ConflictCheck'
+import CourtDeadlines from '../pages/CourtDeadlines'
+import CreateInvoice from '../pages/CreateInvoice'
+import CreateFolder from '../pages/CreateFolder'
+import Cases from '../pages/Cases'
+import CaseDraftSaved from '../pages/CaseDraftSaved'
+import CaseOpened from '../pages/CaseOpened'
+import Dashboard from '../pages/Dashboard'
+import Documents from '../pages/Documents'
+import Drafting from '../pages/Drafting'
+import Feedback from '../pages/Feedback'
+import FilingChecklist from '../pages/FilingChecklist'
+import IntakeEngagement from '../pages/IntakeEngagement'
+import PartnerReports from '../pages/PartnerReports'
+import PaymentReminder from '../pages/PaymentReminder'
+import RecordPayment from '../pages/RecordPayment'
+import RunConflictCheck from '../pages/RunConflictCheck'
+import SettingsPage from '../pages/Settings'
+import SuperAdmin from '../pages/SuperAdmin'
+import Tasks from '../pages/Tasks'
+import Team from '../pages/Team'
+import TeamPermissions from '../pages/TeamPermissions'
+import UpgradePlan from '../pages/UpgradePlan'
+import UploadDocuments from '../pages/UploadDocuments'
+
+export const appRoutes = [
+  {
+    path: 'login',
+    label: 'Login',
+    icon: UserRoundCog,
+    hidden: true,
+    element: <AuthFlow mode="/login" />,
+  },
+  {
+    path: 'signup/individual',
+    label: 'Individual Lawyer Signup',
+    icon: UserRoundCog,
+    hidden: true,
+    element: <AuthFlow mode="/signup/individual" />,
+  },
+  {
+    path: 'signup/law-firm',
+    label: 'Law Firm Signup',
+    icon: Users,
+    hidden: true,
+    element: <AuthFlow mode="/signup/law-firm" />,
+  },
+  {
+    path: 'super-admin/login',
+    label: 'Super Admin Login',
+    icon: LockKeyhole,
+    hidden: true,
+    element: <AuthFlow mode="/super-admin/login" />,
+  },
+  {
+    path: 'super-admin',
+    label: 'Super Admin',
+    icon: LockKeyhole,
+    hidden: true,
+    element: <SuperAdmin />,
+  },
+  {
+    path: 'dashboard',
+    label: 'Dashboard',
+    icon: LayoutDashboard,
+    element: <Dashboard />,
+  },
+  {
+    path: 'ask-lex-ai',
+    label: 'Ask Lex AI',
+    icon: Bot,
+    element: <AskLexAI />,
+  },
+  {
+    path: 'cases',
+    label: 'Case Management',
+    icon: FolderKanban,
+    group: 'LEGAL WORK',
+    element: <Cases />,
+  },
+  {
+    path: 'cases/new',
+    label: 'Add Case',
+    icon: FolderKanban,
+    hidden: true,
+    element: <AddCase />,
+  },
+  {
+    path: 'cases/draft-saved',
+    label: 'Case Draft Saved',
+    icon: FolderKanban,
+    hidden: true,
+    element: <CaseDraftSaved />,
+  },
+  {
+    path: 'cases/opened',
+    label: 'Case Opened',
+    icon: FolderKanban,
+    hidden: true,
+    element: <CaseOpened />,
+  },
+  {
+    path: 'clients',
+    label: 'Clients',
+    icon: UsersRound,
+    group: 'LEGAL WORK',
+    element: <Clients />,
+  },
+  {
+    path: 'clients/new',
+    label: 'Add Client',
+    icon: UsersRound,
+    hidden: true,
+    element: <AddClient />,
+  },
+  {
+    path: 'intake',
+    label: 'Intake & Retainers',
+    icon: FileSignature,
+    group: 'LEGAL WORK',
+    element: <IntakeEngagement />,
+  },
+  {
+    path: 'conflict-check',
+    label: 'Conflict Check',
+    icon: ScanSearch,
+    group: 'LEGAL WORK',
+    element: <ConflictCheck />,
+  },
+  {
+    path: 'conflict-check/run',
+    label: 'Run Conflict Check',
+    icon: ScanSearch,
+    hidden: true,
+    element: <RunConflictCheck />,
+  },
+  {
+    path: 'court-deadlines',
+    label: 'Court & Deadlines',
+    icon: Gavel,
+    group: 'LEGAL WORK',
+    element: <CourtDeadlines />,
+  },
+  {
+    path: 'court-deadlines/new',
+    label: 'Add Hearing',
+    icon: Gavel,
+    hidden: true,
+    element: <AddHearing />,
+  },
+  {
+    path: 'court-deadlines/deadline',
+    label: 'Add Deadline',
+    icon: Gavel,
+    hidden: true,
+    element: <AddDeadline />,
+  },
+  {
+    path: 'court-deadlines/checklist',
+    label: 'Filing Checklist',
+    icon: Gavel,
+    hidden: true,
+    element: <FilingChecklist />,
+  },
+  {
+    path: 'documents',
+    label: 'My Briefcase',
+    icon: Files,
+    group: 'LEGAL WORK',
+    element: <Documents />,
+  },
+  {
+    path: 'documents/create-folder',
+    label: 'Create Folder',
+    icon: Files,
+    hidden: true,
+    element: <CreateFolder />,
+  },
+  {
+    path: 'documents/upload',
+    label: 'Upload Documents',
+    icon: Files,
+    hidden: true,
+    element: <UploadDocuments />,
+  },
+  {
+    path: 'drafting',
+    label: 'Drafting',
+    icon: FilePenLine,
+    element: <Drafting />,
+  },
+  {
+    path: 'calendar',
+    label: 'Tasks & Reminders',
+    icon: CalendarCheck,
+    group: 'LEGAL WORK',
+    element: <Tasks />,
+  },
+  {
+    path: 'calendar/new',
+    label: 'Add Task',
+    icon: CalendarCheck,
+    hidden: true,
+    element: <AddTask />,
+  },
+  {
+    path: 'approvals',
+    label: 'Approvals',
+    icon: CheckCheck,
+    group: 'LEGAL WORK',
+    element: <ApprovalsWorkflow />,
+  },
+  {
+    path: 'billing',
+    label: 'Billing & Invoices',
+    icon: BadgeDollarSign,
+    group: 'PRACTICE MANAGEMENT',
+    element: <Billing />,
+  },
+  {
+    path: 'billing/new',
+    label: 'Create Invoice',
+    icon: BadgeDollarSign,
+    hidden: true,
+    element: <CreateInvoice />,
+  },
+  {
+    path: 'billing/payment',
+    label: 'Record Payment',
+    icon: BadgeDollarSign,
+    hidden: true,
+    element: <RecordPayment />,
+  },
+  {
+    path: 'billing/reminder',
+    label: 'Payment Reminder',
+    icon: BadgeDollarSign,
+    hidden: true,
+    element: <PaymentReminder />,
+  },
+  {
+    path: 'billing/ledger',
+    label: 'Client Ledger',
+    icon: BadgeDollarSign,
+    hidden: true,
+    element: <ClientLedger />,
+  },
+  {
+    path: 'accounting',
+    label: 'Trust & Expenses',
+    icon: ReceiptText,
+    group: 'PRACTICE MANAGEMENT',
+    element: <AccountingExpenses />,
+  },
+  {
+    path: 'accounting/expense',
+    label: 'Add Expense',
+    icon: ReceiptText,
+    hidden: true,
+    element: <AddExpense />,
+  },
+  {
+    path: 'communications',
+    label: 'Communications',
+    icon: MessageSquareText,
+    group: 'PRACTICE MANAGEMENT',
+    element: <CommunicationsNotes />,
+  },
+  {
+    path: 'communications/new',
+    label: 'Add Communication Note',
+    icon: MessageSquareText,
+    hidden: true,
+    element: <AddCommunicationNote />,
+  },
+  {
+    path: 'reports',
+    label: 'Firm Reports',
+    icon: ChartNoAxesCombined,
+    group: 'PRACTICE MANAGEMENT',
+    element: <PartnerReports />,
+  },
+  {
+    path: 'team',
+    label: 'Team Management',
+    icon: Users,
+    group: 'PRACTICE MANAGEMENT',
+    element: <Team />,
+  },
+  {
+    path: 'team/new',
+    label: 'Add Member',
+    icon: Users,
+    hidden: true,
+    element: <AddMember />,
+  },
+  {
+    path: 'team/permissions',
+    label: 'Permissions',
+    icon: Users,
+    hidden: true,
+    element: <TeamPermissions />,
+  },
+  {
+    path: 'team/assign-work',
+    label: 'Assign Work',
+    icon: Users,
+    hidden: true,
+    element: <AssignWork />,
+  },
+  {
+    path: 'client-portal',
+    label: 'Client Portal',
+    icon: ClipboardCheck,
+    group: 'PRACTICE MANAGEMENT',
+    element: <ClientPortal />,
+  },
+  {
+    path: 'client-portal/invite',
+    label: 'Invite Client',
+    icon: ClipboardCheck,
+    hidden: true,
+    element: <ClientPortalAction mode="invite" />,
+  },
+  {
+    path: 'client-portal/view',
+    label: 'Portal View',
+    icon: ClipboardCheck,
+    hidden: true,
+    element: <ClientPortalAction mode="view" />,
+  },
+  {
+    path: 'client-portal/access',
+    label: 'Edit Portal Access',
+    icon: ClipboardCheck,
+    hidden: true,
+    element: <ClientPortalAction mode="access" />,
+  },
+  {
+    path: 'client-portal/reset-2fa',
+    label: 'Reset Client 2FA',
+    icon: ClipboardCheck,
+    hidden: true,
+    element: <ClientPortalAction mode="reset" />,
+  },
+  {
+    path: 'client-portal/suspend',
+    label: 'Suspend Portal Access',
+    icon: ClipboardCheck,
+    hidden: true,
+    element: <ClientPortalAction mode="suspend" />,
+  },
+  {
+    path: 'audit-trail',
+    label: 'Audit Trail',
+    icon: FileClock,
+    group: 'SYSTEM',
+    element: <AuditTrail />,
+  },
+  {
+    path: 'compliance',
+    label: 'Security & Compliance',
+    icon: LockKeyhole,
+    group: 'SYSTEM',
+    element: <Compliance />,
+  },
+  {
+    path: 'feedback',
+    label: 'Feedback',
+    icon: MessageSquareText,
+    group: 'SYSTEM',
+    element: <Feedback />,
+  },
+  {
+    path: 'settings',
+    label: 'Profile Settings',
+    icon: UserRoundCog,
+    group: 'SYSTEM',
+    element: <SettingsPage />,
+  },
+  {
+    path: 'settings/upgrade',
+    label: 'Upgrade Plan',
+    icon: UserRoundCog,
+    hidden: true,
+    element: <UpgradePlan />,
+  },
+  {
+    path: 'briefcase',
+    label: 'Briefcase',
+    icon: BriefcaseBusiness,
+    hidden: true,
+    element: <Documents />,
+  },
+]

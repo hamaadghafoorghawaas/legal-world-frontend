@@ -1,0 +1,170 @@
+import { Link, useLocation } from 'react-router-dom'
+import { MoreHorizontal, Search } from 'lucide-react'
+
+export function Toolbar({ placeholder, filters = [], actions, children }) {
+  return (
+    <div className="toolbar">
+      <label className="field search-field">
+        <Search size={16} />
+        <input aria-label={placeholder} placeholder={placeholder} />
+      </label>
+      {filters.map((filter) => (
+        <select className="select-field" key={filter.label} defaultValue="">
+          <option value="" disabled>
+            {filter.label}
+          </option>
+          {filter.options.map((option) => (
+            <option key={option}>{option}</option>
+          ))}
+        </select>
+      ))}
+      {children}
+      {actions && <div className="toolbar-actions">{actions}</div>}
+    </div>
+  )
+}
+
+export function Tabs({ tabs, active = 0 }) {
+  return (
+    <div className="tabs" role="tablist">
+      {tabs.map((tab, index) => (
+        <button
+          aria-selected={index === active}
+          className={`tab ${index === active ? 'is-active' : ''}`}
+          key={tab}
+          role="tab"
+          type="button"
+        >
+          {tab}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function Badge({ children, tone = 'neutral' }) {
+  return <span className={`badge badge-${tone}`}>{children}</span>
+}
+
+export function ActionMenu({ items }) {
+  const location = useLocation()
+  const actionRoutes = {
+    Open: location.pathname,
+    Edit: location.pathname.endsWith('/clients') ? '/clients/new' : location.pathname.endsWith('/cases') ? '/cases/new' : location.pathname,
+    Archive: location.pathname,
+    Preview: '/billing/new',
+    'Record Payment': '/billing/payment',
+    'Send Reminder': '/billing/reminder',
+    Download: location.pathname,
+    'Export PDF': location.pathname,
+    'Assign Reviewer': '/team/assign-work',
+    Approve: '/approvals',
+    Decline: location.pathname,
+    'View Profile': '/team/new',
+    'Edit Member': '/team/new',
+    'Assign Work': '/team/assign-work',
+    Permissions: '/team/permissions',
+    Deactivate: location.pathname,
+    'Open Review': '/approvals',
+    'Request Changes': '/feedback',
+    'Lock Final': '/approvals',
+    Reject: '/approvals',
+    'Add Outcome': '/court-deadlines/new',
+    'Set Next Date': '/court-deadlines/new',
+    'Upload Order': '/documents/upload',
+    'Create Task': '/calendar/new',
+    'Add Reminder': '/calendar/new',
+    'Assign Task': '/calendar/new',
+    'Mark Filed': '/court-deadlines/checklist',
+    Rename: '/documents/create-folder',
+    Move: '/documents/create-folder',
+    Delete: location.pathname,
+    Invoice: '/billing/new',
+    'View Ledger': '/billing/ledger',
+    'Apply to Invoice': '/billing/new',
+    'Record Refund': '/billing/payment',
+    'Export Statement': '/billing/ledger',
+    'Attach Receipt': '/documents/upload',
+    'Bill to Client': '/billing/new',
+    'Mark Non-reimbursable': '/accounting',
+    'View Details': '/audit-trail',
+    'Mark Reviewed': '/audit-trail',
+    'Export Entry': '/audit-trail',
+    'Create Security Task': '/calendar/new',
+    'Open Portal View': '/client-portal/view',
+    'Edit Access': '/client-portal/access',
+    'Send Invite': '/client-portal/invite',
+    'Reset 2FA': '/client-portal/reset-2fa',
+    'Suspend Access': '/client-portal/suspend',
+    'Open Note': '/communications',
+    'Create Follow-up': '/calendar/new',
+    'Link Document': '/documents/upload',
+    'Ask AI Summary': '/ask-lex-ai',
+    'Share with Team': '/team/assign-work',
+    'Book Consultation': '/calendar/new',
+    'Run Conflict Check': '/conflict-check/run',
+    'Generate Engagement Letter': '/documents/create-folder',
+    'Request Retainer': '/billing/new',
+    'Convert to Case': '/cases/new',
+    'Reject Inquiry': '/intake',
+    Complete: '/calendar',
+    Reassign: '/team/assign-work',
+  }
+
+  return (
+    <div className="action-menu">
+      <button className="icon-button action-trigger" aria-label="Open actions" type="button">
+        <MoreHorizontal size={17} />
+      </button>
+      <div className="action-popover">
+        {items.map((item) => {
+          const target = actionRoutes[item]
+
+          return target && target !== location.pathname ? (
+            <Link key={item} to={target}>{item}</Link>
+          ) : (
+            <button key={item} type="button">{item}</button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+export function EmptyState({ icon: Icon, title, description, action }) {
+  return (
+    <div className="empty-state">
+      {Icon && (
+        <div className="empty-icon">
+          <Icon size={22} />
+        </div>
+      )}
+      <strong>{title}</strong>
+      <p>{description}</p>
+      {action}
+    </div>
+  )
+}
+
+export function ViewToggle({ value = 'list', onChange }) {
+  return (
+    <div className="segmented-control" aria-label="View mode">
+      <button
+        aria-pressed={value === 'list'}
+        className={value === 'list' ? 'is-active' : ''}
+        onClick={() => onChange?.('list')}
+        type="button"
+      >
+        List
+      </button>
+      <button
+        aria-pressed={value === 'grid'}
+        className={value === 'grid' ? 'is-active' : ''}
+        onClick={() => onChange?.('grid')}
+        type="button"
+      >
+        Grid
+      </button>
+    </div>
+  )
+}

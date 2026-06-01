@@ -1,0 +1,261 @@
+import { useEffect, useState } from 'react'
+import { CircleHelp, Loader2 } from 'lucide-react'
+import { Outlet, useLocation, useNavigate } from 'react-router-dom'
+import Sidebar from '../components/Sidebar'
+import TopBar from '../components/TopBar'
+import { appRoutes } from '../routes/appRoutes'
+
+const actionWords = [
+  'create',
+  'update',
+  'delete',
+  'upload',
+  'generate',
+  'submit',
+  'send',
+  'approve',
+  'assign',
+  'archive',
+  'permission',
+  'save',
+  'open case',
+  'mark ready',
+  'record',
+  'continue',
+  'export',
+  'download',
+  'invite',
+]
+
+function getActionTarget(element) {
+  if (element.tagName !== 'A') return null
+
+  const href = element.getAttribute('href')
+
+  if (!href || href.startsWith('#') || href.startsWith('http') || href.startsWith('mailto:') || href.startsWith('tel:')) {
+    return null
+  }
+
+  return href
+}
+
+function getActionIntent(element) {
+  if (
+    element.closest('.tabs') ||
+    element.closest('.settings-tabs') ||
+    element.closest('.segmented-control') ||
+    element.closest('.nav-list') ||
+    element.closest('.case-step-list') ||
+    element.closest('.topbar') ||
+    element.classList.contains('add-case-back') ||
+    element.classList.contains('local-action-flow') ||
+    element.classList.contains('mobile-close') ||
+    element.classList.contains('sidebar-backdrop') ||
+    element.classList.contains('action-trigger')
+  ) {
+    return null
+  }
+
+  const label = element.textContent.trim().replace(/\s+/g, ' ')
+  const normalized = label.toLowerCase()
+
+  if (!label || normalized === 'cancel' || normalized.startsWith('back')) {
+    return null
+  }
+
+  if (!actionWords.some((word) => normalized.includes(word))) {
+    return null
+  }
+
+  return {
+    label,
+    target: getActionTarget(element),
+  }
+}
+
+function hasDirtyForm() {
+  return Array.from(document.querySelectorAll('form')).some((form) =>
+    Array.from(form.elements).some((field) => {
+      if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement)) {
+        return false
+      }
+
+      if (field.type === 'checkbox' || field.type === 'radio') {
+        return field.checked !== field.defaultChecked
+      }
+
+      return field.value !== field.defaultValue
+    }),
+  )
+}
+
+function MainLayout() {
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false)
+  const [pendingAction, setPendingAction] = useState(null)
+  const [isActionLoading, setIsActionLoading] = useState(false)
+  const [actionToast, setActionToast] = useState(null)
+  const location = useLocation()
+  const navigate = useNavigate()
+  const activeRoute =
+    [...appRoutes]
+      .sort((first, second) => second.path.length - first.path.length)
+      .find((route) => location.pathname === `/${route.path}` || location.pathname.startsWith(`/${route.path}/`)) ??
+    appRoutes[0]
+  const isFocusForm =
+    location.pathname === '/cases/new' ||
+    location.pathname === '/clients/new' ||
+    location.pathname === '/conflict-check/run' ||
+    location.pathname === '/court-deadlines/new' ||
+    location.pathname === '/court-deadlines/deadline' ||
+    location.pathname === '/court-deadlines/checklist' ||
+    location.pathname === '/calendar/new' ||
+    location.pathname === '/billing/new' ||
+    location.pathname === '/billing/payment' ||
+    location.pathname === '/billing/reminder' ||
+    location.pathname === '/billing/ledger' ||
+    location.pathname === '/accounting/expense' ||
+    location.pathname === '/team/new' ||
+    location.pathname === '/team/permissions' ||
+    location.pathname === '/team/assign-work' ||
+    location.pathname === '/settings/upgrade' ||
+    location.pathname === '/documents/create-folder' ||
+    location.pathname === '/documents/upload' ||
+    location.pathname === '/client-portal/invite' ||
+    location.pathname === '/client-portal/view' ||
+    location.pathname === '/client-portal/access' ||
+    location.pathname === '/client-portal/reset-2fa' ||
+    location.pathname === '/client-portal/suspend' ||
+    location.pathname === '/communications/new'
+
+  useEffect(() => {
+    const warnBeforeUnload = (event) => {
+      if (!hasDirtyForm()) return
+
+      event.preventDefault()
+      event.returnValue = ''
+    }
+
+    window.addEventListener('beforeunload', warnBeforeUnload)
+    return () => window.removeEventListener('beforeunload', warnBeforeUnload)
+  }, [])
+
+  useEffect(() => {
+    const scrollKey = `legal-world-scroll:${location.pathname}`
+    const savedScroll = Number(window.sessionStorage.getItem(scrollKey) ?? 0)
+
+    window.requestAnimationFrame(() => window.scrollTo(0, savedScroll))
+
+    return () => {
+      window.sessionStorage.setItem(scrollKey, String(window.scrollY))
+    }
+  }, [location.pathname])
+
+  useEffect(() => {
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape' && !isActionLoading) {
+        setPendingAction(null)
+      }
+    }
+
+    if (!pendingAction) return undefined
+
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [pendingAction, isActionLoading])
+
+  const handleMainClick = (event) => {
+    const actionElement = event.target.closest?.('a, button')
+    const actionIntent = actionElement ? getActionIntent(actionElement) : null
+
+    if (actionIntent) {
+      event.preventDefault()
+      setPendingAction(actionIntent)
+      return
+    }
+
+    const link = event.target.closest?.('a')
+
+    if (link?.classList.contains('local-action-flow')) return
+
+    if (!link || !hasDirtyForm()) return
+
+    const confirmed = window.confirm('You have unsaved changes. Leave this screen?')
+
+    if (!confirmed) {
+      event.preventDefault()
+    }
+  }
+
+  const closeActionModal = () => {
+    if (isActionLoading) return
+    setPendingAction(null)
+  }
+
+  const confirmAction = () => {
+    if (!pendingAction) return
+
+    setIsActionLoading(true)
+
+    window.setTimeout(() => {
+      const completedAction = pendingAction
+      setIsActionLoading(false)
+      setPendingAction(null)
+      setActionToast(`${completedAction.label} completed successfully.`)
+
+      if (completedAction.target) {
+        navigate(completedAction.target)
+      }
+
+      window.setTimeout(() => setActionToast(null), 3200)
+    }, 700)
+  }
+
+  return (
+    <div className={`app-shell ${isFocusForm ? 'add-case-shell' : ''}`}>
+      <Sidebar
+        isOpen={isSidebarOpen}
+        onClose={() => setIsSidebarOpen(false)}
+      />
+      <div className="app-panel">
+        {!isFocusForm && (
+          <TopBar
+            activeLabel={activeRoute.label}
+            onMenuClick={() => setIsSidebarOpen(true)}
+          />
+        )}
+        <main className="main-content" onClickCapture={handleMainClick}>
+          <Outlet />
+        </main>
+      </div>
+      {pendingAction && (
+        <div className="action-modal-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) closeActionModal()
+        }} role="presentation">
+          <section className="action-modal" aria-label="Confirm action" aria-modal="true" onKeyDown={(event) => {
+            if (event.key === 'Enter' && !isActionLoading) confirmAction()
+          }} role="dialog" tabIndex="-1">
+            <div className="action-modal-heading">
+              <span className={`action-modal-icon ${isActionLoading ? 'is-loading' : ''}`}>
+                {isActionLoading ? <Loader2 size={21} /> : <CircleHelp size={21} />}
+              </span>
+              <div>
+                <strong>{isActionLoading ? 'Processing Action' : 'Confirm Action'}</strong>
+                <p>{isActionLoading ? 'Legal World is processing your request.' : `Do you want to continue with "${pendingAction.label}"?`}</p>
+              </div>
+            </div>
+            {isActionLoading && <div className="action-loading-bar"><span /></div>}
+            {!isActionLoading && (
+              <div className="action-modal-actions">
+                <button className="secondary-button" onClick={closeActionModal} type="button">Cancel</button>
+                <button className="primary-button" disabled={isActionLoading} onClick={confirmAction} type="button">Confirm</button>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+      {actionToast && <div className="action-toast" role="status">{actionToast}</div>}
+    </div>
+  )
+}
+
+export default MainLayout

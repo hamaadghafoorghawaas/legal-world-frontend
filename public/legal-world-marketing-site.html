@@ -1,0 +1,1033 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Legal World - AI Powered Legal Operating System</title>
+  <meta name="description" content="Legal World is Pakistan's AI-powered legal operating system for individual lawyers and law firms." />
+  <style>
+    :root {
+      --bg: #07090d;
+      --panel: #10151d;
+      --panel-2: #151c27;
+      --ink: #f8fafc;
+      --muted: #9aa6b7;
+      --soft: #d8dee8;
+      --line: #273244;
+      --accent: #ffffff;
+      --inverse: #07090d;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --info: #60a5fa;
+      --light: #f4f5f8;
+      --dark-text: #1f2630;
+      --radius: 8px;
+      --shadow: 0 24px 70px rgba(0, 0, 0, .32);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; background: var(--bg); color: var(--ink); }
+    a { color: inherit; text-decoration: none; }
+    button, input, textarea, select { font: inherit; }
+    img { max-width: 100%; display: block; }
+
+    .site-header {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 50;
+      border-bottom: 1px solid rgba(255,255,255,.08);
+      background: rgba(7, 9, 13, .78);
+      backdrop-filter: blur(18px);
+    }
+
+    .nav-wrap {
+      width: min(1440px, calc(100% - 44px));
+      min-height: 82px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      gap: 28px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: max-content;
+    }
+
+    .brand-mark {
+      display: grid;
+      place-items: center;
+      width: 48px;
+      height: 48px;
+      border: 1px solid rgba(255,255,255,.35);
+      border-radius: 8px;
+      background: rgba(255,255,255,.08);
+      font-weight: 900;
+      letter-spacing: 0;
+    }
+
+    .brand strong {
+      display: block;
+      font-size: 26px;
+      line-height: 1;
+      letter-spacing: 0;
+    }
+
+    .brand strong span { font-weight: 400; color: var(--soft); }
+    .brand small { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; font-weight: 800; }
+
+    .nav-links {
+      display: flex;
+      justify-content: center;
+      gap: 24px;
+      color: #e7ebf2;
+      font-size: 15px;
+      font-weight: 750;
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 46px;
+      padding: 0 20px;
+      border: 1px solid rgba(255,255,255,.16);
+      border-radius: 999px;
+      background: rgba(255,255,255,.06);
+      color: var(--ink);
+      font-weight: 850;
+      transition: transform .18s ease, background .18s ease, border-color .18s ease;
+    }
+
+    .btn:hover { transform: translateY(-1px); border-color: rgba(255,255,255,.34); background: rgba(255,255,255,.1); }
+    .btn-primary { background: var(--accent); color: var(--inverse); border-color: var(--accent); }
+    .btn-dark { background: #05070a; border-color: #05070a; color: #fff; }
+    .btn-outline-dark { background: transparent; color: #111827; border-color: #cfd5df; }
+
+    .hero {
+      min-height: 94vh;
+      display: grid;
+      align-items: center;
+      padding-top: 112px;
+      background:
+        linear-gradient(180deg, rgba(7,9,13,.70), rgba(7,9,13,.90) 70%, #07090d 100%),
+        url("https://images.unsplash.com/photo-1589829545856-d10d557cf95f?auto=format&fit=crop&w=2400&q=85") center / cover;
+    }
+
+    .hero-inner {
+      width: min(1440px, calc(100% - 44px));
+      margin: 0 auto;
+      padding: 70px 0 34px;
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 32px;
+      align-items: center;
+    }
+
+    .hero-content {
+      max-width: 1180px;
+      margin: 0 auto;
+      text-align: center;
+      animation: heroRise .7s ease both;
+    }
+
+    .eyebrow {
+      color: #cbd5e1;
+      font-size: 12px;
+      font-weight: 900;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+
+    h1, h2, h3, p { margin-top: 0; }
+    h1 {
+      max-width: 1180px;
+      margin: 16px auto 16px;
+      font-size: clamp(52px, 5.7vw, 82px);
+      line-height: 1.08;
+      font-weight: 800;
+      letter-spacing: 0;
+    }
+
+    .hero-copy {
+      max-width: 1050px;
+      margin: 0 auto;
+      color: #d8dee8;
+      font-size: clamp(19px, 1.7vw, 22px);
+      font-weight: 650;
+      line-height: 1.45;
+    }
+
+    .hero-subcopy {
+      max-width: 900px;
+      margin: 24px auto 0;
+      color: #f3f4f6;
+      font-size: clamp(18px, 1.55vw, 21px);
+      font-weight: 700;
+    }
+
+    .hero-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 34px; }
+
+    .trust-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 34px;
+      animation: fadeUp .72s ease .18s both;
+    }
+
+    .trust-stat {
+      padding: 14px;
+      border: 1px solid rgba(255,255,255,.12);
+      border-radius: var(--radius);
+      background: rgba(255,255,255,.05);
+      backdrop-filter: blur(14px);
+    }
+
+    .trust-stat strong { display: block; font-size: 24px; }
+    .trust-stat span { color: var(--muted); font-size: 13px; font-weight: 750; }
+
+    .product-frame {
+      position: relative;
+      width: min(1040px, 100%);
+      margin: 8px auto 0;
+      border: 1px solid rgba(255,255,255,.16);
+      border-radius: 18px;
+      background: rgba(9, 12, 18, .86);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      animation: fadeUp .72s ease .28s both, floatMock 6.5s ease-in-out 1s infinite;
+    }
+
+    .product-topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      min-height: 58px;
+      padding: 0 16px;
+      border-bottom: 1px solid rgba(255,255,255,.1);
+    }
+
+    .dots { display: flex; gap: 7px; }
+    .dots span { width: 10px; height: 10px; border-radius: 50%; background: #475569; }
+    .product-body { display: grid; grid-template-columns: 160px 1fr; min-height: 430px; }
+    .mock-sidebar { padding: 14px; border-right: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.04); }
+    .mock-link { height: 34px; margin-bottom: 8px; border-radius: 8px; background: rgba(255,255,255,.07); }
+    .mock-link.active { background: #fff; }
+    .mock-main { padding: 18px; }
+    .mock-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; margin: 14px 0; }
+    .mock-card { min-height: 94px; border: 1px solid rgba(255,255,255,.1); border-radius: 8px; background: rgba(255,255,255,.06); padding: 12px; }
+    .mock-card strong { display: block; margin-bottom: 10px; }
+    .mock-line { height: 10px; border-radius: 99px; background: rgba(255,255,255,.12); margin: 8px 0; }
+    .mock-table { display: grid; gap: 8px; }
+    .mock-row { min-height: 42px; border: 1px solid rgba(255,255,255,.1); border-radius: 8px; background: rgba(255,255,255,.05); }
+
+    section { padding: 86px 0; }
+    .light { background: var(--light); color: var(--dark-text); }
+    .dark { background: #0d121a; }
+    .container { width: min(1440px, calc(100% - 44px)); margin: 0 auto; }
+
+    .section-head {
+      display: grid;
+      grid-template-columns: minmax(0, .8fr) minmax(320px, .55fr);
+      align-items: end;
+      gap: 28px;
+      margin-bottom: 34px;
+    }
+
+    .section-head.center {
+      display: block;
+      max-width: 920px;
+      margin: 0 auto 42px;
+      text-align: center;
+    }
+
+    h2 {
+      margin: 8px 0 12px;
+      font-size: clamp(34px, 5vw, 58px);
+      line-height: 1.02;
+      letter-spacing: 0;
+    }
+
+    .section-head p, .feature-card p, .pricing-card p, .faq-answer, .about-copy p, .workflow-card p {
+      color: #5f6b7a;
+      line-height: 1.7;
+      font-size: 16px;
+    }
+
+    .dark .section-head p, .dark .feature-card p, .dark .workflow-card p { color: var(--muted); }
+
+    .audience-grid, .feature-grid, .workflow-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .audience-card, .feature-card, .workflow-card, .pricing-card, .faq-item, .contact-card {
+      border: 1px solid #dce2ea;
+      border-radius: var(--radius);
+      background: #fff;
+      box-shadow: 0 18px 54px rgba(16, 24, 40, .06);
+    }
+
+    .dark .feature-card, .dark .workflow-card {
+      border-color: var(--line);
+      background: var(--panel);
+      box-shadow: none;
+    }
+
+    .audience-card, .feature-card, .workflow-card { padding: 22px; }
+    .audience-card, .feature-card, .workflow-card, .pricing-card, .contact-card, .faq-item {
+      transition: transform .22s ease, border-color .22s ease, box-shadow .22s ease;
+    }
+    .audience-card:hover, .feature-card:hover, .workflow-card:hover, .pricing-card:hover, .contact-card:hover {
+      transform: translateY(-5px);
+      box-shadow: 0 24px 70px rgba(16, 24, 40, .12);
+    }
+    .dark .feature-card:hover, .dark .workflow-card:hover {
+      border-color: #475569;
+      box-shadow: 0 20px 50px rgba(0,0,0,.24);
+    }
+    .icon-box {
+      display: grid;
+      place-items: center;
+      width: 46px;
+      height: 46px;
+      margin-bottom: 18px;
+      border-radius: var(--radius);
+      background: #111827;
+      color: #fff;
+      font-weight: 900;
+    }
+
+    .dark .icon-box { background: #fff; color: #07090d; }
+    .feature-card h3, .audience-card h3, .workflow-card h3 { margin: 0 0 10px; font-size: 22px; }
+
+    .about-panel {
+      display: grid;
+      grid-template-columns: minmax(360px, .7fr) 1fr;
+      gap: 34px;
+      align-items: center;
+      padding: 28px;
+      border-radius: 18px;
+      background: #fff;
+      box-shadow: 0 20px 70px rgba(16, 24, 40, .07);
+    }
+
+    .about-image {
+      min-height: 520px;
+      border-radius: 14px;
+      background:
+        linear-gradient(180deg, rgba(255,255,255,.05), rgba(0,0,0,.08)),
+        url("https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&w=1400&q=82") center / cover;
+    }
+
+    .about-copy { padding: 20px 22px; }
+
+    .pill-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+    .pill {
+      display: inline-flex;
+      min-height: 32px;
+      align-items: center;
+      border: 1px solid #d9e0ea;
+      border-radius: 999px;
+      padding: 0 11px;
+      color: #334155;
+      font-size: 13px;
+      font-weight: 850;
+      background: #f8fafc;
+    }
+
+    .pricing-layout {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      align-items: stretch;
+    }
+
+    .pricing-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin: 0 auto 22px;
+    }
+
+    .pricing-tabs a {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 42px;
+      padding: 0 14px;
+      border: 1px solid #dce2ea;
+      border-radius: 999px;
+      background: #fff;
+      color: #111827;
+      font-weight: 900;
+      transition: transform .18s ease, border-color .18s ease, background .18s ease;
+    }
+
+    .pricing-tabs a:hover,
+    .pricing-tabs a.active {
+      transform: translateY(-1px);
+      border-color: #111827;
+      background: #111827;
+      color: #fff;
+    }
+
+    .pricing-card {
+      padding: 22px;
+      display: grid;
+      gap: 16px;
+    }
+
+    .pricing-card.highlight {
+      border-color: #111827;
+      box-shadow: 0 22px 70px rgba(17, 24, 39, .14);
+    }
+
+    .plan-label { color: #64748b; font-size: 12px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; }
+    .price { display: flex; align-items: baseline; gap: 6px; }
+    .price strong { font-size: 42px; line-height: 1; }
+    .price span { color: #64748b; font-weight: 800; }
+
+    .feature-list { display: grid; gap: 10px; padding: 0; margin: 0; list-style: none; }
+    .feature-list li {
+      display: grid;
+      grid-template-columns: 20px 1fr;
+      gap: 9px;
+      color: #334155;
+      line-height: 1.45;
+      font-size: 14px;
+    }
+    .feature-list li::before {
+      content: "";
+      width: 18px;
+      height: 18px;
+      margin-top: 1px;
+      border-radius: 50%;
+      background: #111827;
+      box-shadow: inset 0 0 0 5px #111827;
+    }
+
+    .trial-band {
+      display: flex;
+      justify-content: space-between;
+      gap: 18px;
+      align-items: center;
+      margin-top: 18px;
+      padding: 18px;
+      border: 1px solid #dce2ea;
+      border-radius: var(--radius);
+      background: #fff;
+    }
+
+    .faq-list { display: grid; gap: 10px; max-width: 1100px; margin: 0 auto; }
+    .faq-item { overflow: hidden; }
+    .faq-item summary {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 20px;
+      padding: 22px 24px;
+      cursor: pointer;
+      font-size: 20px;
+      font-weight: 850;
+    }
+    .faq-answer { padding: 0 24px 22px; }
+
+    .contact-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.25fr) minmax(320px, .75fr);
+      gap: 18px;
+    }
+
+    .contact-card { padding: 24px; }
+    .checkout-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(320px, .55fr);
+      gap: 18px;
+      align-items: start;
+    }
+    .checkout-card, .signin-card {
+      padding: 24px;
+      border: 1px solid #dce2ea;
+      border-radius: var(--radius);
+      background: #fff;
+      box-shadow: 0 18px 54px rgba(16, 24, 40, .06);
+      animation: fadeUp .72s ease both;
+    }
+    .payment-box {
+      display: grid;
+      gap: 12px;
+      padding: 16px;
+      margin-top: 16px;
+      border: 1px solid #dce2ea;
+      border-radius: var(--radius);
+      background: #f8fafc;
+    }
+    .payment-box h3 { margin: 0; }
+    .payment-note {
+      padding: 14px;
+      border: 1px solid #dce2ea;
+      border-radius: var(--radius);
+      background: #fff;
+      color: #475569;
+      line-height: 1.6;
+      font-size: 14px;
+    }
+    .plan-select-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin: 16px 0;
+    }
+    .plan-option {
+      position: relative;
+      display: grid;
+      gap: 7px;
+      padding: 14px;
+      border: 1px solid #dce2ea;
+      border-radius: var(--radius);
+      background: #fff;
+      cursor: pointer;
+      transition: transform .2s ease, border-color .2s ease;
+    }
+    .plan-option:hover {
+      transform: translateY(-2px);
+      border-color: #111827;
+    }
+    .plan-option input {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      width: auto;
+      min-height: auto;
+    }
+    .plan-option strong { font-size: 18px; }
+    .plan-option span { color: #64748b; font-weight: 850; }
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px; }
+    .form-grid label { display: grid; gap: 7px; color: #111827; font-weight: 800; }
+    .form-grid input, .form-grid textarea, .form-grid select, .signin-form input, .signin-form select {
+      width: 100%;
+      min-height: 48px;
+      border: 1px solid #cfd7e3;
+      border-radius: 8px;
+      padding: 0 12px;
+      background: #fff;
+      color: #111827;
+      outline: 0;
+    }
+    .form-grid textarea { grid-column: 1 / -1; min-height: 150px; padding-top: 12px; resize: vertical; }
+    .form-grid .full { grid-column: 1 / -1; }
+    .checkbox-line {
+      display: flex !important;
+      align-items: flex-start;
+      gap: 10px !important;
+      color: #475569 !important;
+      line-height: 1.55;
+    }
+    .checkbox-line input,
+    .signin-helper input[type="checkbox"] {
+      width: 18px;
+      min-height: 18px;
+      margin-top: 2px;
+      flex: 0 0 18px;
+    }
+    .signin-form {
+      display: grid;
+      gap: 14px;
+    }
+    .signin-form label {
+      display: grid;
+      gap: 7px;
+      color: #111827;
+      font-weight: 800;
+    }
+    .signin-helper {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      color: #64748b;
+      font-size: 14px;
+    }
+    .black-white-band {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 18px;
+    }
+    .black-white-band div {
+      min-height: 74px;
+      padding: 14px;
+      border-radius: var(--radius);
+      background: #111827;
+      color: #fff;
+      animation: fadeUp .72s ease both;
+    }
+    .black-white-band div:nth-child(2) { animation-delay: .08s; }
+    .black-white-band div:nth-child(3) { animation-delay: .16s; }
+
+    .site-footer {
+      padding: 58px 0 26px;
+      background: #111827;
+      color: #d8dee8;
+      border-top: 1px solid rgba(255,255,255,.08);
+    }
+
+    .footer-top {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 28px;
+      align-items: center;
+      padding-bottom: 34px;
+      border-bottom: 1px solid rgba(255,255,255,.1);
+    }
+
+    .footer-links { display: flex; flex-wrap: wrap; gap: 18px; color: #cbd5e1; font-weight: 750; }
+    .footer-bottom {
+      display: flex;
+      justify-content: space-between;
+      gap: 18px;
+      flex-wrap: wrap;
+      padding-top: 22px;
+      color: #aeb8c7;
+    }
+
+    .mobile-menu { display: none; }
+
+    @keyframes heroRise {
+      from { opacity: 0; transform: translateY(18px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(24px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes softPulse {
+      0%, 100% { box-shadow: 0 0 0 rgba(255,255,255,0); }
+      50% { box-shadow: 0 0 34px rgba(255,255,255,.16); }
+    }
+
+    @keyframes floatMock {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-10px); }
+    }
+
+    @keyframes shineSweep {
+      0% { transform: translateX(-120%); opacity: 0; }
+      35% { opacity: .16; }
+      100% { transform: translateX(120%); opacity: 0; }
+    }
+
+    .btn-primary {
+      animation: softPulse 3.8s ease-in-out infinite;
+    }
+
+    .pricing-card.highlight {
+      position: relative;
+      overflow: hidden;
+    }
+
+    .pricing-card.highlight::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      width: 45%;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,.9), transparent);
+      transform: translateX(-120%);
+      animation: shineSweep 4.6s ease-in-out infinite;
+      pointer-events: none;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+        transition: none !important;
+      }
+    }
+
+    @media (max-width: 1180px) {
+      .about-panel, .contact-grid, .checkout-grid, .section-head { grid-template-columns: 1fr; }
+      .pricing-layout { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .product-body { grid-template-columns: 1fr; }
+      .mock-sidebar { display: none; }
+    }
+
+    @media (max-width: 860px) {
+      .nav-wrap { width: min(100% - 28px, 720px); grid-template-columns: 1fr auto; min-height: 72px; }
+      .nav-links, .nav-actions { display: none; }
+      .mobile-menu { display: inline-flex; }
+      .hero { min-height: auto; padding-top: 88px; }
+      .hero-inner, .container { width: min(100% - 28px, 720px); }
+      .hero-inner { padding: 52px 0 26px; }
+      .trust-row, .audience-grid, .feature-grid, .workflow-grid, .pricing-layout { grid-template-columns: 1fr; }
+      .section-head.center { text-align: left; }
+      section { padding: 58px 0; }
+      .about-image { min-height: 360px; }
+      .trial-band, .footer-top { display: grid; }
+      .form-grid, .plan-select-grid, .black-white-band { grid-template-columns: 1fr; }
+      .form-grid textarea, .form-grid .full { grid-column: auto; }
+      .brand strong { font-size: 22px; }
+      h1 { font-size: clamp(42px, 12vw, 58px); }
+      .hero-content { text-align: left; }
+      .hero-copy, .hero-subcopy { margin-left: 0; }
+      .hero-actions { justify-content: flex-start; }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="nav-wrap">
+      <a class="brand" href="#home" aria-label="Legal World home">
+        <div class="brand-mark">LW</div>
+        <div>
+          <strong>Legal<span>World</span></strong>
+          <small>AI Powered Legal Operating System</small>
+        </div>
+      </a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#home">Home</a>
+        <a href="#features">Features</a>
+        <a href="#pricing">Pricing</a>
+        <a href="#about">About Us</a>
+        <a href="#pricing">Subscribe</a>
+      </nav>
+      <div class="nav-actions">
+        <a href="sign-in.html">Sign In</a>
+        <a class="btn btn-primary" href="start-free-trial.html">Start Free Trial</a>
+      </div>
+      <a class="btn mobile-menu" href="start-free-trial.html">Trial</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero" id="home">
+      <div class="hero-inner">
+        <div class="hero-grid">
+          <div class="hero-content">
+            <span class="eyebrow">Welcome</span>
+            <h1>AI-Powered Legal Operating System</h1>
+            <p class="hero-copy">
+              Explore Laws, Draft Intelligently, Manage Cases, Clients & Invoices - All in One Place.
+            </p>
+            <p class="hero-subcopy">Built for Lawyers, Law Firms & Legal Professionals.</p>
+            <div class="hero-actions">
+              <a class="btn btn-primary" href="start-free-trial.html">Start 14-day free trial</a>
+              <a class="btn" href="#features">Explore features</a>
+            </div>
+            <div class="trust-row">
+              <div class="trust-stat"><strong>2</strong><span>Categories: Individual + Law Firm</span></div>
+              <div class="trust-stat"><strong>14 days</strong><span>Free trial for every plan</span></div>
+              <div class="trust-stat"><strong>20+</strong><span>Core legal workflows</span></div>
+              <div class="trust-stat"><strong>PKR</strong><span>Pakistan-ready pricing</span></div>
+            </div>
+          </div>
+
+          <div class="product-frame" aria-label="Legal World product preview">
+            <div class="product-topbar">
+              <div class="dots"><span></span><span></span><span></span></div>
+              <strong>Today in Legal World</strong>
+            </div>
+            <div class="product-body">
+              <aside class="mock-sidebar">
+                <div class="mock-link active"></div>
+                <div class="mock-link"></div>
+                <div class="mock-link"></div>
+                <div class="mock-link"></div>
+                <div class="mock-link"></div>
+                <div class="mock-link"></div>
+              </aside>
+              <div class="mock-main">
+                <span class="eyebrow">Today</span>
+                <h3>Hearings, tasks, documents, and AI briefing</h3>
+                <div class="mock-grid">
+                  <div class="mock-card"><strong>3 hearings</strong><div class="mock-line"></div><div class="mock-line"></div></div>
+                  <div class="mock-card"><strong>8 urgent tasks</strong><div class="mock-line"></div><div class="mock-line"></div></div>
+                  <div class="mock-card"><strong>12 invoices</strong><div class="mock-line"></div><div class="mock-line"></div></div>
+                  <div class="mock-card"><strong>Ask Lex AI</strong><div class="mock-line"></div><div class="mock-line"></div></div>
+                </div>
+                <div class="mock-table">
+                  <div class="mock-row"></div>
+                  <div class="mock-row"></div>
+                  <div class="mock-row"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="light">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <span class="eyebrow">Who it serves</span>
+            <h2>One product, two clear customer categories.</h2>
+          </div>
+          <p>Legal World is designed for solo advocates who need a simple operating system and law firms that need shared control, governance, billing, and reporting.</p>
+        </div>
+        <div class="audience-grid">
+          <article class="audience-card">
+            <div class="icon-box">I</div>
+            <h3>Individual Lawyers</h3>
+            <p>Manage cases, hearings, documents, clients, invoices, and AI drafting without complicated firm software.</p>
+          </article>
+          <article class="audience-card">
+            <div class="icon-box">F</div>
+            <h3>Law Firms</h3>
+            <p>Coordinate teams, approvals, shared matters, retainers, partner reports, client portal, permissions, and audit trails.</p>
+          </article>
+          <article class="audience-card">
+            <div class="icon-box">AI</div>
+            <h3>Pakistan Legal AI</h3>
+            <p>Start with Pakistan court practice, templates, client workflows, and jurisdiction-aware AI, then expand country by country.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="dark" id="features">
+      <div class="container">
+        <div class="section-head center">
+          <span class="eyebrow">Product suite</span>
+          <h2>Everything a modern legal practice needs in one workspace.</h2>
+          <p>Designed around the real daily work of lawyers: intake, conflict checks, cases, hearings, documents, drafting, billing, retainers, client communication, and firm governance.</p>
+        </div>
+        <div class="feature-grid">
+          <article class="feature-card"><div class="icon-box">01</div><h3>Ask Lex AI</h3><p>Research, drafting, document review, strategy, cited answers, and matter-aware AI assistance.</p></article>
+          <article class="feature-card"><div class="icon-box">02</div><h3>Case Management</h3><p>Complete case workspace with overview, documents, tasks, hearings, billing, notes, timeline, and AI.</p></article>
+          <article class="feature-card"><div class="icon-box">03</div><h3>My Briefcase</h3><p>Create folders, upload files, AI index documents, extract facts, generate summaries, and manage permissions.</p></article>
+          <article class="feature-card"><div class="icon-box">04</div><h3>Court & Deadlines</h3><p>Cause list board, hearings, outcomes, limitation tracking, reminders, and court filing checklist.</p></article>
+          <article class="feature-card"><div class="icon-box">05</div><h3>Billing & Retainers</h3><p>Invoices, time tracking, trust accounting, expenses, client ledger, reminders, and partner revenue reports.</p></article>
+          <article class="feature-card"><div class="icon-box">06</div><h3>Law Firm Control</h3><p>Team management, approvals, role permissions, audit trail, compliance controls, and client portal.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="light" id="about">
+      <div class="container">
+        <div class="about-panel">
+          <div>
+            <div class="about-image" role="img" aria-label="Professional legal workspace"></div>
+          </div>
+          <div class="about-copy">
+            <span class="eyebrow">About Legal World</span>
+            <h2>Built for Pakistani lawyers first, with a global path from day one.</h2>
+            <p>
+              Legal World is an AI-powered legal operating system created to replace fragmented tools and manual workflows.
+              It unifies legal research, drafting, case management, court operations, client management, documents,
+              billing, retainers, and team governance in one professional platform.
+            </p>
+            <p>
+              The first version is focused on Pakistan's legal market, with court practice, hearing workflows, document categories,
+              billing needs, and local lawyer behavior in mind. The platform is designed to support future jurisdictions through
+              configurable courts, currencies, templates, languages, and legal workflows.
+            </p>
+            <div class="pill-row">
+              <span class="pill">Pakistan courts</span>
+              <span class="pill">Urdu/English ready</span>
+              <span class="pill">Law firm workflows</span>
+              <span class="pill">Jurisdiction-aware expansion</span>
+            </div>
+            <div class="hero-actions">
+              <a class="btn btn-dark" href="#pricing">View Pakistan pricing</a>
+              <a class="btn btn-outline-dark" href="start-free-trial.html">Start subscription</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="dark">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <span class="eyebrow">Daily lawyer workflow</span>
+            <h2>From inquiry to invoice, Legal World keeps the matter moving.</h2>
+          </div>
+          <p>Every section is connected to the case workspace, so lawyers can work from one trusted source instead of switching between files, chats, spreadsheets, and reminders.</p>
+        </div>
+        <div class="workflow-grid">
+          <article class="workflow-card"><h3>1. Intake</h3><p>Capture inquiry, run conflict check, book consultation, prepare engagement letter, and request retainer.</p></article>
+          <article class="workflow-card"><h3>2. Matter</h3><p>Open case workspace, assign team, upload documents, track court dates, create tasks, and log notes.</p></article>
+          <article class="workflow-card"><h3>3. Delivery</h3><p>Use Ask Lex AI for drafting, document review, case strategy, evidence chronology, and cited research.</p></article>
+          <article class="workflow-card"><h3>4. Approval</h3><p>Review drafts, approve final versions, lock filed copies, and record every sensitive action in audit trail.</p></article>
+          <article class="workflow-card"><h3>5. Client</h3><p>Share selected updates and documents through the client portal with permission and expiry controls.</p></article>
+          <article class="workflow-card"><h3>6. Billing</h3><p>Track time, expenses, retainers, invoices, reminders, collections, and partner-level reports.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="light" id="pricing">
+      <div class="container">
+        <div class="section-head center">
+          <span class="eyebrow">Pakistan subscription model</span>
+          <h2>Pricing for lawyers and law firms.</h2>
+          <p>Every plan includes a 14-day free trial. Review the packages here, then continue to the separate signup page to create your account and complete payment securely.</p>
+        </div>
+
+        <div class="pricing-tabs" aria-label="Pricing tabs">
+          <a class="active" href="#individual-plans">Individual Lawyer</a>
+          <a href="#firm-plans">Law Firm</a>
+        </div>
+
+        <div class="pricing-layout" id="individual-plans">
+          <article class="pricing-card">
+            <span class="plan-label">Individual Lawyer</span>
+            <h3>Basic</h3>
+            <div class="price"><span>PKR</span><strong>3,000</strong><span>/month</span></div>
+            <p>For new or solo lawyers who need essential digital practice tools.</p>
+            <ul class="feature-list">
+              <li>1 user</li>
+              <li>25 active cases</li>
+              <li>100 clients</li>
+              <li>10 GB storage</li>
+              <li>Basic Ask Lex AI</li>
+              <li>300 AI credits/month</li>
+            </ul>
+            <a class="btn btn-outline-dark" href="start-free-trial.html">Start subscription</a>
+          </article>
+
+          <article class="pricing-card highlight">
+            <span class="plan-label">Individual Lawyer</span>
+            <h3>Pro</h3>
+            <div class="price"><span>PKR</span><strong>7,000</strong><span>/month</span></div>
+            <p>For active lawyers who want advanced AI, document review, and court workflows.</p>
+            <ul class="feature-list">
+              <li>1 user</li>
+              <li>100 active cases</li>
+              <li>500 clients</li>
+              <li>50 GB storage</li>
+              <li>Advanced Ask Lex AI</li>
+              <li>1,500 AI credits/month</li>
+            </ul>
+            <a class="btn btn-dark" href="start-free-trial.html">Start subscription</a>
+          </article>
+
+          <article class="pricing-card" id="firm-plans">
+            <span class="plan-label">Law Firm</span>
+            <h3>Starter</h3>
+            <div class="price"><span>PKR</span><strong>5,000</strong><span>/user/month</span></div>
+            <p>For small chambers and firms that need shared cases, tasks, and billing.</p>
+            <ul class="feature-list">
+              <li>2-5 users</li>
+              <li>200 active cases</li>
+              <li>1,000 clients</li>
+              <li>100 GB firm storage</li>
+              <li>Client portal basic</li>
+              <li>3,000 AI credits/month</li>
+            </ul>
+            <a class="btn btn-outline-dark" href="start-free-trial.html">Start subscription</a>
+          </article>
+
+          <article class="pricing-card highlight">
+            <span class="plan-label">Law Firm</span>
+            <h3>Professional</h3>
+            <div class="price"><span>PKR</span><strong>10,000</strong><span>/user/month</span></div>
+            <p>For growing firms that need full operations, approvals, analytics, and advanced AI.</p>
+            <ul class="feature-list">
+              <li>5+ users</li>
+              <li>1,000 active cases</li>
+              <li>5,000 clients</li>
+              <li>500 GB firm storage</li>
+              <li>Advanced client portal</li>
+              <li>10,000 AI credits/month</li>
+            </ul>
+            <a class="btn btn-dark" href="start-free-trial.html">Start subscription</a>
+          </article>
+        </div>
+
+        <div class="trial-band">
+          <div>
+            <strong>Annual billing gives 2 months free.</strong>
+            <p>Individual Basic: PKR 30,000/year. Individual Pro: PKR 70,000/year. Firm Starter: PKR 50,000/user/year. Firm Professional: PKR 100,000/user/year.</p>
+          </div>
+          <a class="btn btn-dark" href="start-free-trial.html">Start subscription</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="light">
+      <div class="container">
+        <div class="section-head center">
+          <span class="eyebrow">FAQ</span>
+          <h2>Questions lawyers usually ask first.</h2>
+        </div>
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary>Who is Legal World designed for?</summary>
+            <div class="faq-answer">Legal World is designed for individual lawyers, advocates, small chambers, and law firms that want one system for cases, clients, documents, billing, teams, court deadlines, and legal AI.</div>
+          </details>
+          <details class="faq-item">
+            <summary>Does Legal World provide legal advice?</summary>
+            <div class="faq-answer">Legal World provides AI-assisted drafting, research, and workflow tools. Lawyers remain responsible for reviewing, verifying, and approving all legal work before using it.</div>
+          </details>
+          <details class="faq-item">
+            <summary>Is there a 14-day free trial?</summary>
+            <div class="faq-answer">Yes. Every plan includes a 14-day free trial. The subscription is set up online with payment details, and billing begins after the trial unless cancelled.</div>
+          </details>
+          <details class="faq-item">
+            <summary>Can law firms manage teams and permissions?</summary>
+            <div class="faq-answer">Yes. Firm plans include team management, roles, permissions, task assignment, shared case workspaces, client portal, audit trails, and approval workflows.</div>
+          </details>
+          <details class="faq-item">
+            <summary>Will Legal World expand beyond Pakistan?</summary>
+            <div class="faq-answer">Yes. Legal World is Pakistan-first, but the platform is designed to support other jurisdictions with configurable courts, templates, currencies, tax rules, languages, and AI instructions.</div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-top">
+        <a class="brand" href="#home">
+          <div class="brand-mark">LW</div>
+          <div>
+            <strong>Legal<span>World</span></strong>
+            <small>AI Powered Legal Operating System</small>
+          </div>
+        </a>
+        <nav class="footer-links">
+          <a href="#home">Home</a>
+          <a href="#features">Features</a>
+          <a href="#pricing">Pricing</a>
+          <a href="#about">About</a>
+          <a href="#pricing">Subscribe</a>
+          <a href="sign-in.html">Sign In</a>
+        </nav>
+      </div>
+      <div class="footer-bottom">
+        <span>Copyright 2026 Legal World. All rights reserved.</span>
+        <span>Privacy Policy | Terms of Service | Disclaimer</span>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
