@@ -1,112 +1,190 @@
-# Role-Based Access & Workspace Separation Requirement
+# Role-Based Access & Workspace Separation
 
-Legal World supports two distinct customer types: Individual Lawyers and Law Firms. The product must keep their workspaces, data, permissions, and management features clearly separated.
+Legal World must operate as a multi-tenant SaaS platform. Every customer has a separate workspace, and every record must be linked to that workspace.
 
-## 1. Individual Lawyer
+## Workspace Types
 
-An Individual Lawyer registers and subscribes as a single lawyer.
+### Individual Lawyer
 
-They can access only their own data:
+Used by:
 
-- Cases
-- Clients
-- Documents
-- Chats
-- Billing & Invoices
-- Tasks & Calendar
-- Ask Lex AI conversations
-- Settings
+- Individual Lawyer Basic
+- Individual Lawyer Pro
 
-An Individual Lawyer must not be able to:
+Purpose:
 
-- Create team members
-- Create staff accounts
-- View law firm management features
-- Access another lawyer's data
-- Access any law firm's data
+- Solo lawyer workspace.
+- The lawyer sees only their own cases, clients, documents, tasks, invoices, calendar events, Ask Lex AI chats, and usage.
+- Law firm features are hidden, including Team & Users, Firm Reports, firm approvals, multi-user permissions, staff management, and firm-wide controls.
 
-## 2. Law Firm
+### Law Firm
 
-A Law Firm registers as an organization. The law firm owner becomes the Firm Administrator.
+Used by:
 
-The Firm Administrator can create users with roles and permissions, such as:
+- Law Firm Basic
+- Law Firm Pro
 
-- Managing Partner
-- Partner
-- Associate Lawyer
-- Paralegal
-- Accountant
-- Receptionist
-- Admin Staff
+Purpose:
 
-Firm users can collaborate on shared cases, clients, documents, tasks, billing, internal notes, approvals, and workflows according to their assigned permissions.
+- Shared law firm workspace.
+- The workspace belongs to the firm, not only one user.
+- Firm owner/admin can manage users, lawyers, staff, clients, cases, documents, tasks, billing, approvals, permissions, reports, and audit controls.
+- Firm members see data according to role, assignment, and permission.
 
-## Workspace Isolation
+### Enterprise
 
-The system must maintain complete data isolation between all tenants.
+Used by:
 
-Examples:
+- Enterprise
 
-- An Individual Lawyer must never see law firm features, users, teams, or firm data.
-- A Law Firm user must only access data belonging to their own firm.
-- One law firm must never access another law firm's information.
-- Cases, clients, documents, AI chats, invoices, storage, settings, audit logs, and reports must be tenant-specific.
+Purpose:
 
-## Required Architecture
+- Large firm, organization, institution, or corporate legal department workspace.
+- Supports future departments, branches, advanced permissions, custom storage, custom AI token limits, analytics, audit logs, and enterprise controls.
 
-Legal World must use a multi-tenant SaaS architecture.
+### Super Admin
 
-- Each Individual Lawyer is a separate tenant.
-- Each Law Firm is a separate tenant.
-- Every record must be linked to a `tenant_id`.
-- Every user must be linked to a `tenant_id`.
-- Every query must be filtered by `tenant_id`.
-- Every protected action must check both `tenant_id` and user permissions.
+Used by:
 
-## Required Backend Rule
+- Legal World platform administrators only.
 
-Frontend hiding is not security.
+Purpose:
 
-The backend and database must enforce tenant isolation for every API request, database query, file upload, AI chat, invoice, document, audit log, and settings update.
+- Platform-level management for tenants, users, subscriptions, payments, AI tokens, storage, support, notifications, audit logs, and system settings.
+- Super Admin must not appear inside normal lawyer or law firm workspaces.
 
-## Recommended Core Tables
+## Subscription Types
 
-- `tenants`
-- `users`
-- `roles`
-- `permissions`
-- `user_roles`
-- `cases`
-- `clients`
-- `documents`
-- `tasks`
-- `hearings`
-- `invoices`
-- `payments`
-- `ai_chats`
-- `audit_logs`
-- `settings`
+The frontend access layer uses these subscription keys:
 
-Every business table should include:
+- `individual_basic`
+- `individual_pro`
+- `law_firm_basic`
+- `law_firm_pro`
+- `enterprise`
+- `super_admin`
 
+## Roles
+
+The centralized role keys are:
+
+- `owner`
+- `admin`
+- `lawyer`
+- `staff`
+- `viewer`
+- `super_admin`
+
+Role scope:
+
+- `owner`: full workspace control.
+- `admin`: workspace administration except platform-only controls.
+- `lawyer`: assigned or created legal work.
+- `staff`: assigned support work.
+- `viewer`: read-only assigned work.
+- `super_admin`: platform control only.
+
+## Tenant Isolation
+
+Every business record must include:
+
+- `workspace_id`
 - `tenant_id`
 - `created_by`
 - `updated_by`
 - `created_at`
 - `updated_at`
 
-## Product Behavior
+This applies to:
 
-For Individual Lawyers:
+- Cases
+- Clients
+- Documents
+- Invoices
+- Payments
+- Tasks
+- Calendar events
+- Hearings
+- Ask Lex AI chats
+- AI usage records
+- Notes
+- Approvals
+- Audit logs
+- Settings
 
-- Hide Team & Users.
-- Hide firm member permissions.
-- Show only personal workspace data.
+Frontend visibility is not security. The backend must filter every API request and database query by `workspace_id`, `tenant_id`, and user permission.
 
-For Law Firms:
+## Frontend Access Helpers
 
-- Show Team & Users.
-- Show role and permission controls.
-- Show firm-wide reports according to permissions.
+Access rules live in:
 
-This requirement is mandatory for enterprise-grade security, scalability, and a professional Legal World experience.
+`src/data/workspaceAccess.js`
+
+Use these helpers instead of hardcoding permission checks inside UI components:
+
+- `getWorkspaceType()`
+- `canAccessModule()`
+- `canPerformAction()`
+- `hasPlanFeature()`
+- `canAccessRoute()`
+- `getVisibleRoutes()`
+- `getWorkspaceHeaderLabel()`
+
+## Module Rules
+
+Shared modules:
+
+- Dashboard
+- Ask Lex AI
+- Cases
+- Clients
+- Documents
+- Tasks
+- Calendar
+- Conflict Check
+- Billing & Invoices
+- Settings
+- Feedback
+- Subscription & Usage
+
+Firm and enterprise modules:
+
+- Team & Users
+- Firm Reports
+- Approvals
+- Client Portal
+- Communications
+- Trust & Expenses
+- Audit Trail
+- Security & Compliance
+
+Super Admin modules:
+
+- Platform dashboard
+- Users
+- Law firms
+- Individual lawyers
+- Subscriptions
+- Billing & payments
+- AI tokens
+- Storage
+- Support tickets
+- Feedback
+- Notifications
+- Roles & permissions
+- Content & templates
+- Audit logs
+- System settings
+
+## Adding New Modules
+
+When adding a new module:
+
+1. Add a module key to `MODULES`.
+2. Add it to the correct plan modules inside `PLAN_CONFIG`.
+3. Add route inference in `inferModuleFromRoute()`.
+4. Use `canAccessRoute()` for route protection.
+5. Use `canPerformAction()` for buttons and sensitive actions.
+6. Ensure backend APIs require `workspace_id`, `tenant_id`, and permission checks.
+
+This keeps Legal World scalable for Individual Lawyers, Law Firms, Enterprise customers, and Super Admin users without mixing workspaces or exposing the wrong data.

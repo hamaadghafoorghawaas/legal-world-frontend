@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import WatchGuide from '../components/WatchGuide'
 
 const sections = [
   ['hearing-court', 'Court & Case', Gavel, 'In progress'],
@@ -126,6 +127,9 @@ function AddHearing() {
           <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, '/court-deadlines')} to="/court-deadlines"><ArrowLeft size={14} />Back to Hearings</Link>
           <h1>Add Hearing</h1>
           <p>Add a court date with case, lawyer, court, reminder, and preparation notes.</p>
+        </div>
+        <div className="add-case-header-actions">
+          <WatchGuide moduleKey="AddHearing" />
         </div>
       </header>
 

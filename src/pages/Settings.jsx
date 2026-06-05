@@ -3,7 +3,7 @@ import { AlertTriangle, ArrowLeft, BadgeCheck, BellRing, Bot, BriefcaseBusiness,
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import ContentCard from '../components/ContentCard'
 import PageHeader from '../components/PageHeader'
-import { currentWorkspace, firmOnlyRoutes, isFirmWorkspace } from '../data/workspaceAccess'
+import { currentWorkspace, firmOnlyRoutes, getSubscriptionDetails, getUsageLimitRows, isFirmWorkspace } from '../data/workspaceAccess'
 
 const profileFields = [
   ['full_name', 'Full Name', 'Hamaad'],
@@ -38,13 +38,6 @@ const securityDefaults = [
   ['notification_channel', 'Notifications', 'Email and in-app'],
 ]
 
-const usageLimits = [
-  [Database, 'Storage', '28.6 GB used', '100 GB limit', '29%'],
-  [Bot, 'AI Tokens', '184k used', '1M monthly limit', '18%'],
-  [Users, 'Users', '4 active users', '5 seat limit', '80%'],
-  [BriefcaseBusiness, 'Cases', '148 matters', 'Unlimited', 'OK'],
-]
-
 function SettingsPage() {
   const pageRef = useRef(null)
   const navigate = useNavigate()
@@ -54,6 +47,14 @@ function SettingsPage() {
   const activeSettingsTab = requestedTab === 'usage' ? 'usage' : activeTab
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
+  const subscriptionDetails = getSubscriptionDetails(currentWorkspace)
+  const usageLimitRows = getUsageLimitRows(currentWorkspace)
+  const usageIconMap = {
+    aiTokens: Bot,
+    cases: BriefcaseBusiness,
+    storage: Database,
+    users: Users,
+  }
 
   const tabButtonProps = (tab) => ({
     'aria-selected': activeSettingsTab === tab,
@@ -304,18 +305,23 @@ function SettingsPage() {
         <section className="settings-grid usage-settings-grid" aria-label="Plan and usage settings">
           <ContentCard title="Current Plan" description="Subscription limits for this workspace.">
             <div className="workspace-access-summary">
-              <div><span>Plan</span><strong>{currentWorkspace.plan}</strong></div>
-              <div><span>Account Type</span><strong>{isFirmWorkspace() ? 'Law Firm' : 'Individual Lawyer'}</strong></div>
-              <div><span>Billing Cycle</span><strong>Monthly</strong></div>
-              <div><span>Status</span><strong>Active</strong></div>
+              <div><span>Current Plan</span><strong>{subscriptionDetails.currentPlan}</strong></div>
+              <div><span>User Type</span><strong>{subscriptionDetails.userType}</strong></div>
+              <div><span>Billing Type</span><strong>{subscriptionDetails.billingType}</strong></div>
+              <div><span>Subscription Status</span><strong>{subscriptionDetails.status}</strong></div>
+              <div><span>Renewal Date</span><strong>{subscriptionDetails.renewalDate}</strong></div>
+              <div><span>Package Price</span><strong>{subscriptionDetails.priceLabel}</strong></div>
             </div>
             <Link className="primary-button settings-card-action" to="/settings/upgrade"><BadgeCheck size={16} />Upgrade Plan</Link>
           </ContentCard>
 
           <ContentCard title="Usage Limits" description="Storage, seats, AI tokens, and cases.">
             <div className="usage-limit-grid">
-              {usageLimits.map(([Icon, label, used, limit, percent]) => (
-                <article key={label}>
+              {usageLimitRows.map(({ key, label, used, limit, percent }) => {
+                const Icon = usageIconMap[key] ?? Database
+
+                return (
+                <article key={key}>
                   <Icon size={20} />
                   <div>
                     <strong>{label}</strong>
@@ -324,6 +330,15 @@ function SettingsPage() {
                   <small>{limit}</small>
                   <b>{percent}</b>
                 </article>
+                )
+              })}
+            </div>
+          </ContentCard>
+
+          <ContentCard title="Included Features" description="Features available in this package.">
+            <div className="settings-defaults">
+              {subscriptionDetails.features.map((feature) => (
+                <div key={feature}><BadgeCheck size={18} /><span>{feature}</span><strong>Included</strong></div>
               ))}
             </div>
           </ContentCard>

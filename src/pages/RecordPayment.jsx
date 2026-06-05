@@ -1,6 +1,7 @@
 import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, ChevronDown, CircleHelp, Loader2, Save, WalletCards } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import WatchGuide from '../components/WatchGuide'
 
 const sections = [
   ['payment-details', 'Payment', WalletCards, 'In progress'],
@@ -69,6 +70,9 @@ function RecordPayment() {
           <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, '/billing')} to="/billing"><ArrowLeft size={14} />Back to Billing</Link>
           <h1>Record Payment</h1>
           <p>Post cash, bank, cheque, or mobile wallet payment against an invoice.</p>
+        </div>
+        <div className="add-case-header-actions">
+          <WatchGuide moduleKey="RecordPayment" />
         </div>
       </header>
       <nav className="add-case-progress invoice-small-progress" aria-label="Record payment progress">

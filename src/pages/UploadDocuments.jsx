@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import WatchGuide from '../components/WatchGuide'
 
 const sections = [
   ['upload-files', 'Select Files', UploadCloud, 'In progress'],
@@ -117,6 +118,9 @@ function UploadDocuments() {
           <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, '/documents')} to="/documents"><ArrowLeft size={14} />Back to Briefcase</Link>
           <h1>Upload Documents</h1>
           <p>Upload legal files and link them to the correct client, case, and folder.</p>
+        </div>
+        <div className="add-case-header-actions">
+          <WatchGuide moduleKey="UploadDocuments" />
         </div>
       </header>
 

@@ -1,6 +1,7 @@
 import { AlertTriangle, ArrowLeft, ArrowRight, BriefcaseBusiness, CalendarDays, CheckCircle2, ChevronDown, CircleHelp, ListTodo, Loader2, UserRound } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import WatchGuide from '../components/WatchGuide'
 
 const sections = [
   ['assign-member', 'Member', UserRound, 'In progress'],
@@ -70,6 +71,9 @@ function AssignWork() {
           <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, '/team')} to="/team"><ArrowLeft size={14} />Back to Team</Link>
           <h1>Assign Work</h1>
           <p>Assign cases, tasks, hearings, or document work to a team member.</p>
+        </div>
+        <div className="add-case-header-actions">
+          <WatchGuide moduleKey="AssignWork" />
         </div>
       </header>
       <nav className="add-case-progress team-small-progress" aria-label="Assign work progress">

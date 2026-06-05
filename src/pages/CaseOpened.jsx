@@ -1,5 +1,6 @@
 import { ArrowLeft, CheckCircle2, FileText, FolderKanban, Gavel } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import WatchGuide from '../components/WatchGuide'
 
 function CaseOpened() {
   return (
@@ -11,6 +12,7 @@ function CaseOpened() {
           <p>The matter is ready for hearings, documents, billing, tasks, and team work.</p>
         </div>
         <div className="add-case-header-actions">
+          <WatchGuide moduleKey="CaseOpened" />
           <Link className="secondary-button" to="/cases"><FolderKanban size={16} />Case List</Link>
           <Link className="primary-button" to="/court-deadlines/new"><Gavel size={16} />Add Hearing</Link>
         </div>

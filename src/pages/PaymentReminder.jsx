@@ -1,6 +1,7 @@
 import { AlertTriangle, ArrowLeft, ArrowRight, BellRing, CheckCircle2, ChevronDown, CircleHelp, Loader2, Send } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import WatchGuide from '../components/WatchGuide'
 
 const sections = [
   ['reminder-details', 'Reminder', BellRing, 'In progress'],
@@ -69,6 +70,9 @@ function PaymentReminder() {
           <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, '/billing')} to="/billing"><ArrowLeft size={14} />Back to Billing</Link>
           <h1>Payment Reminder</h1>
           <p>Prepare a polite reminder for unpaid or overdue invoices.</p>
+        </div>
+        <div className="add-case-header-actions">
+          <WatchGuide moduleKey="PaymentReminder" />
         </div>
       </header>
       <nav className="add-case-progress invoice-small-progress" aria-label="Payment reminder progress">

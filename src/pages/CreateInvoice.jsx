@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import WatchGuide from '../components/WatchGuide'
 
 const sections = [
   ['invoice-details', 'Invoice Details', FilePlus2, 'In progress'],
@@ -88,6 +89,9 @@ function CreateInvoice() {
           <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, '/billing')} to="/billing"><ArrowLeft size={14} />Back to Billing</Link>
           <h1>Create New Invoice</h1>
           <p>Client, case, services, tax, payment notes, and final invoice in one place.</p>
+        </div>
+        <div className="add-case-header-actions">
+          <WatchGuide moduleKey="CreateInvoice" />
         </div>
       </header>
 

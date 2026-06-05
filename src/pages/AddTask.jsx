@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import WatchGuide from '../components/WatchGuide'
 
 const sections = [
   ['task-basic', 'Task Details', FileText, 'In progress'],
@@ -128,6 +129,9 @@ function AddTask() {
           <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, '/calendar')} to="/calendar"><ArrowLeft size={14} />Back to Tasks</Link>
           <h1>Add Task</h1>
           <p>Create a task, reminder, hearing preparation, or filing deadline.</p>
+        </div>
+        <div className="add-case-header-actions">
+          <WatchGuide moduleKey="AddTask" />
         </div>
       </header>
 

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import WatchGuide from '../components/WatchGuide'
 
 const caseTypes = [
   'Civil',
@@ -158,6 +159,7 @@ function AddCase() {
           <p>Open a matter with client, court, parties, hearings, tasks, documents, billing, and approvals in one place.</p>
         </div>
         <div className="add-case-header-actions">
+          <WatchGuide moduleKey="AddCase" />
           <Link className="secondary-button" to="/cases/draft-saved"><Save size={16} />Save Draft</Link>
         </div>
       </header>

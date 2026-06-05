@@ -1,64 +1,264 @@
-import { ArrowLeft, ArrowRight, BadgeCheck, Bot, Database, Landmark, ShieldCheck, Users } from 'lucide-react'
-import { Link } from 'react-router-dom'
-import ContentCard from '../components/ContentCard'
-import { currentWorkspace, isFirmWorkspace } from '../data/workspaceAccess'
+import { useState } from 'react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  BadgeCheck,
+  CalendarDays,
+  Check,
+  Crown,
+  Headphones,
+  Lock,
+  MonitorSmartphone,
+  ShieldCheck,
+  UserRound,
+  UsersRound,
+  X,
+} from 'lucide-react'
+import { Link, useLocation } from 'react-router-dom'
+import WatchGuide from '../components/WatchGuide'
+import { ACCOUNT_TYPES, saveSubscriptionPayload } from '../data/workspaceAccess'
 
-const plans = [
-  ['Individual Pro', 'For solo lawyers', '1 user', '25 GB', '500k AI tokens', 'PKR 4,999 / month'],
-  ['Firm Growth', 'For growing firms', '20 users', '500 GB', '5M AI tokens', 'PKR 29,999 / month'],
-  ['Enterprise', 'For large firms', 'Custom users', 'Custom storage', 'Custom AI tokens', 'Contact sales'],
+const sharedPlanFeatures = [
+  'Ask Lex AI',
+  'AI Drafting Assistant',
+  'Legal Research Workspace',
+  'AI Document Review',
+  'AI Case Summaries',
+  'Clients & Cases Management',
+  'Secure Legal Document Vault',
+  'Task & Reminder Management',
+  'Calendar & Hearing Tracking',
+  'Technical Support',
 ]
 
+const plans = [
+  {
+    audience: 'Individual Lawyer',
+    name: 'Basic',
+    color: 'blue',
+    monthly: 'PKR 1,500',
+    yearly: 'PKR 15,000',
+    route: '/signup/individual',
+    button: 'Start Free Trial',
+    workspace: ACCOUNT_TYPES.individualBasic,
+    features: ['1 User', '5 GB Storage', '100K AI Tokens / Month', ...sharedPlanFeatures],
+  },
+  {
+    audience: 'Individual Lawyer',
+    name: 'Pro',
+    color: 'blue',
+    popular: true,
+    monthly: 'PKR 3,000',
+    yearly: 'PKR 30,000',
+    route: '/signup/individual',
+    button: 'Start Free Trial',
+    workspace: ACCOUNT_TYPES.individualPro,
+    features: ['1 User', '25 GB Storage', '500K AI Tokens / Month', ...sharedPlanFeatures],
+  },
+  {
+    audience: 'Law Firm',
+    name: 'Starter',
+    color: 'green',
+    monthly: 'PKR 15,000',
+    yearly: 'PKR 150,000',
+    route: '/signup/law-firm',
+    button: 'Book Demo',
+    workspace: ACCOUNT_TYPES.lawFirmBasic,
+    features: ['Up to 5 Users', '100 GB Storage', '1M AI Tokens / Month', ...sharedPlanFeatures],
+  },
+  {
+    audience: 'Law Firm',
+    name: 'Growth',
+    color: 'purple',
+    monthly: 'PKR 30,000',
+    yearly: 'PKR 300,000',
+    route: '/signup/law-firm',
+    button: 'Book Demo',
+    workspace: ACCOUNT_TYPES.lawFirmPro,
+    features: ['Up to 20 Users', '500 GB Storage', '5M AI Tokens / Month', ...sharedPlanFeatures],
+  },
+  {
+    audience: 'Law Firm',
+    name: 'Enterprise',
+    color: 'orange',
+    monthly: 'Custom Pricing',
+    yearly: 'Custom Pricing',
+    route: '/website/contact',
+    button: 'Contact Sales',
+    workspace: ACCOUNT_TYPES.enterprise,
+    features: ['Custom Users', 'Custom Storage', 'Custom AI Tokens / Month', ...sharedPlanFeatures],
+  },
+]
+
+function getPriceNumber(price) {
+  return price === 'Custom Pricing' ? 'custom' : Number(price.replace(/[^\d]/g, ''))
+}
+
+function selectPlan(plan, billingCycle = 'monthly', shouldNavigate = true) {
+  const isEnterprise = plan.name === 'Enterprise'
+  const selectedCycle = isEnterprise ? 'enterprise' : billingCycle
+  const selectedPrice = selectedCycle === 'yearly' ? plan.yearly : plan.monthly
+
+  saveSubscriptionPayload({
+    account_type: plan.workspace,
+    plan_type: plan.workspace,
+    billing_cycle: selectedCycle,
+    selected_price: getPriceNumber(selectedPrice),
+    subscription_period: selectedCycle === 'yearly' ? 'year' : selectedCycle === 'enterprise' ? 'custom' : 'month',
+    payment_status: isEnterprise ? 'sales_requested' : 'paid',
+    subscription_status: isEnterprise ? 'Sales Review' : 'Active',
+  })
+  if (shouldNavigate) {
+    window.location.assign(plan.route)
+  }
+}
+
 function UpgradePlan() {
+  const [billingCycle, setBillingCycle] = useState('monthly')
+  const [salesModal, setSalesModal] = useState(null)
+  const [salesSubmitted, setSalesSubmitted] = useState(false)
+  const location = useLocation()
+  const isPublicPricing = location.pathname === '/pricing'
+  const closeSalesModal = () => {
+    setSalesModal(null)
+    setSalesSubmitted(false)
+  }
+  const submitSalesForm = (event) => {
+    event.preventDefault()
+    setSalesSubmitted(true)
+  }
+  const handlePlanClick = (plan) => {
+    if (plan.audience === 'Law Firm') {
+      selectPlan(plan, billingCycle, false)
+      setSalesModal(plan.name)
+      return
+    }
+
+    selectPlan(plan, billingCycle)
+  }
+
   return (
-    <section className="add-case-page upgrade-plan-page" aria-label="Upgrade plan workspace">
-      <header className="add-case-header">
-        <div>
-          <Link className="add-case-back" to="/settings"><ArrowLeft size={14} />Back to Settings</Link>
-          <h1>Upgrade Plan</h1>
-          <p>Choose more storage, users, and AI capacity for your workspace.</p>
-        </div>
-        <div className="add-case-header-actions">
-          <Link className="secondary-button" to="/settings">Cancel</Link>
-          <button className="primary-button" type="button">Continue <ArrowRight size={16} /></button>
-        </div>
-      </header>
-
-      <section className="upgrade-current-card" aria-label="Current subscription">
-        <ContentCard title="Current Workspace" description="Your active subscription.">
-          <div className="workspace-access-summary">
-            <div><span>Workspace</span><strong>{currentWorkspace.workspaceName}</strong></div>
-            <div><span>Type</span><strong>{isFirmWorkspace() ? 'Law Firm' : 'Individual Lawyer'}</strong></div>
-            <div><span>Current Plan</span><strong>{currentWorkspace.plan}</strong></div>
-            <div><span>Status</span><strong>Active</strong></div>
+    <section className={`pricing-page ${isPublicPricing ? 'is-public' : 'is-inside-app'}`} aria-label="Legal World pricing">
+      {isPublicPricing ? (
+        <header className="pricing-nav">
+          <Link aria-label="Go to Legal World homepage" className="pricing-brand" to="/">
+            <img src="/legal-world-logo.jpg" alt="Legal World" />
+            <div>
+              <strong>LEGAL WORLD</strong>
+              <span>AI Powered Legal Operating System</span>
+            </div>
+          </Link>
+          <nav>
+            <a href="#plans">Product</a>
+            <a href="#plans">Features</a>
+            <a className="is-active" href="#plans">Pricing</a>
+            <a href="#support">Resources</a>
+            <a href="#support">About Us</a>
+          </nav>
+          <div className="pricing-nav-actions">
+            <span><ShieldCheck size={17} />Secure. Trusted. Built for Legal Professionals.</span>
+            <Link to="/login">Sign In</Link>
           </div>
-        </ContentCard>
-      </section>
+        </header>
+      ) : (
+        <header className="add-case-header">
+          <div>
+            <Link className="add-case-back" to="/settings"><ArrowLeft size={14} />Back to Settings</Link>
+            <h1>Upgrade Plan</h1>
+            <p>Choose more storage, users, and AI capacity for your workspace.</p>
+          </div>
+          <div className="add-case-header-actions">
+            <WatchGuide moduleKey="UpgradePlan" />
+            <Link className="secondary-button" to="/settings">Cancel</Link>
+          </div>
+        </header>
+      )}
 
-      <section className="upgrade-plan-grid" aria-label="Available plans">
-        {plans.map(([name, detail, users, storage, tokens, price], index) => (
-          <article className={`upgrade-plan-card ${index === 1 ? 'is-featured' : ''}`} key={name}>
-            <div className="upgrade-plan-head">
-              <BadgeCheck size={22} />
-              <div>
-                <h2>{name}</h2>
-                <p>{detail}</p>
+      <div className="pricing-container">
+        <section className="pricing-hero">
+          <h1>Choose the Right Plan for Your Legal Practice</h1>
+          <p>Start with a 7-day free trial. Cancel anytime.</p>
+          <div className="pricing-toggle" aria-label="Billing cycle">
+            <button className={billingCycle === 'monthly' ? 'is-active' : ''} onClick={() => setBillingCycle('monthly')} type="button">Monthly</button>
+            <button className={billingCycle === 'yearly' ? 'is-active' : ''} onClick={() => setBillingCycle('yearly')} type="button">Yearly</button>
+            <span>Save 20%</span>
+            <small><ArrowLeft size={14} />Save more with yearly billing</small>
+          </div>
+        </section>
+
+        <section className="pricing-plan-grid" id="plans" aria-label="Packages">
+          {plans.map((plan) => {
+            const price = billingCycle === 'monthly' ? plan.monthly : plan.yearly
+
+            return (
+              <article className={`pricing-plan-card is-${plan.color} ${plan.popular ? 'is-popular' : ''}`} key={plan.name}>
+                {plan.popular && <div className="pricing-popular"><BadgeCheck size={14} />MOST POPULAR</div>}
+                <div className="pricing-plan-icon">
+                  {plan.name === 'Enterprise' ? <Crown size={28} /> : plan.audience === 'Law Firm' ? <UsersRound size={28} /> : <UserRound size={28} />}
+                </div>
+                <span>{plan.audience}</span>
+                <h2>{plan.name}</h2>
+                <strong>{price}<small>{price === 'Custom Pricing' ? '' : billingCycle === 'monthly' ? ' /month' : ' /year'}</small></strong>
+                {price !== 'Custom Pricing' && <em>{billingCycle === 'monthly' ? plan.yearly : plan.monthly}{billingCycle === 'monthly' ? ' /year' : ' /month'}</em>}
+                <ul>
+                  {plan.features.map((feature) => (
+                    <li key={feature}><Check size={16} />{feature}</li>
+                  ))}
+                </ul>
+                <button className={plan.name === 'Enterprise' ? 'pricing-outline-button' : 'pricing-select-button'} onClick={() => handlePlanClick(plan)} type="button">
+                  {plan.button}
+                </button>
+              </article>
+            )
+          })}
+        </section>
+
+        <section className="pricing-trust-bar" id="support">
+          <div><ShieldCheck size={30} /><strong>Trusted by 2,000+ Lawyers</strong><span>Across Pakistan</span></div>
+          <div><Lock size={30} /><strong>Bank Level Security</strong><span>Your data is encrypted and 100% secure</span></div>
+          <div><CalendarDays size={30} /><strong>7-Day Free Trial</strong><span>Try all features. Cancel anytime.</span></div>
+          <div><MonitorSmartphone size={30} /><strong>Access Anywhere</strong><span>Web, iOS & Android</span></div>
+          <div><Headphones size={30} /><strong>Need Help Choosing?</strong><span>Talk to Sales <ArrowRight size={14} /></span></div>
+        </section>
+
+        {!isPublicPricing && (
+          <section className="pricing-inline-actions">
+            <Link className="secondary-button" to="/settings">Cancel</Link>
+            <Link className="primary-button" to="/pricing">Open Full Pricing <ArrowRight size={16} /></Link>
+          </section>
+        )}
+      </div>
+      {salesModal && (
+        <div className="pricing-sales-modal" role="dialog" aria-modal="true" aria-labelledby="pricing-sales-title">
+          <div className="pricing-sales-panel">
+            <button aria-label="Close Contact Sales" className="pricing-sales-close" onClick={closeSalesModal} type="button"><X size={18} /></button>
+            {salesSubmitted ? (
+              <div className="pricing-sales-success">
+                <BadgeCheck size={42} />
+                <h3>Thank you. Our sales team will contact you soon.</h3>
+                <button className="pricing-select-button" onClick={closeSalesModal} type="button">Close</button>
               </div>
-            </div>
-            <div className="upgrade-plan-price">{price}</div>
-            <div className="upgrade-plan-features">
-              <div><Users size={17} /><span>{users}</span></div>
-              <div><Database size={17} /><span>{storage}</span></div>
-              <div><Bot size={17} /><span>{tokens}</span></div>
-              <div><ShieldCheck size={17} /><span>Tenant isolation</span></div>
-              <div><Landmark size={17} /><span>Pakistan legal workspace</span></div>
-            </div>
-            <button className={index === 1 ? 'primary-button' : 'secondary-button'} type="button">
-              {price === 'Contact sales' ? 'Contact Sales' : 'Select Plan'}
-            </button>
-          </article>
-        ))}
-      </section>
+            ) : (
+              <>
+                <h3 id="pricing-sales-title">Contact Sales</h3>
+                <p>{salesModal === 'Enterprise' ? 'Tell us about your enterprise requirements.' : `Book a demo for Law Firm ${salesModal}.`}</p>
+                <form className="pricing-sales-form" onSubmit={submitSalesForm}>
+                  <label><span>Full Name</span><input required /></label>
+                  <label><span>Email Address</span><input type="email" required /></label>
+                  <label><span>Phone Number</span><input required /></label>
+                  <label><span>Organization / Law Firm Name</span><input required /></label>
+                  <label><span>Role / Designation</span><input /></label>
+                  <label><span>Number of Users</span><input /></label>
+                  <label><span>Required Storage</span><input /></label>
+                  <label><span>Estimated AI Usage / Tokens</span><input /></label>
+                  <label className="is-wide"><span>Message / Requirements</span><textarea rows="4" /></label>
+                  <button className="pricing-select-button is-wide" type="submit">Submit</button>
+                </form>
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </section>
   )
 }

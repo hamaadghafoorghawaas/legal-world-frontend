@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import WatchGuide from '../components/WatchGuide'
 
 const sections = [
   ['identity', 'Identity & KYC', FileCheck2, 'In progress'],
@@ -149,6 +150,9 @@ function AddClient() {
           <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, '/clients')} to="/clients"><ArrowLeft size={14} />Back to Clients</Link>
           <h1>Add New Client</h1>
           <p>Create a client profile and link it with cases, billing, documents, and portal access.</p>
+        </div>
+        <div className="add-case-header-actions">
+          <WatchGuide moduleKey="AddClient" />
         </div>
       </header>
 

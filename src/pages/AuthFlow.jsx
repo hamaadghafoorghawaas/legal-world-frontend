@@ -1,57 +1,841 @@
-import { ArrowLeft, Building2, ShieldCheck, UserRound } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import {
+  ArrowRight,
+  Building2,
+  CalendarDays,
+  CheckCircle2,
+  CreditCard,
+  Crown,
+  Eye,
+  EyeOff,
+  Headphones,
+  Lock,
+  Mail,
+  MonitorSmartphone,
+  Phone,
+  ShieldCheck,
+  UserRound,
+  UsersRound,
+} from 'lucide-react'
 import { Link } from 'react-router-dom'
-import ContentCard from '../components/ContentCard'
+import { ACCOUNT_TYPES, saveSubscriptionPayload, setCurrentWorkspace } from '../data/workspaceAccess'
 
-const authCopy = {
-  '/login': ['Login', 'Access your Legal World workspace.', 'Sign In'],
-  '/signup/individual': ['Individual Lawyer Signup', 'Create a personal legal workspace.', 'Create Individual Account'],
-  '/signup/law-firm': ['Law Firm Signup', 'Register a firm workspace with users and permissions.', 'Create Law Firm'],
-  '/super-admin/login': ['Super Admin Login', 'Access platform administration securely.', 'Open Super Admin'],
+const trustFaces = ['AK', 'SM', 'OR', 'HN', 'BK']
+const authSeoBaseUrl = 'https://legalworld.ai'
+const authSeoLogoUrl = `${authSeoBaseUrl}/legal-world-logo.jpg`
+
+function upsertAuthMeta(attribute, key, content) {
+  if (typeof document === 'undefined') return
+
+  let element = document.head.querySelector(`meta[${attribute}="${key}"]`)
+
+  if (!element) {
+    element = document.createElement('meta')
+    element.setAttribute(attribute, key)
+    document.head.appendChild(element)
+  }
+
+  element.setAttribute('content', content)
+}
+
+function upsertAuthCanonical(href) {
+  if (typeof document === 'undefined') return
+
+  let element = document.head.querySelector('link[rel="canonical"]')
+
+  if (!element) {
+    element = document.createElement('link')
+    element.setAttribute('rel', 'canonical')
+    document.head.appendChild(element)
+  }
+
+  element.setAttribute('href', href)
+}
+
+function updateAuthSeo({ title, description, path, noIndex = true }) {
+  if (typeof document === 'undefined') return
+
+  const canonicalUrl = `${authSeoBaseUrl}${path}`
+
+  document.title = title
+  upsertAuthMeta('name', 'description', description)
+  upsertAuthMeta('name', 'robots', noIndex ? 'noindex, follow' : 'index, follow')
+  upsertAuthMeta('property', 'og:site_name', 'Legal World')
+  upsertAuthMeta('property', 'og:type', 'website')
+  upsertAuthMeta('property', 'og:title', title)
+  upsertAuthMeta('property', 'og:description', description)
+  upsertAuthMeta('property', 'og:url', canonicalUrl)
+  upsertAuthMeta('property', 'og:image', authSeoLogoUrl)
+  upsertAuthMeta('name', 'twitter:card', 'summary_large_image')
+  upsertAuthMeta('name', 'twitter:title', title)
+  upsertAuthMeta('name', 'twitter:description', description)
+  upsertAuthMeta('name', 'twitter:image', authSeoLogoUrl)
+  upsertAuthCanonical(canonicalUrl)
+}
+
+const signupPlans = {
+  individual: [
+    {
+      id: 'individual_basic',
+      accountType: ACCOUNT_TYPES.individualBasic,
+      workspaceType: 'individual_basic',
+      name: 'Basic',
+      audience: 'Individual Lawyer',
+      price: 'PKR 1,500 / Month',
+      monthlyPrice: 1500,
+      yearlyPrice: 15000,
+      users: '1 User',
+      storage: '5 GB Storage',
+      tokens: '100K AI Tokens / Month',
+      userLimit: 1,
+      storageLimit: '5GB',
+      aiTokenLimit: '100K',
+    },
+    {
+      id: 'individual_pro',
+      accountType: ACCOUNT_TYPES.individualPro,
+      workspaceType: 'individual_pro',
+      name: 'Pro',
+      audience: 'Individual Lawyer',
+      price: 'PKR 3,000 / Month',
+      monthlyPrice: 3000,
+      yearlyPrice: 30000,
+      users: '1 User',
+      storage: '25 GB Storage',
+      tokens: '500K AI Tokens / Month',
+      userLimit: 1,
+      storageLimit: '25GB',
+      aiTokenLimit: '500K',
+    },
+  ],
+  lawFirm: [
+    {
+      id: 'law_firm_starter',
+      accountType: ACCOUNT_TYPES.lawFirmBasic,
+      workspaceType: 'law_firm_starter',
+      name: 'Starter',
+      audience: 'Law Firm',
+      price: 'PKR 15,000 / Month',
+      monthlyPrice: 15000,
+      yearlyPrice: 150000,
+      users: 'Up to 5 Users',
+      storage: '100 GB Storage',
+      tokens: '1M AI Tokens / Month',
+      userLimit: 5,
+      storageLimit: '100GB',
+      aiTokenLimit: '1M',
+    },
+    {
+      id: 'law_firm_growth',
+      accountType: ACCOUNT_TYPES.lawFirmPro,
+      workspaceType: 'law_firm_growth',
+      name: 'Growth',
+      audience: 'Law Firm',
+      price: 'PKR 30,000 / Month',
+      monthlyPrice: 30000,
+      yearlyPrice: 300000,
+      users: 'Up to 20 Users',
+      storage: '500 GB Storage',
+      tokens: '5M AI Tokens / Month',
+      userLimit: 20,
+      storageLimit: '500GB',
+      aiTokenLimit: '5M',
+    },
+    {
+      id: 'enterprise',
+      accountType: ACCOUNT_TYPES.enterprise,
+      workspaceType: 'enterprise',
+      name: 'Enterprise',
+      audience: 'Law Firm',
+      price: 'Custom Pricing',
+      monthlyPrice: null,
+      yearlyPrice: null,
+      users: 'Custom Users',
+      storage: 'Custom Storage',
+      tokens: 'Custom AI Tokens / Month',
+      userLimit: 'custom',
+      storageLimit: 'custom',
+      aiTokenLimit: 'custom',
+      enterprise: true,
+    },
+  ],
+}
+
+const allSignupPlans = [...signupPlans.individual, ...signupPlans.lawFirm]
+
+const includedBenefits = [
+  'AI Powered Legal Research',
+  'Document Drafting & Review',
+  'Case Management',
+  'Legal Templates & Forms',
+  'Analytics & Insights',
+  'Secure Cloud Storage',
+  'Email & Chat Support',
+]
+
+const whyLegalWorld = [
+  ['Built for Legal Professionals', UserRound],
+  ['AI-Powered Workflows', ShieldCheck],
+  ['Bank-Level Security', Lock],
+  ['Trusted by Lawyers', CheckCircle2],
+  ['Customer Support', Headphones],
+]
+
+const billingCycles = {
+  monthly: 'monthly',
+  yearly: 'yearly',
+}
+
+function formatPrice(amount, billingCycle) {
+  if (!amount) return 'Custom Pricing'
+
+  const period = billingCycle === billingCycles.yearly ? 'Year' : 'Month'
+  return `PKR ${amount.toLocaleString()} / ${period}`
+}
+
+function getSelectedPrice(plan, billingCycle) {
+  if (plan.enterprise) return null
+
+  return billingCycle === billingCycles.yearly ? plan.yearlyPrice : plan.monthlyPrice
+}
+
+function getDisplayPrice(plan, billingCycle) {
+  return plan.enterprise ? plan.price : formatPrice(getSelectedPrice(plan, billingCycle), billingCycle)
+}
+
+function getBillingLabel(billingCycle) {
+  return billingCycle === billingCycles.yearly ? 'Yearly Billing' : 'Monthly Billing'
+}
+
+function getSubscriptionPeriod(billingCycle) {
+  return billingCycle === billingCycles.yearly ? 'year' : 'month'
+}
+
+function createWorkspacePayload(selectedWorkspace, selectedPlan, billingCycle) {
+  return {
+    user_type: selectedWorkspace === 'lawFirm' ? 'Law Firm' : 'Individual Lawyer',
+    account_type: selectedPlan.accountType,
+    plan_type: selectedPlan.accountType,
+    billing_cycle: selectedPlan.enterprise ? 'enterprise' : billingCycle,
+    selected_price: selectedPlan.enterprise ? 'custom' : getSelectedPrice(selectedPlan, billingCycle),
+    subscription_period: selectedPlan.enterprise ? 'custom' : getSubscriptionPeriod(billingCycle),
+    user_limit: selectedPlan.userLimit,
+    storage_limit: selectedPlan.storageLimit,
+    ai_token_limit: selectedPlan.aiTokenLimit,
+    workspace_id: `ws_${selectedPlan.workspaceType}_${Date.now()}`,
+    payment_status: selectedPlan.enterprise ? 'sales_requested' : 'payment_pending',
+    subscription_status: selectedPlan.enterprise ? 'sales_review' : 'trial_active',
+    package_features: [selectedPlan.users, selectedPlan.storage, selectedPlan.tokens, ...includedBenefits],
+  }
+}
+
+function setWorkspaceAndEnter(workspaceKey, target = '/dashboard', shouldWriteWorkspace = true) {
+  if (shouldWriteWorkspace) {
+    setCurrentWorkspace(workspaceKey)
+  }
+
+  window.location.assign(target)
+}
+
+function BrandBlock() {
+  return (
+    <Link className="auth-brand" to="/" aria-label="Go to Legal World homepage">
+      <img src="/legal-world-logo.jpg" alt="Legal World" />
+      <div>
+        <strong>LEGAL WORLD</strong>
+        <span>AI Powered Legal Operating System</span>
+      </div>
+    </Link>
+  )
+}
+
+function TrustStrip() {
+  return (
+    <div className="auth-trust">
+      <div className="auth-trust-line" />
+      <span>Trusted by 2,000+ Lawyers Across Pakistan</span>
+      <div className="auth-trust-line" />
+      <div className="auth-avatar-row">
+        {trustFaces.map((face) => <span key={face}>{face}</span>)}
+        <strong>+2K</strong>
+      </div>
+    </div>
+  )
+}
+
+function AuthBenefits() {
+  const benefits = [
+    [Lock, 'Bank Level Security', 'Your data is encrypted and 100% secure'],
+    [CalendarDays, '7-Day Free Trial', 'Try all features. Cancel anytime.'],
+    [MonitorSmartphone, 'Access Anywhere', 'Web, iOS & Android supported'],
+    [Headphones, 'Dedicated Support', 'Our team is here to help you'],
+  ]
+
+  return (
+    <div className="auth-benefits">
+      {benefits.map(([Icon, title, detail]) => (
+        <div key={title}>
+          <span><Icon size={22} /></span>
+          <strong>{title}</strong>
+          <small>{detail}</small>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function AuthIllustration({ type }) {
+  return (
+    <div className={`auth-illustration ${type === 'signup' ? 'is-signup' : ''}`} aria-hidden="true">
+      <div className="auth-illustration-card">
+        {type === 'signup' ? <UsersRound size={96} /> : <ShieldCheck size={100} />}
+      </div>
+      <div className="auth-illustration-lock"><Lock size={42} /></div>
+      <div className="auth-illustration-id">
+        <UserRound size={22} />
+        <span />
+        <span />
+      </div>
+    </div>
+  )
+}
+
+function WorkspaceSelector({ selectedWorkspace, setSelectedWorkspace }) {
+  return (
+    <div className="auth-workspace-selector" aria-label="Workspace type">
+      <button
+        className={selectedWorkspace === 'individual' ? 'is-active' : ''}
+        onClick={() => setSelectedWorkspace('individual')}
+        type="button"
+      >
+        <span className="auth-workspace-icon"><UserRound size={28} /></span>
+        <span>
+          <strong>Individual Lawyer</strong>
+          <small>For solo practitioners and individual lawyers</small>
+        </span>
+        {selectedWorkspace === 'individual' && <CheckCircle2 className="auth-selected-check" size={20} />}
+      </button>
+      <button
+        className={selectedWorkspace === 'lawFirm' ? 'is-active' : ''}
+        onClick={() => setSelectedWorkspace('lawFirm')}
+        type="button"
+      >
+        <span className="auth-workspace-icon"><UsersRound size={28} /></span>
+        <span>
+          <strong>Law Firm</strong>
+          <small>For law firms and legal teams</small>
+        </span>
+        {selectedWorkspace === 'lawFirm' && <CheckCircle2 className="auth-selected-check" size={20} />}
+      </button>
+    </div>
+  )
+}
+
+function PasswordInput({ placeholder = 'Enter your password', required = false }) {
+  const [visible, setVisible] = useState(false)
+
+  return (
+    <div className="auth-input">
+      <Lock size={18} />
+      <input required={required} type={visible ? 'text' : 'password'} placeholder={placeholder} />
+      <button
+        aria-label={visible ? 'Hide password' : 'Show password'}
+        className="auth-password-toggle"
+        onClick={() => setVisible(!visible)}
+        type="button"
+      >
+        {visible ? <EyeOff size={18} /> : <Eye size={18} />}
+      </button>
+    </div>
+  )
+}
+
+function SignupStepHeader({ step, title, detail }) {
+  return (
+    <div className="auth-section-heading">
+      <span>Step {step}</span>
+      <div>
+        <strong>{title}</strong>
+        {detail && <small>{detail}</small>}
+      </div>
+    </div>
+  )
+}
+
+function StepIndicator() {
+  const steps = ['Account Type', 'Plan', 'Details', 'Payment']
+
+  return (
+    <div className="auth-stepper" aria-label="Signup steps">
+      {steps.map((step, index) => (
+        <div className={index === 0 ? 'is-active' : ''} key={step}>
+          <span>{index + 1}</span>
+          <strong>{step}</strong>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function PlanCard({ billingCycle, plan, selectedPlanId, onSelect }) {
+  const Icon = plan.enterprise ? Crown : plan.audience === 'Law Firm' ? Building2 : ShieldCheck
+
+  return (
+    <button
+      className={`auth-plan-card ${selectedPlanId === plan.id ? 'is-active' : ''}`}
+      onClick={() => onSelect(plan)}
+      type="button"
+    >
+      {selectedPlanId === plan.id && <CheckCircle2 className="auth-plan-check" size={20} />}
+      <span className="auth-plan-icon"><Icon size={21} /></span>
+      <strong>{plan.name}</strong>
+      <em>{getDisplayPrice(plan, billingCycle)}</em>
+      {!plan.enterprise && billingCycle === billingCycles.yearly && <mark>Save 2 months</mark>}
+      <small><CheckCircle2 size={14} />{plan.users}</small>
+      <small><CheckCircle2 size={14} />{plan.storage}</small>
+      <small><CheckCircle2 size={14} />{plan.enterprise ? 'Custom AI Tokens' : plan.tokens}</small>
+    </button>
+  )
+}
+
+function BillingCycleSelector({ billingCycle, setBillingCycle }) {
+  return (
+    <div className="auth-flow-section auth-billing-options">
+      <SignupStepHeader step="2" title="Billing Options" detail="Choose monthly or yearly payment" />
+      <div className="auth-billing-toggle" role="group" aria-label="Billing Options">
+        <button
+          className={billingCycle === billingCycles.monthly ? 'is-active' : ''}
+          onClick={() => setBillingCycle(billingCycles.monthly)}
+          type="button"
+        >
+          Monthly
+        </button>
+        <button
+          className={billingCycle === billingCycles.yearly ? 'is-active' : ''}
+          onClick={() => setBillingCycle(billingCycles.yearly)}
+          type="button"
+        >
+          Yearly <span>Save 2 months</span>
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function PlanSelector({ billingCycle, selectedPlanId, onSelectPlan }) {
+  const individualPlans = allSignupPlans.filter((plan) => plan.audience === 'Individual Lawyer')
+  const firmPlans = allSignupPlans.filter((plan) => plan.audience === 'Law Firm')
+
+  return (
+    <div className="auth-flow-section">
+      <SignupStepHeader step="2" title="Select Your Plan" detail="Choose the plan that best fits your needs" />
+      <div className="auth-plan-group">
+        <span>Individual Lawyer Plans</span>
+        <div className="auth-plan-grid is-individual">
+          {individualPlans.map((plan) => <PlanCard billingCycle={billingCycle} key={plan.id} onSelect={onSelectPlan} plan={plan} selectedPlanId={selectedPlanId} />)}
+        </div>
+      </div>
+      <div className="auth-plan-group">
+        <span>Law Firm Plans</span>
+        <div className="auth-plan-grid is-firm">
+          {firmPlans.map((plan) => <PlanCard billingCycle={billingCycle} key={plan.id} onSelect={onSelectPlan} plan={plan} selectedPlanId={selectedPlanId} />)}
+        </div>
+      </div>
+      <p className="auth-plan-note">All plans include 7-day free trial | Cancel anytime | No long term commitment</p>
+    </div>
+  )
+}
+
+function PlanSummary({ billingCycle, plan }) {
+  return (
+    <div className="auth-plan-summary">
+      <div>
+        <span>Selected Plan</span>
+        <strong>{plan.audience} - {plan.name}</strong>
+      </div>
+      <div>
+        <span>{plan.enterprise ? 'Custom Pricing' : getBillingLabel(billingCycle)}</span>
+        <strong>{getDisplayPrice(plan, billingCycle)}</strong>
+        {!plan.enterprise && billingCycle === billingCycles.yearly && <em>Save 2 months</em>}
+      </div>
+      <div>
+        <span>Limits</span>
+        <strong>{plan.users} / {plan.storage} / {plan.tokens}</strong>
+      </div>
+    </div>
+  )
+}
+
+function SignupSummarySidebar({ billingCycle, selectedWorkspace, selectedPlan, onEdit }) {
+  return (
+    <aside className="auth-summary-sidebar" aria-label="Signup summary">
+      <StepIndicator />
+      <div className="auth-summary-card">
+        <div className="auth-summary-card-head">
+          <strong>Your Selection</strong>
+          <button onClick={onEdit} type="button">Edit</button>
+        </div>
+        <div className="auth-summary-block">
+          <span>Account Type</span>
+          <strong><UserRound size={22} />{selectedWorkspace === 'lawFirm' ? 'Law Firm' : 'Individual Lawyer'}</strong>
+        </div>
+        <div className="auth-summary-block">
+          <span>Plan</span>
+          <strong><ShieldCheck size={22} />{selectedPlan.name}</strong>
+          <small>{getDisplayPrice(selectedPlan, billingCycle)}</small>
+          <ul>
+            <li><CheckCircle2 size={16} />{selectedPlan.users}</li>
+            <li><CheckCircle2 size={16} />{selectedPlan.storage}</li>
+            <li><CheckCircle2 size={16} />{selectedPlan.tokens}</li>
+          </ul>
+        </div>
+        <div className="auth-billing-box">
+          <span>{selectedPlan.enterprise ? 'Custom Pricing' : getBillingLabel(billingCycle)}</span>
+          <CalendarDays size={16} />
+          {selectedPlan.enterprise ? (
+            <strong>Custom pricing<br /><em>Our sales team will contact you.</em></strong>
+          ) : (
+            <strong>7-day free trial<br /><em>Then {getDisplayPrice(selectedPlan, billingCycle)}</em>{billingCycle === billingCycles.yearly && <small>Save 2 months</small>}</strong>
+          )}
+        </div>
+      </div>
+      <div className="auth-summary-card">
+        <strong>What&apos;s Included</strong>
+        <ul className="auth-summary-list">
+          {includedBenefits.map((benefit) => <li key={benefit}><CheckCircle2 size={15} />{benefit}</li>)}
+        </ul>
+      </div>
+      <div className="auth-summary-card">
+        <strong>Why Legal World?</strong>
+        <ul className="auth-summary-list is-icons">
+          {whyLegalWorld.map(([benefit, Icon]) => <li key={benefit}><Icon size={17} />{benefit}</li>)}
+        </ul>
+      </div>
+      <div className="auth-summary-card">
+        <strong>Need Help?</strong>
+        <p>Our support team is here to help you get started.</p>
+        <ul className="auth-summary-list">
+          <li><Mail size={15} /><a href="mailto:support@legalworld.ai">support@legalworld.ai</a></li>
+          <li><Phone size={15} />+92 301 9775260</li>
+          <li><CalendarDays size={15} />Mon - Fri: 9:00 AM - 6:00 PM PKT</li>
+        </ul>
+      </div>
+      <div className="auth-summary-card is-secure">
+        <ShieldCheck size={38} />
+        <div>
+          <strong>Trusted & Secure</strong>
+          <p>256-bit SSL encryption<br />PCI DSS compliant</p>
+        </div>
+      </div>
+    </aside>
+  )
+}
+
+function SigninSummaryPanel({ selectedWorkspace }) {
+  return (
+    <aside className="auth-login-side" aria-label="Sign in support">
+      <AuthIllustration type="login" />
+      <div className="auth-summary-card">
+        <strong>Your Workspace</strong>
+        <div className="auth-summary-block">
+          <span>Account Type</span>
+          <strong><UserRound size={22} />{selectedWorkspace === 'lawFirm' ? 'Law Firm' : 'Individual Lawyer'}</strong>
+        </div>
+        <ul className="auth-summary-list is-icons">
+          <li><ShieldCheck size={17} />Secure workspace access</li>
+          <li><Lock size={17} />Role-based data protection</li>
+          <li><CheckCircle2 size={17} />Continue where you left off</li>
+        </ul>
+      </div>
+      <div className="auth-summary-card is-secure">
+        <ShieldCheck size={38} />
+        <div>
+          <strong>Trusted & Secure</strong>
+          <p>256-bit SSL encryption<br />Protected Legal World login</p>
+        </div>
+      </div>
+    </aside>
+  )
+}
+
+function PaymentFields({ billingCycle, plan }) {
+  return (
+    <div className="auth-flow-section">
+      <div className="auth-payment-heading">
+        <SignupStepHeader step="4" title="Payment Information" detail="Secure payment via debit / credit card" />
+        <div className="auth-payment-secure"><ShieldCheck size={22} /><span><strong>Secure encrypted payment</strong><small>Your payment information is safe with us.</small></span></div>
+      </div>
+      <PlanSummary billingCycle={billingCycle} plan={plan} />
+      <div className="auth-payment-method"><CreditCard size={18} />Debit / Credit Card</div>
+      <div className="auth-two-col">
+        <label><span>Cardholder Name</span><div className="auth-input"><CreditCard size={18} /><input placeholder="Enter cardholder name" /></div></label>
+        <label className="auth-wide"><span>Card Number</span><div className="auth-input auth-card-number"><CreditCard size={18} /><input inputMode="numeric" placeholder="1234 1234 1234 1234" /><span className="auth-card-logos"><b>VISA</b><b>MC</b><b>AMEX</b></span></div></label>
+        <label><span>Expiry Date</span><div className="auth-input"><CalendarDays size={18} /><input placeholder="MM / YY" /></div></label>
+        <label><span>CVV</span><div className="auth-input"><Lock size={18} /><input inputMode="numeric" placeholder="123" /></div></label>
+        <label><span>Billing Email</span><div className="auth-input"><Mail size={18} /><input type="email" placeholder="Enter billing email" /></div></label>
+        <label><span>Billing Phone</span><div className="auth-input"><Phone size={18} /><input placeholder="03XX XXXXXXX" /></div></label>
+        <label className="auth-wide"><span>Billing Address</span><div className="auth-input"><Building2 size={18} /><input placeholder="Enter billing address" /></div></label>
+      </div>
+    </div>
+  )
+}
+
+function EnterpriseFields({ submitted, onBack }) {
+  if (submitted) {
+    return (
+      <div className="auth-enterprise-success">
+        <ShieldCheck size={30} />
+        <strong>Thank you. Our sales team will contact you soon.</strong>
+        <button className="auth-secondary-action" onClick={onBack} type="button">Continue Editing</button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="auth-flow-section">
+      <SignupStepHeader step="4" title="Contact Sales" detail="Share your Enterprise requirements" />
+      <div className="auth-two-col">
+        <label><span>Full Name</span><div className="auth-input"><UserRound size={18} /><input placeholder="Enter your full name" /></div></label>
+        <label><span>Email Address</span><div className="auth-input"><Mail size={18} /><input type="email" placeholder="Enter your email address" /></div></label>
+        <label><span>Phone Number</span><div className="auth-input"><Phone size={18} /><input placeholder="03XX XXXXXXX" /></div></label>
+        <label><span>Organization / Law Firm Name</span><div className="auth-input"><Building2 size={18} /><input placeholder="Enter organization name" /></div></label>
+        <label><span>Number of Users</span><div className="auth-input"><UsersRound size={18} /><input placeholder="Estimated users" /></div></label>
+        <label><span>Required Storage</span><div className="auth-input"><Lock size={18} /><input placeholder="Required storage" /></div></label>
+        <label><span>Estimated AI Usage</span><div className="auth-input"><ShieldCheck size={18} /><input placeholder="Estimated AI usage" /></div></label>
+        <label className="auth-wide"><span>Message / Requirements</span><textarea placeholder="Tell us about your requirements" /></label>
+      </div>
+    </div>
+  )
 }
 
 function AuthFlow({ mode = '/login' }) {
-  const [title, description, action] = authCopy[mode] || authCopy['/login']
-  const isFirm = mode === '/signup/law-firm'
+  const isLogin = mode === '/login'
   const isAdmin = mode === '/super-admin/login'
+  const defaultWorkspace = mode === '/signup/law-firm' ? 'lawFirm' : 'individual'
+  const [selectedWorkspace, setSelectedWorkspace] = useState(defaultWorkspace)
+  const [selectedPlanId, setSelectedPlanId] = useState(signupPlans[defaultWorkspace][0].id)
+  const [billingCycle, setBillingCycle] = useState(billingCycles.monthly)
+  const [enterpriseSubmitted, setEnterpriseSubmitted] = useState(false)
+  const selectedPlan = signupPlans[selectedWorkspace].find((plan) => plan.id === selectedPlanId) ?? signupPlans[selectedWorkspace][0]
 
-  return (
-    <section className="add-case-page auth-flow-page" aria-label={`${title} screen`}>
-      <header className="add-case-header">
-        <div>
-          <Link className="add-case-back" to="/dashboard"><ArrowLeft size={14} />Back to Dashboard</Link>
-          <h1>{title}</h1>
-          <p>{description}</p>
-        </div>
-        <div className="add-case-header-actions">
-          <Link className="secondary-button" to="/login">Login</Link>
-          <Link className="primary-button" to={isAdmin ? '/super-admin' : '/dashboard'}>{action}</Link>
-        </div>
-      </header>
+  useEffect(() => {
+    if (isAdmin) {
+      updateAuthSeo({
+        title: 'Super Admin Login | Legal World',
+        description: 'Secure Legal World super admin login for authorized platform administrators.',
+        path: '/super-admin/login',
+      })
+      return
+    }
 
-      <section className="auth-flow-grid">
-        <ContentCard title="Account Details" description="Required fields are marked.">
-          <form className="settings-form-grid" onSubmit={(event) => event.preventDefault()}>
-            <label><span>Email *</span><input type="email" placeholder="name@example.com" /></label>
-            <label><span>Password *</span><input type="password" placeholder="Enter password" /></label>
-            {mode !== '/login' && <label><span>Full Name *</span><input placeholder="Adv. Ahmad Khan" /></label>}
-            {isFirm && <label><span>Law Firm Name *</span><input placeholder="Ahmad & Associates" /></label>}
-            {isAdmin && <label><span>Security Code *</span><input placeholder="Admin verification code" /></label>}
-            <div className="settings-footer">
-              <Link className="primary-button" to={isAdmin ? '/super-admin' : '/dashboard'}>{action}</Link>
+    updateAuthSeo({
+      title: isLogin ? 'Sign In | Legal World' : 'Create Your Account | Legal World',
+      description: isLogin
+        ? "Sign in to Legal World, Pakistan's AI powered legal operating system for lawyers and law firms."
+        : 'Create your Legal World account, choose a lawyer or law firm plan, and start your secure AI legal workspace.',
+      path: isLogin ? '/login' : mode,
+    })
+  }, [isAdmin, isLogin, mode])
+
+  const changeWorkspace = (workspace) => {
+    setSelectedWorkspace(workspace)
+    setSelectedPlanId(signupPlans[workspace][0].id)
+    setEnterpriseSubmitted(false)
+  }
+  const selectPlan = (plan) => {
+    setSelectedPlanId(plan.id)
+    setSelectedWorkspace(plan.audience === 'Law Firm' ? 'lawFirm' : 'individual')
+    setEnterpriseSubmitted(false)
+  }
+  const submitSignup = (event) => {
+    event.preventDefault()
+    const workspacePayload = createWorkspacePayload(selectedWorkspace, selectedPlan, billingCycle)
+    window.localStorage.setItem('legal-world-signup-workspace', JSON.stringify(workspacePayload))
+    saveSubscriptionPayload(workspacePayload)
+
+    // Future payment gateway integration: tokenize card data here, then create subscription and workspace through the backend API.
+    if (selectedPlan.enterprise) {
+      setEnterpriseSubmitted(true)
+      return
+    }
+
+    setWorkspaceAndEnter(selectedPlan.accountType, '/dashboard', false)
+  }
+
+  if (isAdmin) {
+    return (
+      <section className="auth-suite-page" aria-label="Super Admin Login">
+        <div className="auth-shell single">
+          <article className="auth-card">
+            <header className="auth-card-header">
+              <BrandBlock />
+              <Link to="/login">Sign In</Link>
+            </header>
+            <div className="auth-form-zone">
+              <h1>Super Admin Login</h1>
+              <p>Access platform administration securely.</p>
+              <form onSubmit={(event) => {
+                event.preventDefault()
+                setCurrentWorkspace(ACCOUNT_TYPES.superAdmin)
+                window.location.assign('/super-admin')
+              }}>
+                <label><span>Email Address</span><div className="auth-input"><Mail size={18} /><input type="email" placeholder="Enter your email address" /></div></label>
+                <label><span>Password</span><PasswordInput placeholder="Enter your password" /></label>
+                <button className="auth-primary" type="submit">Sign In</button>
+              </form>
             </div>
-          </form>
-        </ContentCard>
-
-        <ContentCard title="Workspace Type" description="Choose the correct access model.">
-          <div className="settings-defaults">
-            <div><UserRound size={18} /><span>Individual Lawyer</span><strong>Private tenant</strong></div>
-            <div><Building2 size={18} /><span>Law Firm</span><strong>Firm users and roles</strong></div>
-            <div><ShieldCheck size={18} /><span>Super Admin</span><strong>Platform only</strong></div>
-          </div>
-        </ContentCard>
+          </article>
+        </div>
       </section>
-    </section>
-  )
+    )
+  }
+
+  if (isLogin) {
+    return (
+      <section className="auth-suite-page auth-register-page auth-login-page" aria-label="Sign In">
+        <div className="auth-register-shell">
+          <header className="auth-register-header">
+            <BrandBlock />
+            <p>New to Legal World? <Link to="/signup/individual">Sign Up</Link></p>
+          </header>
+
+          <main className="auth-register-card auth-login-card">
+            <div className="auth-register-main">
+              <div className="auth-register-title">
+                <h1>Welcome Back</h1>
+                <p>Sign in to continue to your account</p>
+              </div>
+
+              <div className="auth-flow-section">
+                <SignupStepHeader step="1" title="Choose Account Type" detail="Select the workspace you want to open" />
+                <WorkspaceSelector selectedWorkspace={selectedWorkspace} setSelectedWorkspace={changeWorkspace} />
+              </div>
+
+              <button className="auth-google auth-login-google" type="button"><span>G</span>Continue with Google</button>
+              <div className="auth-divider"><span />or sign in with email<span /></div>
+
+              <form className="auth-register-form auth-login-form" onSubmit={(event) => {
+                event.preventDefault()
+                setWorkspaceAndEnter(selectedWorkspace)
+              }}>
+                <div className="auth-two-col">
+                  <label><span>Email Address</span><div className="auth-input"><Mail size={18} /><input required type="email" placeholder="Enter your email address" /></div></label>
+                  <label><span>Password</span><PasswordInput required placeholder="Enter your password" /></label>
+                </div>
+
+                <div className="auth-row">
+                  <label className="auth-check"><input defaultChecked type="checkbox" />Remember me</label>
+                  <Link to="/login">Forgot password?</Link>
+                </div>
+
+                <button className="auth-primary auth-register-submit" type="submit">
+                  Sign In <ArrowRight size={17} />
+                </button>
+              </form>
+
+              <div className="auth-secure-note">
+                <ShieldCheck size={24} />
+                <div>
+                  <strong>Your data is 100% secure and encrypted</strong>
+                  <span>We never share your information with anyone.</span>
+                </div>
+              </div>
+
+              <TrustStrip />
+            </div>
+
+            <SigninSummaryPanel selectedWorkspace={selectedWorkspace} />
+          </main>
+
+          <AuthBenefits />
+
+          <footer className="auth-register-footer">
+            <span>&copy; 2026 Legal World. All rights reserved.</span>
+            <nav>
+              <Link to="/website/terms-of-services">Terms of Service</Link>
+              <Link to="/website/privacy-policy">Privacy Policy</Link>
+              <Link to="/website/disclaimer">Disclaimer</Link>
+            </nav>
+          </footer>
+        </div>
+      </section>
+    )
+  }
+
+  if (!isLogin) {
+    return (
+      <section className="auth-suite-page auth-register-page" aria-label="Sign Up">
+        <div className="auth-register-shell">
+          <header className="auth-register-header">
+            <BrandBlock />
+            <p>Already have an account? <Link to="/login">Sign In</Link></p>
+          </header>
+
+          <main className="auth-register-card">
+            <div className="auth-register-main">
+              <div className="auth-register-title">
+                <h1>Create Your Account</h1>
+                <p>Start your 7-day free trial. Cancel anytime.</p>
+              </div>
+
+              <form className="auth-register-form" onSubmit={submitSignup}>
+                <div className="auth-flow-section">
+                  <SignupStepHeader step="1" title="Choose Account Type" detail="Select how you want to use Legal World" />
+                  <WorkspaceSelector selectedWorkspace={selectedWorkspace} setSelectedWorkspace={changeWorkspace} />
+                </div>
+
+                <PlanSelector billingCycle={billingCycle} onSelectPlan={selectPlan} selectedPlanId={selectedPlanId} />
+
+                {!selectedPlan.enterprise && <BillingCycleSelector billingCycle={billingCycle} setBillingCycle={setBillingCycle} />}
+
+                <div className="auth-flow-section">
+                  <SignupStepHeader step="3" title="Account Information" detail="Enter your details to create your account" />
+                  <div className="auth-two-col auth-three-col">
+                    <label><span>Full Name</span><div className="auth-input"><UserRound size={18} /><input required placeholder="Full Name" /></div></label>
+                    <label><span>Email Address</span><div className="auth-input"><Mail size={18} /><input required type="email" placeholder="Email Address" /></div></label>
+                    <label><span>Phone Number</span><div className="auth-input"><Phone size={18} /><input required placeholder="Phone Number" /></div></label>
+                    {selectedWorkspace === 'lawFirm' && <label><span>Law Firm Name</span><div className="auth-input"><Building2 size={18} /><input required placeholder="Law Firm Name" /></div></label>}
+                    {selectedWorkspace === 'lawFirm' && <label><span>Role / Designation</span><div className="auth-input"><UsersRound size={18} /><input required placeholder="Role / Designation" /></div></label>}
+                    <label><span>Password</span><PasswordInput required placeholder="Password" /></label>
+                    <label><span>Confirm Password</span><PasswordInput required placeholder="Confirm Password" /></label>
+                  </div>
+                  <label className="auth-check"><input required type="checkbox" />I agree to the <Link to="/website/terms-of-services">Terms of Service</Link> and <Link to="/website/privacy-policy">Privacy Policy</Link></label>
+                </div>
+
+                {selectedPlan.enterprise ? (
+                  <EnterpriseFields submitted={enterpriseSubmitted} onBack={() => setEnterpriseSubmitted(false)} />
+                ) : (
+                  <PaymentFields billingCycle={billingCycle} plan={selectedPlan} />
+                )}
+
+                {!(selectedPlan.enterprise && enterpriseSubmitted) && (
+                  <>
+                    <button className="auth-primary auth-register-submit" type="submit">
+                      <Lock size={17} />{selectedPlan.enterprise ? 'Submit Sales Request' : 'Start 7-Day Free Trial'}
+                    </button>
+                    {!selectedPlan.enterprise && <p className="auth-trial-note">You won&apos;t be charged until your trial ends. Then {getDisplayPrice(selectedPlan, billingCycle)}.</p>}
+                  </>
+                )}
+              </form>
+            </div>
+
+            <SignupSummarySidebar billingCycle={billingCycle} onEdit={() => window.scrollTo({ top: 0, behavior: 'smooth' })} selectedPlan={selectedPlan} selectedWorkspace={selectedWorkspace} />
+          </main>
+
+          <footer className="auth-register-footer">
+            <span>&copy; 2026 Legal World. All rights reserved.</span>
+            <nav>
+              <Link to="/website/terms-of-services">Terms of Service</Link>
+              <Link to="/website/privacy-policy">Privacy Policy</Link>
+              <a href="/website/refund-policy">Refund Policy</a>
+            </nav>
+          </footer>
+        </div>
+      </section>
+    )
+  }
+
+  return null
 }
 
 export default AuthFlow

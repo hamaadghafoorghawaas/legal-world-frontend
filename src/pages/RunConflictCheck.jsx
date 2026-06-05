@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import WatchGuide from '../components/WatchGuide'
 
 const sections = [
   ['conflict-matter', 'Matter Details', FileText, 'In progress'],
@@ -102,6 +103,9 @@ function RunConflictCheck() {
           <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, '/conflict-check')} to="/conflict-check"><ArrowLeft size={14} />Back to Conflict Check</Link>
           <h1>Run Conflict Check</h1>
           <p>Screen parties before accepting a new client or matter.</p>
+        </div>
+        <div className="add-case-header-actions">
+          <WatchGuide moduleKey="RunConflictCheck" />
         </div>
       </header>
 

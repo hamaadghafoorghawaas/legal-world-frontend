@@ -15,6 +15,7 @@ import {
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge } from '../components/UI'
+import WatchGuide from '../components/WatchGuide'
 
 const configs = {
   invite: {
@@ -116,6 +117,7 @@ function ClientPortalAction({ mode }) {
           <p>{config.intro}</p>
         </div>
         <div className="add-case-header-actions">
+          <WatchGuide moduleKey="ClientPortalAction" />
           <Link className="secondary-button" to="/client-portal">Cancel</Link>
           <button className="primary-button" type="button">{config.primary} <ArrowRight size={16} /></button>
         </div>

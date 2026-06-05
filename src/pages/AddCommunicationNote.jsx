@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import WatchGuide from '../components/WatchGuide'
 
 const sections = [
   ['communication-client', 'Client & Case', 'Link this note to the correct matter.', UsersRound, 'In progress'],
@@ -112,6 +113,7 @@ function AddCommunicationNote() {
           <p>Record a client communication, internal note, instruction, follow-up, or legal strategy note.</p>
         </div>
         <div className="add-case-header-actions">
+          <WatchGuide moduleKey="AddCommunicationNote" />
           <button className="primary-button local-action-flow" form="communication-note-form" type="submit"><Save size={16} />Save Note <ArrowRight size={16} /></button>
         </div>
       </header>

@@ -3,6 +3,7 @@ import { CircleHelp, Loader2 } from 'lucide-react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import Sidebar from '../components/Sidebar'
 import TopBar from '../components/TopBar'
+import { getLimitReachedMessage, isUsageLimitReached } from '../data/workspaceAccess'
 import { appRoutes } from '../routes/appRoutes'
 
 const actionWords = [
@@ -73,6 +74,19 @@ function getActionIntent(element) {
   }
 }
 
+function getUsageLimitKeyForPath(path = '') {
+  if (!path) return null
+
+  const normalizedPath = path.replace(/^\//, '')
+
+  if (normalizedPath.startsWith('documents/upload')) return 'storage'
+  if (normalizedPath.startsWith('team/new')) return 'users'
+  if (normalizedPath.startsWith('cases/new')) return 'cases'
+  if (normalizedPath.startsWith('ask-lex-ai')) return 'aiTokens'
+
+  return null
+}
+
 function hasDirtyForm() {
   return Array.from(document.querySelectorAll('form')).some((form) =>
     Array.from(form.elements).some((field) => {
@@ -94,8 +108,23 @@ function MainLayout() {
   const [pendingAction, setPendingAction] = useState(null)
   const [isActionLoading, setIsActionLoading] = useState(false)
   const [actionToast, setActionToast] = useState(null)
+  const [limitWarning, setLimitWarning] = useState(null)
   const location = useLocation()
   const navigate = useNavigate()
+  const isPublicEntryPage =
+    location.pathname === '/' ||
+    location.pathname === '/website' ||
+    location.pathname === '/home' ||
+    location.pathname === '/blog' ||
+    location.pathname.startsWith('/blog/') ||
+    location.pathname === '/watch-guides' ||
+    location.pathname.startsWith('/watch-guides/') ||
+    location.pathname.startsWith('/website/') ||
+    location.pathname === '/login' ||
+    location.pathname === '/signup/individual' ||
+    location.pathname === '/signup/law-firm' ||
+    location.pathname === '/pricing' ||
+    location.pathname === '/super-admin/login'
   const activeRoute =
     [...appRoutes]
       .sort((first, second) => second.path.length - first.path.length)
@@ -165,6 +194,15 @@ function MainLayout() {
 
   const handleMainClick = (event) => {
     const actionElement = event.target.closest?.('a, button')
+    const actionTarget = actionElement ? getActionTarget(actionElement) : null
+    const limitKey = getUsageLimitKeyForPath(actionTarget)
+
+    if (limitKey && isUsageLimitReached(limitKey)) {
+      event.preventDefault()
+      setLimitWarning(getLimitReachedMessage())
+      return
+    }
+
     const actionIntent = actionElement ? getActionIntent(actionElement) : null
 
     if (actionIntent) {
@@ -208,6 +246,16 @@ function MainLayout() {
 
       window.setTimeout(() => setActionToast(null), 3200)
     }, 700)
+  }
+
+  if (isPublicEntryPage) {
+    return (
+      <div className="public-entry-shell">
+        <main className="public-entry-content">
+          <Outlet />
+        </main>
+      </div>
+    )
   }
 
   return (
@@ -254,6 +302,26 @@ function MainLayout() {
         </div>
       )}
       {actionToast && <div className="action-toast" role="status">{actionToast}</div>}
+      {limitWarning && (
+        <div className="action-modal-backdrop" role="presentation">
+          <section className="action-modal" aria-label="Package limit reached" aria-modal="true" role="dialog">
+            <div className="action-modal-heading">
+              <span className="action-modal-icon"><CircleHelp size={21} /></span>
+              <div>
+                <strong>Package Limit Reached</strong>
+                <p>{limitWarning}</p>
+              </div>
+            </div>
+            <div className="action-modal-actions">
+              <button className="secondary-button" onClick={() => setLimitWarning(null)} type="button">Cancel</button>
+              <button className="primary-button" onClick={() => {
+                setLimitWarning(null)
+                navigate('/settings/upgrade')
+              }} type="button">Upgrade Plan</button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   )
 }

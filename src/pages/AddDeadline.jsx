@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import WatchGuide from '../components/WatchGuide'
 
 const sections = [
   ['deadline-details', 'Deadline Details', AlarmClock, 'In progress'],
@@ -126,6 +127,9 @@ function AddDeadline() {
           <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, '/court-deadlines')} to="/court-deadlines"><ArrowLeft size={14} />Back to Hearings</Link>
           <h1>Add Deadline</h1>
           <p>Track limitation, replies, evidence, certified copies, and filing dates.</p>
+        </div>
+        <div className="add-case-header-actions">
+          <WatchGuide moduleKey="AddDeadline" />
         </div>
       </header>
 

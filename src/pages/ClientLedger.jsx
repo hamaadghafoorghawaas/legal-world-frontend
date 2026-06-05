@@ -1,6 +1,7 @@
 import { ArrowLeft, Download, ReceiptText } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Badge } from '../components/UI'
+import WatchGuide from '../components/WatchGuide'
 
 const rows = [
   ['20 May 2026', 'Invoice LW-2026-042', 'PKR 1,200,000', '-', 'PKR 1,200,000'],
@@ -18,6 +19,7 @@ function ClientLedger() {
           <p>One simple balance view for invoices, receipts, adjustments, and expenses.</p>
         </div>
         <div className="add-case-header-actions">
+          <WatchGuide moduleKey="ClientLedger" />
           <button className="secondary-button" type="button"><Download size={16} />Download PDF</button>
         </div>
       </header>

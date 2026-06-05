@@ -1,6 +1,7 @@
 import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, ChevronDown, CircleHelp, KeyRound, Loader2, Save, ShieldCheck, UserPlus } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import WatchGuide from '../components/WatchGuide'
 
 const permissions = ['Cases', 'Clients', 'Documents', 'Billing', 'Hearings', 'Tasks', 'Ask Lex AI', 'Firm Reports']
 
@@ -74,6 +75,9 @@ function AddMember() {
           <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, '/team')} to="/team"><ArrowLeft size={14} />Back to Team</Link>
           <h1>Add Member</h1>
           <p>Create a lawyer or staff account with role, access, and first assignments.</p>
+        </div>
+        <div className="add-case-header-actions">
+          <WatchGuide moduleKey="AddMember" />
         </div>
       </header>
 

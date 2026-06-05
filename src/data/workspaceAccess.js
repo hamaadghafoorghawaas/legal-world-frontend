@@ -1,54 +1,816 @@
-export const workspaceProfiles = {
-  individual: {
-    tenantId: 'tenant_individual_demo',
-    accountType: 'individual',
-    workspaceName: 'Hamaad Legal Practice',
-    userName: 'Hamaad',
-    role: 'Individual Lawyer',
-    initials: 'HL',
-    plan: 'Individual Plan',
-    permissions: [
-      'cases:view',
-      'clients:view',
-      'documents:view',
-      'chats:view',
-      'billing:view',
-      'tasks:view',
-      'calendar:view',
-      'ask_lex:view',
-      'settings:view',
-    ],
+export const ACCOUNT_TYPES = {
+  individualBasic: 'individual_basic',
+  individualPro: 'individual_pro',
+  lawFirmBasic: 'law_firm_basic',
+  lawFirmPro: 'law_firm_pro',
+  enterprise: 'enterprise',
+  superAdmin: 'super_admin',
+}
+
+export const WORKSPACE_TYPES = {
+  individual: 'individual',
+  lawFirm: 'law_firm',
+  enterprise: 'enterprise',
+  platform: 'platform',
+}
+
+export const ROLES = {
+  owner: 'owner',
+  admin: 'admin',
+  lawyer: 'lawyer',
+  staff: 'staff',
+  viewer: 'viewer',
+  superAdmin: 'super_admin',
+}
+
+export const MODULES = {
+  dashboard: 'dashboard',
+  askLexAI: 'ask_lex_ai',
+  cases: 'cases',
+  clients: 'clients',
+  documents: 'documents',
+  tasks: 'tasks',
+  calendar: 'calendar',
+  conflictCheck: 'conflict_check',
+  billing: 'billing',
+  approvals: 'approvals',
+  teamManagement: 'team_management',
+  firmReports: 'firm_reports',
+  clientPortal: 'client_portal',
+  communications: 'communications',
+  accounting: 'accounting',
+  auditTrail: 'audit_trail',
+  compliance: 'compliance',
+  settings: 'settings',
+  feedback: 'feedback',
+  subscriptionUsage: 'subscription_usage',
+  superAdmin: 'super_admin',
+  drafting: 'drafting',
+  intake: 'intake',
+}
+
+const SUBSCRIPTION_STORAGE_KEY = 'legal-world-subscription'
+const SIGNUP_WORKSPACE_STORAGE_KEY = 'legal-world-signup-workspace'
+
+const sharedPackageFeatures = [
+  'Ask Lex AI',
+  'AI Drafting Assistant',
+  'Legal Research Workspace',
+  'AI Document Review',
+  'AI Case Summaries',
+  'Clients & Cases Management',
+  'Secure Legal Document Vault',
+  'Task & Reminder Management',
+  'Calendar & Hearing Tracking',
+  'Technical Support',
+]
+
+const sharedModules = [
+  MODULES.dashboard,
+  MODULES.askLexAI,
+  MODULES.cases,
+  MODULES.clients,
+  MODULES.documents,
+  MODULES.tasks,
+  MODULES.calendar,
+  MODULES.conflictCheck,
+  MODULES.billing,
+  MODULES.settings,
+  MODULES.feedback,
+  MODULES.subscriptionUsage,
+  MODULES.drafting,
+  MODULES.intake,
+]
+
+const firmModules = [
+  ...sharedModules,
+  MODULES.approvals,
+  MODULES.teamManagement,
+  MODULES.firmReports,
+  MODULES.clientPortal,
+  MODULES.communications,
+  MODULES.accounting,
+  MODULES.auditTrail,
+  MODULES.compliance,
+]
+
+export const PLAN_CONFIG = {
+  [ACCOUNT_TYPES.individualBasic]: {
+    label: 'Individual Basic',
+    userType: 'Individual Lawyer',
+    packageName: 'Basic',
+    workspaceType: WORKSPACE_TYPES.individual,
+    seats: 1,
+    seatsLabel: '1 User',
+    storageGb: 5,
+    storageLabel: '5 GB Storage',
+    aiTokens: 100000,
+    aiTokensLabel: '100K AI Tokens / Month',
+    activeCases: 25,
+    monthlyPrice: 1500,
+    yearlyPrice: 15000,
+    features: ['solo_workspace', 'personal_billing', 'ask_lex_ai', 'ai_drafting', 'legal_research', 'document_review', 'case_summaries', 'case_management', 'client_crm', 'documents', 'tasks', 'calendar', 'billing', 'technical_support'],
+    featureLabels: sharedPackageFeatures,
+    modules: sharedModules,
   },
-  lawFirm: {
-    tenantId: 'tenant_firm_demo',
-    accountType: 'law_firm',
-    workspaceName: 'Ahmad & Associates',
-    userName: 'Adv. Ahmad Khan',
-    role: 'Firm Administrator',
-    initials: 'AK',
-    plan: 'Law Firm Plan',
-    permissions: ['*'],
+  [ACCOUNT_TYPES.individualPro]: {
+    label: 'Individual Pro',
+    userType: 'Individual Lawyer',
+    packageName: 'Pro',
+    workspaceType: WORKSPACE_TYPES.individual,
+    seats: 1,
+    seatsLabel: '1 User',
+    storageGb: 25,
+    storageLabel: '25 GB Storage',
+    aiTokens: 500000,
+    aiTokensLabel: '500K AI Tokens / Month',
+    activeCases: 100,
+    monthlyPrice: 3000,
+    yearlyPrice: 30000,
+    features: ['solo_workspace', 'personal_billing', 'ask_lex_ai', 'ai_drafting', 'legal_research', 'document_review', 'case_summaries', 'case_management', 'client_crm', 'documents', 'tasks', 'calendar', 'billing', 'technical_support'],
+    featureLabels: sharedPackageFeatures,
+    modules: sharedModules,
+  },
+  [ACCOUNT_TYPES.lawFirmBasic]: {
+    label: 'Firm Starter',
+    userType: 'Law Firm',
+    packageName: 'Starter',
+    workspaceType: WORKSPACE_TYPES.lawFirm,
+    seats: 5,
+    seatsLabel: 'Up to 5 Users',
+    storageGb: 100,
+    storageLabel: '100 GB Storage',
+    aiTokens: 1000000,
+    aiTokensLabel: '1M AI Tokens / Month',
+    activeCases: 'Unlimited',
+    monthlyPrice: 15000,
+    yearlyPrice: 150000,
+    features: ['firm_workspace', 'team_collaboration', 'role_permissions', 'approval_workflows', 'firm_reports', 'client_portal', 'ask_lex_ai', 'ai_drafting', 'legal_research', 'document_review', 'case_summaries', 'case_management', 'client_crm', 'documents', 'tasks', 'calendar', 'billing', 'technical_support'],
+    featureLabels: sharedPackageFeatures,
+    modules: firmModules,
+  },
+  [ACCOUNT_TYPES.lawFirmPro]: {
+    label: 'Firm Growth',
+    userType: 'Law Firm',
+    packageName: 'Growth',
+    workspaceType: WORKSPACE_TYPES.lawFirm,
+    seats: 20,
+    seatsLabel: 'Up to 20 Users',
+    storageGb: 500,
+    storageLabel: '500 GB Storage',
+    aiTokens: 5000000,
+    aiTokensLabel: '5M AI Tokens / Month',
+    activeCases: 'Unlimited',
+    monthlyPrice: 30000,
+    yearlyPrice: 300000,
+    features: ['firm_workspace', 'team_collaboration', 'advanced_permissions', 'approval_workflows', 'firm_reports', 'audit_logs', 'client_portal', 'ask_lex_ai', 'ai_drafting', 'legal_research', 'document_review', 'case_summaries', 'case_management', 'client_crm', 'documents', 'tasks', 'calendar', 'billing', 'technical_support'],
+    featureLabels: sharedPackageFeatures,
+    modules: firmModules,
+  },
+  [ACCOUNT_TYPES.enterprise]: {
+    label: 'Enterprise',
+    userType: 'Law Firm',
+    packageName: 'Enterprise',
+    workspaceType: WORKSPACE_TYPES.enterprise,
+    seats: 'Custom',
+    seatsLabel: 'Custom Users',
+    storageGb: 'Custom',
+    storageLabel: 'Custom Storage',
+    aiTokens: 'Custom',
+    aiTokensLabel: 'Custom AI Tokens / Month',
+    activeCases: 'Unlimited',
+    monthlyPrice: 'Custom',
+    yearlyPrice: 'Custom',
+    features: ['enterprise_workspace', 'departments', 'branches', 'custom_limits', 'advanced_security', 'audit_logs', 'dedicated_support', 'ask_lex_ai', 'ai_drafting', 'legal_research', 'document_review', 'case_summaries', 'case_management', 'client_crm', 'documents', 'tasks', 'calendar', 'billing', 'technical_support'],
+    featureLabels: sharedPackageFeatures,
+    modules: firmModules,
+  },
+  [ACCOUNT_TYPES.superAdmin]: {
+    label: 'Platform Admin',
+    workspaceType: WORKSPACE_TYPES.platform,
+    seats: 'Platform',
+    storageGb: 'Platform',
+    aiTokens: 'Platform',
+    activeCases: 'Platform',
+    features: ['platform_admin'],
+    modules: [MODULES.superAdmin],
   },
 }
 
-export const currentWorkspace = workspaceProfiles.lawFirm
+export const ROLE_PERMISSIONS = {
+  [ROLES.owner]: {
+    modules: ['*'],
+    actions: ['*'],
+    dataScope: 'workspace',
+  },
+  [ROLES.admin]: {
+    modules: ['*'],
+    actions: ['view', 'create', 'update', 'upload', 'generate', 'send', 'approve', 'assign', 'archive', 'permission'],
+    dataScope: 'workspace',
+  },
+  [ROLES.lawyer]: {
+    modules: sharedModules,
+    actions: ['view', 'create', 'update', 'upload', 'generate', 'send'],
+    dataScope: 'assigned_or_created',
+  },
+  [ROLES.staff]: {
+    modules: [MODULES.dashboard, MODULES.cases, MODULES.clients, MODULES.documents, MODULES.tasks, MODULES.calendar, MODULES.billing, MODULES.feedback],
+    actions: ['view', 'create', 'update', 'upload', 'send'],
+    dataScope: 'assigned',
+  },
+  [ROLES.viewer]: {
+    modules: [MODULES.dashboard, MODULES.cases, MODULES.clients, MODULES.documents, MODULES.tasks, MODULES.calendar],
+    actions: ['view'],
+    dataScope: 'assigned',
+  },
+  [ROLES.superAdmin]: {
+    modules: [MODULES.superAdmin],
+    actions: ['*'],
+    dataScope: 'platform',
+  },
+}
+
+export const workspaceProfiles = {
+  individual: {
+    tenantId: 'tenant_individual_demo',
+    workspaceId: 'ws_individual_demo',
+    accountType: ACCOUNT_TYPES.individualBasic,
+    subscriptionType: ACCOUNT_TYPES.individualBasic,
+    workspaceType: WORKSPACE_TYPES.individual,
+    workspaceName: 'Hamaad Legal Practice',
+    userName: 'Hamaad',
+    role: 'Individual Lawyer',
+    roleKey: ROLES.owner,
+    initials: 'HL',
+    plan: PLAN_CONFIG[ACCOUNT_TYPES.individualBasic].label,
+  },
+  individualPro: {
+    tenantId: 'tenant_individual_pro_demo',
+    workspaceId: 'ws_individual_pro_demo',
+    accountType: ACCOUNT_TYPES.individualPro,
+    subscriptionType: ACCOUNT_TYPES.individualPro,
+    workspaceType: WORKSPACE_TYPES.individual,
+    workspaceName: 'Hamaad Legal Practice',
+    userName: 'Hamaad',
+    role: 'Individual Lawyer',
+    roleKey: ROLES.owner,
+    initials: 'HL',
+    plan: PLAN_CONFIG[ACCOUNT_TYPES.individualPro].label,
+  },
+  lawFirm: {
+    tenantId: 'tenant_firm_demo',
+    workspaceId: 'ws_firm_demo',
+    accountType: ACCOUNT_TYPES.lawFirmBasic,
+    subscriptionType: ACCOUNT_TYPES.lawFirmBasic,
+    workspaceType: WORKSPACE_TYPES.lawFirm,
+    workspaceName: 'Ahmad & Associates',
+    userName: 'Adv. Ahmad Khan',
+    role: 'Firm Administrator',
+    roleKey: ROLES.owner,
+    initials: 'AK',
+    plan: PLAN_CONFIG[ACCOUNT_TYPES.lawFirmBasic].label,
+  },
+  lawFirmPro: {
+    tenantId: 'tenant_firm_pro_demo',
+    workspaceId: 'ws_firm_pro_demo',
+    accountType: ACCOUNT_TYPES.lawFirmPro,
+    subscriptionType: ACCOUNT_TYPES.lawFirmPro,
+    workspaceType: WORKSPACE_TYPES.lawFirm,
+    workspaceName: 'Ahmad & Associates',
+    userName: 'Adv. Ahmad Khan',
+    role: 'Firm Administrator',
+    roleKey: ROLES.owner,
+    initials: 'AK',
+    plan: PLAN_CONFIG[ACCOUNT_TYPES.lawFirmPro].label,
+  },
+  enterprise: {
+    tenantId: 'tenant_enterprise_demo',
+    workspaceId: 'ws_enterprise_demo',
+    accountType: ACCOUNT_TYPES.enterprise,
+    subscriptionType: ACCOUNT_TYPES.enterprise,
+    workspaceType: WORKSPACE_TYPES.enterprise,
+    workspaceName: 'Enterprise Legal Workspace',
+    userName: 'Enterprise Admin',
+    role: 'Enterprise Administrator',
+    roleKey: ROLES.owner,
+    initials: 'EA',
+    plan: PLAN_CONFIG[ACCOUNT_TYPES.enterprise].label,
+  },
+  superAdmin: {
+    tenantId: 'platform',
+    workspaceId: 'platform_admin',
+    accountType: ACCOUNT_TYPES.superAdmin,
+    subscriptionType: ACCOUNT_TYPES.superAdmin,
+    workspaceType: WORKSPACE_TYPES.platform,
+    workspaceName: 'Legal World Platform',
+    userName: 'Legal World Admin',
+    role: 'Super Admin',
+    roleKey: ROLES.superAdmin,
+    initials: 'SA',
+    plan: PLAN_CONFIG[ACCOUNT_TYPES.superAdmin].label,
+  },
+}
+
+const workspaceKeyMap = {
+  individual: 'individual',
+  individual_basic: 'individual',
+  individual_pro: 'individualPro',
+  lawFirm: 'lawFirm',
+  law_firm: 'lawFirm',
+  law_firm_basic: 'lawFirm',
+  law_firm_starter: 'lawFirm',
+  law_firm_pro: 'lawFirmPro',
+  law_firm_growth: 'lawFirmPro',
+  enterprise: 'enterprise',
+  superAdmin: 'superAdmin',
+  super_admin: 'superAdmin',
+}
+
+const planAliasMap = {
+  individual_basic: ACCOUNT_TYPES.individualBasic,
+  individual_pro: ACCOUNT_TYPES.individualPro,
+  law_firm_basic: ACCOUNT_TYPES.lawFirmBasic,
+  law_firm_starter: ACCOUNT_TYPES.lawFirmBasic,
+  law_firm_pro: ACCOUNT_TYPES.lawFirmPro,
+  law_firm_growth: ACCOUNT_TYPES.lawFirmPro,
+  enterprise: ACCOUNT_TYPES.enterprise,
+  super_admin: ACCOUNT_TYPES.superAdmin,
+}
+
+const demoUsageByPlan = {
+  [ACCOUNT_TYPES.individualBasic]: {
+    storageGb: 1.8,
+    aiTokens: 42000,
+    seats: 1,
+    activeCases: 18,
+    clients: 31,
+    documents: 214,
+    hearings: 4,
+    tasks: 12,
+  },
+  [ACCOUNT_TYPES.individualPro]: {
+    storageGb: 7.4,
+    aiTokens: 184000,
+    seats: 1,
+    activeCases: 62,
+    clients: 94,
+    documents: 728,
+    hearings: 7,
+    tasks: 21,
+  },
+  [ACCOUNT_TYPES.lawFirmBasic]: {
+    storageGb: 28.6,
+    aiTokens: 184000,
+    seats: 4,
+    activeCases: 148,
+    clients: 276,
+    documents: 1284,
+    hearings: 11,
+    tasks: 37,
+  },
+  [ACCOUNT_TYPES.lawFirmPro]: {
+    storageGb: 126.4,
+    aiTokens: 1420000,
+    seats: 12,
+    activeCases: 438,
+    clients: 812,
+    documents: 6840,
+    hearings: 27,
+    tasks: 96,
+  },
+  [ACCOUNT_TYPES.enterprise]: {
+    storageGb: 820,
+    aiTokens: 3400000,
+    seats: 42,
+    activeCases: 1250,
+    clients: 2400,
+    documents: 21400,
+    hearings: 84,
+    tasks: 310,
+  },
+}
+
+const roleLabels = {
+  [ROLES.owner]: 'Owner',
+  [ROLES.admin]: 'Administrator',
+  [ROLES.lawyer]: 'Lawyer',
+  [ROLES.staff]: 'Staff',
+  [ROLES.viewer]: 'Viewer',
+  [ROLES.superAdmin]: 'Super Admin',
+}
 
 export const firmOnlyRoutes = new Set([
+  'approvals',
   'reports',
   'team',
   'team/new',
   'team/permissions',
   'team/assign-work',
+  'client-portal',
+  'client-portal/invite',
+  'client-portal/view',
+  'client-portal/access',
+  'client-portal/reset-2fa',
+  'client-portal/suspend',
+  'audit-trail',
+  'compliance',
+  'accounting',
+  'accounting/expense',
+  'communications',
+  'communications/new',
 ])
 
-export function isFirmWorkspace(workspace = currentWorkspace) {
-  return workspace.accountType === 'law_firm'
+const publicRoutePrefixes = [
+  'website',
+  'home',
+  'blog',
+  'watch-guides',
+  'login',
+  'signup/individual',
+  'signup/law-firm',
+  'pricing',
+  'super-admin/login',
+]
+
+export function normalizeWorkspaceKey(value) {
+  return workspaceKeyMap[value] ?? 'lawFirm'
 }
 
-export function canAccessRoute(path, workspace = currentWorkspace) {
-  if (firmOnlyRoutes.has(path)) {
-    return isFirmWorkspace(workspace)
+export function normalizePlanType(value) {
+  return planAliasMap[value] ?? planAliasMap[normalizeWorkspaceKey(value)] ?? ACCOUNT_TYPES.lawFirmBasic
+}
+
+export function formatNumber(value) {
+  if (typeof value !== 'number') return value
+
+  return value.toLocaleString()
+}
+
+export function formatTokens(value) {
+  if (typeof value !== 'number') return value
+  if (value >= 1000000) return `${Number((value / 1000000).toFixed(1)).toLocaleString()}M`
+  if (value >= 1000) return `${Number((value / 1000).toFixed(0)).toLocaleString()}K`
+
+  return String(value)
+}
+
+export function formatStorage(value) {
+  if (typeof value !== 'number') return value
+
+  return `${Number(value.toFixed(1)).toLocaleString()} GB`
+}
+
+function formatStatus(value) {
+  const statusMap = {
+    active: 'Active',
+    paid: 'Paid',
+    payment_pending: 'Payment Pending',
+    sales_requested: 'Sales Requested',
+    sales_review: 'Sales Review',
+    trial_active: 'Trial Active',
   }
 
-  return true
+  if (!value) return 'Active'
+
+  return statusMap[String(value).toLowerCase()] ?? value
+}
+
+function getBillingPrice(plan, billingCycle) {
+  if (!plan || plan.monthlyPrice === 'Custom') return 'Custom'
+
+  return billingCycle === 'yearly' ? plan.yearlyPrice : plan.monthlyPrice
+}
+
+function getBillingPeriod(billingCycle) {
+  return billingCycle === 'yearly' ? 'Yearly' : 'Monthly'
+}
+
+function getStoredSignupPayload() {
+  if (typeof window === 'undefined') return null
+
+  try {
+    return JSON.parse(window.localStorage.getItem(SIGNUP_WORKSPACE_STORAGE_KEY) || 'null')
+  } catch {
+    return null
+  }
+}
+
+function getStoredSubscriptionPayload() {
+  if (typeof window === 'undefined') return null
+
+  try {
+    return JSON.parse(window.localStorage.getItem(SUBSCRIPTION_STORAGE_KEY) || 'null')
+  } catch {
+    return null
+  }
+}
+
+function getStoredSubscriptionType() {
+  const subscription = getStoredSubscriptionPayload() || getStoredSignupPayload()
+  const storedWorkspace = typeof window === 'undefined' ? null : window.localStorage.getItem('legal-world-workspace')
+
+  return normalizePlanType(subscription?.plan_type || subscription?.subscription_type || subscription?.account_type || storedWorkspace)
+}
+
+export function getStoredWorkspaceKey() {
+  if (typeof window === 'undefined') return 'lawFirm'
+
+  return normalizeWorkspaceKey(window.localStorage.getItem('legal-world-workspace'))
+}
+
+export function getCurrentWorkspace() {
+  const workspace = workspaceProfiles[getStoredWorkspaceKey()]
+  const subscriptionType = getStoredSubscriptionType()
+  const plan = PLAN_CONFIG[subscriptionType] ?? PLAN_CONFIG[workspace.subscriptionType]
+  const subscriptionPayload = getStoredSubscriptionPayload() || getStoredSignupPayload()
+  const mergedWorkspace = {
+    ...workspace,
+    accountType: subscriptionType,
+    subscriptionType,
+    workspaceType: plan.workspaceType,
+    plan: plan.label,
+    subscription: {
+      accountType: subscriptionPayload?.account_type || plan.userType,
+      billingCycle: subscriptionPayload?.billing_cycle === 'yearly' ? 'yearly' : subscriptionPayload?.billing_cycle === 'enterprise' ? 'enterprise' : 'monthly',
+      paymentStatus: subscriptionPayload?.payment_status || (subscriptionType === ACCOUNT_TYPES.enterprise ? 'sales_requested' : 'paid'),
+      price: subscriptionPayload?.selected_price ?? getBillingPrice(plan, subscriptionPayload?.billing_cycle),
+      renewalDate: subscriptionPayload?.renewal_date || '05 Jul 2026',
+      status: formatStatus(subscriptionPayload?.subscription_status || (subscriptionType === ACCOUNT_TYPES.enterprise ? 'Sales Review' : 'Active')),
+      subscriptionPeriod: subscriptionPayload?.subscription_period || (subscriptionPayload?.billing_cycle === 'yearly' ? 'year' : 'month'),
+      workspaceId: subscriptionPayload?.workspace_id || workspace.workspaceId,
+    },
+  }
+
+  if (typeof window === 'undefined' || mergedWorkspace.workspaceType === WORKSPACE_TYPES.individual) {
+    return mergedWorkspace
+  }
+
+  const storedRole = window.localStorage.getItem('legal-world-role')
+
+  if (!storedRole || !ROLE_PERMISSIONS[storedRole]) {
+    return mergedWorkspace
+  }
+
+  return {
+    ...mergedWorkspace,
+    roleKey: storedRole,
+    role: roleLabels[storedRole] ?? mergedWorkspace.role,
+  }
+}
+
+export const currentWorkspace = getCurrentWorkspace()
+
+export function setCurrentWorkspace(accountType, roleKey) {
+  if (typeof window === 'undefined') return
+
+  const key = normalizeWorkspaceKey(accountType)
+  const subscriptionType = normalizePlanType(accountType)
+  const plan = PLAN_CONFIG[subscriptionType]
+
+  window.localStorage.setItem('legal-world-workspace', key)
+  window.localStorage.setItem(SUBSCRIPTION_STORAGE_KEY, JSON.stringify({
+    account_type: plan.userType,
+    plan_type: subscriptionType,
+    billing_cycle: subscriptionType === ACCOUNT_TYPES.enterprise ? 'enterprise' : 'monthly',
+    selected_price: getBillingPrice(plan, 'monthly'),
+    subscription_period: subscriptionType === ACCOUNT_TYPES.enterprise ? 'custom' : 'month',
+    user_limit: plan.seats,
+    storage_limit: plan.storageGb,
+    ai_token_limit: plan.aiTokens,
+    payment_status: subscriptionType === ACCOUNT_TYPES.enterprise ? 'sales_requested' : 'paid',
+    subscription_status: subscriptionType === ACCOUNT_TYPES.enterprise ? 'Sales Review' : 'Active',
+    renewal_date: '05 Jul 2026',
+  }))
+
+  if (roleKey) {
+    window.localStorage.setItem('legal-world-role', roleKey)
+  }
+}
+
+export function saveSubscriptionPayload(payload) {
+  if (typeof window === 'undefined') return
+
+  const planType = normalizePlanType(payload.plan_type || payload.account_type)
+  const plan = PLAN_CONFIG[planType]
+  const billingCycle = payload.billing_cycle === 'yearly' ? 'yearly' : payload.billing_cycle === 'enterprise' ? 'enterprise' : 'monthly'
+  const normalizedPayload = {
+    account_type: payload.account_type || plan.userType,
+    plan_type: planType,
+    billing_cycle: billingCycle,
+    selected_price: payload.selected_price ?? getBillingPrice(plan, billingCycle),
+    subscription_period: payload.subscription_period || (billingCycle === 'yearly' ? 'year' : billingCycle === 'enterprise' ? 'custom' : 'month'),
+    user_limit: payload.user_limit ?? plan.seats,
+    storage_limit: payload.storage_limit ?? plan.storageGb,
+    ai_token_limit: payload.ai_token_limit ?? plan.aiTokens,
+    workspace_id: payload.workspace_id,
+    payment_status: payload.payment_status || (billingCycle === 'enterprise' ? 'sales_requested' : 'paid'),
+    subscription_status: payload.subscription_status || (billingCycle === 'enterprise' ? 'Sales Review' : 'Active'),
+    renewal_date: payload.renewal_date || (billingCycle === 'yearly' ? '05 Jun 2027' : '05 Jul 2026'),
+  }
+
+  window.localStorage.setItem(SUBSCRIPTION_STORAGE_KEY, JSON.stringify(normalizedPayload))
+  window.localStorage.setItem(SIGNUP_WORKSPACE_STORAGE_KEY, JSON.stringify(normalizedPayload))
+  window.localStorage.setItem('legal-world-workspace', normalizeWorkspaceKey(planType))
+}
+
+export function getWorkspaceType(workspace = getCurrentWorkspace()) {
+  return workspace.workspaceType
+}
+
+export function getPlanConfig(workspace = getCurrentWorkspace()) {
+  return PLAN_CONFIG[workspace.subscriptionType] ?? PLAN_CONFIG[ACCOUNT_TYPES.lawFirmBasic]
+}
+
+export function getSubscriptionDetails(workspace = getCurrentWorkspace()) {
+  const plan = getPlanConfig(workspace)
+  const billingCycle = workspace.subscription?.billingCycle ?? 'monthly'
+  const price = workspace.subscription?.price ?? getBillingPrice(plan, billingCycle)
+  const priceLabel = price === 'Custom' ? 'Custom Pricing' : `PKR ${Number(price).toLocaleString()} / ${billingCycle === 'yearly' ? 'Year' : 'Month'}`
+
+  return {
+    currentPlan: plan.label,
+    userType: plan.userType,
+    billingType: billingCycle === 'enterprise' ? 'Custom' : getBillingPeriod(billingCycle),
+    packageName: plan.packageName,
+    price,
+    priceLabel,
+    renewalDate: workspace.subscription?.renewalDate ?? '05 Jul 2026',
+    status: formatStatus(workspace.subscription?.status ?? 'Active'),
+    paymentStatus: formatStatus(workspace.subscription?.paymentStatus ?? 'paid'),
+    limits: {
+      users: plan.seats,
+      usersLabel: plan.seatsLabel,
+      storage: plan.storageGb,
+      storageLabel: plan.storageLabel,
+      aiTokens: plan.aiTokens,
+      aiTokensLabel: plan.aiTokensLabel,
+      activeCases: plan.activeCases,
+    },
+    features: plan.featureLabels ?? [],
+  }
+}
+
+export function getWorkspaceUsage(workspace = getCurrentWorkspace()) {
+  return demoUsageByPlan[workspace.subscriptionType] ?? demoUsageByPlan[ACCOUNT_TYPES.lawFirmBasic]
+}
+
+export function getUsageLimitRows(workspace = getCurrentWorkspace()) {
+  const plan = getPlanConfig(workspace)
+  const usage = getWorkspaceUsage(workspace)
+  const storagePercent = typeof plan.storageGb === 'number' ? Math.min(Math.round((usage.storageGb / plan.storageGb) * 100), 100) : 'Custom'
+  const tokenPercent = typeof plan.aiTokens === 'number' ? Math.min(Math.round((usage.aiTokens / plan.aiTokens) * 100), 100) : 'Custom'
+  const seatPercent = typeof plan.seats === 'number' ? Math.min(Math.round((usage.seats / plan.seats) * 100), 100) : 'Custom'
+  const casePercent = typeof plan.activeCases === 'number' ? Math.min(Math.round((usage.activeCases / plan.activeCases) * 100), 100) : 'OK'
+
+  return [
+    {
+      key: 'storage',
+      label: 'Storage',
+      used: `${formatStorage(usage.storageGb)} used`,
+      limit: typeof plan.storageGb === 'number' ? `${formatStorage(plan.storageGb)} limit` : 'Custom Storage',
+      percent: typeof storagePercent === 'number' ? `${storagePercent}%` : storagePercent,
+      usedValue: usage.storageGb,
+      limitValue: plan.storageGb,
+    },
+    {
+      key: 'aiTokens',
+      label: 'AI Tokens',
+      used: `${formatTokens(usage.aiTokens)} used`,
+      limit: typeof plan.aiTokens === 'number' ? `${formatTokens(plan.aiTokens)} monthly limit` : 'Custom AI Tokens',
+      percent: typeof tokenPercent === 'number' ? `${tokenPercent}%` : tokenPercent,
+      usedValue: usage.aiTokens,
+      limitValue: plan.aiTokens,
+    },
+    {
+      key: 'users',
+      label: 'Users',
+      used: `${formatNumber(usage.seats)} active users`,
+      limit: typeof plan.seats === 'number' ? `${formatNumber(plan.seats)} seat limit` : 'Custom Users',
+      percent: typeof seatPercent === 'number' ? `${seatPercent}%` : seatPercent,
+      usedValue: usage.seats,
+      limitValue: plan.seats,
+    },
+    {
+      key: 'cases',
+      label: 'Cases',
+      used: `${formatNumber(usage.activeCases)} matters`,
+      limit: typeof plan.activeCases === 'number' ? `${formatNumber(plan.activeCases)} active case limit` : 'Unlimited',
+      percent: typeof casePercent === 'number' ? `${casePercent}%` : casePercent,
+      usedValue: usage.activeCases,
+      limitValue: plan.activeCases,
+    },
+  ]
+}
+
+export function isUsageLimitReached(limitKey, workspace = getCurrentWorkspace()) {
+  const row = getUsageLimitRows(workspace).find((item) => item.key === limitKey)
+
+  if (!row || typeof row.limitValue !== 'number') return false
+
+  return row.usedValue >= row.limitValue
+}
+
+export function getLimitReachedMessage() {
+  return 'You have reached your package limit. Please upgrade your plan to continue using this feature.'
+}
+
+export function isIndividualWorkspace(workspace = getCurrentWorkspace()) {
+  return getWorkspaceType(workspace) === WORKSPACE_TYPES.individual
+}
+
+export function isFirmWorkspace(workspace = getCurrentWorkspace()) {
+  return getWorkspaceType(workspace) === WORKSPACE_TYPES.lawFirm || getWorkspaceType(workspace) === WORKSPACE_TYPES.enterprise
+}
+
+export function isEnterpriseWorkspace(workspace = getCurrentWorkspace()) {
+  return getWorkspaceType(workspace) === WORKSPACE_TYPES.enterprise
+}
+
+export function isSuperAdminWorkspace(workspace = getCurrentWorkspace()) {
+  return getWorkspaceType(workspace) === WORKSPACE_TYPES.platform || workspace.roleKey === ROLES.superAdmin
+}
+
+export function hasPlanFeature(feature, workspace = getCurrentWorkspace()) {
+  return getPlanConfig(workspace).features.includes(feature)
+}
+
+export function inferModuleFromRoute(path = '') {
+  if (path.startsWith('super-admin')) return MODULES.superAdmin
+  if (path.startsWith('ask-lex-ai')) return MODULES.askLexAI
+  if (path.startsWith('cases')) return MODULES.cases
+  if (path.startsWith('clients')) return MODULES.clients
+  if (path.startsWith('documents') || path.startsWith('briefcase')) return MODULES.documents
+  if (path.startsWith('calendar')) return MODULES.tasks
+  if (path.startsWith('court-deadlines')) return MODULES.calendar
+  if (path.startsWith('conflict-check')) return MODULES.conflictCheck
+  if (path.startsWith('billing')) return MODULES.billing
+  if (path.startsWith('approvals')) return MODULES.approvals
+  if (path.startsWith('reports')) return MODULES.firmReports
+  if (path.startsWith('team')) return MODULES.teamManagement
+  if (path.startsWith('client-portal')) return MODULES.clientPortal
+  if (path.startsWith('communications')) return MODULES.communications
+  if (path.startsWith('accounting')) return MODULES.accounting
+  if (path.startsWith('audit-trail')) return MODULES.auditTrail
+  if (path.startsWith('compliance')) return MODULES.compliance
+  if (path.startsWith('settings')) return MODULES.settings
+  if (path.startsWith('feedback')) return MODULES.feedback
+  if (path.startsWith('drafting')) return MODULES.drafting
+  if (path.startsWith('intake')) return MODULES.intake
+  if (path.startsWith('dashboard')) return MODULES.dashboard
+
+  return MODULES.dashboard
+}
+
+export function canAccessModule(module, workspace = getCurrentWorkspace()) {
+  const rolePermissions = ROLE_PERMISSIONS[workspace.roleKey] ?? ROLE_PERMISSIONS[ROLES.viewer]
+  const planModules = getPlanConfig(workspace).modules
+
+  if (rolePermissions.modules.includes('*')) {
+    return planModules.includes(module) || module === MODULES.superAdmin
+  }
+
+  return planModules.includes(module) && rolePermissions.modules.includes(module)
+}
+
+export function canPerformAction(action, module, workspace = getCurrentWorkspace()) {
+  if (!canAccessModule(module, workspace)) return false
+
+  const rolePermissions = ROLE_PERMISSIONS[workspace.roleKey] ?? ROLE_PERMISSIONS[ROLES.viewer]
+
+  return rolePermissions.actions.includes('*') || rolePermissions.actions.includes(action)
+}
+
+export function canAccessRoute(path, workspace = getCurrentWorkspace()) {
+  if (publicRoutePrefixes.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) {
+    return true
+  }
+
+  const module = inferModuleFromRoute(path)
+
+  if (module === MODULES.superAdmin) {
+    return isSuperAdminWorkspace(workspace)
+  }
+
+  if (isSuperAdminWorkspace(workspace)) {
+    return module === MODULES.superAdmin
+  }
+
+  return canAccessModule(module, workspace)
+}
+
+export function getVisibleRoutes(routes, workspace = getCurrentWorkspace()) {
+  return routes.filter((route) => canAccessRoute(route.path, workspace))
+}
+
+export function getWorkspaceHeaderLabel(workspace = getCurrentWorkspace()) {
+  if (isSuperAdminWorkspace(workspace)) return 'Super Admin Workspace'
+  if (isEnterpriseWorkspace(workspace)) return 'Enterprise Workspace'
+  if (isFirmWorkspace(workspace)) return 'Law Firm Workspace'
+  return 'Individual Lawyer Workspace'
+}
+
+export function getWorkspaceDataScope(workspace = getCurrentWorkspace()) {
+  const rolePermissions = ROLE_PERMISSIONS[workspace.roleKey] ?? ROLE_PERMISSIONS[ROLES.viewer]
+
+  return rolePermissions.dataScope
 }

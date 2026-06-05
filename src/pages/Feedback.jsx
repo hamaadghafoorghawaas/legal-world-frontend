@@ -1,6 +1,7 @@
 import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronDown, CircleHelp, Loader2, Bug, Lightbulb, Paperclip, Send, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import WatchGuide from '../components/WatchGuide'
 
 const sections = [
   ['feedback-submit', 'Submit Feedback', Send, 'In progress'],
@@ -66,6 +67,9 @@ function Feedback() {
           <span className="page-eyebrow">Feedback</span>
           <h1>Feedback</h1>
           <p>Send issues, ideas, and improvement requests to the Legal World team.</p>
+        </div>
+        <div className="add-case-header-actions">
+          <WatchGuide moduleKey="Feedback" />
         </div>
       </header>
 

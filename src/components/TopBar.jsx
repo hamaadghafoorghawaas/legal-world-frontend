@@ -9,9 +9,12 @@ import {
   FileText,
   LogOut,
   Menu,
+  Moon,
+  Palette,
   Search,
   Settings,
   ShieldCheck,
+  Sun,
   UserRound,
 } from 'lucide-react'
 import { currentWorkspace } from '../data/workspaceAccess'
@@ -28,8 +31,16 @@ const notifications = [
   ['Client uploaded document', 'Rahman Estate affidavit'],
 ]
 
+const getStoredTheme = () => {
+  if (typeof window === 'undefined') return 'dark'
+
+  return window.localStorage.getItem('legal-world-theme') === 'light' ? 'light' : 'dark'
+}
+
 function TopBar({ onMenuClick }) {
   const [openMenu, setOpenMenu] = useState(null)
+  const [theme, setTheme] = useState(getStoredTheme)
+  const [themePanelOpen, setThemePanelOpen] = useState(false)
   const actionsRef = useRef(null)
 
   useEffect(() => {
@@ -42,6 +53,7 @@ function TopBar({ onMenuClick }) {
     function handleEscape(event) {
       if (event.key === 'Escape') {
         setOpenMenu(null)
+        setThemePanelOpen(false)
       }
     }
 
@@ -53,6 +65,11 @@ function TopBar({ onMenuClick }) {
       document.removeEventListener('keydown', handleEscape)
     }
   }, [])
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    window.localStorage.setItem('legal-world-theme', theme)
+  }, [theme])
 
   return (
     <header className="topbar">
@@ -136,12 +153,48 @@ function TopBar({ onMenuClick }) {
             </div>
             <Link onClick={() => setOpenMenu(null)} to="/settings"><Settings size={16} />Profile Settings</Link>
             <Link onClick={() => setOpenMenu(null)} to="/settings"><ShieldCheck size={16} />Security Settings</Link>
+            <button
+              className="profile-menu-action"
+              onClick={() => {
+                setOpenMenu(null)
+                setThemePanelOpen(true)
+              }}
+              type="button"
+            >
+              <Palette size={16} />Theme Settings
+            </button>
             <Link onClick={() => setOpenMenu(null)} to="/settings"><CreditCard size={16} />Plan and Usage</Link>
             <Link onClick={() => setOpenMenu(null)} to="/feedback"><Bell size={16} />Feedback</Link>
             <Link className="profile-logout" onClick={() => setOpenMenu(null)} to="/login"><LogOut size={16} />Sign Out</Link>
           </div>
         </div>
       </div>
+
+      {themePanelOpen && (
+        <div className="action-modal-backdrop theme-modal-backdrop" onClick={(event) => event.target === event.currentTarget && setThemePanelOpen(false)} role="presentation">
+          <section className="action-modal theme-settings-modal" aria-label="Theme Settings" aria-modal="true" role="dialog">
+            <div className="action-modal-heading">
+              <span className="action-modal-icon"><Palette size={21} /></span>
+              <div>
+                <strong>Appearance</strong>
+              </div>
+            </div>
+            <div className="theme-option-list" role="radiogroup" aria-label="Appearance">
+              <label className={`theme-option ${theme === 'dark' ? 'is-selected' : ''}`}>
+                <input checked={theme === 'dark'} name="legal-world-theme" onChange={() => setTheme('dark')} type="radio" />
+                <span><Moon size={18} />Dark Theme</span>
+              </label>
+              <label className={`theme-option ${theme === 'light' ? 'is-selected' : ''}`}>
+                <input checked={theme === 'light'} name="legal-world-theme" onChange={() => setTheme('light')} type="radio" />
+                <span><Sun size={18} />Light Theme</span>
+              </label>
+            </div>
+            <div className="action-modal-actions">
+              <button className="secondary-button" onClick={() => setThemePanelOpen(false)} type="button">Close</button>
+            </div>
+          </section>
+        </div>
+      )}
     </header>
   )
 }

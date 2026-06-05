@@ -1,6 +1,7 @@
 import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronDown, CircleHelp, KeyRound, Loader2, Save, ShieldCheck } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import WatchGuide from '../components/WatchGuide'
 
 const roles = [
   ['Partner', 'Full access', 'Cases, billing, reports, team'],
@@ -69,6 +70,9 @@ function TeamPermissions() {
           <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, '/team')} to="/team"><ArrowLeft size={14} />Back to Team</Link>
           <h1>Permissions</h1>
           <p>Control what each role can view or change.</p>
+        </div>
+        <div className="add-case-header-actions">
+          <WatchGuide moduleKey="TeamPermissions" />
         </div>
       </header>
       <nav className="add-case-progress team-form-progress" aria-label="Permissions progress">

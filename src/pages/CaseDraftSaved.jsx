@@ -1,5 +1,6 @@
 import { ArrowLeft, ArrowRight, CheckCircle2, FileText, Save } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import WatchGuide from '../components/WatchGuide'
 
 function CaseDraftSaved() {
   return (
@@ -11,6 +12,7 @@ function CaseDraftSaved() {
           <p>Your case draft is saved and can be completed before opening the matter.</p>
         </div>
         <div className="add-case-header-actions">
+          <WatchGuide moduleKey="CaseDraftSaved" />
           <Link className="secondary-button" to="/cases"><FileText size={16} />Case List</Link>
           <Link className="primary-button" to="/cases/opened">Open Case <ArrowRight size={16} /></Link>
         </div>

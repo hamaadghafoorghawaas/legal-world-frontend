@@ -1,6 +1,7 @@
 import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, ChevronDown, CircleHelp, Loader2, ReceiptText, Save, UploadCloud, WalletCards } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import WatchGuide from '../components/WatchGuide'
 
 const sections = [
   ['expense-details', 'Expense Details', ReceiptText, 'In progress'],
@@ -72,6 +73,9 @@ function AddExpense() {
           <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, '/accounting')} to="/accounting"><ArrowLeft size={14} />Back to Billing</Link>
           <h1>Add Expense</h1>
           <p>Record a matter expense, receipt, reimbursement status, and client billing treatment.</p>
+        </div>
+        <div className="add-case-header-actions">
+          <WatchGuide moduleKey="AddExpense" />
         </div>
       </header>
 

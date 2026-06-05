@@ -1,7 +1,8 @@
 import { ArrowLeft } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import WatchGuide from './WatchGuide'
 
-function PageHeader({ eyebrow, title, description, action, backLabel, backTo, context }) {
+function PageHeader({ eyebrow, title, description, action, backLabel, backTo, context, guideVideo }) {
   const contexts = Array.isArray(context) ? context : context ? [context] : []
 
   return (
@@ -21,7 +22,10 @@ function PageHeader({ eyebrow, title, description, action, backLabel, backTo, co
         <h2>{title}</h2>
         <p>{description}</p>
       </div>
-      {action}
+      <div className="page-header-actions">
+        {action}
+        <WatchGuide moduleKey={title} videoSrc={guideVideo} />
+      </div>
     </section>
   )
 }

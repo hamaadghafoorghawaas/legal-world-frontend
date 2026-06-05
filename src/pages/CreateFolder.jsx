@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import WatchGuide from '../components/WatchGuide'
 
 const sections = [
   ['folder-details', 'Folder Details', FolderPlus, 'In progress'],
@@ -126,6 +127,9 @@ function CreateFolder() {
           <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, '/documents')} to="/documents"><ArrowLeft size={14} />Back to Briefcase</Link>
           <h1>Create Folder</h1>
           <p>Create a folder for case papers, evidence, orders, contracts, or client KYC.</p>
+        </div>
+        <div className="add-case-header-actions">
+          <WatchGuide moduleKey="CreateFolder" />
         </div>
       </header>
 

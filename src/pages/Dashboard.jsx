@@ -16,6 +16,16 @@ import { Link } from 'react-router-dom'
 import ContentCard from '../components/ContentCard'
 import PageHeader from '../components/PageHeader'
 import { Badge } from '../components/UI'
+import {
+  canAccessRoute,
+  currentWorkspace,
+  formatNumber,
+  formatTokens,
+  getSubscriptionDetails,
+  getUsageLimitRows,
+  getWorkspaceHeaderLabel,
+  getWorkspaceUsage,
+} from '../data/workspaceAccess'
 
 const stats = [
   ['Hearings Today', '7', 'Across courts', '12%', 'blue', Gavel],
@@ -44,19 +54,29 @@ const modules = [
   ['Ask Lex AI', 'Research and drafting', '/ask-lex-ai', Bot],
 ]
 
-const aiUsage = {
-  total: '1,000,000',
-  remaining: '358,000',
-  usedPercent: 64,
-}
-
 function Dashboard() {
+  const visibleModules = modules.filter(([, , to]) => canAccessRoute(to.replace(/^\//, '')))
+  const subscriptionDetails = getSubscriptionDetails(currentWorkspace)
+  const usageRows = getUsageLimitRows(currentWorkspace)
+  const workspaceUsage = getWorkspaceUsage(currentWorkspace)
+  const aiTokenLimit = subscriptionDetails.limits.aiTokens
+  const aiTokenUsed = workspaceUsage.aiTokens
+  const aiTokenRemaining = typeof aiTokenLimit === 'number' ? Math.max(aiTokenLimit - aiTokenUsed, 0) : 'Custom'
+  const aiTokenPercent = typeof aiTokenLimit === 'number' ? Math.min(Math.round((aiTokenUsed / aiTokenLimit) * 100), 100) : 0
+  const usageIconMap = {
+    aiTokens: Bot,
+    cases: BriefcaseBusiness,
+    storage: FileText,
+    users: UsersRound,
+  }
+
   return (
     <section className="dashboard-page">
       <PageHeader
         eyebrow="Dashboard"
         title="Legal World"
         description="AI Powered Legal Operating System"
+        context={[getWorkspaceHeaderLabel(), currentWorkspace.workspaceName]}
         action={<Link className="primary-button" to="/cases/new"><Plus size={17} />Add Case</Link>}
       />
 
@@ -104,7 +124,7 @@ function Dashboard() {
       <section className="dashboard-main-grid" aria-label="Modules and AI briefing">
         <ContentCard title="Modules" description="Your complete legal operating system.">
           <nav className="dashboard-module-grid" aria-label="Module shortcuts">
-            {modules.map(([title, detail, to, Icon]) => (
+            {visibleModules.map(([title, detail, to, Icon]) => (
               <Link to={to} key={title}>
                 <Icon size={20} />
                 <div>
@@ -124,17 +144,50 @@ function Dashboard() {
           <div className="dashboard-ai-usage" aria-label="AI Usage">
             <div className="dashboard-ai-usage-head">
               <span>AI Tokens</span>
-              <strong>{aiUsage.remaining} remaining</strong>
+              <strong>{typeof aiTokenRemaining === 'number' ? formatNumber(aiTokenRemaining) : aiTokenRemaining} remaining</strong>
             </div>
             <div className="dashboard-ai-meter" aria-hidden="true">
-              <i style={{ width: `${aiUsage.usedPercent}%` }} />
+              <i style={{ width: `${aiTokenPercent}%` }} />
             </div>
             <div className="dashboard-ai-usage-values">
-              <span>Total {aiUsage.total}</span>
-              <span>Used {aiUsage.usedPercent}%</span>
+              <span>Total {typeof aiTokenLimit === 'number' ? formatNumber(aiTokenLimit) : aiTokenLimit}</span>
+              <span>Used {typeof aiTokenLimit === 'number' ? `${aiTokenPercent}%` : formatTokens(aiTokenUsed)}</span>
             </div>
           </div>
           <Link className="secondary-button dashboard-full-button" to="/ask-lex-ai">Ask Lex AI</Link>
+        </ContentCard>
+      </section>
+
+      <section className="dashboard-main-grid" aria-label="Workspace plan and usage">
+        <ContentCard title="Plan & Usage" description="Package details for this workspace.">
+          <div className="workspace-access-summary">
+            <div><span>Current Plan</span><strong>{subscriptionDetails.currentPlan}</strong></div>
+            <div><span>User Type</span><strong>{subscriptionDetails.userType}</strong></div>
+            <div><span>Billing Type</span><strong>{subscriptionDetails.billingType}</strong></div>
+            <div><span>Subscription Status</span><strong>{subscriptionDetails.status}</strong></div>
+            <div><span>Renewal Date</span><strong>{subscriptionDetails.renewalDate}</strong></div>
+            <div><span>Package Price</span><strong>{subscriptionDetails.priceLabel}</strong></div>
+          </div>
+        </ContentCard>
+
+        <ContentCard title="Usage Limits" description="Included limits from the selected package.">
+          <div className="usage-limit-grid">
+            {usageRows.map(({ key, label, used, limit, percent }) => {
+              const Icon = usageIconMap[key] ?? Bot
+
+              return (
+                <article key={key}>
+                  <Icon size={20} />
+                  <div>
+                    <strong>{label}</strong>
+                    <span>{used}</span>
+                  </div>
+                  <small>{limit}</small>
+                  <b>{percent}</b>
+                </article>
+              )
+            })}
+          </div>
         </ContentCard>
       </section>
     </section>
