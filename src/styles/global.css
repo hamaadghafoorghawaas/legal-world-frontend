@@ -16016,11 +16016,28 @@ canvas {
 }
 
 .website-page .website-hero-stats svg {
+  display: grid !important;
+  place-items: center !important;
+  flex: 0 0 68px !important;
   width: 68px !important;
   height: 68px !important;
+  border: 1px solid rgba(167, 139, 250, .44) !important;
+  border-radius: 18px !important;
   background:
     radial-gradient(circle at 30% 20%, rgba(255, 255, 255, .16), transparent 30%),
-    rgba(124, 58, 237, .18) !important;
+    linear-gradient(135deg, rgba(124, 58, 237, .74), rgba(91, 33, 182, .52)) !important;
+  color: #ffffff !important;
+  stroke: currentColor !important;
+  fill: none !important;
+  padding: 16px !important;
+  filter: drop-shadow(0 0 18px rgba(124, 58, 237, .30)) !important;
+  opacity: 1 !important;
+}
+
+.website-page .website-hero-stats svg * {
+  stroke: currentColor !important;
+  fill: none !important;
+  opacity: 1 !important;
 }
 
 @keyframes websiteHeroParticlesPremium {
@@ -16765,6 +16782,33 @@ canvas {
   flex: 0 0 auto;
   color: #a855f7;
   filter: drop-shadow(0 0 14px rgba(168, 85, 247, .28));
+}
+
+@media (min-width: 1024px) {
+  .website-footer-bottom {
+    grid-template-columns: max-content minmax(max-content, 1fr) max-content !important;
+    column-gap: clamp(18px, 2.2vw, 42px) !important;
+  }
+
+  .website-footer-copyright,
+  .website-footer-bottom > strong {
+    min-width: max-content !important;
+    white-space: nowrap !important;
+  }
+
+  .website-footer-bottom nav {
+    flex-wrap: nowrap !important;
+    justify-content: center !important;
+    min-width: max-content !important;
+    white-space: nowrap !important;
+  }
+
+  .website-footer-bottom nav a {
+    flex: 0 0 auto !important;
+    padding: 0 clamp(10px, 1vw, 18px) !important;
+    font-size: clamp(12px, .82vw, 15px) !important;
+    white-space: nowrap !important;
+  }
 }
 
 @media (max-width: 1180px) {
