@@ -234,6 +234,11 @@ function setWorkspaceAndEnter(workspaceKey, target = '/dashboard', shouldWriteWo
     setCurrentWorkspace(workspaceKey)
   }
 
+  window.localStorage.setItem('legal-world-auth-session', JSON.stringify({
+    workspaceKey,
+    loginAt: new Date().toISOString(),
+    authMode: target.includes('super-admin') ? 'super-admin' : 'workspace',
+  }))
   window.location.assign(target)
 }
 
@@ -616,7 +621,14 @@ function AuthFlow({ mode = '/login' }) {
   const [selectedPlanId, setSelectedPlanId] = useState(signupPlans[defaultWorkspace][0].id)
   const [billingCycle, setBillingCycle] = useState(billingCycles.monthly)
   const [enterpriseSubmitted, setEnterpriseSubmitted] = useState(false)
+  const [authNotice, setAuthNotice] = useState('')
+  const [showForgotPassword, setShowForgotPassword] = useState(false)
   const selectedPlan = signupPlans[selectedWorkspace].find((plan) => plan.id === selectedPlanId) ?? signupPlans[selectedWorkspace][0]
+
+  const showTemporaryNotice = (message) => {
+    setAuthNotice(message)
+    window.setTimeout(() => setAuthNotice(''), 2800)
+  }
 
   useEffect(() => {
     if (isAdmin) {
@@ -677,7 +689,7 @@ function AuthFlow({ mode = '/login' }) {
               <form onSubmit={(event) => {
                 event.preventDefault()
                 setCurrentWorkspace(ACCOUNT_TYPES.superAdmin)
-                window.location.assign('/super-admin')
+                setWorkspaceAndEnter(ACCOUNT_TYPES.superAdmin, '/super-admin', false)
               }}>
                 <label><span>Email Address</span><div className="auth-input"><Mail size={18} /><input type="email" placeholder="Enter your email address" /></div></label>
                 <label><span>Password</span><PasswordInput placeholder="Enter your password" /></label>
@@ -711,7 +723,13 @@ function AuthFlow({ mode = '/login' }) {
                 <WorkspaceSelector selectedWorkspace={selectedWorkspace} setSelectedWorkspace={changeWorkspace} />
               </div>
 
-              <button className="auth-google auth-login-google" type="button"><span>G</span>Continue with Google</button>
+              <button
+                className="auth-google auth-login-google"
+                onClick={() => showTemporaryNotice('Google sign in is ready for backend OAuth connection.')}
+                type="button"
+              >
+                <span>G</span>Continue with Google
+              </button>
               <div className="auth-divider"><span />or sign in with email<span /></div>
 
               <form className="auth-register-form auth-login-form" onSubmit={(event) => {
@@ -725,7 +743,7 @@ function AuthFlow({ mode = '/login' }) {
 
                 <div className="auth-row">
                   <label className="auth-check"><input defaultChecked type="checkbox" />Remember me</label>
-                  <Link to="/login">Forgot password?</Link>
+                  <button className="link-button" onClick={() => setShowForgotPassword(true)} type="button">Forgot password?</button>
                 </div>
 
                 <button className="auth-primary auth-register-submit" type="submit">
@@ -746,6 +764,26 @@ function AuthFlow({ mode = '/login' }) {
 
             <SigninSummaryPanel selectedWorkspace={selectedWorkspace} />
           </main>
+
+          {showForgotPassword && (
+            <div className="action-modal-backdrop" role="presentation">
+              <section className="action-modal" aria-label="Forgot password" aria-modal="true" role="dialog">
+                <div className="action-modal-heading">
+                  <span className="action-modal-icon"><Lock size={21} /></span>
+                  <div><strong>Reset Password</strong><p>Enter your email and Legal World will prepare a secure reset link.</p></div>
+                </div>
+                <label className="field full-width-field">
+                  <Mail size={16} />
+                  <input aria-label="Reset email" placeholder="Enter your email address" type="email" />
+                </label>
+                <div className="action-modal-actions">
+                  <button className="secondary-button" onClick={() => setShowForgotPassword(false)} type="button">Cancel</button>
+                  <button className="primary-button" onClick={() => { setShowForgotPassword(false); showTemporaryNotice('Password reset link prepared for backend email delivery.') }} type="button">Send Reset Link</button>
+                </div>
+              </section>
+            </div>
+          )}
+          {authNotice && <div className="action-toast" role="status">{authNotice}</div>}
 
           <AuthBenefits />
 

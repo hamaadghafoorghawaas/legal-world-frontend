@@ -5,8 +5,11 @@ import {
   BriefcaseBusiness,
   CalendarClock,
   CheckCircle2,
+  Crown,
   FileText,
+  Folder,
   Gavel,
+  Info,
   MessageSquareText,
   Plus,
   ShieldCheck,
@@ -66,9 +69,31 @@ function Dashboard() {
   const usageIconMap = {
     aiTokens: Bot,
     cases: BriefcaseBusiness,
-    storage: FileText,
+    storage: Folder,
     users: UsersRound,
   }
+  const usageMetaMap = {
+    aiTokens: { usedLabel: 'Used', limitLabel: 'Monthly Limit', remainingLabel: 'remaining' },
+    cases: { usedLabel: 'Total Cases', limitLabel: 'Limit', remainingLabel: 'No usage restriction' },
+    storage: { usedLabel: 'Used', limitLabel: 'Limit', remainingLabel: 'remaining' },
+    users: { usedLabel: 'Active Users', limitLabel: 'Seat Limit', remainingLabel: 'seat remaining' },
+  }
+  const formatUsageValue = (value, key) => {
+    if (typeof value !== 'number') return value
+    if (key === 'storage') return `${value % 1 === 0 ? value : value.toFixed(1)} GB`
+    if (key === 'aiTokens') return formatTokens(value)
+    return formatNumber(value)
+  }
+  const getUsageRemaining = ({ key, limitValue, usedValue }) => {
+    if (typeof limitValue !== 'number' || key === 'cases') return usageMetaMap[key]?.remainingLabel ?? 'No usage restriction'
+    const remaining = Math.max(limitValue - usedValue, 0)
+    if (key === 'storage') return `${formatUsageValue(remaining, key)} remaining`
+    if (key === 'users') return `${formatNumber(remaining)} ${remaining === 1 ? 'seat' : 'seats'} remaining`
+    return `${formatUsageValue(remaining, key)} remaining`
+  }
+  const planPillLabel = subscriptionDetails.currentPlan?.toLowerCase().includes('plan')
+    ? subscriptionDetails.currentPlan
+    : `${subscriptionDetails.currentPlan} Plan`
 
   return (
     <section className="dashboard-page">
@@ -158,37 +183,63 @@ function Dashboard() {
         </ContentCard>
       </section>
 
-      <section className="dashboard-main-grid" aria-label="Workspace plan and usage">
-        <ContentCard title="Plan & Usage" description="Package details for this workspace.">
-          <div className="workspace-access-summary">
-            <div><span>Current Plan</span><strong>{subscriptionDetails.currentPlan}</strong></div>
-            <div><span>User Type</span><strong>{subscriptionDetails.userType}</strong></div>
-            <div><span>Billing Type</span><strong>{subscriptionDetails.billingType}</strong></div>
-            <div><span>Subscription Status</span><strong>{subscriptionDetails.status}</strong></div>
-            <div><span>Renewal Date</span><strong>{subscriptionDetails.renewalDate}</strong></div>
-            <div><span>Package Price</span><strong>{subscriptionDetails.priceLabel}</strong></div>
+      <section className="premium-usage-limits" aria-label="Usage limits">
+        <div className="premium-usage-head">
+          <span className="premium-usage-head-icon"><FileText size={31} /></span>
+          <div>
+            <h2>Usage Limits</h2>
+            <p>Included limits from the selected package.</p>
           </div>
-        </ContentCard>
+          <span className="premium-plan-pill"><Crown size={24} />{planPillLabel}</span>
+        </div>
 
-        <ContentCard title="Usage Limits" description="Included limits from the selected package.">
-          <div className="usage-limit-grid">
-            {usageRows.map(({ key, label, used, limit, percent }) => {
+        <div className="premium-usage-grid">
+          {usageRows.map(({ key, label, percent, usedValue, limitValue }) => {
               const Icon = usageIconMap[key] ?? Bot
+              const meta = usageMetaMap[key] ?? usageMetaMap.storage
+              const normalizedPercent = Number.parseInt(percent, 10)
+              const isUnlimited = typeof limitValue !== 'number' || key === 'cases'
 
               return (
-                <article key={key}>
-                  <Icon size={20} />
-                  <div>
+                <article className="premium-usage-card" key={key}>
+                  <div className="premium-usage-card-title">
+                    <span><Icon size={36} /></span>
                     <strong>{label}</strong>
-                    <span>{used}</span>
                   </div>
-                  <small>{limit}</small>
-                  <b>{percent}</b>
+                  <div className="premium-usage-values">
+                    <div>
+                      <strong>{formatUsageValue(usedValue, key)}</strong>
+                      <span>{meta.usedLabel}</span>
+                    </div>
+                    <i aria-hidden="true" />
+                    <div>
+                      <strong>{isUnlimited ? 'Unlimited' : formatUsageValue(limitValue, key)}</strong>
+                      <span>{meta.limitLabel}</span>
+                    </div>
+                  </div>
+                  {isUnlimited ? (
+                    <div className="premium-usage-unlimited">
+                      <b><CheckCircle2 size={18} />Active</b>
+                      <span>{meta.remainingLabel}</span>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="premium-usage-progress" aria-label={`${label} ${percent}`}>
+                        <span style={{ width: `${Math.max(0, Math.min(normalizedPercent || 0, 100))}%` }} />
+                        <b>{percent}</b>
+                      </div>
+                      <p className="premium-usage-remaining">{getUsageRemaining({ key, limitValue, usedValue })}</p>
+                    </>
+                  )}
                 </article>
               )
             })}
-          </div>
-        </ContentCard>
+        </div>
+
+        <div className="premium-usage-footer">
+          <span><Info size={18} />Limits refresh automatically as you use the system.</span>
+          <time>Last updated: Today, 10:30 AM</time>
+        </div>
       </section>
     </section>
   )

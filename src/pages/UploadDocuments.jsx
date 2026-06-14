@@ -40,10 +40,13 @@ function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, c
 
 function UploadDocuments() {
   const formRef = useRef(null)
+  const fileInputRef = useRef(null)
   const navigate = useNavigate()
   const [openSection, setOpenSection] = useState('upload-files')
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
+  const [selectedFiles, setSelectedFiles] = useState([])
+  const [extractedText, setExtractedText] = useState('')
 
   const toggleSection = (section) => {
     setOpenSection((current) => (current === section ? '' : section))
@@ -64,6 +67,12 @@ function UploadDocuments() {
   const handleSubmit = (event) => {
     event.preventDefault()
 
+    if (!selectedFiles.length) {
+      setOpenSection('upload-files')
+      setFlow('missing-files')
+      return
+    }
+
     if (!formRef.current?.reportValidity()) {
       scrollToFirstError()
       return
@@ -79,8 +88,19 @@ function UploadDocuments() {
 
   const resetFlow = () => {
     formRef.current?.reset()
+    if (fileInputRef.current) fileInputRef.current.value = ''
+    setSelectedFiles([])
+    setExtractedText('')
     setOpenSection('upload-files')
     setFlow('idle')
+  }
+
+  const handleFileSelection = (event) => {
+    const files = Array.from(event.target.files ?? [])
+    setSelectedFiles(files)
+    setExtractedText(files.length
+      ? `AI readable preview for ${files.map((file) => file.name).join(', ')}.\n\nReview this text before classification. You can edit it if OCR needs correction.`
+      : '')
   }
 
   const hasUnsavedChanges = () => {
@@ -152,7 +172,27 @@ function UploadDocuments() {
                   <UploadCloud size={32} />
                   <strong>Drag & drop files here</strong>
                   <span>or click below to browse from your computer</span>
-                  <button className="case-purple-button" type="button">Choose Files</button>
+                  <input
+                    accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
+                    className="visually-hidden"
+                    multiple
+                    onChange={handleFileSelection}
+                    ref={fileInputRef}
+                    type="file"
+                  />
+                  <button className="case-purple-button" onClick={() => fileInputRef.current?.click()} type="button">Choose Files</button>
+                  {selectedFiles.length > 0 && (
+                    <div className="upload-preview-panel">
+                      <strong>Selected Files</strong>
+                      {selectedFiles.map((file) => (
+                        <span key={`${file.name}-${file.size}`}>{file.name} · {(file.size / 1024 / 1024).toFixed(2)} MB</span>
+                      ))}
+                      <label className="case-final-notes">
+                        <span>AI Text Preview</span>
+                        <textarea onChange={(event) => setExtractedText(event.target.value)} rows="6" value={extractedText} />
+                      </label>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -201,6 +241,17 @@ function UploadDocuments() {
                 <div className="action-modal-actions">
                   <button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button>
                   <button className="primary-button local-action-flow" onClick={handleConfirm} type="button">Save Documents</button>
+                </div>
+              </>
+            )}
+            {flow === 'missing-files' && (
+              <>
+                <div className="action-modal-heading">
+                  <span className="action-modal-icon is-warning"><AlertTriangle size={21} /></span>
+                  <div><strong>No Files Selected</strong><p>Please choose at least one document before saving.</p></div>
+                </div>
+                <div className="action-modal-actions">
+                  <button className="primary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Choose Files</button>
                 </div>
               </>
             )}

@@ -1,16 +1,35 @@
 import { Link, useLocation } from 'react-router-dom'
 import { MoreHorizontal, Search } from 'lucide-react'
 
-export function Toolbar({ placeholder, filters = [], actions, children }) {
+export function Toolbar({
+  placeholder,
+  filters = [],
+  actions,
+  children,
+  searchValue,
+  onSearchChange,
+  filterValues = {},
+  onFilterChange,
+}) {
   return (
     <div className="toolbar">
       <label className="field search-field">
         <Search size={16} />
-        <input aria-label={placeholder} placeholder={placeholder} />
+        <input
+          aria-label={placeholder}
+          onChange={(event) => onSearchChange?.(event.target.value)}
+          placeholder={placeholder}
+          value={searchValue ?? ''}
+        />
       </label>
       {filters.map((filter) => (
-        <select className="select-field" key={filter.label} defaultValue="">
-          <option value="" disabled>
+        <select
+          className="select-field"
+          key={filter.label}
+          onChange={(event) => onFilterChange?.(filter.label, event.target.value)}
+          value={filterValues[filter.label] ?? ''}
+        >
+          <option value="">
             {filter.label}
           </option>
           {filter.options.map((option) => (
@@ -24,7 +43,7 @@ export function Toolbar({ placeholder, filters = [], actions, children }) {
   )
 }
 
-export function Tabs({ tabs, active = 0 }) {
+export function Tabs({ tabs, active = 0, onChange }) {
   return (
     <div className="tabs" role="tablist">
       {tabs.map((tab, index) => (
@@ -32,6 +51,7 @@ export function Tabs({ tabs, active = 0 }) {
           aria-selected={index === active}
           className={`tab ${index === active ? 'is-active' : ''}`}
           key={tab}
+          onClick={() => onChange?.(index, tab)}
           role="tab"
           type="button"
         >
@@ -46,7 +66,7 @@ export function Badge({ children, tone = 'neutral' }) {
   return <span className={`badge badge-${tone}`}>{children}</span>
 }
 
-export function ActionMenu({ items }) {
+export function ActionMenu({ items, onAction }) {
   const location = useLocation()
   const actionRoutes = {
     Open: location.pathname,
@@ -120,10 +140,14 @@ export function ActionMenu({ items }) {
         {items.map((item) => {
           const target = actionRoutes[item]
 
+          if (onAction && target === location.pathname) {
+            return <button key={item} onClick={() => onAction(item)} type="button">{item}</button>
+          }
+
           return target && target !== location.pathname ? (
             <Link key={item} to={target}>{item}</Link>
           ) : (
-            <button key={item} type="button">{item}</button>
+            <button key={item} onClick={() => onAction?.(item)} type="button">{item}</button>
           )
         })}
       </div>

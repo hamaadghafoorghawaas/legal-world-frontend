@@ -11,9 +11,10 @@ import {
   ShieldCheck,
   UserRoundCog,
   UserX,
+  Loader2,
 } from 'lucide-react'
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Badge } from '../components/UI'
 import WatchGuide from '../components/WatchGuide'
 
@@ -91,6 +92,7 @@ function PortalSection({ id, icon: Icon, title, description, status, isOpen, onT
 }
 
 function ClientPortalAction({ mode }) {
+  const navigate = useNavigate()
   const config = configs[mode] ?? configs.invite
   const Icon = config.icon
   const isView = mode === 'view'
@@ -98,6 +100,7 @@ function ClientPortalAction({ mode }) {
   const isSuspend = mode === 'suspend'
   const steps = ['Client & Matter', 'Portal Access', isView ? 'Client Preview' : 'Security', 'Review']
   const [openSection, setOpenSection] = useState('portal-action-0')
+  const [flow, setFlow] = useState('idle')
 
   const toggleSection = (target) => {
     setOpenSection((current) => (current === target ? '' : target))
@@ -106,6 +109,22 @@ function ClientPortalAction({ mode }) {
   const jumpToSection = (target) => {
     setOpenSection(target)
     document.getElementById(target)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  const handleSubmit = (event) => {
+    event.preventDefault()
+    setFlow('saving')
+    window.setTimeout(() => {
+      const audit = {
+        action: config.primary,
+        mode,
+        client: 'Ahmed Khan',
+        matter: 'Khan v Federation',
+        at: new Date().toISOString(),
+      }
+      window.localStorage.setItem('legal-world-client-portal-action', JSON.stringify(audit))
+      setFlow('success')
+    }, 700)
   }
 
   return (
@@ -119,7 +138,7 @@ function ClientPortalAction({ mode }) {
         <div className="add-case-header-actions">
           <WatchGuide moduleKey="ClientPortalAction" />
           <Link className="secondary-button" to="/client-portal">Cancel</Link>
-          <button className="primary-button" type="button">{config.primary} <ArrowRight size={16} /></button>
+          <button className="primary-button local-action-flow" form="client-portal-action-form" type="submit">{config.primary} <ArrowRight size={16} /></button>
         </div>
       </header>
 
@@ -133,7 +152,7 @@ function ClientPortalAction({ mode }) {
         ))}
       </nav>
 
-      <form aria-label={`${config.title} form`} className="case-create-form client-short-form client-portal-action-grid" id="client-portal-action-form" onSubmit={(event) => event.preventDefault()}>
+      <form aria-label={`${config.title} form`} className="case-create-form client-short-form client-portal-action-grid" id="client-portal-action-form" onSubmit={handleSubmit}>
         <PortalSection
           description="Select who this portal action applies to."
           icon={Icon}
@@ -282,9 +301,34 @@ function ClientPortalAction({ mode }) {
       <footer className="client-sticky-footer add-case-reference-footer">
         <span>
           <Link className="secondary-button" to="/client-portal">Cancel</Link>
-          <button className="primary-button" form="client-portal-action-form" type="submit"><Save size={16} />{config.primary}</button>
+          <button className="primary-button local-action-flow" form="client-portal-action-form" type="submit"><Save size={16} />{config.primary}</button>
         </span>
       </footer>
+
+      {flow !== 'idle' && (
+        <div className="action-modal-backdrop" role="presentation">
+          <section className="action-modal" aria-label={`${config.title} result`} aria-modal="true" role="dialog">
+            {flow === 'saving' ? (
+              <div className="action-modal-heading">
+                <span className="action-modal-icon is-loading"><Loader2 size={21} /></span>
+                <div><strong>Saving Portal Update</strong><p>Legal World is applying this client portal change.</p></div>
+                <div className="action-loading-bar"><span /></div>
+              </div>
+            ) : (
+              <>
+                <div className="action-modal-heading">
+                  <span className="action-modal-icon is-success"><CheckCircle2 size={21} /></span>
+                  <div><strong>{config.primary} Completed</strong><p>The client portal record has been updated and logged locally.</p></div>
+                </div>
+                <div className="action-modal-actions">
+                  <button className="secondary-button" onClick={() => setFlow('idle')} type="button">Continue Editing</button>
+                  <button className="primary-button" onClick={() => navigate('/client-portal')} type="button">Back to Client Portal</button>
+                </div>
+              </>
+            )}
+          </section>
+        </div>
+      )}
     </section>
   )
 }
