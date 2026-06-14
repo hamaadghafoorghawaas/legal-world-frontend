@@ -355,14 +355,33 @@ function PasswordInput({ placeholder = 'Enter your password', required = false }
   )
 }
 
-function SignupStepHeader({ step, title, detail }) {
-  return (
-    <div className="auth-section-heading">
+function SignupStepHeader({ detail, isOpen = true, onToggle, step, title }) {
+  const content = (
+    <>
       <span>Step {step}</span>
       <div>
         <strong>{title}</strong>
         {detail && <small>{detail}</small>}
       </div>
+    </>
+  )
+
+  if (onToggle) {
+    return (
+      <button
+        aria-expanded={isOpen}
+        className="auth-section-heading auth-mobile-step-toggle"
+        onClick={onToggle}
+        type="button"
+      >
+        {content}
+      </button>
+    )
+  }
+
+  return (
+    <div className="auth-section-heading">
+      {content}
     </div>
   )
 }
@@ -403,50 +422,53 @@ function PlanCard({ billingCycle, plan, selectedPlanId, onSelect }) {
   )
 }
 
-function BillingCycleSelector({ billingCycle, setBillingCycle }) {
-  return (
-    <div className="auth-flow-section auth-billing-options">
-      <SignupStepHeader step="2" title="Billing Options" detail="Choose monthly or yearly payment" />
-      <div className="auth-billing-toggle" role="group" aria-label="Billing Options">
-        <button
-          className={billingCycle === billingCycles.monthly ? 'is-active' : ''}
-          onClick={() => setBillingCycle(billingCycles.monthly)}
-          type="button"
-        >
-          Monthly
-        </button>
-        <button
-          className={billingCycle === billingCycles.yearly ? 'is-active' : ''}
-          onClick={() => setBillingCycle(billingCycles.yearly)}
-          type="button"
-        >
-          Yearly <span>Save 2 months</span>
-        </button>
-      </div>
-    </div>
-  )
-}
-
-function PlanSelector({ billingCycle, selectedPlanId, onSelectPlan }) {
+function PlanSelector({ billingCycle, isOpen, onOpen, onSelectBillingCycle, selectedPlanId, selectedWorkspace, onSelectPlan, setBillingCycle, showBillingOptions }) {
   const individualPlans = allSignupPlans.filter((plan) => plan.audience === 'Individual Lawyer')
   const firmPlans = allSignupPlans.filter((plan) => plan.audience === 'Law Firm')
+  const chooseBillingCycle = (cycle) => {
+    setBillingCycle(cycle)
+    onSelectBillingCycle?.()
+  }
 
   return (
-    <div className="auth-flow-section">
-      <SignupStepHeader step="2" title="Select Your Plan" detail="Choose the plan that best fits your needs" />
-      <div className="auth-plan-group">
-        <span>Individual Lawyer Plans</span>
-        <div className="auth-plan-grid is-individual">
-          {individualPlans.map((plan) => <PlanCard billingCycle={billingCycle} key={plan.id} onSelect={onSelectPlan} plan={plan} selectedPlanId={selectedPlanId} />)}
+    <div className={`auth-flow-section auth-mobile-step-panel ${isOpen ? 'is-open' : 'is-collapsed'}`}>
+      <SignupStepHeader detail="Choose your plan and billing option" isOpen={isOpen} onToggle={onOpen} step="2" title="Select Your Plan" />
+      <div className="auth-mobile-step-content">
+        <div className={`auth-plan-group ${selectedWorkspace === 'individual' ? 'is-selected-workspace' : 'is-hidden-mobile-workspace'}`}>
+          <span>Individual Lawyer Plans</span>
+          <div className="auth-plan-grid is-individual">
+            {individualPlans.map((plan) => <PlanCard billingCycle={billingCycle} key={plan.id} onSelect={onSelectPlan} plan={plan} selectedPlanId={selectedPlanId} />)}
+          </div>
         </div>
-      </div>
-      <div className="auth-plan-group">
-        <span>Law Firm Plans</span>
-        <div className="auth-plan-grid is-firm">
-          {firmPlans.map((plan) => <PlanCard billingCycle={billingCycle} key={plan.id} onSelect={onSelectPlan} plan={plan} selectedPlanId={selectedPlanId} />)}
+        <div className={`auth-plan-group ${selectedWorkspace === 'lawFirm' ? 'is-selected-workspace' : 'is-hidden-mobile-workspace'}`}>
+          <span>Law Firm Plans</span>
+          <div className="auth-plan-grid is-firm">
+            {firmPlans.map((plan) => <PlanCard billingCycle={billingCycle} key={plan.id} onSelect={onSelectPlan} plan={plan} selectedPlanId={selectedPlanId} />)}
+          </div>
         </div>
+        <p className="auth-plan-note">All plans include 7-day free trial | Cancel anytime | No long term commitment</p>
+        {showBillingOptions && (
+          <div className="auth-billing-inline">
+            <span>Billing Options</span>
+            <div className="auth-billing-toggle" role="group" aria-label="Billing Options">
+              <button
+                className={billingCycle === billingCycles.monthly ? 'is-active' : ''}
+                onClick={() => chooseBillingCycle(billingCycles.monthly)}
+                type="button"
+              >
+                Monthly
+              </button>
+              <button
+                className={billingCycle === billingCycles.yearly ? 'is-active' : ''}
+                onClick={() => chooseBillingCycle(billingCycles.yearly)}
+                type="button"
+              >
+                Yearly <span>Save 2 months</span>
+              </button>
+            </div>
+          </div>
+        )}
       </div>
-      <p className="auth-plan-note">All plans include 7-day free trial | Cancel anytime | No long term commitment</p>
     </div>
   )
 }
@@ -563,29 +585,31 @@ function SigninSummaryPanel({ selectedWorkspace }) {
   )
 }
 
-function PaymentFields({ billingCycle, plan }) {
+function PaymentFields({ billingCycle, isOpen, onOpen, plan }) {
   return (
-    <div className="auth-flow-section">
+    <div className={`auth-flow-section auth-mobile-step-panel ${isOpen ? 'is-open' : 'is-collapsed'}`}>
       <div className="auth-payment-heading">
-        <SignupStepHeader step="4" title="Payment Information" detail="Secure payment via debit / credit card" />
-        <div className="auth-payment-secure"><ShieldCheck size={22} /><span><strong>Secure encrypted payment</strong><small>Your payment information is safe with us.</small></span></div>
+        <SignupStepHeader detail="Secure payment via debit / credit card" isOpen={isOpen} onToggle={onOpen} step="4" title="Payment Information" />
+        <div className="auth-mobile-step-content auth-payment-secure"><ShieldCheck size={22} /><span><strong>Secure encrypted payment</strong><small>Your payment information is safe with us.</small></span></div>
       </div>
-      <PlanSummary billingCycle={billingCycle} plan={plan} />
-      <div className="auth-payment-method"><CreditCard size={18} />Debit / Credit Card</div>
-      <div className="auth-two-col">
-        <label><span>Cardholder Name</span><div className="auth-input"><CreditCard size={18} /><input placeholder="Enter cardholder name" /></div></label>
-        <label className="auth-wide"><span>Card Number</span><div className="auth-input auth-card-number"><CreditCard size={18} /><input inputMode="numeric" placeholder="1234 1234 1234 1234" /><span className="auth-card-logos"><b>VISA</b><b>MC</b><b>AMEX</b></span></div></label>
-        <label><span>Expiry Date</span><div className="auth-input"><CalendarDays size={18} /><input placeholder="MM / YY" /></div></label>
-        <label><span>CVV</span><div className="auth-input"><Lock size={18} /><input inputMode="numeric" placeholder="123" /></div></label>
-        <label><span>Billing Email</span><div className="auth-input"><Mail size={18} /><input type="email" placeholder="Enter billing email" /></div></label>
-        <label><span>Billing Phone</span><div className="auth-input"><Phone size={18} /><input placeholder="03XX XXXXXXX" /></div></label>
-        <label className="auth-wide"><span>Billing Address</span><div className="auth-input"><Building2 size={18} /><input placeholder="Enter billing address" /></div></label>
+      <div className="auth-mobile-step-content">
+        <PlanSummary billingCycle={billingCycle} plan={plan} />
+        <div className="auth-payment-method"><CreditCard size={18} />Debit / Credit Card</div>
+        <div className="auth-two-col">
+          <label><span>Cardholder Name</span><div className="auth-input"><CreditCard size={18} /><input placeholder="Enter cardholder name" /></div></label>
+          <label className="auth-wide"><span>Card Number</span><div className="auth-input auth-card-number"><CreditCard size={18} /><input inputMode="numeric" placeholder="1234 1234 1234 1234" /><span className="auth-card-logos"><b>VISA</b><b>MC</b><b>AMEX</b></span></div></label>
+          <label><span>Expiry Date</span><div className="auth-input"><CalendarDays size={18} /><input placeholder="MM / YY" /></div></label>
+          <label><span>CVV</span><div className="auth-input"><Lock size={18} /><input inputMode="numeric" placeholder="123" /></div></label>
+          <label><span>Billing Email</span><div className="auth-input"><Mail size={18} /><input type="email" placeholder="Enter billing email" /></div></label>
+          <label><span>Billing Phone</span><div className="auth-input"><Phone size={18} /><input placeholder="03XX XXXXXXX" /></div></label>
+          <label className="auth-wide"><span>Billing Address</span><div className="auth-input"><Building2 size={18} /><input placeholder="Enter billing address" /></div></label>
+        </div>
       </div>
     </div>
   )
 }
 
-function EnterpriseFields({ submitted, onBack }) {
+function EnterpriseFields({ isOpen, onBack, onOpen, submitted }) {
   if (submitted) {
     return (
       <div className="auth-enterprise-success">
@@ -597,9 +621,9 @@ function EnterpriseFields({ submitted, onBack }) {
   }
 
   return (
-    <div className="auth-flow-section">
-      <SignupStepHeader step="4" title="Contact Sales" detail="Share your Enterprise requirements" />
-      <div className="auth-two-col">
+    <div className={`auth-flow-section auth-mobile-step-panel ${isOpen ? 'is-open' : 'is-collapsed'}`}>
+      <SignupStepHeader detail="Share your Enterprise requirements" isOpen={isOpen} onToggle={onOpen} step="4" title="Contact Sales" />
+      <div className="auth-mobile-step-content auth-two-col">
         <label><span>Full Name</span><div className="auth-input"><UserRound size={18} /><input placeholder="Enter your full name" /></div></label>
         <label><span>Email Address</span><div className="auth-input"><Mail size={18} /><input type="email" placeholder="Enter your email address" /></div></label>
         <label><span>Phone Number</span><div className="auth-input"><Phone size={18} /><input placeholder="03XX XXXXXXX" /></div></label>
@@ -622,6 +646,7 @@ function AuthFlow({ mode = '/login' }) {
   const [billingCycle, setBillingCycle] = useState(billingCycles.monthly)
   const [enterpriseSubmitted, setEnterpriseSubmitted] = useState(false)
   const [authNotice, setAuthNotice] = useState('')
+  const [mobileSignupStep, setMobileSignupStep] = useState('account')
   const [showForgotPassword, setShowForgotPassword] = useState(false)
   const selectedPlan = signupPlans[selectedWorkspace].find((plan) => plan.id === selectedPlanId) ?? signupPlans[selectedWorkspace][0]
 
@@ -653,11 +678,19 @@ function AuthFlow({ mode = '/login' }) {
     setSelectedWorkspace(workspace)
     setSelectedPlanId(signupPlans[workspace][0].id)
     setEnterpriseSubmitted(false)
+    setMobileSignupStep('plan')
   }
   const selectPlan = (plan) => {
     setSelectedPlanId(plan.id)
     setSelectedWorkspace(plan.audience === 'Law Firm' ? 'lawFirm' : 'individual')
     setEnterpriseSubmitted(false)
+    setMobileSignupStep(plan.enterprise ? 'details' : 'plan')
+  }
+  const openPaymentWhenDetailsComplete = (event) => {
+    const fields = Array.from(event.currentTarget.querySelectorAll('input[required]'))
+    if (fields.length && fields.every((field) => field.type === 'checkbox' ? field.checked : field.value.trim())) {
+      setMobileSignupStep('payment')
+    }
   }
   const submitSignup = (event) => {
     event.preventDefault()
@@ -817,33 +850,45 @@ function AuthFlow({ mode = '/login' }) {
               </div>
 
               <form className="auth-register-form" onSubmit={submitSignup}>
-                <div className="auth-flow-section">
-                  <SignupStepHeader step="1" title="Choose Account Type" detail="Select how you want to use Legal World" />
-                  <WorkspaceSelector selectedWorkspace={selectedWorkspace} setSelectedWorkspace={changeWorkspace} />
+                <div className={`auth-flow-section auth-mobile-step-panel ${mobileSignupStep === 'account' ? 'is-open' : 'is-collapsed'}`}>
+                  <SignupStepHeader detail="Select how you want to use Legal World" isOpen={mobileSignupStep === 'account'} onToggle={() => setMobileSignupStep('account')} step="1" title="Choose Account Type" />
+                  <div className="auth-mobile-step-content">
+                    <WorkspaceSelector selectedWorkspace={selectedWorkspace} setSelectedWorkspace={changeWorkspace} />
+                  </div>
                 </div>
 
-                <PlanSelector billingCycle={billingCycle} onSelectPlan={selectPlan} selectedPlanId={selectedPlanId} />
+                <PlanSelector
+                  billingCycle={billingCycle}
+                  isOpen={mobileSignupStep === 'plan'}
+                  onOpen={() => setMobileSignupStep('plan')}
+                  onSelectBillingCycle={() => setMobileSignupStep('details')}
+                  onSelectPlan={selectPlan}
+                  selectedPlanId={selectedPlanId}
+                  selectedWorkspace={selectedWorkspace}
+                  setBillingCycle={setBillingCycle}
+                  showBillingOptions={!selectedPlan.enterprise}
+                />
 
-                {!selectedPlan.enterprise && <BillingCycleSelector billingCycle={billingCycle} setBillingCycle={setBillingCycle} />}
-
-                <div className="auth-flow-section">
-                  <SignupStepHeader step="3" title="Account Information" detail="Enter your details to create your account" />
-                  <div className="auth-two-col auth-three-col">
-                    <label><span>Full Name</span><div className="auth-input"><UserRound size={18} /><input required placeholder="Full Name" /></div></label>
-                    <label><span>Email Address</span><div className="auth-input"><Mail size={18} /><input required type="email" placeholder="Email Address" /></div></label>
-                    <label><span>Phone Number</span><div className="auth-input"><Phone size={18} /><input required placeholder="Phone Number" /></div></label>
-                    {selectedWorkspace === 'lawFirm' && <label><span>Law Firm Name</span><div className="auth-input"><Building2 size={18} /><input required placeholder="Law Firm Name" /></div></label>}
-                    {selectedWorkspace === 'lawFirm' && <label><span>Role / Designation</span><div className="auth-input"><UsersRound size={18} /><input required placeholder="Role / Designation" /></div></label>}
-                    <label><span>Password</span><PasswordInput required placeholder="Password" /></label>
-                    <label><span>Confirm Password</span><PasswordInput required placeholder="Confirm Password" /></label>
+                <div className={`auth-flow-section auth-mobile-step-panel ${mobileSignupStep === 'details' ? 'is-open' : 'is-collapsed'}`}>
+                  <SignupStepHeader detail="Enter your details to create your account" isOpen={mobileSignupStep === 'details'} onToggle={() => setMobileSignupStep('details')} step="3" title="Account Information" />
+                  <div className="auth-mobile-step-content" onBlurCapture={openPaymentWhenDetailsComplete} onChangeCapture={openPaymentWhenDetailsComplete}>
+                    <div className="auth-two-col auth-three-col">
+                      <label><span>Full Name</span><div className="auth-input"><UserRound size={18} /><input required placeholder="Full Name" /></div></label>
+                      <label><span>Email Address</span><div className="auth-input"><Mail size={18} /><input required type="email" placeholder="Email Address" /></div></label>
+                      <label><span>Phone Number</span><div className="auth-input"><Phone size={18} /><input required placeholder="Phone Number" /></div></label>
+                      {selectedWorkspace === 'lawFirm' && <label><span>Law Firm Name</span><div className="auth-input"><Building2 size={18} /><input required placeholder="Law Firm Name" /></div></label>}
+                      {selectedWorkspace === 'lawFirm' && <label><span>Role / Designation</span><div className="auth-input"><UsersRound size={18} /><input required placeholder="Role / Designation" /></div></label>}
+                      <label><span>Password</span><PasswordInput required placeholder="Password" /></label>
+                      <label><span>Confirm Password</span><PasswordInput required placeholder="Confirm Password" /></label>
+                    </div>
+                    <label className="auth-check"><input required type="checkbox" />I agree to the <Link to="/website/terms-of-services">Terms of Service</Link> and <Link to="/website/privacy-policy">Privacy Policy</Link></label>
                   </div>
-                  <label className="auth-check"><input required type="checkbox" />I agree to the <Link to="/website/terms-of-services">Terms of Service</Link> and <Link to="/website/privacy-policy">Privacy Policy</Link></label>
                 </div>
 
                 {selectedPlan.enterprise ? (
-                  <EnterpriseFields submitted={enterpriseSubmitted} onBack={() => setEnterpriseSubmitted(false)} />
+                  <EnterpriseFields isOpen={mobileSignupStep === 'payment'} onBack={() => setEnterpriseSubmitted(false)} onOpen={() => setMobileSignupStep('payment')} submitted={enterpriseSubmitted} />
                 ) : (
-                  <PaymentFields billingCycle={billingCycle} plan={selectedPlan} />
+                  <PaymentFields billingCycle={billingCycle} isOpen={mobileSignupStep === 'payment'} onOpen={() => setMobileSignupStep('payment')} plan={selectedPlan} />
                 )}
 
                 {!(selectedPlan.enterprise && enterpriseSubmitted) && (

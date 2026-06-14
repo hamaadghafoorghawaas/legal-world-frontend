@@ -455,14 +455,16 @@ function WebsiteNav() {
           <span>AI Powered Legal Operating System</span>
         </div>
       </button>
-      <button aria-label="Open website menu" aria-expanded={open} className="website-menu-button" onClick={() => setOpen(!open)} type="button">
+      <button aria-controls="website-mobile-menu" aria-label="Open website menu" aria-expanded={open} className="website-menu-button" onClick={() => setOpen((current) => !current)} type="button">
         {open ? <X size={21} /> : <Menu size={21} />}
       </button>
       <nav aria-label="Main website navigation" className={open ? 'is-open' : ''}>
         <button className="website-nav-section-link" onClick={() => navigateSection('home')} type="button">Home</button>
-        <button className="website-nav-section-link" onClick={() => navigateSection('about')} type="button">About Us</button>
+        <button className="website-nav-section-link website-about-scroll-link" onClick={() => navigateSection('about')} type="button">About Us</button>
+        <Link className="website-mobile-nav-link" onClick={closeMenus} to="/website/about">About Us</Link>
         <button className="website-nav-section-link" onClick={() => navigateSection('features')} type="button">Features</button>
         <button className="website-nav-section-link" onClick={() => navigateSection('pricing')} type="button">Pricing</button>
+        <Link className="website-mobile-nav-link" onClick={closeMenus} to="/website/faq">FAQ</Link>
         <div className="website-nav-dropdown">
           <button aria-expanded={resourcesOpen} onClick={() => setResourcesOpen(!resourcesOpen)} type="button">
             Resources <ChevronDown size={15} />
@@ -478,6 +480,15 @@ function WebsiteNav() {
       <div className="website-nav-actions">
         <Link className="website-signin" onClick={closeMenus} to="/login">Sign In</Link>
         <Link className="website-primary-link" onClick={closeMenus} to="/signup/individual">Sign Up <ArrowRight size={20} /></Link>
+      </div>
+      <div className="website-mobile-menu-panel" hidden={!open} id="website-mobile-menu">
+        <Link onClick={closeMenus} to="/website/about">About Us</Link>
+        <button onClick={() => navigateSection('features')} type="button">Features</button>
+        <button onClick={() => navigateSection('pricing')} type="button">Pricing</button>
+        <Link onClick={closeMenus} to="/blog">Article and Blog</Link>
+        <Link onClick={closeMenus} to="/watch-guides">Watch Guides</Link>
+        <Link onClick={closeMenus} to="/website/faq">FAQ</Link>
+        <button onClick={() => navigateSection('contact')} type="button">Contact</button>
       </div>
     </header>
   )
@@ -667,7 +678,7 @@ function AboutPreview() {
         </div>
         <strong>Co- Founder & CEO Mrs. Madiha Afzal</strong>
       </div>
-      <div className="website-about-content">
+      <div className="website-about-content website-home-about-copy">
         <span className="website-pill"><ShieldCheck size={16} />About Us</span>
         <h2>About Us</h2>
         <p>Legal World is an AI-powered Legal Operating System built for lawyers, law firms, and legal professionals.</p>
@@ -867,9 +878,9 @@ function OnePagePricingSection() {
   )
 }
 
-function FAQSection() {
+function FAQSection({ className = '' }) {
   return (
-    <section className="website-section" id="faq">
+    <section className={`website-section ${className}`.trim()} id="faq">
       <SectionHeader eyebrow="FAQ" title="Frequently Asked Questions" description="Simple answers for lawyers and law firms evaluating Legal World." />
       <div className="website-faq-grid">
         {faqs.map(([question, answer]) => (
@@ -930,7 +941,7 @@ function HomePage() {
 
       <OnePagePricingSection />
       <AboutPreview />
-      <FAQSection />
+      <FAQSection className="website-home-mobile-hidden-faq" />
       <ContactSection />
     </>
   )

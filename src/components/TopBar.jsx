@@ -74,7 +74,7 @@ function TopBar({ onMenuClick }) {
   return (
     <header className="topbar">
       <div className="topbar-left">
-        <button className="icon-button menu-button" onClick={onMenuClick}>
+        <button aria-label="Open navigation menu" className="icon-button menu-button" onClick={onMenuClick} type="button">
           <Menu size={20} />
         </button>
         <label className="search-box">

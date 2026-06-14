@@ -94,7 +94,7 @@ function Sidebar({ isOpen, onClose }) {
               <p className="brand-name">LEGAL WORLD</p>
             </div>
           </Link>
-          <button className="icon-button mobile-close" onClick={onClose}>
+          <button aria-label="Close navigation menu" className="icon-button mobile-close" onClick={onClose} type="button">
             <X size={18} />
           </button>
         </div>
@@ -140,7 +140,7 @@ function Sidebar({ isOpen, onClose }) {
           </div>
         </Link>
       </aside>
-      {isOpen && <button className="sidebar-backdrop" onClick={onClose} />}
+      {isOpen && <button aria-label="Close navigation menu" className="sidebar-backdrop" onClick={onClose} type="button" />}
     </>
   )
 }
