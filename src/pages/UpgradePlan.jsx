@@ -17,6 +17,7 @@ import {
 import { Link, useLocation } from 'react-router-dom'
 import WatchGuide from '../components/WatchGuide'
 import { ACCOUNT_TYPES, saveSubscriptionPayload } from '../data/workspaceAccess'
+import { trackConversion, trackEvent } from '../utils/analytics'
 
 const sharedPlanFeatures = [
   'Ask Lex AI',
@@ -125,9 +126,17 @@ function UpgradePlan() {
   }
   const submitSalesForm = (event) => {
     event.preventDefault()
+    trackConversion('contact_sales_submission', { plan_name: salesModal || 'unknown', source: isPublicPricing ? 'public_pricing' : 'app_pricing' })
     setSalesSubmitted(true)
   }
   const handlePlanClick = (plan) => {
+    trackEvent('pricing_plan_selected', {
+      plan_name: plan.name,
+      audience: plan.audience,
+      billing_cycle: billingCycle,
+      source: isPublicPricing ? 'public_pricing' : 'app_pricing',
+    })
+
     if (plan.audience === 'Law Firm') {
       selectPlan(plan, billingCycle, false)
       setSalesModal(plan.name)

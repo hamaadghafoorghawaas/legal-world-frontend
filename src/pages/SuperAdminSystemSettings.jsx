@@ -9,6 +9,7 @@ import {
   Download,
   Globe2,
   HardDrive,
+  BarChart3,
   Loader2,
   LockKeyhole,
   RefreshCw,
@@ -63,6 +64,7 @@ const settingControls = [
   ['Save Settings', 'Apply reviewed platform settings safely.', Save],
   ['Reset Defaults', 'Restore selected system settings to defaults.', RefreshCw],
   ['Review Security Policies', 'Check authentication, role, and access rules.', ShieldCheck],
+  ['Analytics Settings', 'Manage GA4, Search Console, Clarity, and conversion IDs.', BarChart3],
   ['Export Settings', 'Download platform configuration for audit.', Download],
 ]
 
@@ -176,10 +178,17 @@ function SuperAdminSystemSettings() {
         <ContentCard title="System Controls" description="Common configuration and safety actions.">
           <div className="super-admin-role-grid">
             {settingControls.map(([title, detail, Icon]) => (
+              title === 'Analytics Settings' ? (
+                <Link key={title} to="/super-admin/analytics-settings">
+                  <Icon size={18} />
+                  <span><strong>{title}</strong><small>{detail}</small></span>
+                </Link>
+              ) : (
               <button className="local-action-flow" key={title} onClick={() => openFlow(title, 'Platform Settings')} type="button">
                 <Icon size={18} />
                 <span><strong>{title}</strong><small>{detail}</small></span>
               </button>
+              )
             ))}
           </div>
         </ContentCard>

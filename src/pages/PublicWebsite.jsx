@@ -33,6 +33,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { trackConversion, trackEvent } from '../utils/analytics'
 
 const features = [
   ['Ask Lex AI', Bot, 'Legal research, drafting, review, and matter intelligence in one assistant.'],
@@ -337,6 +338,7 @@ const whatsappNumber = '923019775260'
 const seoBaseUrl = 'https://legalworld.ai'
 const seoLogoUrl = `${seoBaseUrl}/legal-world-logo.jpg`
 const seoKeywords = 'AI Legal Software Pakistan, Legal Operating System, Legal Technology Platform, AI Lawyer Assistant, Case Management Software, Legal Document Automation, Legal CRM, Law Firm Management Software, Legal Research Platform, Pakistan Legal Database, Legal AI Pakistan, Legal World'
+const supportEmail = 'support@legalworld.ai'
 const seoSocialProfiles = Object.values(socialMeta).map((item) => item.href)
 const seoContactEmail = 'support@legalworld.ai'
 const seoContactPhone = '+92 301 9775260'
@@ -478,8 +480,8 @@ function WebsiteNav() {
         </div>
       </nav>
       <div className="website-nav-actions">
-        <Link className="website-signin" onClick={closeMenus} to="/login">Sign In</Link>
-        <Link className="website-primary-link" onClick={closeMenus} to="/signup/individual">Sign Up <ArrowRight size={20} /></Link>
+        <Link className="website-signin" onClick={() => { trackEvent('sign_in_click', { source: 'website_header' }); closeMenus() }} to="/login">Sign In</Link>
+        <Link className="website-primary-link" onClick={() => { trackEvent('sign_up_click', { source: 'website_header', account_type: 'individual' }); closeMenus() }} to="/signup/individual">Sign Up <ArrowRight size={20} /></Link>
       </div>
       <div className="website-mobile-menu-panel" hidden={!open} id="website-mobile-menu">
         <Link onClick={closeMenus} to="/website/about">About Us</Link>
@@ -684,13 +686,42 @@ function AboutPreview() {
         <p>Legal World is an AI-powered Legal Operating System built for lawyers, law firms, and legal professionals.</p>
         <p>Designed to replace fragmented tools and manual workflows, Legal World unifies legal research, intelligent drafting, case management, invoicing, and secure document management into one seamless platform.</p>
         <p>By combining legal expertise with advanced technology, Legal World helps legal professionals work smarter and faster, enabling more efficient legal practice and contributing to timely and effective delivery of justice.</p>
-        <Link className="website-primary-button" to="/signup/individual">Sign Up <ArrowRight size={17} /></Link>
+            <Link className="website-primary-button" onClick={() => trackEvent('sign_up_click', { source: 'website_plan_teaser', account_type: 'individual' })} to="/signup/individual">Sign Up <ArrowRight size={17} /></Link>
       </div>
     </section>
   )
 }
 
 function ContactSection() {
+  const [submitted, setSubmitted] = useState(false)
+
+  function submitContactForm(event) {
+    event.preventDefault()
+
+    const formData = new FormData(event.currentTarget)
+    const name = formData.get('name') || ''
+    const email = formData.get('email') || ''
+    const phone = formData.get('phone') || ''
+    const accountType = formData.get('accountType') || ''
+    const message = formData.get('message') || ''
+    const subject = `Legal World website query from ${name || 'visitor'}`
+    const body = [
+      'New Legal World website query',
+      '',
+      `Name: ${name}`,
+      `Email: ${email}`,
+      `Phone: ${phone}`,
+      `Account Type: ${accountType}`,
+      '',
+      'Message:',
+      message,
+    ].join('\n')
+
+    trackConversion('contact_sales_submission', { source: 'website_contact_form' })
+    setSubmitted(true)
+    window.location.href = `mailto:${supportEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+  }
+
   return (
     <section className="website-contact-page" id="contact">
       <div>
@@ -698,21 +729,22 @@ function ContactSection() {
         <h1>Talk to Legal World</h1>
         <p>Send your details and our team will help you choose the right workspace for your practice.</p>
       </div>
-      <form className="website-contact-form" onSubmit={(event) => event.preventDefault()}>
-        <label><span>Name</span><input placeholder="Enter your name" /></label>
-        <label><span>Email</span><input type="email" placeholder="Enter your email" /></label>
-        <label><span>Phone</span><input placeholder="Enter your phone" /></label>
+      <form className="website-contact-form" onSubmit={submitContactForm}>
+        <label><span>Name</span><input name="name" placeholder="Enter your name" required /></label>
+        <label><span>Email</span><input name="email" type="email" placeholder="Enter your email" required /></label>
+        <label><span>Phone</span><input name="phone" placeholder="Enter your phone" required /></label>
         <label>
           <span>Account type</span>
-          <select defaultValue="">
+          <select defaultValue="" name="accountType" required>
             <option value="" disabled>Select account type</option>
             <option>Individual Lawyer</option>
             <option>Law Firm</option>
             <option>Enterprise Inquiry</option>
           </select>
         </label>
-        <label className="is-wide"><span>Message</span><textarea placeholder="How can we help?" /></label>
+        <label className="is-wide"><span>Message</span><textarea name="message" placeholder="How can we help?" required /></label>
         <button className="website-primary-button" type="submit"><Phone size={17} />Submit</button>
+        {submitted && <p className="website-form-note">Your email is ready for support@legalworld.ai.</p>}
       </form>
     </section>
   )
@@ -798,6 +830,7 @@ function OnePagePricingSection() {
   }
   const submitSalesForm = (event) => {
     event.preventDefault()
+    trackConversion('contact_sales_submission', { plan_name: salesModal || 'unknown', source: 'website_pricing' })
     setSalesSubmitted(true)
   }
 
@@ -834,9 +867,9 @@ function OnePagePricingSection() {
               ))}
             </ul>
             {plan.audience === 'Law Firm' ? (
-              <button className="website-pricing-button" onClick={() => setSalesModal(plan.name)} type="button">{plan.button}</button>
+              <button className="website-pricing-button" onClick={() => { trackEvent('pricing_plan_selected', { plan_name: plan.name, audience: plan.audience, billing_cycle: billingCycle, source: 'website_pricing' }); setSalesModal(plan.name) }} type="button">{plan.button}</button>
             ) : (
-              <Link className="website-pricing-button" to={plan.route}>{plan.button}</Link>
+              <Link className="website-pricing-button" onClick={() => trackEvent('pricing_plan_selected', { plan_name: plan.name, audience: plan.audience, billing_cycle: billingCycle, source: 'website_pricing' })} to={plan.route}>{plan.button}</Link>
             )}
           </article>
           )
@@ -955,7 +988,7 @@ function IndividualPage() {
         <h1>Built for solo lawyers and independent advocates</h1>
         <p>Legal World helps individual lawyers save drafting time, organize cases, manage clients professionally, access legal AI tools, and start with an affordable plan.</p>
         <div className="website-hero-actions">
-          <Link className="website-primary-button" to="/signup/individual">Start Free Trial <ArrowRight size={17} /></Link>
+          <Link className="website-primary-button" onClick={() => trackEvent('sign_up_click', { source: 'individual_page', account_type: 'individual' })} to="/signup/individual">Start Free Trial <ArrowRight size={17} /></Link>
           <Link className="website-secondary-button" to="/pricing">View Pricing</Link>
         </div>
       </section>
@@ -980,7 +1013,7 @@ function LawFirmPage() {
         <p>Legal World helps law firms standardize operations, improve accountability, manage branches and departments, secure client data, and track work across the firm.</p>
         <div className="website-hero-actions">
           <Link className="website-primary-button" to="/website/contact">Book Demo <ArrowRight size={17} /></Link>
-          <Link className="website-secondary-button" to="/website/contact">Contact Sales</Link>
+          <Link className="website-secondary-button" onClick={() => trackEvent('contact_sales_click', { source: 'law_firms_page' })} to="/website/contact">Contact Sales</Link>
           <Link className="website-secondary-button" to="/pricing">View Pricing</Link>
         </div>
       </section>
@@ -1168,7 +1201,7 @@ function WatchGuidesPage() {
               <span><Clock3 size={17} />{guide.duration}</span>
               <span><BookOpenText size={17} />{guide.stepCount}</span>
             </div>
-            <Link to={`/watch-guides/${guide.slug}`}>Watch Guide <ArrowRight size={16} /></Link>
+            <Link onClick={() => trackEvent('watch_guide_click', { guide_slug: guide.slug, guide_title: guide.title, source: 'watch_guides_index' })} to={`/watch-guides/${guide.slug}`}>Watch Guide <ArrowRight size={16} /></Link>
           </article>
         ))}
       </div>
@@ -1230,7 +1263,18 @@ function WatchGuideDetailPage({ slug }) {
         <span><BookOpenText size={16} />{guide.stepCount}</span>
       </div>
       <div className="website-guide-layout">
-        <div className="website-video-frame">
+        <div
+          className="website-video-frame"
+          onClick={() => trackEvent('watch_guide_video_click', { guide_slug: guide.slug, guide_title: guide.title })}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault()
+              trackEvent('watch_guide_video_click', { guide_slug: guide.slug, guide_title: guide.title })
+            }
+          }}
+          role="button"
+          tabIndex={0}
+        >
           <PlayCircle size={62} />
           <strong>Video guide coming soon</strong>
           <span>{guide.title}</span>
@@ -1242,7 +1286,7 @@ function WatchGuideDetailPage({ slug }) {
           </ol>
           <h2>Recommended next step</h2>
           <p>Open Legal World and follow the same steps inside your workspace to complete the workflow with real data.</p>
-          <Link className="website-primary-button" to="/login">Open Legal World <ArrowRight size={17} /></Link>
+          <Link className="website-primary-button" onClick={() => trackEvent('sign_in_click', { source: 'watch_guide_detail' })} to="/login">Open Legal World <ArrowRight size={17} /></Link>
         </div>
       </div>
     </section>
@@ -1374,13 +1418,13 @@ function GetStartedPage() {
           <UserRound size={34} />
           <h2>Individual Lawyer</h2>
           <p>For solo lawyers and independent advocates.</p>
-          <Link to="/signup/individual">Start Free Trial <ArrowRight size={16} /></Link>
+          <Link onClick={() => trackEvent('sign_up_click', { source: 'get_started_page', account_type: 'individual' })} to="/signup/individual">Start Free Trial <ArrowRight size={16} /></Link>
         </article>
         <article>
           <UsersRound size={34} />
           <h2>Law Firm</h2>
           <p>For firms, partners, teams, and administrators.</p>
-          <Link to="/signup/law-firm">Start Firm Workspace <ArrowRight size={16} /></Link>
+          <Link onClick={() => trackEvent('sign_up_click', { source: 'get_started_page', account_type: 'law_firm' })} to="/signup/law-firm">Start Firm Workspace <ArrowRight size={16} /></Link>
         </article>
       </div>
     </section>

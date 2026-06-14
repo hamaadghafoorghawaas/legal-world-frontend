@@ -1,10 +1,24 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { useEffect } from 'react'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import MainLayout from './layouts/MainLayout'
 import { appRoutes } from './routes/appRoutes'
 import { canAccessRoute } from './data/workspaceAccess'
 import PublicWebsite from './pages/PublicWebsite'
+import NotFound from './pages/NotFound'
+import { initializeAnalytics, subscribeAnalyticsSettings, trackPageView } from './utils/analytics'
 
 function App() {
+  const location = useLocation()
+
+  useEffect(() => {
+    initializeAnalytics()
+    return subscribeAnalyticsSettings(() => initializeAnalytics())
+  }, [])
+
+  useEffect(() => {
+    trackPageView(`${location.pathname}${location.search}`)
+  }, [location.pathname, location.search])
+
   return (
     <Routes>
       <Route element={<MainLayout />}>
@@ -16,6 +30,7 @@ function App() {
             element={canAccessRoute(path) ? element : <Navigate to="/dashboard" replace />}
           />
         ))}
+        <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
   )

@@ -68,6 +68,7 @@ import RecordPayment from '../pages/RecordPayment'
 import RunConflictCheck from '../pages/RunConflictCheck'
 import SettingsPage from '../pages/Settings'
 import SuperAdminAuditLogs from '../pages/SuperAdminAuditLogs'
+import SuperAdminAnalyticsSettings from '../pages/SuperAdminAnalyticsSettings'
 import SuperAdminBillingPayments from '../pages/SuperAdminBillingPayments'
 import SuperAdminAITokens from '../pages/SuperAdminAITokens'
 import SuperAdminIndividualLawyers from '../pages/SuperAdminIndividualLawyers'
@@ -445,6 +446,13 @@ export const appRoutes = [
     icon: Settings,
     hidden: true,
     element: <SuperAdminSystemSettings />,
+  },
+  {
+    path: 'super-admin/analytics-settings',
+    label: 'Super Admin Analytics Settings',
+    icon: ChartNoAxesCombined,
+    hidden: true,
+    element: <SuperAdminAnalyticsSettings />,
   },
   {
     path: 'dashboard',

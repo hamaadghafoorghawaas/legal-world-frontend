@@ -18,7 +18,8 @@ import {
   UsersRound,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { ACCOUNT_TYPES, saveSubscriptionPayload, setCurrentWorkspace } from '../data/workspaceAccess'
+import { ACCOUNT_TYPES } from '../data/workspaceAccess'
+import { trackEvent } from '../utils/analytics'
 
 const trustFaces = ['AK', 'SM', 'OR', 'HN', 'BK']
 const authSeoBaseUrl = 'https://legalworld.ai'
@@ -207,40 +208,7 @@ function getBillingLabel(billingCycle) {
   return billingCycle === billingCycles.yearly ? 'Yearly Billing' : 'Monthly Billing'
 }
 
-function getSubscriptionPeriod(billingCycle) {
-  return billingCycle === billingCycles.yearly ? 'year' : 'month'
-}
-
-function createWorkspacePayload(selectedWorkspace, selectedPlan, billingCycle) {
-  return {
-    user_type: selectedWorkspace === 'lawFirm' ? 'Law Firm' : 'Individual Lawyer',
-    account_type: selectedPlan.accountType,
-    plan_type: selectedPlan.accountType,
-    billing_cycle: selectedPlan.enterprise ? 'enterprise' : billingCycle,
-    selected_price: selectedPlan.enterprise ? 'custom' : getSelectedPrice(selectedPlan, billingCycle),
-    subscription_period: selectedPlan.enterprise ? 'custom' : getSubscriptionPeriod(billingCycle),
-    user_limit: selectedPlan.userLimit,
-    storage_limit: selectedPlan.storageLimit,
-    ai_token_limit: selectedPlan.aiTokenLimit,
-    workspace_id: `ws_${selectedPlan.workspaceType}_${Date.now()}`,
-    payment_status: selectedPlan.enterprise ? 'sales_requested' : 'payment_pending',
-    subscription_status: selectedPlan.enterprise ? 'sales_review' : 'trial_active',
-    package_features: [selectedPlan.users, selectedPlan.storage, selectedPlan.tokens, ...includedBenefits],
-  }
-}
-
-function setWorkspaceAndEnter(workspaceKey, target = '/dashboard', shouldWriteWorkspace = true) {
-  if (shouldWriteWorkspace) {
-    setCurrentWorkspace(workspaceKey)
-  }
-
-  window.localStorage.setItem('legal-world-auth-session', JSON.stringify({
-    workspaceKey,
-    loginAt: new Date().toISOString(),
-    authMode: target.includes('super-admin') ? 'super-admin' : 'workspace',
-  }))
-  window.location.assign(target)
-}
+const BACKEND_AUTH_MESSAGE = 'Backend authentication is under development.'
 
 function BrandBlock() {
   return (
@@ -694,17 +662,12 @@ function AuthFlow({ mode = '/login' }) {
   }
   const submitSignup = (event) => {
     event.preventDefault()
-    const workspacePayload = createWorkspacePayload(selectedWorkspace, selectedPlan, billingCycle)
-    window.localStorage.setItem('legal-world-signup-workspace', JSON.stringify(workspacePayload))
-    saveSubscriptionPayload(workspacePayload)
-
-    // Future payment gateway integration: tokenize card data here, then create subscription and workspace through the backend API.
-    if (selectedPlan.enterprise) {
-      setEnterpriseSubmitted(true)
-      return
-    }
-
-    setWorkspaceAndEnter(selectedPlan.accountType, '/dashboard', false)
+    trackEvent('sign_up_click', {
+      account_type: selectedWorkspace === 'lawFirm' ? 'law_firm' : 'individual',
+      plan_name: selectedPlan.name,
+      source: 'signup_form_submit',
+    })
+    showTemporaryNotice(BACKEND_AUTH_MESSAGE)
   }
 
   if (isAdmin) {
@@ -721,8 +684,8 @@ function AuthFlow({ mode = '/login' }) {
               <p>Access platform administration securely.</p>
               <form onSubmit={(event) => {
                 event.preventDefault()
-                setCurrentWorkspace(ACCOUNT_TYPES.superAdmin)
-                setWorkspaceAndEnter(ACCOUNT_TYPES.superAdmin, '/super-admin', false)
+                trackEvent('sign_in_click', { source: 'super_admin_login_submit' })
+                showTemporaryNotice(BACKEND_AUTH_MESSAGE)
               }}>
                 <label><span>Email Address</span><div className="auth-input"><Mail size={18} /><input type="email" placeholder="Enter your email address" /></div></label>
                 <label><span>Password</span><PasswordInput placeholder="Enter your password" /></label>
@@ -731,6 +694,7 @@ function AuthFlow({ mode = '/login' }) {
             </div>
           </article>
         </div>
+        {authNotice && <div className="action-toast" role="status">{authNotice}</div>}
       </section>
     )
   }
@@ -767,7 +731,8 @@ function AuthFlow({ mode = '/login' }) {
 
               <form className="auth-register-form auth-login-form" onSubmit={(event) => {
                 event.preventDefault()
-                setWorkspaceAndEnter(selectedWorkspace)
+                trackEvent('sign_in_click', { source: 'login_form_submit', account_type: selectedWorkspace === 'lawFirm' ? 'law_firm' : 'individual' })
+                showTemporaryNotice(BACKEND_AUTH_MESSAGE)
               }}>
                 <div className="auth-two-col">
                   <label><span>Email Address</span><div className="auth-input"><Mail size={18} /><input required type="email" placeholder="Enter your email address" /></div></label>
