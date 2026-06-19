@@ -1,0 +1,344 @@
+import {
+  BarChart3,
+  BadgeDollarSign,
+  Bot,
+  BriefcaseBusiness,
+  CalendarClock,
+  CheckCircle2,
+  Crown,
+  FileText,
+  Folder,
+  Gavel,
+  Info,
+  MessageSquareText,
+  Plus,
+  ShieldCheck,
+  UsersRound,
+} from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import ContentCard from '../../components/ContentCard'
+import PageHeader from '../../components/PageHeader'
+import { Badge } from '../../components/UI'
+import {
+  canAccessRoute,
+  currentWorkspace,
+  formatNumber,
+  formatTokens,
+  getSubscriptionDetails,
+  getUsageLimitRows,
+  getWorkspaceHeaderLabel,
+  getWorkspaceUsage,
+} from '../../data/workspaceAccess'
+
+const stats = [
+  ['Hearings Today', '7', 'Across courts', '12%', 'blue', Gavel],
+  ['Active Cases', '62', 'Currently moving', '8%', 'teal', BriefcaseBusiness],
+  ['Pending Tasks', '37', 'Assigned to team', '5%', 'purple', CheckCircle2],
+  ['Outstanding', 'PKR 8.1M', 'Billing follow-up', '7%', 'orange', BadgeDollarSign],
+]
+
+const BILLING_DASHBOARD_STATS_URL = 'https://admin.pakistanilaws.com/api/billing/dashboard/stats/'
+
+const getAccessToken = () => {
+  if (typeof window === 'undefined') return ''
+  return window.localStorage.getItem('access_token') || window.localStorage.getItem('token') || ''
+}
+
+const formatMoney = (value) => {
+  const amount = Number(value)
+  if (!Number.isFinite(amount)) return value || 'PKR 0'
+  return `PKR ${new Intl.NumberFormat('en-PK', { maximumFractionDigits: 0 }).format(amount)}`
+}
+
+const formatCount = (value) => {
+  const amount = Number(value)
+  if (!Number.isFinite(amount)) return value || '0'
+  return formatNumber(amount)
+}
+
+const todayItems = [
+  ['10:30 AM', 'Sindh High Court hearing', 'Khan v Federation', 'High'],
+  ['12:15 PM', 'Evidence documents due', 'Estate of Rahman', 'High'],
+  ['03:00 PM', 'Client reply pending', 'Apex Textiles', 'Medium'],
+  ['05:00 PM', 'Invoice reminder', 'Ahmed Khan', 'Medium'],
+]
+
+const modules = [
+  ['Case Management', 'Cases, hearings, parties', '/cases', BriefcaseBusiness],
+  ['Clients', 'Client records and KYC', '/clients', UsersRound],
+  ['My Briefcase', 'Files and uploads', '/documents', FileText],
+  ['Tasks & Reminders', 'Tasks and follow-ups', '/calendar', CheckCircle2],
+  ['Hearings & Calendar', 'Cause list and deadlines', '/court-deadlines', CalendarClock],
+  ['Conflict Check', 'Screen related parties', '/conflict-check', ShieldCheck],
+  ['Billing & Invoices', 'Invoices and payments', '/billing', BadgeDollarSign],
+  ['Firm Reports', 'Firm performance overview', '/reports', BarChart3],
+  ['Team & Users', 'Roles and permissions', '/team', UsersRound],
+  ['Ask Lex AI', 'Research and drafting', '/ask-lex-ai', Bot],
+]
+
+function Dashboard() {
+  const [billingStats, setBillingStats] = useState(null)
+  const [billingStatus, setBillingStatus] = useState('idle')
+  const visibleModules = modules.filter(([, , to]) => canAccessRoute(to.replace(/^\//, '')))
+  const subscriptionDetails = getSubscriptionDetails(currentWorkspace)
+  const usageRows = getUsageLimitRows(currentWorkspace)
+  const workspaceUsage = getWorkspaceUsage(currentWorkspace)
+  const aiTokenLimit = subscriptionDetails.limits.aiTokens
+  const aiTokenUsed = workspaceUsage.aiTokens
+  const aiTokenRemaining = typeof aiTokenLimit === 'number' ? Math.max(aiTokenLimit - aiTokenUsed, 0) : 'Custom'
+  const aiTokenPercent = typeof aiTokenLimit === 'number' ? Math.min(Math.round((aiTokenUsed / aiTokenLimit) * 100), 100) : 0
+  const usageIconMap = {
+    aiTokens: Bot,
+    cases: BriefcaseBusiness,
+    storage: Folder,
+    users: UsersRound,
+  }
+  const usageMetaMap = {
+    aiTokens: { usedLabel: 'Used', limitLabel: 'Monthly Limit', remainingLabel: 'remaining' },
+    cases: { usedLabel: 'Total Cases', limitLabel: 'Limit', remainingLabel: 'No usage restriction' },
+    storage: { usedLabel: 'Used', limitLabel: 'Limit', remainingLabel: 'remaining' },
+    users: { usedLabel: 'Active Users', limitLabel: 'Seat Limit', remainingLabel: 'seat remaining' },
+  }
+  const formatUsageValue = (value, key) => {
+    if (typeof value !== 'number') return value
+    if (key === 'storage') return `${value % 1 === 0 ? value : value.toFixed(1)} GB`
+    if (key === 'aiTokens') return formatTokens(value)
+    return formatNumber(value)
+  }
+  const getUsageRemaining = ({ key, limitValue, usedValue }) => {
+    if (typeof limitValue !== 'number' || key === 'cases') return usageMetaMap[key]?.remainingLabel ?? 'No usage restriction'
+    const remaining = Math.max(limitValue - usedValue, 0)
+    if (key === 'storage') return `${formatUsageValue(remaining, key)} remaining`
+    if (key === 'users') return `${formatNumber(remaining)} ${remaining === 1 ? 'seat' : 'seats'} remaining`
+    return `${formatUsageValue(remaining, key)} remaining`
+  }
+  const planPillLabel = subscriptionDetails.currentPlan?.toLowerCase().includes('plan')
+    ? subscriptionDetails.currentPlan
+    : `${subscriptionDetails.currentPlan} Plan`
+  const dashboardStats = useMemo(() => {
+    if (!billingStats) return stats
+
+    return [
+      ['Total Revenue', formatMoney(billingStats.total_revenue), 'Billing dashboard', 'Live', 'blue', BadgeDollarSign],
+      ['Monthly Revenue', formatMoney(billingStats.monthly_revenue), 'Current filtered period', 'Live', 'teal', BarChart3],
+      ['Unpaid Invoices', formatCount(billingStats.unpaid_invoices), 'Need follow-up', 'Live', 'purple', FileText],
+      ['Overdue Invoices', formatCount(billingStats.overdue_invoices), 'Payment reminders', 'Live', 'orange', BadgeDollarSign],
+    ]
+  }, [billingStats])
+  const invoiceSummary = useMemo(() => {
+    if (!billingStats) return null
+
+    return [
+      ['Paid', billingStats.fully_paid_invoices, 'success'],
+      ['Unpaid', billingStats.unpaid_invoices, 'danger'],
+      ['Overdue', billingStats.overdue_invoices, 'warning'],
+      ['Partially Paid', billingStats.partially_paid_invoices, 'info'],
+    ]
+  }, [billingStats])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const token = getAccessToken()
+
+    if (!token) {
+      setBillingStatus('unauthenticated')
+      return () => controller.abort()
+    }
+
+    setBillingStatus('loading')
+    fetch(BILLING_DASHBOARD_STATS_URL, {
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      signal: controller.signal,
+    })
+      .then((response) => {
+        if (!response.ok) throw new Error(`Dashboard stats request failed with ${response.status}`)
+        return response.json()
+      })
+      .then((data) => {
+        setBillingStats(data)
+        setBillingStatus('ready')
+      })
+      .catch((error) => {
+        if (error.name === 'AbortError') return
+        setBillingStatus('error')
+      })
+
+    return () => controller.abort()
+  }, [])
+
+  return (
+    <section className="dashboard-page">
+      <PageHeader
+        eyebrow="Dashboard"
+        title="Legal World"
+        description="AI Powered Legal Operating System"
+        context={[getWorkspaceHeaderLabel(), currentWorkspace.workspaceName]}
+        action={<Link className="primary-button" to="/cases/new"><Plus size={17} />Add Case</Link>}
+      />
+
+      <section className="cases-stat-grid" aria-label="Dashboard summary">
+        {dashboardStats.map(([label, value, detail, trend, tone, Icon]) => (
+          <article className={`cases-stat cases-stat-${tone}`} key={label}>
+            <div className="cases-stat-icon"><Icon size={25} /></div>
+            <span className="cases-stat-trend">{trend === 'Live' ? 'Live' : `+ ${trend}`}</span>
+            <p>{label}</p>
+            <strong>{value}</strong>
+            <small>{detail}</small>
+            <Icon className="cases-stat-watermark" size={92} strokeWidth={1.1} />
+          </article>
+        ))}
+      </section>
+
+      <section className="dashboard-main-grid" aria-label="Today and quick actions">
+        <ContentCard title="Today" description="Most important work for the firm.">
+          <div className="dashboard-today-list" role="list">
+            {todayItems.map(([time, title, matter, priority]) => (
+              <div className="dashboard-today-item" key={title} role="listitem">
+                <time>{time}</time>
+                <div>
+                  <strong>{title}</strong>
+                  <p>{matter}</p>
+                </div>
+                <Badge tone={priority === 'High' ? 'danger' : 'warning'}>{priority}</Badge>
+              </div>
+            ))}
+          </div>
+        </ContentCard>
+
+        <ContentCard title="Quick Start" description="Open common work fast.">
+          <nav className="dashboard-action-list" aria-label="Quick start actions">
+            <Link to="/cases/new"><Plus size={17} />Add Case</Link>
+            <Link to="/clients/new"><UsersRound size={17} />Add Client</Link>
+            <Link to="/documents/upload"><FileText size={17} />Upload File</Link>
+            <Link to="/billing/new"><BadgeDollarSign size={17} />Create Invoice</Link>
+            <Link to="/court-deadlines/new"><Gavel size={17} />Add Hearing</Link>
+            <Link to="/feedback"><MessageSquareText size={17} />Feedback</Link>
+          </nav>
+        </ContentCard>
+      </section>
+
+      <section className="dashboard-main-grid" aria-label="Modules and AI briefing">
+        <ContentCard title="Modules" description="Your complete legal operating system.">
+          <nav className="dashboard-module-grid" aria-label="Module shortcuts">
+            {visibleModules.map(([title, detail, to, Icon]) => (
+              <Link to={to} key={title}>
+                <Icon size={20} />
+                <div>
+                  <strong>{title}</strong>
+                  <span>{detail}</span>
+                </div>
+              </Link>
+            ))}
+          </nav>
+        </ContentCard>
+
+        <ContentCard title="AI Briefing" description="Short daily summary.">
+          <div className="dashboard-briefing">
+            <Bot size={24} />
+            <p>
+              {billingStatus === 'ready'
+                ? `${formatCount(billingStats.overdue_invoices)} overdue invoices, ${formatCount(billingStats.unpaid_invoices)} unpaid invoices, and ${formatMoney(billingStats.pending_revenue)} pending revenue need attention.`
+                : '7 hearings, 37 tasks, 12 overdue invoices, and 5 client replies need attention today.'}
+            </p>
+          </div>
+          {invoiceSummary && (
+            <div className="dashboard-today-list" role="list">
+              {invoiceSummary.map(([label, value, tone]) => (
+                <div className="dashboard-today-item" key={label} role="listitem">
+                  <time>Billing</time>
+                  <div>
+                    <strong>{label}</strong>
+                    <p>{formatCount(value)} invoices</p>
+                  </div>
+                  <Badge tone={tone}>{formatCount(value)}</Badge>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="dashboard-ai-usage" aria-label="AI Usage">
+            <div className="dashboard-ai-usage-head">
+              <span>AI Tokens</span>
+              <strong>{typeof aiTokenRemaining === 'number' ? formatNumber(aiTokenRemaining) : aiTokenRemaining} remaining</strong>
+            </div>
+            <div className="dashboard-ai-meter" aria-hidden="true">
+              <i style={{ width: `${aiTokenPercent}%` }} />
+            </div>
+            <div className="dashboard-ai-usage-values">
+              <span>Total {typeof aiTokenLimit === 'number' ? formatNumber(aiTokenLimit) : aiTokenLimit}</span>
+              <span>Used {typeof aiTokenLimit === 'number' ? `${aiTokenPercent}%` : formatTokens(aiTokenUsed)}</span>
+            </div>
+          </div>
+          {billingStatus === 'loading' && <p className="premium-usage-remaining">Loading billing dashboard data...</p>}
+          {billingStatus === 'unauthenticated' && <p className="premium-usage-remaining">Sign in with your integrated account to load live billing data.</p>}
+          {billingStatus === 'error' && <p className="premium-usage-remaining">Live billing data is unavailable right now. Showing design defaults.</p>}
+          <Link className="secondary-button dashboard-full-button" to="/ask-lex-ai">Ask Lex AI</Link>
+        </ContentCard>
+      </section>
+
+      <section className="premium-usage-limits" aria-label="Usage limits">
+        <div className="premium-usage-head">
+          <span className="premium-usage-head-icon"><FileText size={31} /></span>
+          <div>
+            <h2>Usage Limits</h2>
+            <p>Included limits from the selected package.</p>
+          </div>
+          <span className="premium-plan-pill"><Crown size={24} />{planPillLabel}</span>
+        </div>
+
+        <div className="premium-usage-grid">
+          {usageRows.map(({ key, label, percent, usedValue, limitValue }) => {
+              const Icon = usageIconMap[key] ?? Bot
+              const meta = usageMetaMap[key] ?? usageMetaMap.storage
+              const normalizedPercent = Number.parseInt(percent, 10)
+              const isUnlimited = typeof limitValue !== 'number' || key === 'cases'
+
+              return (
+                <article className="premium-usage-card" key={key}>
+                  <div className="premium-usage-card-title">
+                    <span><Icon size={36} /></span>
+                    <strong>{label}</strong>
+                  </div>
+                  <div className="premium-usage-values">
+                    <div>
+                      <strong>{formatUsageValue(usedValue, key)}</strong>
+                      <span>{meta.usedLabel}</span>
+                    </div>
+                    <i aria-hidden="true" />
+                    <div>
+                      <strong>{isUnlimited ? 'Unlimited' : formatUsageValue(limitValue, key)}</strong>
+                      <span>{meta.limitLabel}</span>
+                    </div>
+                  </div>
+                  {isUnlimited ? (
+                    <div className="premium-usage-unlimited">
+                      <b><CheckCircle2 size={18} />Active</b>
+                      <span>{meta.remainingLabel}</span>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="premium-usage-progress" aria-label={`${label} ${percent}`}>
+                        <span style={{ width: `${Math.max(0, Math.min(normalizedPercent || 0, 100))}%` }} />
+                        <b>{percent}</b>
+                      </div>
+                      <p className="premium-usage-remaining">{getUsageRemaining({ key, limitValue, usedValue })}</p>
+                    </>
+                  )}
+                </article>
+              )
+            })}
+        </div>
+
+        <div className="premium-usage-footer">
+          <span><Info size={18} />Limits refresh automatically as you use the system.</span>
+          <time>Last updated: Today, 10:30 AM</time>
+        </div>
+      </section>
+    </section>
+  )
+}
+
+export default Dashboard

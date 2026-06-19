@@ -18,9 +18,9 @@ import {
   UsersRound,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { ACCOUNT_TYPES } from '../data/workspaceAccess'
+import { baseUrl } from '../@utils/constants'
+import { ACCOUNT_TYPES, setCurrentWorkspace } from '../data/workspaceAccess'
 import { trackEvent } from '../utils/analytics'
-
 const trustFaces = ['AK', 'SM', 'OR', 'HN', 'BK']
 const authSeoBaseUrl = 'https://legalworld.ai'
 const authSeoLogoUrl = `${authSeoBaseUrl}/legal-world-logo.jpg`
@@ -209,6 +209,40 @@ function getBillingLabel(billingCycle) {
 }
 
 const BACKEND_AUTH_MESSAGE = 'Backend authentication is under development.'
+function getSubscriptionPeriod(billingCycle) {
+  return billingCycle === billingCycles.yearly ? 'year' : 'month'
+}
+
+function createWorkspacePayload(selectedWorkspace, selectedPlan, billingCycle) {
+  return {
+    user_type: selectedWorkspace === 'lawFirm' ? 'Law Firm' : 'Individual Lawyer',
+    account_type: selectedPlan.accountType,
+    plan_type: selectedPlan.accountType,
+    billing_cycle: selectedPlan.enterprise ? 'enterprise' : billingCycle,
+    selected_price: selectedPlan.enterprise ? 'custom' : getSelectedPrice(selectedPlan, billingCycle),
+    subscription_period: selectedPlan.enterprise ? 'custom' : getSubscriptionPeriod(billingCycle),
+    user_limit: selectedPlan.userLimit,
+    storage_limit: selectedPlan.storageLimit,
+    ai_token_limit: selectedPlan.aiTokenLimit,
+    workspace_id: `ws_${selectedPlan.workspaceType}_${Date.now()}`,
+    payment_status: selectedPlan.enterprise ? 'sales_requested' : 'payment_pending',
+    subscription_status: selectedPlan.enterprise ? 'sales_review' : 'trial_active',
+    package_features: [selectedPlan.users, selectedPlan.storage, selectedPlan.tokens, ...includedBenefits],
+  }
+}
+
+function setWorkspaceAndEnter(workspaceKey, target = '/dashboard', shouldWriteWorkspace = true) {
+  if (shouldWriteWorkspace) {
+    setCurrentWorkspace(workspaceKey)
+  }
+
+  window.localStorage.setItem('legal-world-auth-session', JSON.stringify({
+    workspaceKey,
+    loginAt: new Date().toISOString(),
+    authMode: target.includes('super-admin') ? 'super-admin' : 'workspace',
+  }))
+  window.location.assign(target)
+}
 
 function BrandBlock() {
   return (
@@ -304,13 +338,13 @@ function WorkspaceSelector({ selectedWorkspace, setSelectedWorkspace }) {
   )
 }
 
-function PasswordInput({ placeholder = 'Enter your password', required = false }) {
+function PasswordInput({ autoComplete = 'current-password', name = 'password', placeholder = 'Enter your password', required = false }) {
   const [visible, setVisible] = useState(false)
 
   return (
     <div className="auth-input">
       <Lock size={18} />
-      <input required={required} type={visible ? 'text' : 'password'} placeholder={placeholder} />
+      <input autoComplete={autoComplete} name={name} required={required} type={visible ? 'text' : 'password'} placeholder={placeholder} />
       <button
         aria-label={visible ? 'Hide password' : 'Show password'}
         className="auth-password-toggle"
@@ -614,6 +648,7 @@ function AuthFlow({ mode = '/login' }) {
   const [billingCycle, setBillingCycle] = useState(billingCycles.monthly)
   const [enterpriseSubmitted, setEnterpriseSubmitted] = useState(false)
   const [authNotice, setAuthNotice] = useState('')
+  const [signInLoading, setSignInLoading] = useState(false)
   const [mobileSignupStep, setMobileSignupStep] = useState('account')
   const [showForgotPassword, setShowForgotPassword] = useState(false)
   const selectedPlan = signupPlans[selectedWorkspace].find((plan) => plan.id === selectedPlanId) ?? signupPlans[selectedWorkspace][0]
@@ -669,6 +704,51 @@ function AuthFlow({ mode = '/login' }) {
     })
     showTemporaryNotice(BACKEND_AUTH_MESSAGE)
   }
+  const submitSignIn = async (event, { source, target = '/dashboard', workspace = selectedWorkspace } = {}) => {
+    event.preventDefault()
+    setSignInLoading(true)
+    setAuthNotice('')
+
+    const formData = new FormData(event.currentTarget)
+    const credentials = {
+      email: String(formData.get('email') || '').trim(),
+      password: String(formData.get('password') || ''),
+    }
+
+    try {
+      const response = await fetch(`${baseUrl}/account/signin/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(credentials),
+      })
+      const data = await response.json().catch(() => ({}))
+
+      if (!response.ok) {
+        throw new Error(data.detail || data.message || data.error || 'Unable to sign in. Please check your email and password.')
+      }
+
+      const accessToken = data.access_token || data.access || data.token
+      const refreshToken = data.refresh_token || data.refresh
+
+      if (!accessToken) {
+        throw new Error('Sign in succeeded, but no access token was returned.')
+      }
+
+      window.localStorage.setItem('access_token', accessToken)
+      window.localStorage.setItem('token', accessToken)
+      if (refreshToken) window.localStorage.setItem('refresh_token', refreshToken)
+      window.localStorage.setItem('user_data', JSON.stringify(data))
+
+      trackEvent('sign_in_click', {
+        source,
+        account_type: workspace === 'lawFirm' ? 'law_firm' : workspace === 'superAdmin' ? 'super_admin' : 'individual',
+      })
+      setWorkspaceAndEnter(workspace, target)
+    } catch (error) {
+      showTemporaryNotice(error.message || 'Unable to sign in. Please try again.')
+      setSignInLoading(false)
+    }
+  }
 
   if (isAdmin) {
     return (
@@ -682,14 +762,10 @@ function AuthFlow({ mode = '/login' }) {
             <div className="auth-form-zone">
               <h1>Super Admin Login</h1>
               <p>Access platform administration securely.</p>
-              <form onSubmit={(event) => {
-                event.preventDefault()
-                trackEvent('sign_in_click', { source: 'super_admin_login_submit' })
-                showTemporaryNotice(BACKEND_AUTH_MESSAGE)
-              }}>
-                <label><span>Email Address</span><div className="auth-input"><Mail size={18} /><input type="email" placeholder="Enter your email address" /></div></label>
-                <label><span>Password</span><PasswordInput placeholder="Enter your password" /></label>
-                <button className="auth-primary" type="submit">Sign In</button>
+              <form onSubmit={(event) => submitSignIn(event, { source: 'super_admin_login_submit', target: '/super-admin', workspace: 'superAdmin' })}>
+                <label><span>Email Address</span><div className="auth-input"><Mail size={18} /><input autoComplete="email" name="email" required type="email" placeholder="Enter your email address" /></div></label>
+                <label><span>Password</span><PasswordInput required placeholder="Enter your password" /></label>
+                <button className="auth-primary" disabled={signInLoading} type="submit">{signInLoading ? 'Signing In...' : 'Sign In'}</button>
               </form>
             </div>
           </article>
@@ -729,13 +805,9 @@ function AuthFlow({ mode = '/login' }) {
               </button>
               <div className="auth-divider"><span />or sign in with email<span /></div>
 
-              <form className="auth-register-form auth-login-form" onSubmit={(event) => {
-                event.preventDefault()
-                trackEvent('sign_in_click', { source: 'login_form_submit', account_type: selectedWorkspace === 'lawFirm' ? 'law_firm' : 'individual' })
-                showTemporaryNotice(BACKEND_AUTH_MESSAGE)
-              }}>
+              <form className="auth-register-form auth-login-form" onSubmit={(event) => submitSignIn(event, { source: 'login_form_submit' })}>
                 <div className="auth-two-col">
-                  <label><span>Email Address</span><div className="auth-input"><Mail size={18} /><input required type="email" placeholder="Enter your email address" /></div></label>
+                  <label><span>Email Address</span><div className="auth-input"><Mail size={18} /><input autoComplete="email" name="email" required type="email" placeholder="Enter your email address" /></div></label>
                   <label><span>Password</span><PasswordInput required placeholder="Enter your password" /></label>
                 </div>
 
@@ -744,8 +816,8 @@ function AuthFlow({ mode = '/login' }) {
                   <button className="link-button" onClick={() => setShowForgotPassword(true)} type="button">Forgot password?</button>
                 </div>
 
-                <button className="auth-primary auth-register-submit" type="submit">
-                  Sign In <ArrowRight size={17} />
+                <button className="auth-primary auth-register-submit" disabled={signInLoading} type="submit">
+                  {signInLoading ? 'Signing In...' : 'Sign In'} {!signInLoading && <ArrowRight size={17} />}
                 </button>
               </form>
 

@@ -1,0 +1,642 @@
+import {
+  Archive,
+  ArrowLeft,
+  AudioLines,
+  Bot,
+  BriefcaseBusiness,
+  Check,
+  Copy,
+  FileCheck2,
+  FolderPlus,
+  MessageSquareText,
+  Mic,
+  MoreHorizontal,
+  Paperclip,
+  PencilLine,
+  Pin,
+  PinOff,
+  Search,
+  Send,
+  ShieldCheck,
+  Square,
+  ThumbsDown,
+  ThumbsUp,
+  Trash2,
+  X,
+} from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { baseUrl, isLoggedIn, socketUrl } from '../../@utils/constants'
+
+const modes = [
+  ['Legal Research', 'Search statutes, case law, precedents, and regulations.', Search],
+  ['Drafting', 'Generate petitions, contracts, notices, agreements, replies, and applications.', PencilLine],
+  ['Document Review', 'Review documents, identify risks, summarize content, and extract clauses.', FileCheck2],
+  ['Legal Strategy', 'Analyze facts and generate legal arguments, defenses, and litigation strategies.', ShieldCheck],
+]
+
+const getAuthHeaders = () => ({
+  'Content-Type': 'application/json',
+  Authorization: `Bearer ${isLoggedIn()}`,
+})
+
+const getFileAuthHeaders = () => ({
+  Authorization: `Bearer ${isLoggedIn()}`,
+})
+
+const normalizeList = (payload) => {
+  if (Array.isArray(payload)) return payload
+  if (Array.isArray(payload?.results)) return payload.results
+  if (Array.isArray(payload?.data)) return payload.data
+  return []
+}
+
+const formatChatTime = (value) => {
+  if (!value) return 'Just now'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return 'Just now'
+  return date.toLocaleString('en-PK', {
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    month: 'short',
+  })
+}
+
+function MarkdownText({ text = '' }) {
+  return (
+    <>
+      {String(text).split('\n').map((line, lineIndex) => {
+        if (line.startsWith('### ')) {
+          return <h3 key={`${line}-${lineIndex}`}>{line.replace(/^### /, '')}</h3>
+        }
+
+        const parts = line.split(/(\*\*.*?\*\*|\*.*?\*)/g)
+        return (
+          <p key={`${line}-${lineIndex}`}>
+            {parts.map((part, partIndex) => {
+              if (part.startsWith('**') && part.endsWith('**')) return <b key={`${part}-${partIndex}`}>{part.slice(2, -2)}</b>
+              if (part.startsWith('*') && part.endsWith('*')) return <i key={`${part}-${partIndex}`}>{part.slice(1, -1)}</i>
+              return <span key={`${part}-${partIndex}`}>{part}</span>
+            })}
+          </p>
+        )
+      })}
+    </>
+  )
+}
+
+function AskLexAI() {
+  const [activeChatId, setActiveChatId] = useState(null)
+  const [archiveMode, setArchiveMode] = useState(false)
+  const [attachments, setAttachments] = useState([])
+  const [cases, setCases] = useState([])
+  const [chatHistory, setChatHistory] = useState([])
+  const [copiedId, setCopiedId] = useState(null)
+  const [isRecording, setIsRecording] = useState(false)
+  const [loadingChat, setLoadingChat] = useState(false)
+  const [loadingHistory, setLoadingHistory] = useState(false)
+  const [messages, setMessages] = useState([])
+  const [notice, setNotice] = useState('')
+  const [prompt, setPrompt] = useState('')
+  const [recordingTime, setRecordingTime] = useState(0)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [streaming, setStreaming] = useState(false)
+  const [uploading, setUploading] = useState(false)
+
+  const fileInputRef = useRef(null)
+  const mediaRecorderRef = useRef(null)
+  const messagesEndRef = useRef(null)
+  const timerRef = useRef(null)
+  const wsRef = useRef(null)
+
+  const hasToken = Boolean(isLoggedIn())
+  const visibleHistory = useMemo(() => chatHistory.filter((item) => item?.id), [chatHistory])
+
+  const showNotice = (text) => {
+    setNotice(text)
+    window.setTimeout(() => setNotice(''), 2600)
+  }
+
+  const apiRequest = async (path, options = {}) => {
+    if (!isLoggedIn()) throw new Error('Please sign in to use Ask Lex AI.')
+
+    const response = await fetch(`${baseUrl}${path}`, {
+      ...options,
+      headers: {
+        ...getAuthHeaders(),
+        ...(options.headers || {}),
+      },
+    })
+    const data = await response.json().catch(() => ({}))
+
+    if (!response.ok) {
+      throw new Error(data.detail || data.message || data.error || 'Ask Lex AI request failed.')
+    }
+
+    return data
+  }
+
+  const refreshHistory = async (query = searchQuery, isArchive = archiveMode) => {
+    if (!isLoggedIn()) return
+
+    setLoadingHistory(true)
+    try {
+      const params = new URLSearchParams({ is_archive: String(Boolean(isArchive)) })
+      if (query.trim()) params.set('search', query.trim())
+      const history = await apiRequest(`/ai/chat/?${params.toString()}`)
+      const caseList = await apiRequest('/lexai/cases/').catch(() => [])
+      setChatHistory(normalizeList(history))
+      setCases(normalizeList(caseList))
+    } catch (error) {
+      showNotice(error.message)
+    } finally {
+      setLoadingHistory(false)
+    }
+  }
+
+  const createChatId = async () => {
+    const data = await apiRequest('/ai/chat/get/id/', { method: 'POST', body: JSON.stringify({}) })
+    return data.id
+  }
+
+  const openChat = async (chatId) => {
+    if (!chatId) return
+
+    setActiveChatId(chatId)
+    setLoadingChat(true)
+    setMessages([])
+    try {
+      const data = await apiRequest(`/ai/chat/${chatId}/`)
+      setMessages(normalizeList(data.ai_sub_chat || data.messages || data))
+    } catch (error) {
+      showNotice(error.message)
+    } finally {
+      setLoadingChat(false)
+    }
+  }
+
+  const startNewChat = async () => {
+    if (!hasToken) {
+      showNotice('Please sign in to start a Lex AI chat.')
+      return
+    }
+
+    setPrompt('')
+    setMessages([])
+    setAttachments([])
+    setActiveChatId(null)
+    try {
+      const chatId = await createChatId()
+      setActiveChatId(chatId)
+    } catch (error) {
+      showNotice(error.message)
+    }
+  }
+
+  const uploadFiles = async (files) => {
+    if (!files?.length) return
+    if (!hasToken) {
+      showNotice('Please sign in before attaching files.')
+      return
+    }
+
+    setUploading(true)
+    try {
+      const uploaded = await Promise.all(Array.from(files).map(async (file) => {
+        const payload = new FormData()
+        payload.append('folder', 'lex_attachments/')
+        payload.append('file', file)
+        const response = await fetch(`${baseUrl}/account/uploadfile/`, {
+          body: payload,
+          headers: getFileAuthHeaders(),
+          method: 'POST',
+        })
+        const data = await response.json().catch(() => ({}))
+        if (!response.ok) throw new Error(data.detail || data.message || `Upload failed for ${file.name}`)
+        return { file: data.full_url || data.file || data.url, name: file.name, type: file.type }
+      }))
+      setAttachments((current) => [...current, ...uploaded.filter((item) => item.file)])
+    } catch (error) {
+      showNotice(error.message)
+    } finally {
+      setUploading(false)
+      if (fileInputRef.current) fileInputRef.current.value = ''
+    }
+  }
+
+  const uploadAudio = async (blob) => {
+    setUploading(true)
+    try {
+      const payload = new FormData()
+      payload.append('voice_file', new File([blob], 'voice_recording.wav', { type: 'audio/wav' }))
+      const response = await fetch(`${baseUrl}/lexai/voice-to-text/`, {
+        body: payload,
+        headers: getFileAuthHeaders(),
+        method: 'POST',
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(data.detail || data.message || 'Voice transcription failed.')
+      setPrompt((current) => `${current}${current ? ' ' : ''}${data.transcript || ''}`.trimStart())
+    } catch (error) {
+      showNotice(error.message)
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  const startRecording = async () => {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      showNotice('Voice recording is not supported in this browser.')
+      return
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const recorder = new MediaRecorder(stream)
+      const chunks = []
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) chunks.push(event.data)
+      }
+      recorder.onstop = () => {
+        if (chunks.length) uploadAudio(new Blob(chunks, { type: 'audio/wav' }))
+        stream.getTracks().forEach((track) => track.stop())
+      }
+      recorder.start()
+      mediaRecorderRef.current = recorder
+      setIsRecording(true)
+      setRecordingTime(0)
+      timerRef.current = window.setInterval(() => setRecordingTime((current) => current + 1), 1000)
+    } catch {
+      showNotice('Microphone access was blocked.')
+    }
+  }
+
+  const stopRecording = () => {
+    mediaRecorderRef.current?.stop()
+    setIsRecording(false)
+    window.clearInterval(timerRef.current)
+  }
+
+  const cancelRecording = () => {
+    if (mediaRecorderRef.current) {
+      mediaRecorderRef.current.onstop = null
+      mediaRecorderRef.current.stop()
+      mediaRecorderRef.current.stream?.getTracks().forEach((track) => track.stop())
+    }
+    setIsRecording(false)
+    window.clearInterval(timerRef.current)
+  }
+
+  const submitPrompt = async (event) => {
+    event.preventDefault()
+    const cleanPrompt = prompt.trim()
+
+    if (!cleanPrompt && !attachments.length) {
+      showNotice('Please enter a prompt or attach a document.')
+      return
+    }
+    if (!hasToken) {
+      showNotice('Please sign in to use Ask Lex AI.')
+      return
+    }
+
+    try {
+      let chatId = activeChatId
+      if (!chatId) {
+        chatId = await createChatId()
+        setActiveChatId(chatId)
+      }
+
+      if (!messages.length && cleanPrompt) {
+        apiRequest(`/ai/chat/${chatId}/`, {
+          body: JSON.stringify({ name: cleanPrompt.slice(0, 80) }),
+          method: 'PUT',
+        }).catch(() => {})
+      }
+
+      const outgoing = {
+        attachments: attachments.map((item) => ({ file: item.file })),
+        created_at: new Date().toISOString(),
+        data: cleanPrompt || 'Attached document review',
+        id: Date.now(),
+        is_question: true,
+        token: cleanPrompt || 'Attached document review',
+      }
+
+      setMessages((current) => [...current, outgoing])
+      setPrompt('')
+      setAttachments([])
+      setStreaming(true)
+
+      const payload = {
+        attachments: outgoing.attachments,
+        question: cleanPrompt,
+        sender: '',
+        temp_id: outgoing.id,
+      }
+
+      if (wsRef.current?.readyState === WebSocket.OPEN) {
+        wsRef.current.send(JSON.stringify(payload))
+      } else {
+        showNotice('Connecting to Lex AI. Please send again in a moment.')
+        setStreaming(false)
+      }
+    } catch (error) {
+      setStreaming(false)
+      showNotice(error.message)
+    }
+  }
+
+  const archiveChat = async (item) => {
+    try {
+      await apiRequest(`/ai/chat/${item.id}/archive/`, {
+        body: JSON.stringify({ status: !item.is_archive }),
+        method: 'POST',
+      })
+      showNotice(item.is_archive ? 'Chat restored.' : 'Chat archived.')
+      if (activeChatId === item.id) setActiveChatId(null)
+      refreshHistory()
+    } catch (error) {
+      showNotice(error.message)
+    }
+  }
+
+  const pinChat = async (item) => {
+    try {
+      await apiRequest(`/ai/chat/${item.id}/pin/`, {
+        body: JSON.stringify({ is_pinned: !item.is_pinned }),
+        method: 'POST',
+      })
+      refreshHistory()
+    } catch (error) {
+      showNotice(error.message)
+    }
+  }
+
+  const deleteChat = async (item) => {
+    try {
+      await apiRequest(`/ai/chat/${item.id}/?is_archive=${Boolean(archiveMode)}`, { method: 'DELETE' })
+      if (activeChatId === item.id) {
+        setActiveChatId(null)
+        setMessages([])
+      }
+      showNotice('Chat deleted.')
+      refreshHistory()
+    } catch (error) {
+      showNotice(error.message)
+    }
+  }
+
+  const reactToMessage = async (message, status) => {
+    if (!message.id || String(message.id).length < 8) return
+    try {
+      await apiRequest(`/ai/ask/chat/${message.id}/react/`, {
+        body: JSON.stringify({ status }),
+        method: 'POST',
+      })
+      setMessages((current) => current.map((item) => item.id === message.id ? { ...item, react: status } : item))
+    } catch (error) {
+      showNotice(error.message)
+    }
+  }
+
+  const copyMessage = async (message) => {
+    await navigator.clipboard.writeText(message.token || message.data || '')
+    setCopiedId(message.id)
+    window.setTimeout(() => setCopiedId(null), 1500)
+  }
+
+  useEffect(() => {
+    refreshHistory()
+  }, [])
+
+  useEffect(() => {
+    if (!hasToken || activeChatId) return
+
+    createChatId()
+      .then((chatId) => setActiveChatId(chatId))
+      .catch(() => {})
+  }, [hasToken, activeChatId])
+
+  useEffect(() => {
+    if (!activeChatId || !isLoggedIn()) return undefined
+
+    const socket = new WebSocket(`${socketUrl}/ws/api/ai/ask/chat/${activeChatId}/?token=${isLoggedIn()}`)
+    wsRef.current = socket
+
+    socket.onmessage = (event) => {
+      const incoming = JSON.parse(event.data)
+      if (incoming.token) {
+        setStreaming(false)
+        setMessages((current) => {
+          const existingIndex = current.findIndex((item) => item.id === incoming.id)
+          if (existingIndex === -1) {
+            return [...current, { ...incoming, created_at: new Date().toISOString() }]
+          }
+
+          const next = [...current]
+          next[existingIndex] = {
+            ...next[existingIndex],
+            token: `${next[existingIndex].token || ''}${incoming.token}`,
+          }
+          return next
+        })
+      }
+      if (incoming.status === 'Done') {
+        setStreaming(false)
+        refreshHistory()
+      }
+    }
+    socket.onerror = () => {
+      setStreaming(false)
+      showNotice('Lex AI connection was interrupted.')
+    }
+
+    return () => socket.close()
+  }, [activeChatId])
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+  }, [messages, streaming])
+
+  useEffect(() => {
+    const timeout = window.setTimeout(() => refreshHistory(searchQuery), 350)
+    return () => window.clearTimeout(timeout)
+  }, [searchQuery, archiveMode])
+
+  const recordingLabel = `${Math.floor(recordingTime / 60)}:${String(recordingTime % 60).padStart(2, '0')}`
+
+  return (
+    <section className="lex-command-page lex-integrated-page" aria-label="Ask Lex AI workspace">
+      <main className="lex-command-main">
+        <Link className="add-case-back page-header-back lex-back-link" state={{ preserveListState: true }} to="/dashboard"><ArrowLeft size={14} />Back to Dashboard</Link>
+
+        <section className={`lex-command-hero ${messages.length ? 'has-chat' : ''}`} aria-label="Ask Lex AI command center">
+          {!messages.length && !loadingChat && (
+            <>
+              <div className="lex-brand-mark">
+                <img alt="Legal World" src="/legal-world-logo.jpg" />
+              </div>
+              <h1>Ask Lex AI</h1>
+              <p>AI Legal Research, Drafting &amp; Case Intelligence Assistant</p>
+
+              <div className="lex-action-grid" aria-label="Ask Lex AI actions">
+                {modes.map(([title, description, Icon]) => (
+                  <button
+                    className="lex-action-card local-action-flow"
+                    key={title}
+                    onClick={() => setPrompt(`${title}: `)}
+                    type="button"
+                  >
+                    <span><Icon aria-hidden="true" size={26} /></span>
+                    <strong>{title}</strong>
+                    <small>{description}</small>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+
+          <div className="lex-live-chat" aria-live="polite">
+            {loadingChat ? (
+              <div className="lex-empty-state"><Bot size={42} /><strong>Loading Chat</strong><p>Fetching your Lex AI conversation.</p></div>
+            ) : messages.length ? (
+              messages.map((message) => (
+                <article className={`lex-chat-message ${message.is_question ? 'is-user' : 'is-ai'}`} key={message.id || `${message.created_at}-${message.token}`}>
+                  <span className="lex-chat-avatar">{message.is_question ? 'You' : <Bot size={18} />}</span>
+                  <div>
+                    <div className="lex-chat-meta">
+                      <strong>{message.is_question ? 'You' : 'Lex AI'}</strong>
+                      <time>{formatChatTime(message.created_at)}</time>
+                    </div>
+                    <div className="lex-chat-bubble">
+                      <MarkdownText text={message.token || message.data} />
+                      {message.attachments?.length > 0 && (
+                        <div className="lex-message-files">
+                          {message.attachments.map((item, index) => <span key={`${item.file}-${index}`}><Paperclip size={13} />{item.name || item.file}</span>)}
+                        </div>
+                      )}
+                    </div>
+                    {!message.is_question && (
+                      <div className="lex-message-actions">
+                        <button aria-label="Copy response" onClick={() => copyMessage(message)} type="button">{copiedId === message.id ? <Check size={15} /> : <Copy size={15} />}</button>
+                        <button aria-label="Like response" className={message.react === 'Like' ? 'is-active' : ''} onClick={() => reactToMessage(message, 'Like')} type="button"><ThumbsUp size={15} /></button>
+                        <button aria-label="Dislike response" className={message.react === 'Dislike' ? 'is-active' : ''} onClick={() => reactToMessage(message, 'Dislike')} type="button"><ThumbsDown size={15} /></button>
+                      </div>
+                    )}
+                  </div>
+                </article>
+              ))
+            ) : (
+              hasToken ? null : <div className="lex-empty-state"><Bot size={42} /><strong>Sign In Required</strong><p>Login first so Lex AI can access your chat workspace.</p></div>
+            )}
+            {streaming && <div className="lex-streaming-line"><AudioLines size={16} />Lex AI is drafting...</div>}
+            <div ref={messagesEndRef} />
+          </div>
+
+          {attachments.length > 0 && (
+            <div className="lex-attachment-preview" aria-label="Attached files">
+              {attachments.map((file, index) => (
+                <span key={`${file.file}-${index}`}>
+                  <Paperclip size={14} />{file.name || 'Attachment'}
+                  <button aria-label={`Remove ${file.name}`} onClick={() => setAttachments((current) => current.filter((_, itemIndex) => itemIndex !== index))} type="button"><X size={13} /></button>
+                </span>
+              ))}
+            </div>
+          )}
+
+          <form className="lex-premium-composer" onSubmit={submitPrompt}>
+            <textarea
+              aria-label="Ask Lex AI prompt"
+              disabled={uploading || isRecording}
+              onChange={(event) => setPrompt(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.shiftKey) submitPrompt(event)
+              }}
+              placeholder={uploading ? 'Uploading...' : isRecording ? `Recording ${recordingLabel}` : 'Ask anything about law, statutes, judgments, drafting, contracts, compliance, litigation, or legal strategy...'}
+              value={prompt}
+            />
+            <div className="lex-composer-tools">
+              <label className="lex-attach-control">
+                <Paperclip size={18} />Attach
+                <input
+                  accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,image/*"
+                  multiple
+                  onChange={(event) => uploadFiles(event.target.files)}
+                  ref={fileInputRef}
+                  type="file"
+                />
+              </label>
+              {isRecording ? (
+                <>
+                  <button aria-label="Cancel recording" onClick={cancelRecording} type="button"><X size={18} /></button>
+                  <button aria-label="Stop recording" onClick={stopRecording} type="button"><Square size={18} /></button>
+                </>
+              ) : (
+                <button aria-label="Voice input" disabled={uploading} onClick={startRecording} type="button"><Mic size={18} /></button>
+              )}
+              <button aria-label="Send prompt" className="send" disabled={uploading || isRecording || streaming || (!prompt.trim() && !attachments.length)} type="submit"><Send size={18} /></button>
+            </div>
+          </form>
+        </section>
+      </main>
+
+      <aside className="lex-command-sidebar" aria-label="Ask Lex AI sidebar">
+        <section>
+          <h2>Get Started</h2>
+          <button className="lex-side-card" onClick={startNewChat} type="button"><MessageSquareText size={22} /><span><strong>New Chat</strong><small>Start a new legal conversation</small></span></button>
+          <label className="lex-sidebar-search">
+            <Search size={16} />
+            <input onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search chats..." value={searchQuery} />
+          </label>
+          <button className="lex-side-card" onClick={() => setArchiveMode((current) => !current)} type="button"><Archive size={21} /><span><strong>{archiveMode ? 'All Chats' : 'Archive'}</strong><small>{archiveMode ? 'Return to active chats' : 'View archived chats'}</small></span></button>
+        </section>
+
+        <section>
+          <h2>Cases</h2>
+          <Link className="lex-side-card" to="/cases/new"><FolderPlus size={22} /><span><strong>New Case</strong><small>Create a new legal matter</small></span></Link>
+          <Link className="lex-side-card" to="/cases"><BriefcaseBusiness size={22} /><span><strong>Recent Cases</strong><small>{cases.length ? `${cases.length} AI cases loaded` : 'View active matters'}</small></span></Link>
+        </section>
+
+        <section>
+          <div className="lex-side-heading">
+            <h2>{archiveMode ? 'Archived Chats' : 'Chats'}</h2>
+            <button onClick={() => refreshHistory()} type="button">{loadingHistory ? 'Loading' : 'Refresh'}</button>
+          </div>
+          {visibleHistory.length ? (
+            <div className="lex-conversation-list">
+              {visibleHistory.map((item) => (
+                <div className={`lex-conversation-row ${activeChatId === item.id ? 'is-active' : ''}`} key={item.id}>
+                  <button className="lex-conversation" onClick={() => openChat(item.id)} type="button">
+                    <strong>{item.name || 'Untitled Chat'} {item.is_pinned && <Pin size={13} />}</strong>
+                    <span>{formatChatTime(item.created_at)}</span>
+                    <small>{item.is_archive ? 'Archived' : 'Active'}</small>
+                  </button>
+                  <div className="lex-chat-menu">
+                    <button aria-label="Chat actions" type="button"><MoreHorizontal size={16} /></button>
+                    <div>
+                      <button onClick={() => pinChat(item)} type="button">{item.is_pinned ? <PinOff size={14} /> : <Pin size={14} />}{item.is_pinned ? 'Unpin' : 'Pin'}</button>
+                      <button onClick={() => archiveChat(item)} type="button"><Archive size={14} />{item.is_archive ? 'Unarchive' : 'Archive'}</button>
+                      <button onClick={() => deleteChat(item)} type="button"><Trash2 size={14} />Delete</button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="lex-empty-state">
+              <Bot size={42} />
+              <strong>No Conversations</strong>
+              <p>{searchQuery ? 'No chats match your search.' : 'Your legal research, drafting, and strategy conversations will appear here.'}</p>
+              <button onClick={startNewChat} type="button">Start New Chat</button>
+            </div>
+          )}
+        </section>
+      </aside>
+      {notice && <div className="action-toast" role="status">{notice}</div>}
+    </section>
+  )
+}
+
+export default AskLexAI

@@ -2115,6 +2115,288 @@ a.secondary-button {
   min-height: 64px;
 }
 
+.lex-integrated-page .lex-command-hero {
+  grid-template-rows: auto;
+  height: 100%;
+  min-height: 0;
+  align-content: start;
+}
+
+.lex-integrated-page .lex-command-hero.has-chat {
+  justify-items: stretch;
+  padding-top: 0;
+}
+
+.lex-live-chat {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  width: min(100%, 1080px);
+  min-height: 0;
+  max-height: calc(100vh - 360px);
+  overflow: auto;
+  padding: 6px 4px 8px;
+  scrollbar-width: thin;
+}
+
+.lex-command-hero.has-chat .lex-live-chat {
+  width: 100%;
+  max-height: calc(100vh - 310px);
+}
+
+.lex-chat-message {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  text-align: left;
+}
+
+.lex-chat-message.is-user {
+  grid-template-columns: minmax(0, 1fr) 46px;
+}
+
+.lex-chat-message.is-user > div {
+  order: 1;
+}
+
+.lex-chat-message.is-user .lex-chat-avatar {
+  order: 2;
+}
+
+.lex-chat-avatar {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 1px solid rgba(14, 118, 255, .32);
+  border-radius: 16px;
+  background: rgba(14, 118, 255, .14);
+  color: #dbeafe;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.lex-chat-message.is-user .lex-chat-avatar {
+  border-color: rgba(34, 197, 94, .32);
+  background: rgba(34, 197, 94, .12);
+  color: #bbf7d0;
+}
+
+.lex-chat-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.lex-chat-meta strong {
+  font-size: 13px;
+}
+
+.lex-chat-meta time {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.lex-chat-bubble {
+  display: grid;
+  gap: 8px;
+  max-width: 820px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(12, 20, 31, .82);
+  color: var(--ink);
+  line-height: 1.55;
+}
+
+.lex-chat-message.is-user .lex-chat-bubble {
+  margin-left: auto;
+  border-color: rgba(34, 197, 94, .24);
+  background: rgba(34, 197, 94, .1);
+}
+
+.lex-chat-bubble p,
+.lex-chat-bubble h3 {
+  margin: 0;
+}
+
+.lex-chat-bubble h3 {
+  font-size: 18px;
+}
+
+.lex-message-files,
+.lex-attachment-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lex-message-files span,
+.lex-attachment-preview span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 9px;
+  border: 1px solid rgba(14, 118, 255, .28);
+  border-radius: 999px;
+  background: rgba(14, 118, 255, .1);
+  color: #dbeafe;
+  font-size: 12px;
+  font-weight: 850;
+}
+
+.lex-attachment-preview {
+  width: min(100%, 1080px);
+  justify-content: flex-start;
+}
+
+.lex-attachment-preview button {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .1);
+  color: inherit;
+  cursor: pointer;
+}
+
+.lex-message-actions {
+  display: flex;
+  gap: 7px;
+  margin-top: 8px;
+}
+
+.lex-message-actions button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(12, 20, 31, .72);
+  color: var(--soft);
+  cursor: pointer;
+}
+
+.lex-message-actions button:hover,
+.lex-message-actions button.is-active {
+  border-color: rgba(14, 118, 255, .46);
+  background: rgba(14, 118, 255, .14);
+  color: #dbeafe;
+}
+
+.lex-streaming-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: 100%;
+  padding: 8px 12px;
+  border: 1px solid rgba(14, 118, 255, .28);
+  border-radius: 999px;
+  background: rgba(14, 118, 255, .1);
+  color: #bfdbfe;
+  font-size: 13px;
+  font-weight: 850;
+}
+
+.lex-sidebar-search {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(12, 20, 31, .76);
+  color: var(--soft);
+}
+
+.lex-sidebar-search input {
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+.lex-conversation-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 38px;
+  gap: 6px;
+  align-items: stretch;
+}
+
+.lex-conversation-row.is-active .lex-conversation {
+  border-color: rgba(14, 118, 255, .48);
+  background: rgba(14, 118, 255, .13);
+}
+
+.lex-conversation strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lex-chat-menu {
+  position: relative;
+}
+
+.lex-chat-menu > button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 100%;
+  min-height: 58px;
+  padding: 0;
+}
+
+.lex-chat-menu > div {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 8;
+  display: none;
+  min-width: 150px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #07101b;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, .36);
+}
+
+.lex-chat-menu:hover > div,
+.lex-chat-menu:focus-within > div {
+  display: grid;
+  gap: 4px;
+}
+
+.lex-chat-menu > div button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+}
+
+.lex-chat-menu > div button:hover {
+  background: rgba(14, 118, 255, .12);
+}
+
 @media (max-width: 1180px) {
   .lex-command-page {
     grid-template-columns: 1fr;
@@ -7294,6 +7576,38 @@ a.secondary-button {
 
 .case-upload input {
   max-width: 100%;
+}
+
+.case-inline-actions .icon-button {
+  width: 36px;
+  height: 36px;
+}
+
+.case-integration-list {
+  display: grid;
+  gap: 12px;
+}
+
+.case-integration-row {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(160px, .55fr) minmax(170px, .55fr) auto;
+  gap: 12px;
+  align-items: end;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(10, 16, 24, .62);
+}
+
+.case-integration-row .case-wide {
+  grid-column: auto;
+}
+
+.case-integration-row a {
+  align-self: center;
+  color: #bfdbfe;
+  font-size: 13px;
+  font-weight: 850;
 }
 
 .case-review-grid {

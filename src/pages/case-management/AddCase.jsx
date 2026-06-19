@@ -1,0 +1,452 @@
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  CalendarClock,
+  CheckCircle2,
+  ChevronDown,
+  CircleHelp,
+  Landmark,
+  Loader2,
+  Plus,
+  Save,
+  Trash2,
+  Upload,
+  Users,
+  X,
+} from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { baseUrl, isLoggedIn } from '../../@utils/constants'
+import WatchGuide from '../../components/WatchGuide'
+
+const caseTypes = ['Civil', 'Criminal', 'Family', 'Property', 'Constitutional', 'Corporate', 'Banking', 'Tax', 'Labor', 'Service', 'Rent', 'Consumer', 'Customs', 'NAB/FIA', 'Other']
+const courts = ['Supreme Court of Pakistan', 'High Court', 'District & Sessions Court', 'Civil Court', 'Family Court', 'Banking Court', 'Anti-Terrorism Court', 'Labor Court', 'Consumer Court', 'SECP Tribunal', 'FBR/Tax Tribunal', 'NAB Court', 'Other Tribunal']
+const teams = ['Responsible lawyer', 'Partner', 'Associate', 'Paralegal', 'Clerk']
+
+const sections = [
+  ['case-conflict', 'Client & Conflict Check', 'Search and select client and check for conflicts of interest.', Users, 'In progress'],
+  ['case-info', 'Case Information', 'Matter title, dates, team, and description.', Landmark, 'Not started'],
+  ['case-court', 'Court, Police & Filing', 'Court, forum, city, and case reference fields.', Users, 'Not started'],
+  ['case-parties', 'Parties & Team', 'Opposing parties and internal case team.', Users, 'Not started'],
+  ['case-hearing', 'Hearings & Tasks', 'Initial hearing and task assignment.', CalendarClock, 'Not started'],
+  ['case-documents', 'Documents & Files', 'Upload case files and supporting documents.', Upload, 'Not started'],
+  ['case-billing', 'Billing & Approval', 'Fee setup and matter status.', Save, 'Not started'],
+]
+
+const emptyTask = () => ({ fId: Date.now(), description: '', assigned: '', file: null })
+const emptyDocument = () => ({ fId: Date.now(), description: '', file: null })
+
+const initialValues = {
+  assigned: '',
+  case_number: '',
+  case_type: '',
+  city: '',
+  client: '',
+  client_email: '',
+  client_name: '',
+  client_phone: '',
+  court: '',
+  description: '',
+  end_date: '',
+  name: '',
+  opposing_party: '',
+  priority: 'Normal',
+  start_date: '',
+  tasks: [emptyTask()],
+  documents: [emptyDocument()],
+}
+
+const getAuthHeaders = () => ({
+  'Content-Type': 'application/json',
+  Authorization: `Bearer ${isLoggedIn()}`,
+})
+
+const getFileAuthHeaders = () => ({
+  Authorization: `Bearer ${isLoggedIn()}`,
+})
+
+const normalizeList = (payload) => {
+  if (Array.isArray(payload)) return payload
+  if (Array.isArray(payload?.results)) return payload.results
+  return []
+}
+
+const normalizeDate = (value) => {
+  if (!value) return ''
+  if (/^\d{4}-\d{2}-\d{2}/.test(value)) return value.slice(0, 10)
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10)
+}
+
+function SectionCard({ id, index, title, description, status, icon: Icon, isOpen, onToggle, children }) {
+  return (
+    <section className={`case-card client-accordion add-case-ref-accordion ${isOpen ? 'is-open' : ''}`} id={id}>
+      <button aria-expanded={isOpen} className="client-accordion-head" onClick={onToggle} type="button">
+        <span className="case-card-title">
+          <span><Icon size={18} /></span>
+          <div><h2>{index}. {title}</h2><p>{description}</p></div>
+        </span>
+        <span className="add-case-section-actions">
+          <small className={status === 'In progress' ? 'is-active' : ''}>{status}</small>
+          <ChevronDown size={18} />
+        </span>
+      </button>
+      {isOpen && <div className="client-accordion-body">{children}</div>}
+    </section>
+  )
+}
+
+function AddCase() {
+  const formRef = useRef(null)
+  const navigate = useNavigate()
+  const { id } = useParams()
+  const [clients, setClients] = useState([])
+  const [flow, setFlow] = useState('idle')
+  const [leaveTarget, setLeaveTarget] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [openSections, setOpenSections] = useState(['case-conflict', 'case-info', 'case-documents'])
+  const [teamsList, setTeamsList] = useState([])
+  const [values, setValues] = useState(initialValues)
+
+  const selectedClient = useMemo(() => clients.find((client) => String(client.id) === String(values.client)), [clients, values.client])
+
+  const showNotice = (text) => {
+    setNotice(text)
+    window.setTimeout(() => setNotice(''), 2600)
+  }
+
+  const apiRequest = async (path, options = {}) => {
+    if (!isLoggedIn()) throw new Error('Please sign in to manage cases.')
+
+    const response = await fetch(`${baseUrl}${path}`, {
+      ...options,
+      headers: {
+        ...getAuthHeaders(),
+        ...(options.headers || {}),
+      },
+    })
+    const data = await response.json().catch(() => ({}))
+    if (!response.ok) throw new Error(data.detail || data.message || data.error || 'Case management request failed.')
+    return data
+  }
+
+  const setField = (field, value) => setValues((current) => ({ ...current, [field]: value }))
+
+  const toggleSection = (section) => {
+    setOpenSections((current) => current.includes(section) ? current.filter((item) => item !== section) : [...current.slice(-1), section])
+  }
+
+  const loadLookups = async () => {
+    if (!isLoggedIn()) return
+    try {
+      const [clientData, teamData] = await Promise.all([
+        apiRequest('/billing/clients/?').catch(() => []),
+        apiRequest('/collaboration/team/?').catch(() => []),
+      ])
+      setClients(normalizeList(clientData))
+      setTeamsList(normalizeList(teamData))
+    } catch (error) {
+      showNotice(error.message)
+    }
+  }
+
+  const loadDetails = async () => {
+    if (!id) return
+    setLoading(true)
+    try {
+      const data = await apiRequest(`/collaboration/case/management/${id}/`)
+      setValues({
+        ...initialValues,
+        ...data,
+        assigned: data.assigned?.id || data.assigned || '',
+        case_type: data.case_type || data.type || '',
+        client: data.client?.id || data.client || '',
+        court: data.court || '',
+        documents: data.documents?.length ? data.documents.map((item) => ({ ...item, fId: item.id || Date.now(), file: item.file ? { path: item.file, full_url: item.file } : null })) : [emptyDocument()],
+        end_date: normalizeDate(data.end_date),
+        start_date: normalizeDate(data.start_date),
+        tasks: data.tasks?.length ? data.tasks.map((item) => ({ ...item, assigned: item.assigned?.id || item.assigned || '', fId: item.id || Date.now(), file: item.file ? { path: item.file, full_url: item.file } : null })) : [emptyTask()],
+      })
+    } catch (error) {
+      showNotice(error.message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadLookups()
+    loadDetails()
+  }, [id])
+
+  useEffect(() => {
+    if (!selectedClient) return
+    setValues((current) => ({
+      ...current,
+      client_email: selectedClient.email || current.client_email,
+      client_name: selectedClient.full_name || current.client_name,
+      client_phone: selectedClient.contact_number || current.client_phone,
+    }))
+  }, [selectedClient])
+
+  const uploadFile = async (file, folder = 'CaseDocument') => {
+    if (!file) return null
+    const payload = new FormData()
+    payload.append('folder', folder)
+    payload.append('file', file)
+    const response = await fetch(`${baseUrl}/account/uploadfile/`, {
+      body: payload,
+      headers: getFileAuthHeaders(),
+      method: 'POST',
+    })
+    const data = await response.json().catch(() => ({}))
+    if (!response.ok) throw new Error(data.detail || data.message || 'File upload failed.')
+    return data
+  }
+
+  const updateCollection = (collection, fId, field, value) => {
+    setValues((current) => ({
+      ...current,
+      [collection]: current[collection].map((item) => item.fId === fId ? { ...item, [field]: value } : item),
+    }))
+  }
+
+  const uploadCollectionFile = async (collection, fId, file) => {
+    setLoading(true)
+    try {
+      const uploaded = await uploadFile(file)
+      updateCollection(collection, fId, 'file', uploaded)
+    } catch (error) {
+      showNotice(error.message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const addCollectionRow = (collection) => {
+    setValues((current) => ({
+      ...current,
+      [collection]: [...current[collection], collection === 'tasks' ? emptyTask() : emptyDocument()],
+    }))
+  }
+
+  const removeCollectionRow = (collection, fId) => {
+    setValues((current) => ({
+      ...current,
+      [collection]: current[collection].filter((item) => item.fId !== fId),
+    }))
+  }
+
+  const buildPayload = () => ({
+    assigned: values.assigned || '',
+    client: values.client || '',
+    client_email: values.client_email,
+    client_name: values.client_name,
+    client_phone: values.client_phone,
+    description: values.description,
+    documents: values.documents
+      .filter((item) => item.description || item.file)
+      .map((item) => ({ description: item.description, file: item.file?.path || item.file?.full_url || item.file || null })),
+    end_date: values.end_date,
+    name: values.name,
+    start_date: values.start_date,
+    tasks: values.tasks
+      .filter((item) => item.description || item.file || item.assigned)
+      .map((item) => ({
+        assigned: item.assigned || undefined,
+        description: item.description,
+        file: item.file?.path || item.file?.full_url || item.file || null,
+      })),
+  })
+
+  const scrollToFirstError = () => {
+    const firstInvalid = formRef.current?.querySelector(':invalid')
+    firstInvalid?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }
+
+  const handleSubmit = (event) => {
+    event.preventDefault()
+    if (!formRef.current?.reportValidity()) {
+      scrollToFirstError()
+      return
+    }
+    setFlow('confirm')
+  }
+
+  const handleConfirm = async () => {
+    setFlow('saving')
+    setLoading(true)
+    try {
+      await apiRequest(`/collaboration/case/management/${id ? `${id}/` : ''}`, {
+        body: JSON.stringify(buildPayload()),
+        method: id ? 'PUT' : 'POST',
+      })
+      setFlow('success')
+    } catch (error) {
+      setFlow('idle')
+      showNotice(error.message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const hasUnsavedChanges = () => JSON.stringify(values) !== JSON.stringify(initialValues)
+
+  const requestLeave = (event, target) => {
+    if (!hasUnsavedChanges()) return
+    event.preventDefault()
+    setLeaveTarget(target)
+    setFlow('leave')
+  }
+
+  const resetFlow = () => {
+    setValues(initialValues)
+    setOpenSections(['case-conflict', 'case-info', 'case-documents'])
+    setFlow('idle')
+  }
+
+  const leaveWithoutSaving = () => navigate(leaveTarget ?? '/cases')
+
+  return (
+    <section className="add-case-page add-case-page--clean add-case-entry-page add-case-reference-page" aria-label={`${id ? 'Edit' : 'Add'} case workspace`}>
+      <header className="add-case-header">
+        <div>
+          <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, '/cases')} to="/cases"><ArrowLeft size={14} />Back to Cases</Link>
+          <h1>{id ? 'Edit Case' : 'Add Case'}</h1>
+          <p>Open a matter with client, court, parties, hearings, tasks, documents, billing, and approvals in one place.</p>
+        </div>
+        <div className="add-case-header-actions">
+          <WatchGuide moduleKey="AddCase" />
+          <Link className="secondary-button" to="/cases/draft-saved"><Save size={16} />Save Draft</Link>
+        </div>
+      </header>
+
+      <nav className="add-case-progress" aria-label="Add case progress">
+        {sections.map((section, index) => (
+          <button className={openSections.includes(section[0]) ? 'is-active' : ''} key={section[0]} onClick={() => toggleSection(section[0])} type="button">
+            <span>{index + 1}</span>
+            <strong>{section[1]}</strong>
+            <small>{section[4]}</small>
+          </button>
+        ))}
+      </nav>
+
+      <section className="case-create-shell">
+        <form aria-label="Add case form" className="case-create-form client-short-form" id="add-case-form" ref={formRef} onSubmit={handleSubmit}>
+          {sections.map(([sectionId, title, description, Icon, status], index) => (
+            <SectionCard description={description} icon={Icon} id={sectionId} index={index + 1} isOpen={openSections.includes(sectionId)} key={sectionId} onToggle={() => toggleSection(sectionId)} status={status} title={title}>
+              {sectionId === 'case-conflict' && (
+                <div className="form-grid case-form-grid">
+                  <label className="case-client-select"><span>Select Client</span>
+                    <select onChange={(event) => setField('client', event.target.value)} value={values.client}>
+                      <option value="">Select existing client</option>
+                      {clients.map((client) => <option key={client.id} value={client.id}>{client.full_name || client.email || `Client ${client.id}`}</option>)}
+                    </select>
+                  </label>
+                  <label><span>Client Name *</span><input onChange={(event) => setField('client_name', event.target.value)} placeholder="Client name" required value={values.client_name} /></label>
+                  <label><span>Phone</span><input onChange={(event) => setField('client_phone', event.target.value)} placeholder="+92 300 1234567" value={values.client_phone || ''} /></label>
+                  <label className="case-wide"><span>Email</span><input onChange={(event) => setField('client_email', event.target.value)} placeholder="client@example.com" type="email" value={values.client_email || ''} /></label>
+                  <label className="case-wide"><span>Conflict Parties</span><input onChange={(event) => setField('opposing_party', event.target.value)} placeholder="Add opposing party, companies, directors, etc." value={values.opposing_party || ''} /></label>
+                </div>
+              )}
+
+              {sectionId === 'case-info' && (
+                <div className="form-grid case-form-grid">
+                  <label className="case-wide"><span>Case Title *</span><input onChange={(event) => setField('name', event.target.value)} placeholder="Enter case title" required value={values.name || ''} /></label>
+                  <label><span>Case Type</span><select onChange={(event) => setField('case_type', event.target.value)} value={values.case_type || ''}><option value="">Select case type</option>{caseTypes.map((type) => <option key={type}>{type}</option>)}</select></label>
+                  <label><span>Priority</span><select onChange={(event) => setField('priority', event.target.value)} value={values.priority || 'Normal'}><option>Urgent</option><option>High</option><option>Normal</option><option>Low</option></select></label>
+                  <label><span>Opening Date *</span><input onChange={(event) => setField('start_date', event.target.value)} required type="date" value={values.start_date || ''} /></label>
+                  <label><span>End Date</span><input onChange={(event) => setField('end_date', event.target.value)} type="date" value={values.end_date || ''} /></label>
+                  <label><span>Assigned Team</span><select onChange={(event) => setField('assigned', event.target.value)} value={values.assigned || ''}><option value="">Select team</option>{teamsList.map((team) => <option key={team.id} value={team.id}>{team.name || team.title || `Team ${team.id}`}</option>)}</select></label>
+                  <label className="case-wide"><span>Summary *</span><textarea onChange={(event) => setField('description', event.target.value)} placeholder="Brief facts, relief required, urgent risks, and client instructions..." required value={values.description || ''} /></label>
+                </div>
+              )}
+
+              {sectionId === 'case-court' && (
+                <div className="form-grid case-form-grid">
+                  <label><span>Court / Forum</span><select onChange={(event) => setField('court', event.target.value)} value={values.court || ''}><option value="">Select forum</option>{courts.map((court) => <option key={court}>{court}</option>)}</select></label>
+                  <label><span>City</span><input onChange={(event) => setField('city', event.target.value)} placeholder="Select city" value={values.city || ''} /></label>
+                  <label><span>Case Number</span><input onChange={(event) => setField('case_number', event.target.value)} placeholder="CP-148/2026" value={values.case_number || ''} /></label>
+                  <label><span>FIR / Diary Number</span><input placeholder="Enter if applicable" /></label>
+                  <label><span>Judge / Bench / Officer</span><input placeholder="Enter name" /></label>
+                  <label><span>Police Station</span><input placeholder="Enter police station (if any)" /></label>
+                </div>
+              )}
+
+              {sectionId === 'case-parties' && (
+                <div className="form-grid case-parties-grid">
+                  <label><span>Opposing Party</span><input onChange={(event) => setField('opposing_party', event.target.value)} placeholder="Name / company / department" value={values.opposing_party || ''} /></label>
+                  <label><span>Opposing Counsel</span><input placeholder="Advocate name" /></label>
+                  {teams.map((team) => <label key={team}><span>{team}</span><select defaultValue=""><option value="">Select team member</option>{teamsList.map((member) => <option key={member.id}>{member.name || member.title || `Team ${member.id}`}</option>)}</select></label>)}
+                </div>
+              )}
+
+              {sectionId === 'case-hearing' && (
+                <div className="case-integration-list">
+                  {values.tasks.map((task) => (
+                    <article className="case-integration-row" key={task.fId}>
+                      <label className="case-wide"><span>Task Description</span><input onChange={(event) => updateCollection('tasks', task.fId, 'description', event.target.value)} placeholder="Prepare vakalatnama / draft petition" value={task.description || ''} /></label>
+                      <label><span>Assigned</span><select onChange={(event) => updateCollection('tasks', task.fId, 'assigned', event.target.value)} value={task.assigned || ''}><option value="">Select assignee</option>{teamsList.map((team) => <option key={team.id} value={team.id}>{team.name || team.title || `Team ${team.id}`}</option>)}</select></label>
+                      <label><span>File</span><input onChange={(event) => uploadCollectionFile('tasks', task.fId, event.target.files?.[0])} type="file" /></label>
+                      {task.file && <a href={task.file.full_url || task.file.path} rel="noreferrer" target="_blank">View file</a>}
+                      {values.tasks.length > 1 && <button className="secondary-button" onClick={() => removeCollectionRow('tasks', task.fId)} type="button"><Trash2 size={15} />Remove</button>}
+                    </article>
+                  ))}
+                  <button className="secondary-button" onClick={() => addCollectionRow('tasks')} type="button"><Plus size={15} />Add Task</button>
+                </div>
+              )}
+
+              {sectionId === 'case-documents' && (
+                <div className="case-integration-list">
+                  {values.documents.map((documentItem) => (
+                    <article className="case-integration-row" key={documentItem.fId}>
+                      <label className="case-wide"><span>Document Description</span><input onChange={(event) => updateCollection('documents', documentItem.fId, 'description', event.target.value)} placeholder="Document description" value={documentItem.description || ''} /></label>
+                      <label><span>File</span><input onChange={(event) => uploadCollectionFile('documents', documentItem.fId, event.target.files?.[0])} type="file" /></label>
+                      {documentItem.file && <a href={documentItem.file.full_url || documentItem.file.path} rel="noreferrer" target="_blank">View file</a>}
+                      {values.documents.length > 1 && <button className="secondary-button" onClick={() => removeCollectionRow('documents', documentItem.fId)} type="button"><X size={15} />Remove</button>}
+                    </article>
+                  ))}
+                  <button className="case-purple-button" onClick={() => addCollectionRow('documents')} type="button"><Upload size={16} />Add Document</button>
+                </div>
+              )}
+
+              {sectionId === 'case-billing' && (
+                <div className="form-grid case-form-grid">
+                  <label><span>Fee Arrangement</span><select defaultValue=""><option value="">Select fee type</option><option>Fixed fee</option><option>Hourly</option><option>Retainer</option><option>Stage-based</option><option>Pro bono</option></select></label>
+                  <label><span>Advance / Retainer</span><input placeholder="PKR amount" /></label>
+                  <label><span>Approval Required?</span><select defaultValue="Yes"><option>Yes</option><option>No</option></select></label>
+                  <label><span>Matter Status</span><select defaultValue="Open matter"><option>Draft</option><option>Ready for approval</option><option>Open matter</option></select></label>
+                </div>
+              )}
+            </SectionCard>
+          ))}
+        </form>
+      </section>
+
+      <footer className="client-sticky-footer add-case-reference-footer">
+        <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/cases')} to="/cases">Cancel</Link>
+        <span>
+          <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/cases')} to="/cases"><ArrowLeft size={15} />Back</Link>
+          <Link className="secondary-button" to="/cases/draft-saved"><Save size={16} />Save Draft</Link>
+          <button className="primary-button local-action-flow" disabled={loading} form="add-case-form" type="submit">{id ? 'Update Case' : 'Create Case'} <ArrowRight size={16} /></button>
+        </span>
+      </footer>
+
+      {flow !== 'idle' && (
+        <div className="action-modal-backdrop" role="presentation">
+          <section className="action-modal" aria-label="Case action status" aria-modal="true" role="dialog">
+            {flow === 'confirm' && <><div className="action-modal-heading"><span className="action-modal-icon"><CircleHelp size={21} /></span><div><strong>{id ? 'Update Case?' : 'Create Case?'}</strong><p>Please confirm that the case information is correct.</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button><button className="primary-button local-action-flow" onClick={handleConfirm} type="button">{id ? 'Update Case' : 'Create Case'}</button></div></>}
+            {flow === 'saving' && <div className="action-modal-heading"><span className="action-modal-icon is-loading"><Loader2 size={21} /></span><div><strong>{id ? 'Updating Case...' : 'Creating Case...'}</strong><p>Please wait while Legal World saves the case.</p></div><div className="action-loading-bar"><span /></div></div>}
+            {flow === 'success' && <><div className="action-modal-heading"><span className="action-modal-icon is-success"><CheckCircle2 size={21} /></span><div><strong>Case Saved Successfully</strong><p>The case has been saved and is ready for management.</p></div></div><div className="action-modal-actions"><Link className="secondary-button local-action-flow" to="/cases/opened">Open Case</Link><button className="secondary-button local-action-flow" onClick={resetFlow} type="button">Add Another Case</button><Link className="primary-button local-action-flow" to="/cases">Go to Cases List</Link></div></>}
+            {flow === 'leave' && <><div className="action-modal-heading"><span className="action-modal-icon is-warning"><AlertTriangle size={21} /></span><div><strong>Unsaved Case Information</strong><p>You have unsaved case information.</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button><button className="secondary-button local-action-flow" onClick={leaveWithoutSaving} type="button">Leave Without Saving</button><button className="primary-button local-action-flow" onClick={handleConfirm} type="button">Save & Leave</button></div></>}
+          </section>
+        </div>
+      )}
+      {notice && <div className="action-toast" role="status">{notice}</div>}
+    </section>
+  )
+}
+
+export default AddCase
