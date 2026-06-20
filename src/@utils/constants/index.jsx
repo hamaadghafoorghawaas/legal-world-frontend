@@ -1,6 +1,6 @@
-const baseUrlNoApi = 'https://admin.pakistanilaws.com'
-const baseUrl = `${baseUrlNoApi}/api`
-const socketUrl = 'wss://admin.pakistanilaws.com'
+const baseUrlNoApi = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
+const baseUrl = `${baseUrlNoApi.replace(/\/$/, '')}/api`
+const socketUrl = import.meta.env.VITE_SOCKET_URL || baseUrlNoApi.replace(/^http/, 'ws')
 const openApiStart = `${baseUrl}/openapi`
 
 const safeLocalStorage = () => {

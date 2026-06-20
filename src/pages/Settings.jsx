@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, ArrowLeft, BadgeCheck, BellRing, Bot, BriefcaseBusiness, CalendarDays, CheckCircle2, CircleHelp, Database, Eye, Files, Landmark, Loader2, LockKeyhole, Save, ShieldCheck, Upload, UserRound, Users } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import ContentCard from '../components/ContentCard'
 import PageHeader from '../components/PageHeader'
+import { baseUrl, isLoggedIn } from '../@utils/constants'
 import { currentWorkspace, firmOnlyRoutes, getSubscriptionDetails, getUsageLimitRows, isFirmWorkspace } from '../data/workspaceAccess'
 
 const profileFields = [
@@ -38,6 +39,36 @@ const securityDefaults = [
   ['notification_channel', 'Notifications', 'Email and in-app'],
 ]
 
+const profileInitialValues = Object.fromEntries(profileFields.map(([name, , value]) => [name, value]))
+const accountSettingsInitialValues = Object.fromEntries([...moduleDefaults.map(([, , name, , value]) => [name, value]), ...securityDefaults.map(([name, , value]) => [name, value])])
+
+function getErrorMessage(data, fallback) {
+  if (!data || typeof data !== 'object') return fallback
+  if (data.detail || data.message || data.error) return data.detail || data.message || data.error
+
+  const firstError = Object.values(data).flat?.()[0]
+  return typeof firstError === 'string' ? firstError : fallback
+}
+
+async function accountRequest(path, options = {}) {
+  const token = isLoggedIn()
+  const response = await fetch(`${baseUrl}${path}`, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...options.headers,
+    },
+  })
+  const data = await response.json().catch(() => ({}))
+
+  if (!response.ok) {
+    throw new Error(getErrorMessage(data, 'Unable to save account settings. Please try again.'))
+  }
+
+  return data
+}
+
 function SettingsPage() {
   const pageRef = useRef(null)
   const navigate = useNavigate()
@@ -46,7 +77,11 @@ function SettingsPage() {
   const [activeTab, setActiveTab] = useState('profile')
   const activeSettingsTab = requestedTab === 'usage' ? 'usage' : activeTab
   const [flow, setFlow] = useState('idle')
+  const [flowError, setFlowError] = useState('')
   const [leaveTarget, setLeaveTarget] = useState(null)
+  const [profileValues, setProfileValues] = useState(profileInitialValues)
+  const [accountSettingsValues, setAccountSettingsValues] = useState(accountSettingsInitialValues)
+  const [passwordValues, setPasswordValues] = useState({ current_password: '', new_password: '', confirm_password: '' })
   const subscriptionDetails = getSubscriptionDetails(currentWorkspace)
   const usageLimitRows = getUsageLimitRows(currentWorkspace)
   const usageIconMap = {
@@ -85,16 +120,87 @@ function SettingsPage() {
   }
   const handleSave = (event) => {
     event?.preventDefault()
+    setFlowError('')
     setFlow('confirm')
   }
-  const processAction = () => {
+  const processAction = async () => {
     setFlow('saving')
-    window.setTimeout(() => setFlow('success'), 750)
+    setFlowError('')
+
+    try {
+      if (activeSettingsTab === 'profile') {
+        const userData = await accountRequest('/account/me/', {
+          method: 'PATCH',
+          body: JSON.stringify(profileValues),
+        })
+        window.localStorage.setItem('user_data', JSON.stringify({
+          ...JSON.parse(window.localStorage.getItem('user_data') || '{}'),
+          user: userData,
+        }))
+
+        if (passwordValues.current_password || passwordValues.new_password || passwordValues.confirm_password) {
+          await accountRequest('/account/password/change/', {
+            method: 'POST',
+            body: JSON.stringify(passwordValues),
+          })
+          setPasswordValues({ current_password: '', new_password: '', confirm_password: '' })
+        }
+      } else if (activeSettingsTab === 'system') {
+        await accountRequest('/account/settings/', {
+          method: 'PATCH',
+          body: JSON.stringify(accountSettingsValues),
+        })
+      }
+
+      setFlow('success')
+      return true
+    } catch (error) {
+      setFlowError(error.message || 'Unable to save account settings. Please try again.')
+      setFlow('error')
+      return false
+    }
   }
-  const saveAndLeave = () => {
+  const saveAndLeave = async () => {
     setFlow('saving')
-    window.setTimeout(() => navigate(leaveTarget ?? '/dashboard'), 650)
+    const saved = await processAction()
+    if (saved) {
+      navigate(leaveTarget ?? '/dashboard')
+    }
   }
+  const updateProfileValue = (name) => (event) => {
+    setProfileValues((current) => ({ ...current, [name]: event.target.value }))
+  }
+  const updatePasswordValue = (name) => (event) => {
+    setPasswordValues((current) => ({ ...current, [name]: event.target.value }))
+  }
+  const updateAccountSettingValue = (name) => (event) => {
+    setAccountSettingsValues((current) => ({ ...current, [name]: event.target.value }))
+  }
+
+  useEffect(() => {
+    if (!isLoggedIn()) return
+
+    accountRequest('/account/me/')
+      .then((data) => {
+        setProfileValues((current) => ({
+          ...current,
+          full_name: data.full_name || data.name || current.full_name,
+          designation: data.designation || current.designation,
+          area_of_expertise: data.area_of_expertise || current.area_of_expertise,
+          cnic: data.cnic || current.cnic,
+          province: data.province || current.province,
+          city: data.city || current.city,
+          phone: data.phone || current.phone,
+        }))
+      })
+      .catch(() => {})
+
+    accountRequest('/account/settings/')
+      .then((data) => {
+        setAccountSettingsValues((current) => ({ ...current, ...data }))
+      })
+      .catch(() => {})
+  }, [])
 
   return (
     <section className="settings-page add-case-page add-case-page--clean add-case-entry-page" aria-label="Settings workspace" ref={pageRef}>
@@ -130,7 +236,7 @@ function SettingsPage() {
               {profileFields.map(([name, label, value]) => (
                 <label key={name}>
                   <span>{label}</span>
-                  <input name={name} defaultValue={value} />
+                  <input name={name} onChange={updateProfileValue(name)} value={profileValues[name] ?? value} />
                 </label>
               ))}
             </div>
@@ -138,9 +244,9 @@ function SettingsPage() {
 
           <ContentCard title="Password" description="Keep account access secure.">
             <div className="settings-form-grid">
-              <label><span>Current Password</span><div className="settings-password"><input name="current_password" type="password" defaultValue="password" /><Eye size={16} /></div></label>
-              <label><span>New Password</span><div className="settings-password"><input name="new_password" type="password" placeholder="New password" /><Eye size={16} /></div></label>
-              <label><span>Confirm Password</span><div className="settings-password"><input name="confirm_password" type="password" placeholder="Confirm password" /><Eye size={16} /></div></label>
+              <label><span>Current Password</span><div className="settings-password"><input name="current_password" onChange={updatePasswordValue('current_password')} type="password" value={passwordValues.current_password} /><Eye size={16} /></div></label>
+              <label><span>New Password</span><div className="settings-password"><input name="new_password" onChange={updatePasswordValue('new_password')} type="password" placeholder="New password" value={passwordValues.new_password} /><Eye size={16} /></div></label>
+              <label><span>Confirm Password</span><div className="settings-password"><input name="confirm_password" onChange={updatePasswordValue('confirm_password')} type="password" placeholder="Confirm password" value={passwordValues.confirm_password} /><Eye size={16} /></div></label>
             </div>
           </ContentCard>
 
@@ -220,7 +326,7 @@ function SettingsPage() {
                   <Icon size={18} />
                   <span>{module}</span>
                   <strong>{label}</strong>
-                  <input name={name} defaultValue={value} />
+                  <input name={name} onChange={updateAccountSettingValue(name)} value={accountSettingsValues[name] ?? value} />
                 </label>
               ))}
             </div>
@@ -231,7 +337,7 @@ function SettingsPage() {
               {securityDefaults.map(([name, label, value]) => (
                 <label key={name}>
                   <span>{label}</span>
-                  <input name={name} defaultValue={value} />
+                  <input name={name} onChange={updateAccountSettingValue(name)} value={accountSettingsValues[name] ?? value} />
                 </label>
               ))}
             </div>
@@ -372,6 +478,7 @@ function SettingsPage() {
           {flow === 'confirm' && <><div className="action-modal-heading"><span className="action-modal-icon"><CircleHelp size={21} /></span><div><strong>Save Changes?</strong><p>Please confirm the settings information before saving changes.</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button><button className="primary-button local-action-flow" onClick={processAction} type="button">Save Changes</button></div></>}
           {flow === 'saving' && <div className="action-modal-heading"><span className="action-modal-icon is-loading"><Loader2 size={21} /></span><div><strong>Saving Changes...</strong><p>Please wait while Legal World saves the settings.</p></div><div className="action-loading-bar"><span /></div></div>}
           {flow === 'success' && <><div className="action-modal-heading"><span className="action-modal-icon is-success"><CheckCircle2 size={21} /></span><div><strong>Settings Saved Successfully</strong><p>Your Legal World settings have been updated.</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button><Link className="primary-button local-action-flow" to="/dashboard">Go to Dashboard</Link></div></>}
+          {flow === 'error' && <><div className="action-modal-heading"><span className="action-modal-icon is-warning"><AlertTriangle size={21} /></span><div><strong>Settings Not Saved</strong><p>{flowError}</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button><button className="primary-button local-action-flow" onClick={processAction} type="button">Try Again</button></div></>}
           {flow === 'leave' && <><div className="action-modal-heading"><span className="action-modal-icon is-warning"><AlertTriangle size={21} /></span><div><strong>Unsaved Settings</strong><p>You have unsaved settings changes.</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button><button className="secondary-button local-action-flow" onClick={() => navigate(leaveTarget ?? '/dashboard')} type="button">Leave Without Saving</button><button className="primary-button local-action-flow" onClick={saveAndLeave} type="button">Save & Leave</button></div></>}
         </section></div>
       )}

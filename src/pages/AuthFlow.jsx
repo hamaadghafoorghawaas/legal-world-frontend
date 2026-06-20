@@ -19,7 +19,7 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { baseUrl } from '../@utils/constants'
-import { ACCOUNT_TYPES, setCurrentWorkspace } from '../data/workspaceAccess'
+import { ACCOUNT_TYPES, saveSubscriptionPayload, setCurrentWorkspace } from '../data/workspaceAccess'
 import { trackEvent } from '../utils/analytics'
 const trustFaces = ['AK', 'SM', 'OR', 'HN', 'BK']
 const authSeoBaseUrl = 'https://legalworld.ai'
@@ -208,7 +208,6 @@ function getBillingLabel(billingCycle) {
   return billingCycle === billingCycles.yearly ? 'Yearly Billing' : 'Monthly Billing'
 }
 
-const BACKEND_AUTH_MESSAGE = 'Backend authentication is under development.'
 function getSubscriptionPeriod(billingCycle) {
   return billingCycle === billingCycles.yearly ? 'year' : 'month'
 }
@@ -231,8 +230,49 @@ function createWorkspacePayload(selectedWorkspace, selectedPlan, billingCycle) {
   }
 }
 
-function setWorkspaceAndEnter(workspaceKey, target = '/dashboard', shouldWriteWorkspace = true) {
-  if (shouldWriteWorkspace) {
+function getErrorMessage(data, fallback) {
+  if (!data || typeof data !== 'object') return fallback
+  if (data.detail || data.message || data.error) return data.detail || data.message || data.error
+
+  const firstError = Object.values(data).flat?.()[0]
+  return typeof firstError === 'string' ? firstError : fallback
+}
+
+function getWorkspaceKeyFromAuth(data, fallback) {
+  const accountType = data?.workspace?.account_type || data?.account_type || data?.subscription?.plan_type
+  if (accountType) return accountType
+  return fallback
+}
+
+function persistAuthData(data, fallbackWorkspace = ACCOUNT_TYPES.individualBasic) {
+  const accessToken = data.access_token || data.access || data.token
+  const refreshToken = data.refresh_token || data.refresh
+
+  if (!accessToken) {
+    throw new Error('Authentication succeeded, but no access token was returned.')
+  }
+
+  window.localStorage.setItem('access_token', accessToken)
+  window.localStorage.setItem('token', accessToken)
+  if (refreshToken) window.localStorage.setItem('refresh_token', refreshToken)
+  window.localStorage.setItem('user_data', JSON.stringify(data))
+
+  if (data.subscription) {
+    saveSubscriptionPayload({
+      ...data.subscription,
+      account_type: data.workspace?.account_type || data.account_type || data.subscription.account_type,
+      plan_type: data.subscription.plan_type || data.workspace?.account_type || data.account_type,
+      workspace_id: data.workspace?.workspace_id || data.workspace_id || data.subscription.workspace_id,
+    })
+  } else {
+    setCurrentWorkspace(data.workspace?.account_type || data.account_type || data.user?.workspace?.account_type || fallbackWorkspace)
+  }
+}
+
+function setWorkspaceAndEnter(workspaceKey, target = '/dashboard', shouldWriteWorkspace = true, authData = null) {
+  if (authData) {
+    persistAuthData(authData, workspaceKey)
+  } else if (shouldWriteWorkspace) {
     setCurrentWorkspace(workspaceKey)
   }
 
@@ -649,6 +689,8 @@ function AuthFlow({ mode = '/login' }) {
   const [enterpriseSubmitted, setEnterpriseSubmitted] = useState(false)
   const [authNotice, setAuthNotice] = useState('')
   const [signInLoading, setSignInLoading] = useState(false)
+  const [signupLoading, setSignupLoading] = useState(false)
+  const [resetEmail, setResetEmail] = useState('')
   const [mobileSignupStep, setMobileSignupStep] = useState('account')
   const [showForgotPassword, setShowForgotPassword] = useState(false)
   const selectedPlan = signupPlans[selectedWorkspace].find((plan) => plan.id === selectedPlanId) ?? signupPlans[selectedWorkspace][0]
@@ -695,14 +737,47 @@ function AuthFlow({ mode = '/login' }) {
       setMobileSignupStep('payment')
     }
   }
-  const submitSignup = (event) => {
+  const submitSignup = async (event) => {
     event.preventDefault()
+    setSignupLoading(true)
+    setAuthNotice('')
+
+    const formData = new FormData(event.currentTarget)
+    const payload = {
+      ...createWorkspacePayload(selectedWorkspace, selectedPlan, billingCycle),
+      full_name: String(formData.get('full_name') || '').trim(),
+      email: String(formData.get('email') || '').trim(),
+      phone: String(formData.get('phone') || '').trim(),
+      password: String(formData.get('password') || ''),
+      confirm_password: String(formData.get('confirm_password') || ''),
+      law_firm_name: String(formData.get('law_firm_name') || '').trim(),
+      designation: String(formData.get('designation') || '').trim(),
+    }
+
     trackEvent('sign_up_click', {
       account_type: selectedWorkspace === 'lawFirm' ? 'law_firm' : 'individual',
       plan_name: selectedPlan.name,
       source: 'signup_form_submit',
     })
-    showTemporaryNotice(BACKEND_AUTH_MESSAGE)
+
+    try {
+      const response = await fetch(`${baseUrl}/account/signup/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const data = await response.json().catch(() => ({}))
+
+      if (!response.ok) {
+        throw new Error(getErrorMessage(data, 'Unable to create your account. Please check the form and try again.'))
+      }
+
+      const workspaceKey = getWorkspaceKeyFromAuth(data, selectedPlan.accountType)
+      setWorkspaceAndEnter(workspaceKey, '/dashboard', false, data)
+    } catch (error) {
+      showTemporaryNotice(error.message || 'Unable to create your account. Please try again.')
+      setSignupLoading(false)
+    }
   }
   const submitSignIn = async (event, { source, target = '/dashboard', workspace = selectedWorkspace } = {}) => {
     event.preventDefault()
@@ -724,29 +799,42 @@ function AuthFlow({ mode = '/login' }) {
       const data = await response.json().catch(() => ({}))
 
       if (!response.ok) {
-        throw new Error(data.detail || data.message || data.error || 'Unable to sign in. Please check your email and password.')
+        throw new Error(getErrorMessage(data, 'Unable to sign in. Please check your email and password.'))
       }
-
-      const accessToken = data.access_token || data.access || data.token
-      const refreshToken = data.refresh_token || data.refresh
-
-      if (!accessToken) {
-        throw new Error('Sign in succeeded, but no access token was returned.')
-      }
-
-      window.localStorage.setItem('access_token', accessToken)
-      window.localStorage.setItem('token', accessToken)
-      if (refreshToken) window.localStorage.setItem('refresh_token', refreshToken)
-      window.localStorage.setItem('user_data', JSON.stringify(data))
 
       trackEvent('sign_in_click', {
         source,
         account_type: workspace === 'lawFirm' ? 'law_firm' : workspace === 'superAdmin' ? 'super_admin' : 'individual',
       })
-      setWorkspaceAndEnter(workspace, target)
+      setWorkspaceAndEnter(getWorkspaceKeyFromAuth(data, workspace), target, false, data)
     } catch (error) {
       showTemporaryNotice(error.message || 'Unable to sign in. Please try again.')
       setSignInLoading(false)
+    }
+  }
+  const submitPasswordReset = async () => {
+    if (!resetEmail.trim()) {
+      showTemporaryNotice('Enter your email address to reset your password.')
+      return
+    }
+
+    try {
+      const response = await fetch(`${baseUrl}/account/password/reset/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: resetEmail.trim() }),
+      })
+      const data = await response.json().catch(() => ({}))
+
+      if (!response.ok) {
+        throw new Error(getErrorMessage(data, 'Unable to prepare password reset. Please try again.'))
+      }
+
+      setShowForgotPassword(false)
+      setResetEmail('')
+      showTemporaryNotice(data.otp ? `Reset code prepared: ${data.otp}` : 'Password reset instructions prepared.')
+    } catch (error) {
+      showTemporaryNotice(error.message || 'Unable to prepare password reset. Please try again.')
     }
   }
 
@@ -844,11 +932,11 @@ function AuthFlow({ mode = '/login' }) {
                 </div>
                 <label className="field full-width-field">
                   <Mail size={16} />
-                  <input aria-label="Reset email" placeholder="Enter your email address" type="email" />
+                  <input aria-label="Reset email" onChange={(event) => setResetEmail(event.target.value)} placeholder="Enter your email address" type="email" value={resetEmail} />
                 </label>
                 <div className="action-modal-actions">
                   <button className="secondary-button" onClick={() => setShowForgotPassword(false)} type="button">Cancel</button>
-                  <button className="primary-button" onClick={() => { setShowForgotPassword(false); showTemporaryNotice('Password reset link prepared for backend email delivery.') }} type="button">Send Reset Link</button>
+                  <button className="primary-button" onClick={submitPasswordReset} type="button">Send Reset Link</button>
                 </div>
               </section>
             </div>
@@ -910,13 +998,13 @@ function AuthFlow({ mode = '/login' }) {
                   <SignupStepHeader detail="Enter your details to create your account" isOpen={mobileSignupStep === 'details'} onToggle={() => setMobileSignupStep('details')} step="3" title="Account Information" />
                   <div className="auth-mobile-step-content" onBlurCapture={openPaymentWhenDetailsComplete} onChangeCapture={openPaymentWhenDetailsComplete}>
                     <div className="auth-two-col auth-three-col">
-                      <label><span>Full Name</span><div className="auth-input"><UserRound size={18} /><input required placeholder="Full Name" /></div></label>
-                      <label><span>Email Address</span><div className="auth-input"><Mail size={18} /><input required type="email" placeholder="Email Address" /></div></label>
-                      <label><span>Phone Number</span><div className="auth-input"><Phone size={18} /><input required placeholder="Phone Number" /></div></label>
-                      {selectedWorkspace === 'lawFirm' && <label><span>Law Firm Name</span><div className="auth-input"><Building2 size={18} /><input required placeholder="Law Firm Name" /></div></label>}
-                      {selectedWorkspace === 'lawFirm' && <label><span>Role / Designation</span><div className="auth-input"><UsersRound size={18} /><input required placeholder="Role / Designation" /></div></label>}
+                      <label><span>Full Name</span><div className="auth-input"><UserRound size={18} /><input name="full_name" required placeholder="Full Name" /></div></label>
+                      <label><span>Email Address</span><div className="auth-input"><Mail size={18} /><input name="email" required type="email" placeholder="Email Address" /></div></label>
+                      <label><span>Phone Number</span><div className="auth-input"><Phone size={18} /><input name="phone" required placeholder="Phone Number" /></div></label>
+                      {selectedWorkspace === 'lawFirm' && <label><span>Law Firm Name</span><div className="auth-input"><Building2 size={18} /><input name="law_firm_name" required placeholder="Law Firm Name" /></div></label>}
+                      {selectedWorkspace === 'lawFirm' && <label><span>Role / Designation</span><div className="auth-input"><UsersRound size={18} /><input name="designation" required placeholder="Role / Designation" /></div></label>}
                       <label><span>Password</span><PasswordInput required placeholder="Password" /></label>
-                      <label><span>Confirm Password</span><PasswordInput required placeholder="Confirm Password" /></label>
+                      <label><span>Confirm Password</span><PasswordInput autoComplete="new-password" name="confirm_password" required placeholder="Confirm Password" /></label>
                     </div>
                     <label className="auth-check"><input required type="checkbox" />I agree to the <Link to="/website/terms-of-services">Terms of Service</Link> and <Link to="/website/privacy-policy">Privacy Policy</Link></label>
                   </div>
@@ -930,8 +1018,8 @@ function AuthFlow({ mode = '/login' }) {
 
                 {!(selectedPlan.enterprise && enterpriseSubmitted) && (
                   <>
-                    <button className="auth-primary auth-register-submit" type="submit">
-                      <Lock size={17} />{selectedPlan.enterprise ? 'Submit Sales Request' : 'Start 7-Day Free Trial'}
+                    <button className="auth-primary auth-register-submit" disabled={signupLoading} type="submit">
+                      <Lock size={17} />{signupLoading ? 'Creating Account...' : selectedPlan.enterprise ? 'Submit Sales Request' : 'Start 7-Day Free Trial'}
                     </button>
                     {!selectedPlan.enterprise && <p className="auth-trial-note">You won&apos;t be charged until your trial ends. Then {getDisplayPrice(selectedPlan, billingCycle)}.</p>}
                   </>

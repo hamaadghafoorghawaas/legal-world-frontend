@@ -17,7 +17,7 @@ import {
   Sun,
   UserRound,
 } from 'lucide-react'
-import { currentWorkspace } from '../data/workspaceAccess'
+import { clearAccountSession, currentWorkspace } from '../data/workspaceAccess'
 
 const searchResults = [
   ['Case', 'Khan v Federation', 'Next hearing today at Sindh High Court'],
@@ -165,7 +165,7 @@ function TopBar({ onMenuClick }) {
             </button>
             <Link onClick={() => setOpenMenu(null)} to="/settings"><CreditCard size={16} />Plan and Usage</Link>
             <Link onClick={() => setOpenMenu(null)} to="/feedback"><Bell size={16} />Feedback</Link>
-            <Link className="profile-logout" onClick={() => setOpenMenu(null)} to="/login"><LogOut size={16} />Sign Out</Link>
+            <Link className="profile-logout" onClick={() => { clearAccountSession(); setOpenMenu(null) }} to="/login"><LogOut size={16} />Sign Out</Link>
           </div>
         </div>
       </div>

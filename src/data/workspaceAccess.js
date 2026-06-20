@@ -52,6 +52,16 @@ export const MODULES = {
 const SUBSCRIPTION_STORAGE_KEY = 'legal-world-subscription'
 const SIGNUP_WORKSPACE_STORAGE_KEY = 'legal-world-signup-workspace'
 
+function getStoredJson(key, fallback = null) {
+  if (typeof window === 'undefined') return fallback
+
+  try {
+    return JSON.parse(window.localStorage.getItem(key) || 'null') || fallback
+  } catch {
+    return fallback
+  }
+}
+
 const sharedPackageFeatures = [
   'Ask Lex AI',
   'AI Drafting Assistant',
@@ -523,11 +533,27 @@ export function getCurrentWorkspace() {
   const subscriptionType = getStoredSubscriptionType()
   const plan = PLAN_CONFIG[subscriptionType] ?? PLAN_CONFIG[workspace.subscriptionType]
   const subscriptionPayload = getStoredSubscriptionPayload() || getStoredSignupPayload()
+  const authPayload = typeof window === 'undefined' ? null : getStoredJson('user_data', null)
+  const authUser = authPayload?.user || authPayload
+  const authWorkspace = authPayload?.workspace || authUser?.workspace
   const mergedWorkspace = {
     ...workspace,
     accountType: subscriptionType,
     subscriptionType,
     workspaceType: plan.workspaceType,
+    tenantId: authWorkspace?.tenant_id || authPayload?.tenant_id || workspace.tenantId,
+    workspaceId: authWorkspace?.workspace_id || authPayload?.workspace_id || workspace.workspaceId,
+    workspaceName: authWorkspace?.workspace_name || authPayload?.workspace_name || workspace.workspaceName,
+    userName: authUser?.full_name || authUser?.name || workspace.userName,
+    role: authWorkspace?.role_key ? roleLabels[authWorkspace.role_key] ?? workspace.role : workspace.role,
+    roleKey: authWorkspace?.role_key || workspace.roleKey,
+    initials: (authUser?.full_name || authUser?.name || workspace.userName)
+      .split(' ')
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0])
+      .join('')
+      .toUpperCase() || workspace.initials,
     plan: plan.label,
     subscription: {
       accountType: subscriptionPayload?.account_type || plan.userType,
@@ -611,6 +637,19 @@ export function saveSubscriptionPayload(payload) {
   window.localStorage.setItem(SUBSCRIPTION_STORAGE_KEY, JSON.stringify(normalizedPayload))
   window.localStorage.setItem(SIGNUP_WORKSPACE_STORAGE_KEY, JSON.stringify(normalizedPayload))
   window.localStorage.setItem('legal-world-workspace', normalizeWorkspaceKey(planType))
+}
+
+export function clearAccountSession() {
+  if (typeof window === 'undefined') return
+
+  [
+    'access_token',
+    'token',
+    'refresh_token',
+    'user_data',
+    'legal-world-auth-session',
+    'legal-world-role',
+  ].forEach((key) => window.localStorage.removeItem(key))
 }
 
 export function getWorkspaceType(workspace = getCurrentWorkspace()) {
