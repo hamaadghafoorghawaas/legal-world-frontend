@@ -4,7 +4,6 @@ import {
   Building2,
   CalendarDays,
   CheckCircle2,
-  CreditCard,
   Crown,
   Eye,
   EyeOff,
@@ -256,6 +255,8 @@ function persistAuthData(data, fallbackWorkspace = ACCOUNT_TYPES.individualBasic
   window.localStorage.setItem('token', accessToken)
   if (refreshToken) window.localStorage.setItem('refresh_token', refreshToken)
   window.localStorage.setItem('user_data', JSON.stringify(data))
+  const paymentMade = data.payment_made ?? data.payment?.made ?? data.subscription?.payment_made
+  window.localStorage.setItem('payment_made', paymentMade === true || paymentMade === 'true' ? 'true' : 'false')
 
   if (data.subscription) {
     saveSubscriptionPayload({
@@ -429,7 +430,7 @@ function SignupStepHeader({ detail, isOpen = true, onToggle, step, title }) {
 }
 
 function StepIndicator() {
-  const steps = ['Account Type', 'Plan', 'Details', 'Payment']
+  const steps = ['Account Type', 'Plan', 'Details']
 
   return (
     <div className="auth-stepper" aria-label="Signup steps">
@@ -627,30 +628,6 @@ function SigninSummaryPanel({ selectedWorkspace }) {
   )
 }
 
-function PaymentFields({ billingCycle, isOpen, onOpen, plan }) {
-  return (
-    <div className={`auth-flow-section auth-mobile-step-panel ${isOpen ? 'is-open' : 'is-collapsed'}`}>
-      <div className="auth-payment-heading">
-        <SignupStepHeader detail="Secure payment via debit / credit card" isOpen={isOpen} onToggle={onOpen} step="4" title="Payment Information" />
-        <div className="auth-mobile-step-content auth-payment-secure"><ShieldCheck size={22} /><span><strong>Secure encrypted payment</strong><small>Your payment information is safe with us.</small></span></div>
-      </div>
-      <div className="auth-mobile-step-content">
-        <PlanSummary billingCycle={billingCycle} plan={plan} />
-        <div className="auth-payment-method"><CreditCard size={18} />Debit / Credit Card</div>
-        <div className="auth-two-col">
-          <label><span>Cardholder Name</span><div className="auth-input"><CreditCard size={18} /><input placeholder="Enter cardholder name" /></div></label>
-          <label className="auth-wide"><span>Card Number</span><div className="auth-input auth-card-number"><CreditCard size={18} /><input inputMode="numeric" placeholder="1234 1234 1234 1234" /><span className="auth-card-logos"><b>VISA</b><b>MC</b><b>AMEX</b></span></div></label>
-          <label><span>Expiry Date</span><div className="auth-input"><CalendarDays size={18} /><input placeholder="MM / YY" /></div></label>
-          <label><span>CVV</span><div className="auth-input"><Lock size={18} /><input inputMode="numeric" placeholder="123" /></div></label>
-          <label><span>Billing Email</span><div className="auth-input"><Mail size={18} /><input type="email" placeholder="Enter billing email" /></div></label>
-          <label><span>Billing Phone</span><div className="auth-input"><Phone size={18} /><input placeholder="03XX XXXXXXX" /></div></label>
-          <label className="auth-wide"><span>Billing Address</span><div className="auth-input"><Building2 size={18} /><input placeholder="Enter billing address" /></div></label>
-        </div>
-      </div>
-    </div>
-  )
-}
-
 function EnterpriseFields({ isOpen, onBack, onOpen, submitted }) {
   if (submitted) {
     return (
@@ -730,12 +707,6 @@ function AuthFlow({ mode = '/login' }) {
     setSelectedWorkspace(plan.audience === 'Law Firm' ? 'lawFirm' : 'individual')
     setEnterpriseSubmitted(false)
     setMobileSignupStep(plan.enterprise ? 'details' : 'plan')
-  }
-  const openPaymentWhenDetailsComplete = (event) => {
-    const fields = Array.from(event.currentTarget.querySelectorAll('input[required]'))
-    if (fields.length && fields.every((field) => field.type === 'checkbox' ? field.checked : field.value.trim())) {
-      setMobileSignupStep('payment')
-    }
   }
   const submitSignup = async (event) => {
     event.preventDefault()
@@ -996,7 +967,7 @@ function AuthFlow({ mode = '/login' }) {
 
                 <div className={`auth-flow-section auth-mobile-step-panel ${mobileSignupStep === 'details' ? 'is-open' : 'is-collapsed'}`}>
                   <SignupStepHeader detail="Enter your details to create your account" isOpen={mobileSignupStep === 'details'} onToggle={() => setMobileSignupStep('details')} step="3" title="Account Information" />
-                  <div className="auth-mobile-step-content" onBlurCapture={openPaymentWhenDetailsComplete} onChangeCapture={openPaymentWhenDetailsComplete}>
+                  <div className="auth-mobile-step-content">
                     <div className="auth-two-col auth-three-col">
                       <label><span>Full Name</span><div className="auth-input"><UserRound size={18} /><input name="full_name" required placeholder="Full Name" /></div></label>
                       <label><span>Email Address</span><div className="auth-input"><Mail size={18} /><input name="email" required type="email" placeholder="Email Address" /></div></label>
@@ -1010,10 +981,8 @@ function AuthFlow({ mode = '/login' }) {
                   </div>
                 </div>
 
-                {selectedPlan.enterprise ? (
+                {selectedPlan.enterprise && (
                   <EnterpriseFields isOpen={mobileSignupStep === 'payment'} onBack={() => setEnterpriseSubmitted(false)} onOpen={() => setMobileSignupStep('payment')} submitted={enterpriseSubmitted} />
-                ) : (
-                  <PaymentFields billingCycle={billingCycle} isOpen={mobileSignupStep === 'payment'} onOpen={() => setMobileSignupStep('payment')} plan={selectedPlan} />
                 )}
 
                 {!(selectedPlan.enterprise && enterpriseSubmitted) && (

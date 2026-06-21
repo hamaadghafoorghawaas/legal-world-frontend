@@ -592,6 +592,129 @@ button { cursor: pointer; }
   font-weight: 850;
 }
 
+.payment-lock-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(2, 6, 12, .78);
+  backdrop-filter: blur(14px);
+}
+
+.payment-lock-modal {
+  display: grid;
+  gap: 18px;
+  width: min(100%, 560px);
+  padding: 22px;
+  border: 1px solid rgba(14, 118, 255, .36);
+  border-radius: 18px;
+  background:
+    radial-gradient(circle at 86% 0%, rgba(14, 118, 255, .18), transparent 16rem),
+    #08111d;
+  box-shadow: 0 28px 88px rgba(0, 0, 0, .48);
+  color: var(--ink);
+}
+
+.payment-lock-head {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+}
+
+.payment-lock-head > span {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #0e76ff, #064ea9);
+  color: #fff;
+}
+
+.payment-lock-head strong {
+  display: block;
+  font-size: 22px;
+  line-height: 1.1;
+}
+
+.payment-lock-head p,
+.payment-lock-note {
+  margin: 6px 0 0;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.payment-lock-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.payment-lock-form label,
+.payment-lock-form label div {
+  min-width: 0;
+}
+
+.payment-lock-form label {
+  display: grid;
+  gap: 7px;
+}
+
+.payment-lock-form label > span {
+  color: var(--soft);
+  font-size: 12px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+}
+
+.payment-lock-form label div {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  min-height: 46px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(4, 10, 18, .74);
+}
+
+.payment-lock-form input {
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+}
+
+.payment-lock-wide,
+.payment-lock-submit,
+.payment-lock-note {
+  grid-column: 1 / -1;
+}
+
+.payment-lock-submit {
+  min-height: 50px;
+  margin-top: 4px;
+  justify-content: center;
+}
+
+.payment-lock-note {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  padding: 12px;
+  border: 1px solid rgba(34, 197, 94, .22);
+  border-radius: var(--radius);
+  background: rgba(34, 197, 94, .08);
+}
+
 @keyframes action-loading {
   0% { transform: translateX(-110%); }
   100% { transform: translateX(260%); }

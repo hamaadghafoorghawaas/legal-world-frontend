@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CircleHelp, Loader2 } from 'lucide-react'
+import { CircleHelp, CreditCard, Loader2, Lock, ShieldCheck } from 'lucide-react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import Sidebar from '../components/Sidebar'
 import TopBar from '../components/TopBar'
@@ -109,6 +109,8 @@ function MainLayout() {
   const [isActionLoading, setIsActionLoading] = useState(false)
   const [actionToast, setActionToast] = useState(null)
   const [limitWarning, setLimitWarning] = useState(null)
+  const [isPaymentSaving, setIsPaymentSaving] = useState(false)
+  const [paymentMade, setPaymentMade] = useState(() => window.localStorage.getItem('payment_made') === 'true')
   const location = useLocation()
   const navigate = useNavigate()
   const isPublicEntryPage =
@@ -155,6 +157,8 @@ function MainLayout() {
     location.pathname === '/client-portal/reset-2fa' ||
     location.pathname === '/client-portal/suspend' ||
     location.pathname === '/communications/new'
+  const hasAuthSession = Boolean(window.localStorage.getItem('access_token') || window.localStorage.getItem('legal-world-auth-session'))
+  const paymentRequired = !isPublicEntryPage && hasAuthSession && !paymentMade
 
   useEffect(() => {
     const warnBeforeUnload = (event) => {
@@ -180,6 +184,10 @@ function MainLayout() {
   }, [location.pathname])
 
   useEffect(() => {
+    setPaymentMade(window.localStorage.getItem('payment_made') === 'true')
+  }, [location.pathname])
+
+  useEffect(() => {
     const closeOnEscape = (event) => {
       if (event.key === 'Escape' && !isActionLoading) {
         setPendingAction(null)
@@ -193,6 +201,12 @@ function MainLayout() {
   }, [pendingAction, isActionLoading])
 
   const handleMainClick = (event) => {
+    if (paymentRequired) {
+      event.preventDefault()
+      event.stopPropagation()
+      return
+    }
+
     const actionElement = event.target.closest?.('a, button')
     const actionTarget = actionElement ? getActionTarget(actionElement) : null
     const limitKey = getUsageLimitKeyForPath(actionTarget)
@@ -246,6 +260,34 @@ function MainLayout() {
 
       window.setTimeout(() => setActionToast(null), 3200)
     }, 700)
+  }
+
+  const completePayment = (event) => {
+    event.preventDefault()
+    setIsPaymentSaving(true)
+
+    window.setTimeout(() => {
+      window.localStorage.setItem('payment_made', 'true')
+      const storedSubscription = window.localStorage.getItem('legal-world-subscription')
+
+      if (storedSubscription) {
+        try {
+          const subscription = JSON.parse(storedSubscription)
+          window.localStorage.setItem('legal-world-subscription', JSON.stringify({
+            ...subscription,
+            payment_status: 'paid',
+            subscription_status: 'Active',
+          }))
+        } catch {
+          // Keep payment unlock independent from subscription metadata.
+        }
+      }
+
+      setPaymentMade(true)
+      setIsPaymentSaving(false)
+      setActionToast('Payment completed successfully.')
+      window.setTimeout(() => setActionToast(null), 2800)
+    }, 800)
   }
 
   if (isPublicEntryPage) {
@@ -318,6 +360,44 @@ function MainLayout() {
                 setLimitWarning(null)
                 navigate('/settings/upgrade')
               }} type="button">Upgrade Plan</button>
+            </div>
+          </section>
+        </div>
+      )}
+      {paymentRequired && (
+        <div className="payment-lock-backdrop" role="presentation">
+          <section className="payment-lock-modal" aria-label="Payment required" aria-modal="true" role="dialog">
+            <div className="payment-lock-head">
+              <span><Lock size={24} /></span>
+              <div>
+                <strong>Complete Payment to Continue</strong>
+                <p>Your account is created. Please complete payment before using Legal World.</p>
+              </div>
+            </div>
+            <form className="payment-lock-form" onSubmit={completePayment}>
+              <label className="payment-lock-wide">
+                <span>Card Number</span>
+                <div><CreditCard size={18} /><input inputMode="numeric" placeholder="1234 1234 1234 1234" required /></div>
+              </label>
+              <label>
+                <span>Expiry</span>
+                <div><CreditCard size={18} /><input placeholder="MM / YY" required /></div>
+              </label>
+              <label>
+                <span>CVV</span>
+                <div><Lock size={18} /><input inputMode="numeric" placeholder="123" required /></div>
+              </label>
+              <label className="payment-lock-wide">
+                <span>Billing Email</span>
+                <div><ShieldCheck size={18} /><input placeholder="billing@example.com" required type="email" /></div>
+              </label>
+              <button className="primary-button payment-lock-submit" disabled={isPaymentSaving} type="submit">
+                {isPaymentSaving ? 'Processing Payment...' : 'Pay & Unlock Account'}
+              </button>
+            </form>
+            <div className="payment-lock-note">
+              <ShieldCheck size={18} />
+              <span>Payment is required before accessing dashboard, cases, Ask Lex AI, billing, documents, and all private routes.</span>
             </div>
           </section>
         </div>
