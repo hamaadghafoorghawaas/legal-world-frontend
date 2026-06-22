@@ -238,6 +238,12 @@ function getErrorMessage(data, fallback) {
   return typeof firstError === 'string' ? firstError : fallback
 }
 
+function maskEmail(email = '') {
+  const [name, domain] = email.split('@')
+  if (!name || !domain) return ''
+  return `${name[0]}***@${domain}`
+}
+
 function getWorkspaceKeyFromAuth(data, fallback) {
   const accountType = data?.workspace?.account_type || data?.account_type || data?.subscription?.plan_type
   if (accountType) return accountType
@@ -317,6 +323,26 @@ function setPendingOtpAndEnter(workspaceKey, target, authData) {
     authMode: 'otp-pending',
   }))
   window.location.assign(target)
+}
+
+function setPendingPasswordResetOtp(email, data) {
+  const trimmedEmail = email.trim()
+  const resetOtp = {
+    ...data,
+    verification_token: data.verification_token || data.reset_token || data.otp_token || data.token || trimmedEmail,
+    masked_destination: data.masked_destination || maskEmail(trimmedEmail),
+    email: trimmedEmail,
+    flow: 'reset-password',
+    target: '/login',
+    createdAt: new Date().toISOString(),
+  }
+
+  window.localStorage.removeItem('access_token')
+  window.localStorage.removeItem('token')
+  window.localStorage.removeItem('refresh_token')
+  window.localStorage.setItem(PENDING_OTP_KEY, JSON.stringify(resetOtp))
+  window.localStorage.setItem('user_data', JSON.stringify(resetOtp))
+  window.location.assign('/verify-otp?flow=reset-password&next=/login')
 }
 
 function BrandBlock() {
@@ -841,8 +867,7 @@ function AuthFlow({ mode = '/login' }) {
       }
 
       setShowForgotPassword(false)
-      setResetEmail('')
-      showTemporaryNotice(data.otp ? `Reset code prepared: ${data.otp}` : 'Password reset instructions prepared.')
+      setPendingPasswordResetOtp(resetEmail, data)
     } catch (error) {
       showTemporaryNotice(error.message || 'Unable to prepare password reset. Please try again.')
     }
@@ -938,7 +963,7 @@ function AuthFlow({ mode = '/login' }) {
               <section className="action-modal" aria-label="Forgot password" aria-modal="true" role="dialog">
                 <div className="action-modal-heading">
                   <span className="action-modal-icon"><Lock size={21} /></span>
-                  <div><strong>Reset Password</strong><p>Enter your email and Legal World will prepare a secure reset link.</p></div>
+                  <div><strong>Reset Password</strong><p>Enter your email and Legal World will send a secure verification code.</p></div>
                 </div>
                 <label className="field full-width-field">
                   <Mail size={16} />
@@ -946,7 +971,7 @@ function AuthFlow({ mode = '/login' }) {
                 </label>
                 <div className="action-modal-actions">
                   <button className="secondary-button" onClick={() => setShowForgotPassword(false)} type="button">Cancel</button>
-                  <button className="primary-button" onClick={submitPasswordReset} type="button">Send Reset Link</button>
+                  <button className="primary-button" onClick={submitPasswordReset} type="button">Send OTP</button>
                 </div>
               </section>
             </div>

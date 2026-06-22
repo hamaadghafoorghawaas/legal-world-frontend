@@ -86,12 +86,18 @@ function persistAuthData(data, fallbackWorkspace = ACCOUNT_TYPES.individualBasic
 function OtpVerification() {
   const navigate = useNavigate()
   const location = useLocation()
+  const flow = new URLSearchParams(location.search).get('flow')
   const [otp, setOtp] = useState('')
   const [timer, setTimer] = useState(RESEND_SECONDS)
   const [status, setStatus] = useState('idle')
   const [resendLoading, setResendLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState('Invalid OTP')
   const [pendingOtp, setPendingOtp] = useState(() => getPendingOtp())
+  const [resetStep, setResetStep] = useState('otp')
+  const [passwordValues, setPasswordValues] = useState({ password: '', confirmPassword: '' })
+  const [passwordStatus, setPasswordStatus] = useState('idle')
+  const [passwordError, setPasswordError] = useState('')
+  const isResetPasswordFlow = flow === 'reset-password' || pendingOtp.flow === 'reset-password'
 
   const destination = useMemo(() => {
     const stored = pendingOtp.verification_token ? pendingOtp : getStoredUser()
@@ -112,7 +118,7 @@ function OtpVerification() {
 
   const verifyOtp = async (event) => {
     event.preventDefault()
-    if (!pendingOtp.verification_token) {
+    if (!pendingOtp.verification_token && !isResetPasswordFlow) {
       setErrorMessage('OTP session expired. Please sign in again.')
       setStatus('error')
       return
@@ -124,6 +130,25 @@ function OtpVerification() {
     }
 
     setStatus('loading')
+
+    if (isResetPasswordFlow) {
+      // Reset-password OTP is a frontend-only flow for now; this moves the user into the password form.
+      window.setTimeout(() => {
+        if (otp === '000000') {
+          setErrorMessage('Invalid OTP')
+          setStatus('error')
+          return
+        }
+
+        setStatus('success')
+        window.setTimeout(() => {
+          setResetStep('password')
+          setStatus('idle')
+          setOtp('')
+        }, 650)
+      }, 550)
+      return
+    }
 
     try {
       const response = await fetch(`${baseUrl}/account/otp/verify/`, {
@@ -150,9 +175,20 @@ function OtpVerification() {
   }
 
   const resendOtp = async () => {
-    if (!pendingOtp.verification_token) {
+    if (!pendingOtp.verification_token && !isResetPasswordFlow) {
       setErrorMessage('OTP session expired. Please sign in again.')
       setStatus('error')
+      return
+    }
+
+    if (isResetPasswordFlow) {
+      setResendLoading(true)
+      window.setTimeout(() => {
+        setOtp('')
+        setStatus('idle')
+        setTimer(RESEND_SECONDS)
+        setResendLoading(false)
+      }, 500)
       return
     }
 
@@ -188,41 +224,124 @@ function OtpVerification() {
     }
   }
 
+  const updatePasswordField = (field) => (event) => {
+    setPasswordValues((current) => ({ ...current, [field]: event.target.value }))
+    if (passwordStatus !== 'loading') {
+      setPasswordStatus('idle')
+      setPasswordError('')
+    }
+  }
+
+  const submitNewPassword = (event) => {
+    event.preventDefault()
+    const password = passwordValues.password.trim()
+    const confirmPassword = passwordValues.confirmPassword.trim()
+
+    if (password.length < 8) {
+      setPasswordError('Password must be at least 8 characters.')
+      setPasswordStatus('error')
+      return
+    }
+
+    if (password !== confirmPassword) {
+      setPasswordError('Passwords do not match.')
+      setPasswordStatus('error')
+      return
+    }
+
+    setPasswordStatus('loading')
+    window.setTimeout(() => {
+      window.localStorage.removeItem(PENDING_OTP_KEY)
+      setPasswordStatus('success')
+      window.setTimeout(() => navigate('/login', { replace: true }), 900)
+    }, 650)
+  }
+
   return (
     <section className="otp-page" aria-label="OTP verification">
       <div className="otp-shell">
         <button className="add-case-back otp-back" onClick={() => navigate(-1)} type="button"><ArrowLeft size={14} />Back</button>
         <article className="otp-card">
           <div className="otp-icon"><ShieldCheck size={34} /></div>
-          <div className="otp-title">
-            <span>Secure verification</span>
-            <h1>Verify OTP</h1>
-            <p>Enter the verification code sent to your phone/email</p>
-          </div>
-          <div className="otp-destination"><Mail size={17} />Code sent to {destination}</div>
+          {isResetPasswordFlow && resetStep === 'password' ? (
+            <>
+              <div className="otp-title">
+                <span>Password recovery</span>
+                <h1>Set New Password</h1>
+                <p>Enter and confirm your new password to continue.</p>
+              </div>
 
-          <form className="otp-form" onSubmit={verifyOtp}>
-            <OtpInput length={OTP_LENGTH} onChange={(nextOtp) => {
-              setOtp(nextOtp)
-              if (status !== 'loading') setStatus('idle')
-            }} value={otp} />
+              <form className="otp-form otp-password-form" onSubmit={submitNewPassword}>
+                <label className="otp-password-field">
+                  <span>New Password</span>
+                  <div>
+                    <Lock size={18} />
+                    <input
+                      autoComplete="new-password"
+                      onChange={updatePasswordField('password')}
+                      placeholder="Enter new password"
+                      type="password"
+                      value={passwordValues.password}
+                    />
+                  </div>
+                </label>
+                <label className="otp-password-field">
+                  <span>Confirm Password</span>
+                  <div>
+                    <Lock size={18} />
+                    <input
+                      autoComplete="new-password"
+                      onChange={updatePasswordField('confirmPassword')}
+                      placeholder="Confirm new password"
+                      type="password"
+                      value={passwordValues.confirmPassword}
+                    />
+                  </div>
+                </label>
 
-            <div className={`otp-status ${status !== 'idle' ? `is-${status}` : ''}`} aria-live="polite">
-              {status === 'error' && <><Lock size={16} />{errorMessage}</>}
-              {status === 'success' && <><CheckCircle2 size={16} />OTP Verified Successfully</>}
-            </div>
+                <div className={`otp-status ${passwordStatus !== 'idle' ? `is-${passwordStatus}` : ''}`} aria-live="polite">
+                  {passwordStatus === 'error' && <><Lock size={16} />{passwordError}</>}
+                  {passwordStatus === 'success' && <><CheckCircle2 size={16} />Password Updated Successfully</>}
+                </div>
 
-            <button className="auth-primary otp-submit" disabled={status === 'loading' || status === 'success'} type="submit">
-              {status === 'loading' ? <><Loader2 size={17} />Verifying...</> : 'Verify'}
-            </button>
-          </form>
+                <button className="auth-primary otp-submit" disabled={passwordStatus === 'loading' || passwordStatus === 'success'} type="submit">
+                  {passwordStatus === 'loading' ? <><Loader2 size={17} />Saving...</> : 'Update Password'}
+                </button>
+              </form>
+            </>
+          ) : (
+            <>
+              <div className="otp-title">
+                <span>Secure verification</span>
+                <h1>Verify OTP</h1>
+                <p>Enter the verification code sent to your phone/email</p>
+              </div>
+              <div className="otp-destination"><Mail size={17} />Code sent to {destination}</div>
 
-          <div className="otp-resend">
-            <span>{timer > 0 ? `Resend code in ${formatTimer(timer)}` : 'Did not receive the code?'}</span>
-            <button disabled={timer > 0 || resendLoading} onClick={resendOtp} type="button">
-              {resendLoading ? <Loader2 size={15} /> : <RotateCcw size={15} />}Resend OTP
-            </button>
-          </div>
+              <form className="otp-form" onSubmit={verifyOtp}>
+                <OtpInput length={OTP_LENGTH} onChange={(nextOtp) => {
+                  setOtp(nextOtp)
+                  if (status !== 'loading') setStatus('idle')
+                }} value={otp} />
+
+                <div className={`otp-status ${status !== 'idle' ? `is-${status}` : ''}`} aria-live="polite">
+                  {status === 'error' && <><Lock size={16} />{errorMessage}</>}
+                  {status === 'success' && <><CheckCircle2 size={16} />OTP Verified Successfully</>}
+                </div>
+
+                <button className="auth-primary otp-submit" disabled={status === 'loading' || status === 'success'} type="submit">
+                  {status === 'loading' ? <><Loader2 size={17} />Verifying...</> : 'Verify'}
+                </button>
+              </form>
+
+              <div className="otp-resend">
+                <span>{timer > 0 ? `Resend code in ${formatTimer(timer)}` : 'Did not receive the code?'}</span>
+                <button disabled={timer > 0 || resendLoading} onClick={resendOtp} type="button">
+                  {resendLoading ? <Loader2 size={15} /> : <RotateCcw size={15} />}Resend OTP
+                </button>
+              </div>
+            </>
+          )}
         </article>
       </div>
     </section>

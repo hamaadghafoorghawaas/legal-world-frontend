@@ -882,6 +882,56 @@ button { cursor: pointer; }
   animation: action-spin 900ms linear infinite;
 }
 
+.otp-password-form {
+  text-align: left;
+}
+
+.otp-password-field {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+
+.otp-password-field > span {
+  color: #dbeafe;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.otp-password-field > div {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 14px;
+  border: 1px solid rgba(14, 118, 255, .25);
+  border-radius: 16px;
+  background: rgba(4, 10, 18, .78);
+  color: #93c5fd;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
+}
+
+.otp-password-field > div:focus-within {
+  border-color: rgba(14, 118, 255, .72);
+  background: rgba(14, 118, 255, .08);
+  box-shadow: 0 0 0 4px rgba(14, 118, 255, .16);
+}
+
+.otp-password-field input {
+  width: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 800;
+}
+
+.otp-password-field input::placeholder {
+  color: var(--muted);
+}
+
 .otp-resend {
   display: flex;
   flex-wrap: wrap;
