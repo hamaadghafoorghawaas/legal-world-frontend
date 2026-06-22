@@ -63,6 +63,7 @@ import FilingChecklist from '../pages/hearing/FilingChecklist'
 import IntakeEngagement from '../pages/IntakeEngagement'
 import PartnerReports from '../pages/reports/PartnerReports'
 import PaymentReminder from '../pages/billing/PaymentReminder'
+import OtpVerification from '../pages/OtpVerification'
 import PublicWebsite from '../pages/PublicWebsite'
 import RecordPayment from '../pages/billing/RecordPayment'
 import RunConflictCheck from '../pages/conflict-check/RunConflictCheck'
@@ -313,6 +314,13 @@ export const appRoutes = [
     icon: UserRoundCog,
     hidden: true,
     element: <AuthFlow mode="/login" />,
+  },
+  {
+    path: 'verify-otp',
+    label: 'Verify OTP',
+    icon: LockKeyhole,
+    hidden: true,
+    element: <OtpVerification />,
   },
   {
     path: 'signup/individual',

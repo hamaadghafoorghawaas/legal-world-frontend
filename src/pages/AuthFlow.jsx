@@ -744,13 +744,13 @@ function AuthFlow({ mode = '/login' }) {
       }
 
       const workspaceKey = getWorkspaceKeyFromAuth(data, selectedPlan.accountType)
-      setWorkspaceAndEnter(workspaceKey, '/dashboard', false, data)
+      setWorkspaceAndEnter(workspaceKey, '/verify-otp?next=/dashboard&flow=signup', false, data)
     } catch (error) {
       showTemporaryNotice(error.message || 'Unable to create your account. Please try again.')
       setSignupLoading(false)
     }
   }
-  const submitSignIn = async (event, { source, target = '/dashboard', workspace = selectedWorkspace } = {}) => {
+  const submitSignIn = async (event, { source, target = '/verify-otp?next=/dashboard&flow=signin', workspace = selectedWorkspace } = {}) => {
     event.preventDefault()
     setSignInLoading(true)
     setAuthNotice('')

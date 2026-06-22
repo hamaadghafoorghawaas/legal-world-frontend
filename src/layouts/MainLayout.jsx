@@ -123,6 +123,7 @@ function MainLayout() {
     location.pathname.startsWith('/watch-guides/') ||
     location.pathname.startsWith('/website/') ||
     location.pathname === '/login' ||
+    location.pathname === '/verify-otp' ||
     location.pathname === '/signup/individual' ||
     location.pathname === '/signup/law-firm' ||
     location.pathname === '/pricing' ||

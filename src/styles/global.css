@@ -715,6 +715,221 @@ button { cursor: pointer; }
   background: rgba(34, 197, 94, .08);
 }
 
+.otp-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background:
+    radial-gradient(circle at 20% 10%, rgba(14, 118, 255, .22), transparent 24rem),
+    radial-gradient(circle at 80% 80%, rgba(34, 197, 94, .14), transparent 20rem),
+    #050914;
+  color: var(--ink);
+}
+
+.otp-shell {
+  width: min(100%, 540px);
+  display: grid;
+  gap: 14px;
+}
+
+.otp-back {
+  width: max-content;
+  min-height: 38px;
+  margin-bottom: 0;
+  padding: 0 13px;
+  border: 1px solid rgba(14, 118, 255, .34);
+  border-radius: 999px;
+  background: rgba(14, 118, 255, .12);
+  color: #bfdbfe;
+  font-weight: 850;
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease, color 160ms ease;
+}
+
+.otp-back:hover,
+.otp-back:focus-visible {
+  border-color: rgba(14, 118, 255, .62);
+  background: rgba(14, 118, 255, .2);
+  color: #ffffff;
+  outline: 0;
+}
+
+.otp-card {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  padding: clamp(22px, 4vw, 34px);
+  border: 1px solid rgba(14, 118, 255, .28);
+  border-radius: 22px;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.04), transparent),
+    rgba(8, 14, 21, .94);
+  box-shadow: 0 28px 90px rgba(0, 0, 0, .42);
+  text-align: center;
+}
+
+.otp-icon {
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  border-radius: 26px;
+  background: linear-gradient(135deg, #0e76ff, #064ea9);
+  color: #fff;
+  box-shadow: 0 18px 42px rgba(14, 118, 255, .28);
+}
+
+.otp-title {
+  display: grid;
+  gap: 6px;
+}
+
+.otp-title span {
+  color: #93c5fd;
+  font-size: 12px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+
+.otp-title h1 {
+  margin: 0;
+  font-size: clamp(34px, 7vw, 48px);
+  line-height: 1;
+}
+
+.otp-title p {
+  margin: 0;
+  color: var(--soft);
+  line-height: 1.45;
+}
+
+.otp-destination {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid rgba(14, 118, 255, .25);
+  border-radius: 999px;
+  background: rgba(14, 118, 255, .1);
+  color: #dbeafe;
+  font-size: 14px;
+  font-weight: 850;
+}
+
+.otp-form {
+  display: grid;
+  gap: 16px;
+  width: 100%;
+}
+
+.otp-input-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: clamp(7px, 2vw, 12px);
+  width: 100%;
+}
+
+.otp-input-grid input {
+  width: 100%;
+  aspect-ratio: 1;
+  min-height: 48px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(4, 10, 18, .78);
+  color: var(--ink);
+  font-size: clamp(24px, 5vw, 34px);
+  font-weight: 900;
+  text-align: center;
+  outline: 0;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
+}
+
+.otp-input-grid input:focus {
+  border-color: rgba(14, 118, 255, .72);
+  background: rgba(14, 118, 255, .08);
+  box-shadow: 0 0 0 4px rgba(14, 118, 255, .16);
+}
+
+.otp-status {
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 850;
+}
+
+.otp-status.is-error {
+  color: #fecaca;
+}
+
+.otp-status.is-success {
+  color: #bbf7d0;
+}
+
+.otp-submit {
+  width: 100%;
+  min-height: 52px;
+  justify-content: center;
+}
+
+.otp-submit svg {
+  animation: action-spin 900ms linear infinite;
+}
+
+.otp-resend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.otp-resend button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(12, 20, 31, .76);
+  color: var(--ink);
+  font-weight: 850;
+  cursor: pointer;
+}
+
+.otp-resend button:disabled {
+  cursor: not-allowed;
+  opacity: .45;
+}
+
+@media (max-width: 520px) {
+  .otp-page {
+    padding: 16px;
+  }
+
+  .otp-card {
+    border-radius: 18px;
+  }
+
+  .otp-input-grid {
+    gap: 6px;
+  }
+
+  .otp-input-grid input {
+    border-radius: 12px;
+    min-height: 42px;
+  }
+}
+
 @keyframes action-loading {
   0% { transform: translateX(-110%); }
   100% { transform: translateX(260%); }

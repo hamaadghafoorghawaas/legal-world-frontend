@@ -436,6 +436,7 @@ const publicRoutePrefixes = [
   'blog',
   'watch-guides',
   'login',
+  'verify-otp',
   'signup/individual',
   'signup/law-firm',
   'pricing',
