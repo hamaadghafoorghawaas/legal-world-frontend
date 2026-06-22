@@ -23,6 +23,7 @@ import { trackEvent } from '../utils/analytics'
 const trustFaces = ['AK', 'SM', 'OR', 'HN', 'BK']
 const authSeoBaseUrl = 'https://legalworld.ai'
 const authSeoLogoUrl = `${authSeoBaseUrl}/legal-world-logo.jpg`
+const PENDING_OTP_KEY = 'legal-world-pending-otp'
 
 function upsertAuthMeta(attribute, key, content) {
   if (typeof document === 'undefined') return
@@ -254,6 +255,7 @@ function persistAuthData(data, fallbackWorkspace = ACCOUNT_TYPES.individualBasic
   window.localStorage.setItem('access_token', accessToken)
   window.localStorage.setItem('token', accessToken)
   if (refreshToken) window.localStorage.setItem('refresh_token', refreshToken)
+  window.localStorage.removeItem(PENDING_OTP_KEY)
   window.localStorage.setItem('user_data', JSON.stringify(data))
   const paymentMade = data.payment_made ?? data.payment?.made ?? data.subscription?.payment_made
   window.localStorage.setItem('payment_made', paymentMade === true || paymentMade === 'true' ? 'true' : 'false')
@@ -270,6 +272,28 @@ function persistAuthData(data, fallbackWorkspace = ACCOUNT_TYPES.individualBasic
   }
 }
 
+function persistPendingOtp(data, target, workspaceKey) {
+  window.localStorage.removeItem('access_token')
+  window.localStorage.removeItem('token')
+  window.localStorage.removeItem('refresh_token')
+  window.localStorage.removeItem('payment_made')
+  window.localStorage.setItem(PENDING_OTP_KEY, JSON.stringify({
+    verification_token: data.verification_token,
+    masked_destination: data.masked_destination,
+    expires_in: data.expires_in,
+    flow: data.flow,
+    otp: data.otp,
+    user: data.user,
+    workspace: data.workspace,
+    account_type: data.account_type,
+    workspaceKey,
+    target,
+    createdAt: new Date().toISOString(),
+  }))
+  window.localStorage.setItem('user_data', JSON.stringify(data))
+  setCurrentWorkspace(workspaceKey)
+}
+
 function setWorkspaceAndEnter(workspaceKey, target = '/dashboard', shouldWriteWorkspace = true, authData = null) {
   if (authData) {
     persistAuthData(authData, workspaceKey)
@@ -281,6 +305,16 @@ function setWorkspaceAndEnter(workspaceKey, target = '/dashboard', shouldWriteWo
     workspaceKey,
     loginAt: new Date().toISOString(),
     authMode: target.includes('super-admin') ? 'super-admin' : 'workspace',
+  }))
+  window.location.assign(target)
+}
+
+function setPendingOtpAndEnter(workspaceKey, target, authData) {
+  persistPendingOtp(authData, target, workspaceKey)
+  window.localStorage.setItem('legal-world-auth-session', JSON.stringify({
+    workspaceKey,
+    loginAt: new Date().toISOString(),
+    authMode: 'otp-pending',
   }))
   window.location.assign(target)
 }
@@ -744,7 +778,7 @@ function AuthFlow({ mode = '/login' }) {
       }
 
       const workspaceKey = getWorkspaceKeyFromAuth(data, selectedPlan.accountType)
-      setWorkspaceAndEnter(workspaceKey, '/verify-otp?next=/dashboard&flow=signup', false, data)
+      setPendingOtpAndEnter(workspaceKey, '/verify-otp?next=/dashboard&flow=signup', data)
     } catch (error) {
       showTemporaryNotice(error.message || 'Unable to create your account. Please try again.')
       setSignupLoading(false)
@@ -760,9 +794,10 @@ function AuthFlow({ mode = '/login' }) {
       email: String(formData.get('email') || '').trim(),
       password: String(formData.get('password') || ''),
     }
+    const isSuperAdminLogin = workspace === 'superAdmin'
 
     try {
-      const response = await fetch(`${baseUrl}/account/signin/`, {
+      const response = await fetch(`${baseUrl}${isSuperAdminLogin ? '/account/admin/signin/' : '/account/signin/'}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(credentials),
@@ -777,7 +812,11 @@ function AuthFlow({ mode = '/login' }) {
         source,
         account_type: workspace === 'lawFirm' ? 'law_firm' : workspace === 'superAdmin' ? 'super_admin' : 'individual',
       })
-      setWorkspaceAndEnter(getWorkspaceKeyFromAuth(data, workspace), target, false, data)
+      if (isSuperAdminLogin) {
+        setWorkspaceAndEnter(getWorkspaceKeyFromAuth(data, workspace), target, false, data)
+      } else {
+        setPendingOtpAndEnter(getWorkspaceKeyFromAuth(data, workspace), target, data)
+      }
     } catch (error) {
       showTemporaryNotice(error.message || 'Unable to sign in. Please try again.')
       setSignInLoading(false)
