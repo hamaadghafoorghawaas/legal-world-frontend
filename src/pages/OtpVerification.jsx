@@ -132,21 +132,46 @@ function OtpVerification() {
     setStatus('loading')
 
     if (isResetPasswordFlow) {
-      // Reset-password OTP is a frontend-only flow for now; this moves the user into the password form.
-      window.setTimeout(() => {
-        if (otp === '000000') {
-          setErrorMessage('Invalid OTP')
-          setStatus('error')
-          return
+      if (!pendingOtp.email) {
+        setErrorMessage('Reset session expired. Please request a new password reset.')
+        setStatus('error')
+        return
+      }
+
+      try {
+        const response = await fetch(`${baseUrl}/account/password/reset/verify/`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: pendingOtp.email,
+            otp,
+          }),
+        })
+        const data = await response.json().catch(() => ({}))
+
+        if (!response.ok) {
+          throw new Error(getErrorMessage(data, 'Invalid OTP'))
         }
 
+        const nextPendingOtp = {
+          ...pendingOtp,
+          ...data,
+          otp,
+          reset_token: data.reset_token,
+        }
+        window.localStorage.setItem(PENDING_OTP_KEY, JSON.stringify(nextPendingOtp))
+        window.localStorage.setItem('user_data', JSON.stringify(nextPendingOtp))
+        setPendingOtp(nextPendingOtp)
         setStatus('success')
         window.setTimeout(() => {
           setResetStep('password')
           setStatus('idle')
           setOtp('')
         }, 650)
-      }, 550)
+      } catch (error) {
+        setErrorMessage(error.message || 'Invalid OTP')
+        setStatus('error')
+      }
       return
     }
 
@@ -182,13 +207,43 @@ function OtpVerification() {
     }
 
     if (isResetPasswordFlow) {
+      if (!pendingOtp.email) {
+        setErrorMessage('Reset session expired. Please request a new password reset.')
+        setStatus('error')
+        return
+      }
+
       setResendLoading(true)
-      window.setTimeout(() => {
+      try {
+        const response = await fetch(`${baseUrl}/account/password/reset/`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: pendingOtp.email }),
+        })
+        const data = await response.json().catch(() => ({}))
+
+        if (!response.ok) {
+          throw new Error(getErrorMessage(data, 'Unable to resend OTP.'))
+        }
+
+        const nextPendingOtp = {
+          ...pendingOtp,
+          ...data,
+          flow: 'reset-password',
+          createdAt: new Date().toISOString(),
+        }
+        window.localStorage.setItem(PENDING_OTP_KEY, JSON.stringify(nextPendingOtp))
+        window.localStorage.setItem('user_data', JSON.stringify(nextPendingOtp))
+        setPendingOtp(nextPendingOtp)
         setOtp('')
         setStatus('idle')
         setTimer(RESEND_SECONDS)
+      } catch (error) {
+        setErrorMessage(error.message || 'Unable to resend OTP.')
+        setStatus('error')
+      } finally {
         setResendLoading(false)
-      }, 500)
+      }
       return
     }
 
@@ -232,10 +287,10 @@ function OtpVerification() {
     }
   }
 
-  const submitNewPassword = (event) => {
+  const submitNewPassword = async (event) => {
     event.preventDefault()
-    const password = passwordValues.password.trim()
-    const confirmPassword = passwordValues.confirmPassword.trim()
+    const password = passwordValues.password
+    const confirmPassword = passwordValues.confirmPassword
 
     if (password.length < 8) {
       setPasswordError('Password must be at least 8 characters.')
@@ -249,12 +304,38 @@ function OtpVerification() {
       return
     }
 
+    if (!pendingOtp.email || (!pendingOtp.reset_token && !pendingOtp.otp)) {
+      setPasswordError('Reset session expired. Please request a new password reset.')
+      setPasswordStatus('error')
+      return
+    }
+
     setPasswordStatus('loading')
-    window.setTimeout(() => {
+    try {
+      const response = await fetch(`${baseUrl}/account/password/reset/confirm/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: pendingOtp.email,
+          otp: pendingOtp.otp,
+          reset_token: pendingOtp.reset_token,
+          password,
+          confirm_password: confirmPassword,
+        }),
+      })
+      const data = await response.json().catch(() => ({}))
+
+      if (!response.ok) {
+        throw new Error(getErrorMessage(data, 'Unable to update password.'))
+      }
+
       window.localStorage.removeItem(PENDING_OTP_KEY)
       setPasswordStatus('success')
       window.setTimeout(() => navigate('/login', { replace: true }), 900)
-    }, 650)
+    } catch (error) {
+      setPasswordError(error.message || 'Unable to update password.')
+      setPasswordStatus('error')
+    }
   }
 
   return (
@@ -317,6 +398,7 @@ function OtpVerification() {
                 <p>Enter the verification code sent to your phone/email</p>
               </div>
               <div className="otp-destination"><Mail size={17} />Code sent to {destination}</div>
+              {pendingOtp.otp && <div className="otp-destination"><Lock size={17} />Development OTP: {pendingOtp.otp}</div>}
 
               <form className="otp-form" onSubmit={verifyOtp}>
                 <OtpInput length={OTP_LENGTH} onChange={(nextOtp) => {
