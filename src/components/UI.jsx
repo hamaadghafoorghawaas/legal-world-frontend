@@ -66,7 +66,7 @@ export function Badge({ children, tone = 'neutral' }) {
   return <span className={`badge badge-${tone}`}>{children}</span>
 }
 
-export function ActionMenu({ items, onAction }) {
+export function ActionMenu({ items, onAction, itemRoutes = {} }) {
   const location = useLocation()
   const actionRoutes = {
     Open: location.pathname,
@@ -138,7 +138,7 @@ export function ActionMenu({ items, onAction }) {
       </button>
       <div className="action-popover">
         {items.map((item) => {
-          const target = actionRoutes[item]
+          const target = itemRoutes[item] ?? actionRoutes[item]
 
           if (onAction && target === location.pathname) {
             return <button key={item} onClick={() => onAction(item)} type="button">{item}</button>

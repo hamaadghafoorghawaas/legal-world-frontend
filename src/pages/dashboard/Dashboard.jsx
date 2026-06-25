@@ -22,9 +22,9 @@ import PageHeader from '../../components/PageHeader'
 import { Badge } from '../../components/UI'
 import {
   canAccessRoute,
-  currentWorkspace,
   formatNumber,
   formatTokens,
+  getCurrentWorkspace,
   getSubscriptionDetails,
   getUsageLimitRows,
   getWorkspaceHeaderLabel,
@@ -80,6 +80,7 @@ const modules = [
 function Dashboard() {
   const [billingStats, setBillingStats] = useState(null)
   const [billingStatus, setBillingStatus] = useState('idle')
+  const currentWorkspace = getCurrentWorkspace()
   const visibleModules = modules.filter(([, , to]) => canAccessRoute(to.replace(/^\//, '')))
   const subscriptionDetails = getSubscriptionDetails(currentWorkspace)
   const usageRows = getUsageLimitRows(currentWorkspace)

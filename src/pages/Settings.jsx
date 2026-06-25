@@ -4,7 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import ContentCard from '../components/ContentCard'
 import PageHeader from '../components/PageHeader'
 import { baseUrl, isLoggedIn } from '../@utils/constants'
-import { currentWorkspace, firmOnlyRoutes, getSubscriptionDetails, getUsageLimitRows, isFirmWorkspace } from '../data/workspaceAccess'
+import { firmOnlyRoutes, getCurrentWorkspace, getSubscriptionDetails, getUsageLimitRows, isFirmWorkspace } from '../data/workspaceAccess'
 
 const profileFields = [
   ['full_name', 'Full Name', 'Hamaad'],
@@ -82,6 +82,7 @@ function SettingsPage() {
   const [profileValues, setProfileValues] = useState(profileInitialValues)
   const [accountSettingsValues, setAccountSettingsValues] = useState(accountSettingsInitialValues)
   const [passwordValues, setPasswordValues] = useState({ current_password: '', new_password: '', confirm_password: '' })
+  const currentWorkspace = getCurrentWorkspace()
   const subscriptionDetails = getSubscriptionDetails(currentWorkspace)
   const usageLimitRows = getUsageLimitRows(currentWorkspace)
   const usageIconMap = {

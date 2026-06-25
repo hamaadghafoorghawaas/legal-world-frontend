@@ -1,16 +1,17 @@
 import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronDown, CircleHelp, KeyRound, Loader2, Save, ShieldCheck } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
+import { fetchLawFirmPermissions, fetchLawFirmRoles, updateLawFirmRole } from '../../services/lawFirmService'
 
-const roles = [
+const defaultRoles = [
   ['Partner', 'Full access', 'Cases, billing, reports, team'],
   ['Associate', 'Matter access', 'Assigned cases, documents, tasks'],
   ['Accounts', 'Billing access', 'Invoices, payments, ledgers'],
   ['Clerk', 'Court support', 'Hearings, documents, filing tasks'],
 ]
 
-function SectionCard({ role, access, scope, index, isOpen, onToggle }) {
+function SectionCard({ role, access, scope, index, isOpen, onToggle, permissions, selectedPermissionIds, onPermissionToggle }) {
   return (
     <article className={`case-card client-accordion add-case-ref-accordion ${isOpen ? 'is-open' : ''}`} id={`permission-${index}`}>
       <button aria-expanded={isOpen} className="client-accordion-head" onClick={onToggle} type="button">
@@ -21,8 +22,11 @@ function SectionCard({ role, access, scope, index, isOpen, onToggle }) {
         <div className="client-accordion-body">
           <div className="team-role-scope"><KeyRound size={17} /><span>{scope}</span></div>
           <div className="permission-grid team-permission-grid">
-            {['View', 'Create', 'Edit', 'Approve'].map((item, index) => (
-              <label key={item}><input defaultChecked={index < 3} type="checkbox" />{item}</label>
+            {(permissions.length ? permissions : []).map((permission) => (
+              <label key={permission.id || permission.name}>
+                <input checked={selectedPermissionIds.includes(permission.id)} onChange={() => onPermissionToggle(permission.id)} type="checkbox" />
+                {permission.name}
+              </label>
             ))}
           </div>
         </div>
@@ -37,6 +41,36 @@ function TeamPermissions() {
   const [openSection, setOpenSection] = useState('Partner')
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
+  const [roles, setRoles] = useState([])
+  const [availablePermissions, setAvailablePermissions] = useState([])
+  const [selectedPermissionsByRole, setSelectedPermissionsByRole] = useState({})
+  const [error, setError] = useState('')
+
+  const visibleRoles = roles.length ? roles.map((role) => [role.name, role.role_type || 'Role access', role.description || '', role]) : defaultRoles.map(([role, access, scope]) => [role, access, scope, null])
+
+  useEffect(() => {
+    let mounted = true
+    Promise.all([fetchLawFirmRoles(), fetchLawFirmPermissions()])
+      .then(([rolesData, permissionsData]) => {
+        if (!mounted) return
+        setRoles(Array.isArray(rolesData) ? rolesData : [])
+        setAvailablePermissions(Array.isArray(permissionsData) ? permissionsData : [])
+        setSelectedPermissionsByRole(Object.fromEntries((Array.isArray(rolesData) ? rolesData : []).map((role) => [
+          role.id,
+          (role.permissions || []).map((permission) => permission.id),
+        ])))
+      })
+      .catch((loadError) => {
+        if (mounted) {
+          setRoles([])
+          setAvailablePermissions([])
+          setError(loadError.message || 'Unable to load roles and permissions.')
+        }
+      })
+    return () => {
+      mounted = false
+    }
+  }, [])
 
   const jumpToSection = (role, index) => {
     setOpenSection(role)
@@ -44,9 +78,11 @@ function TeamPermissions() {
   }
 
   const hasUnsavedChanges = () => {
-    const form = formRef.current
-    if (!form) return false
-    return Array.from(form.elements).some((field) => field instanceof HTMLInputElement && field.checked !== field.defaultChecked)
+    return roles.some((role) => {
+      const original = (role.permissions || []).map((permission) => permission.id).sort().join(',')
+      const current = [...(selectedPermissionsByRole[role.id] || [])].sort().join(',')
+      return original !== current
+    })
   }
   const requestLeave = (event, target) => {
     if (!hasUnsavedChanges()) return
@@ -54,9 +90,40 @@ function TeamPermissions() {
     setLeaveTarget(target)
     setFlow('leave')
   }
-  const processAction = () => {
+  const toggleRolePermission = (roleId, permissionId) => {
+    if (!roleId || !permissionId) return
+    setSelectedPermissionsByRole((current) => {
+      const existing = current[roleId] || []
+      return {
+        ...current,
+        [roleId]: existing.includes(permissionId)
+          ? existing.filter((id) => id !== permissionId)
+          : [...existing, permissionId],
+      }
+    })
+  }
+
+  const processAction = async () => {
     setFlow('saving')
-    window.setTimeout(() => setFlow('success'), 750)
+    setError('')
+    try {
+      const updatedRoles = await Promise.all(roles.map((role) => updateLawFirmRole(role.id, {
+        name: role.name,
+        description: role.description,
+        role_key: role.role_key,
+        status: role.status,
+        permission_ids: selectedPermissionsByRole[role.id] || [],
+      })))
+      setRoles(updatedRoles)
+      setSelectedPermissionsByRole(Object.fromEntries(updatedRoles.map((role) => [
+        role.id,
+        (role.permissions || []).map((permission) => permission.id),
+      ])))
+      setFlow('success')
+    } catch (saveError) {
+      setError(saveError.message || 'Unable to save permissions.')
+      setFlow('confirm')
+    }
   }
   const saveAndLeave = () => {
     setFlow('saving')
@@ -76,7 +143,7 @@ function TeamPermissions() {
         </div>
       </header>
       <nav className="add-case-progress team-form-progress" aria-label="Permissions progress">
-        {roles.map(([role], index) => (
+        {visibleRoles.map(([role], index) => (
           <button className={openSection === role ? 'is-active' : ''} key={role} onClick={() => jumpToSection(role, index + 1)} type="button">
             <span>{index + 1}</span>
             <strong>{role}</strong>
@@ -85,9 +152,21 @@ function TeamPermissions() {
         ))}
       </nav>
       <section className="case-create-shell">
+        {error && <div className="form-alert form-alert-error">{error}</div>}
         <form aria-label="Role permission cards" className="case-create-form client-short-form" id="team-permissions-form" ref={formRef} onSubmit={(event) => { event.preventDefault(); setFlow('confirm') }}>
-          {roles.map(([role, access, scope], index) => (
-            <SectionCard access={access} index={index + 1} isOpen={openSection === role} key={role} onToggle={() => setOpenSection((current) => current === role ? '' : role)} role={role} scope={scope} />
+          {visibleRoles.map(([role, access, scope, roleRecord], index) => (
+            <SectionCard
+              access={access}
+              index={index + 1}
+              isOpen={openSection === role}
+              key={roleRecord?.id || role}
+              onPermissionToggle={(permissionId) => toggleRolePermission(roleRecord?.id, permissionId)}
+              onToggle={() => setOpenSection((current) => current === role ? '' : role)}
+              permissions={availablePermissions}
+              role={role}
+              scope={scope}
+              selectedPermissionIds={selectedPermissionsByRole[roleRecord?.id] || []}
+            />
           ))}
         </form>
       </section>

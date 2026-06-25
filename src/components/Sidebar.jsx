@@ -21,7 +21,7 @@ import {
   X,
 } from 'lucide-react'
 import { appRoutes } from '../routes/appRoutes'
-import { canAccessRoute, currentWorkspace, isFirmWorkspace } from '../data/workspaceAccess'
+import { canAccessRoute, getCurrentWorkspace, isFirmWorkspace } from '../data/workspaceAccess'
 
 const sidebarLabels = {
   'ask-lex-ai': 'Ask Lex AI',
@@ -54,11 +54,6 @@ const navOrder = [
   'feedback',
 ]
 
-const navigationRoutes = navOrder
-  .map((path) => appRoutes.find((route) => route.path === path))
-  .filter((route) => route && canAccessRoute(route.path))
-  .filter(Boolean)
-
 const superAdminRoutes = [
   ['super-admin', 'Dashboard', LayoutDashboard],
   ['super-admin/users', 'Users', Users],
@@ -80,7 +75,12 @@ const superAdminRoutes = [
 function Sidebar({ isOpen, onClose }) {
   const location = useLocation()
   const isSuperAdminArea = location.pathname.startsWith('/super-admin')
+  const navigationRoutes = navOrder
+    .map((path) => appRoutes.find((route) => route.path === path))
+    .filter((route) => route && canAccessRoute(route.path))
+    .filter(Boolean)
   const routes = isSuperAdminArea ? superAdminRoutes : navigationRoutes
+  const currentWorkspace = getCurrentWorkspace()
 
   return (
     <>

@@ -587,6 +587,30 @@ export function getCurrentWorkspace() {
 
 export const currentWorkspace = getCurrentWorkspace()
 
+function normalizePermissionKey(value = '') {
+  return String(value)
+    .trim()
+    .toLowerCase()
+    .replace(/&/g, 'and')
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+}
+
+function getStoredBackendPermissions() {
+  const authPayload = typeof window === 'undefined' ? null : getStoredJson('user_data', null)
+  const authUser = authPayload?.user || authPayload
+  const permissions = Array.isArray(authUser?.permissions) ? authUser.permissions : []
+  if (!permissions.length) return null
+
+  const modules = Array.from(new Set(permissions.map((permission) => normalizePermissionKey(permission.module || permission.name)).filter(Boolean)))
+  const actions = Array.from(new Set(permissions.map((permission) => normalizePermissionKey(permission.action || 'view')).filter(Boolean)))
+
+  return {
+    modules: modules.includes(MODULES.dashboard) ? modules : [MODULES.dashboard, ...modules],
+    actions: actions.length ? actions : ['view'],
+  }
+}
+
 export function setCurrentWorkspace(accountType, roleKey) {
   if (typeof window === 'undefined') return
 
@@ -802,8 +826,14 @@ export function inferModuleFromRoute(path = '') {
 }
 
 export function canAccessModule(module, workspace = getCurrentWorkspace()) {
+  const backendPermissions = getStoredBackendPermissions()
   const rolePermissions = ROLE_PERMISSIONS[workspace.roleKey] ?? ROLE_PERMISSIONS[ROLES.viewer]
   const planModules = getPlanConfig(workspace).modules
+  const normalizedModule = normalizePermissionKey(module)
+
+  if (backendPermissions) {
+    return planModules.includes(module) && backendPermissions.modules.includes(normalizedModule)
+  }
 
   if (rolePermissions.modules.includes('*')) {
     return planModules.includes(module) || module === MODULES.superAdmin
@@ -814,6 +844,11 @@ export function canAccessModule(module, workspace = getCurrentWorkspace()) {
 
 export function canPerformAction(action, module, workspace = getCurrentWorkspace()) {
   if (!canAccessModule(module, workspace)) return false
+
+  const backendPermissions = getStoredBackendPermissions()
+  if (backendPermissions) {
+    return backendPermissions.actions.includes(normalizePermissionKey(action))
+  }
 
   const rolePermissions = ROLE_PERMISSIONS[workspace.roleKey] ?? ROLE_PERMISSIONS[ROLES.viewer]
 

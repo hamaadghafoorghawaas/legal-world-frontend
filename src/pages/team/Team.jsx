@@ -1,17 +1,10 @@
 import { BriefcaseBusiness, KeyRound, ListTodo, ShieldCheck, TrendingUp, UserPlus, Users } from 'lucide-react'
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
 import { ActionMenu, Badge, Tabs, Toolbar, ViewToggle } from '../../components/UI'
-
-const members = [
-  ['Sara Malik', 'Partner', 'Litigation', '18', '6', 'Full Access', 'Active'],
-  ['Omar Raza', 'Senior Associate', 'Corporate', '12', '9', 'Standard', 'Active'],
-  ['Hina Shah', 'Associate', 'Labor', '8', '7', 'Standard', 'Active'],
-  ['Bilal Noor', 'Accounts', 'Finance', '0', '3', 'Billing Only', 'Limited'],
-  ['Farah Ali', 'Paralegal', 'Documents', '6', '11', 'Limited', 'Active'],
-]
+import { deactivateLawFirmTeamMember, fetchLawFirmTeamMembers } from '../../services/lawFirmService'
 
 const stats = [
   ['Members', '24', 'Across firm', '8%', 'blue', Users],
@@ -21,7 +14,49 @@ const stats = [
 ]
 
 function Team() {
+  const navigate = useNavigate()
   const [viewMode, setViewMode] = useState('list')
+  const [members, setMembers] = useState([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  useEffect(() => {
+    let mounted = true
+    setLoading(true)
+    setError('')
+    fetchLawFirmTeamMembers()
+      .then((data) => {
+        if (!mounted) return
+        setMembers(Array.isArray(data) ? data : [])
+      })
+      .catch((err) => {
+        if (mounted) setError(err.message || 'Unable to load team members.')
+      })
+      .finally(() => {
+        if (mounted) setLoading(false)
+      })
+    return () => {
+      mounted = false
+    }
+  }, [])
+
+  const handleMemberAction = async (action, member) => {
+    if (action === 'View Profile' || action === 'Edit Member') {
+      navigate(`/team/new?member=${member.id}`)
+      return
+    }
+    if (action !== 'Deactivate') return
+    setNotice('')
+    setError('')
+    try {
+      await deactivateLawFirmTeamMember(member.id)
+      setMembers((current) => current.map((item) => item.id === member.id ? { ...item, is_active: false, status: 'Inactive' } : item))
+      setNotice('Team member deactivated successfully.')
+    } catch (err) {
+      setError(err.message || 'Unable to deactivate team member.')
+    }
+  }
 
   return (
     <section className="team-page" aria-label="Team and Users workspace">
@@ -54,6 +89,7 @@ function Team() {
       </section>
 
       <ContentCard title="Team Directory" description="Search members, roles, access, and workload.">
+        {notice && <div className="form-alert form-alert-success">{notice}</div>}
         <Tabs tabs={['All', 'Lawyers', 'Staff', 'Limited', 'Inactive']} />
         <Toolbar
           placeholder="Search member, role, department..."
@@ -67,28 +103,62 @@ function Team() {
         {viewMode === 'list' ? (
           <div className="data-table team-table" aria-label="Team directory table">
             <div className="data-row data-head"><span>Member</span><span>Role</span><span>Department</span><span>Cases</span><span>Tasks</span><span>Access</span><span>Status</span><span>Action</span></div>
-            {members.map(([name, role, department, cases, tasks, access, status]) => (
-              <div className="data-row" key={name}>
-                <strong className="client-cell"><span className="avatar">{name.split(' ').map((p) => p[0]).join('')}</span>{name}</strong>
-                <span>{role}</span><span>{department}</span><span>{cases}</span><span>{tasks}</span>
-                <Badge tone={access === 'Full Access' ? 'success' : access === 'Billing Only' ? 'warning' : 'info'}>{access}</Badge>
-                <Badge tone={status === 'Active' ? 'success' : 'warning'}>{status}</Badge>
-                <ActionMenu items={['View Profile', 'Edit Member', 'Assign Work', 'Permissions', 'Deactivate']} />
-              </div>
-            ))}
+            {loading ? (
+              <div className="data-row"><span>Loading team members...</span></div>
+            ) : error ? (
+              <div className="data-row"><span>{error}</span></div>
+            ) : !members.length ? (
+              <div className="data-row"><span>No team members found.</span></div>
+            ) : (
+              members.map((member) => {
+                const name = member.name || member.email || 'Team member'
+                const role = member.role_name || 'Member'
+                const department = member.department || '-'
+                const cases = member.cases || '0'
+                const tasks = member.tasks || '0'
+                const access = role
+                const status = member.is_active ? 'Active' : 'Inactive'
+                return (
+                  <div className="data-row" key={member.id || name}>
+                    <strong className="client-cell"><span className="avatar">{name.split(' ').map((p) => p[0]).join('')}</span>{name}</strong>
+                    <span>{role}</span><span>{department}</span><span>{cases}</span><span>{tasks}</span>
+                    <Badge tone={access === 'Full Access' ? 'success' : access === 'Billing Only' ? 'warning' : 'info'}>{access}</Badge>
+                    <Badge tone={status === 'Active' ? 'success' : 'warning'}>{status}</Badge>
+                    <ActionMenu itemRoutes={{ 'View Profile': `/team/new?member=${member.id}`, 'Edit Member': `/team/new?member=${member.id}` }} items={['View Profile', 'Edit Member', 'Assign Work', 'Permissions', 'Deactivate']} onAction={(action) => handleMemberAction(action, member)} />
+                  </div>
+                )
+              })
+            )}
           </div>
         ) : (
           <div className="module-grid-view" aria-label="Team directory grid">
-            {members.map(([name, role, department, cases, tasks, access, status]) => (
-              <article className="module-grid-card" key={name}>
-                <div className="module-grid-card-head"><strong className="client-cell"><span className="avatar">{name.split(' ').map((p) => p[0]).join('')}</span>{name}</strong><ActionMenu items={['View Profile', 'Edit Member', 'Assign Work', 'Permissions', 'Deactivate']} /></div>
-                <div className="module-grid-card-meta">
-                  <span><b>Role</b>{role}</span><span><b>Department</b>{department}</span><span><b>Cases</b>{cases}</span><span><b>Tasks</b>{tasks}</span>
-                  <span><b>Access</b><Badge tone={access === 'Full Access' ? 'success' : access === 'Billing Only' ? 'warning' : 'info'}>{access}</Badge></span>
-                  <span><b>Status</b><Badge tone={status === 'Active' ? 'success' : 'warning'}>{status}</Badge></span>
-                </div>
-              </article>
-            ))}
+            {loading ? (
+              <div className="data-table"><div className="data-row"><span>Loading team members...</span></div></div>
+            ) : error ? (
+              <div className="data-table"><div className="data-row"><span>{error}</span></div></div>
+            ) : !members.length ? (
+              <div className="data-table"><div className="data-row"><span>No team members found.</span></div></div>
+            ) : (
+              members.map((member) => {
+                const name = member.name || member.email || 'Team member'
+                const role = member.role_name || 'Member'
+                const department = member.department || '-'
+                const cases = member.cases || '0'
+                const tasks = member.tasks || '0'
+                const access = role
+                const status = member.is_active ? 'Active' : 'Inactive'
+                return (
+                  <article className="module-grid-card" key={member.id || name}>
+                    <div className="module-grid-card-head"><strong className="client-cell"><span className="avatar">{name.split(' ').map((p) => p[0]).join('')}</span>{name}</strong><ActionMenu itemRoutes={{ 'View Profile': `/team/new?member=${member.id}`, 'Edit Member': `/team/new?member=${member.id}` }} items={['View Profile', 'Edit Member', 'Assign Work', 'Permissions', 'Deactivate']} onAction={(action) => handleMemberAction(action, member)} /></div>
+                    <div className="module-grid-card-meta">
+                      <span><b>Role</b>{role}</span><span><b>Department</b>{department}</span><span><b>Cases</b>{cases}</span><span><b>Tasks</b>{tasks}</span>
+                      <span><b>Access</b><Badge tone={access === 'Full Access' ? 'success' : access === 'Billing Only' ? 'warning' : 'info'}>{access}</Badge></span>
+                      <span><b>Status</b><Badge tone={status === 'Active' ? 'success' : 'warning'}>{status}</Badge></span>
+                    </div>
+                  </article>
+                )
+              })
+            )}
           </div>
         )}
       </ContentCard>

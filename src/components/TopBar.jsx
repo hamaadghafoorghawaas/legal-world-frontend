@@ -17,7 +17,7 @@ import {
   Sun,
   UserRound,
 } from 'lucide-react'
-import { clearAccountSession, currentWorkspace } from '../data/workspaceAccess'
+import { clearAccountSession, getCurrentWorkspace } from '../data/workspaceAccess'
 
 const searchResults = [
   ['Case', 'Khan v Federation', 'Next hearing today at Sindh High Court'],
@@ -42,6 +42,7 @@ function TopBar({ onMenuClick }) {
   const [theme, setTheme] = useState(getStoredTheme)
   const [themePanelOpen, setThemePanelOpen] = useState(false)
   const actionsRef = useRef(null)
+  const currentWorkspace = getCurrentWorkspace()
 
   useEffect(() => {
     function handleClickOutside(event) {
