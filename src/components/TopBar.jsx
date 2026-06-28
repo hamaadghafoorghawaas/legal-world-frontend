@@ -7,6 +7,7 @@ import {
   ChevronDown,
   CreditCard,
   FileText,
+  KeyRound,
   LogOut,
   Menu,
   Moon,
@@ -41,6 +42,7 @@ function TopBar({ onMenuClick }) {
   const [openMenu, setOpenMenu] = useState(null)
   const [theme, setTheme] = useState(getStoredTheme)
   const [themePanelOpen, setThemePanelOpen] = useState(false)
+  const [twoFactorEnabled, setTwoFactorEnabled] = useState(false)
   const actionsRef = useRef(null)
   const currentWorkspace = getCurrentWorkspace()
 
@@ -164,6 +166,16 @@ function TopBar({ onMenuClick }) {
             >
               <Palette size={16} />Theme Settings
             </button>
+            <label className="profile-two-factor-toggle">
+              <span><KeyRound size={16} />Two-factor authantication</span>
+              <input
+                aria-label="Two-factor authantication"
+                checked={twoFactorEnabled}
+                onChange={(event) => setTwoFactorEnabled(event.target.checked)}
+                type="checkbox"
+              />
+              <span className="profile-toggle-track" aria-hidden="true" />
+            </label>
             <Link onClick={() => setOpenMenu(null)} to="/settings"><CreditCard size={16} />Plan and Usage</Link>
             <Link onClick={() => setOpenMenu(null)} to="/feedback"><Bell size={16} />Feedback</Link>
             <Link className="profile-logout" onClick={() => { clearAccountSession(); setOpenMenu(null) }} to="/login"><LogOut size={16} />Sign Out</Link>

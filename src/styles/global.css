@@ -1293,6 +1293,71 @@ button { cursor: pointer; }
   text-decoration: none;
   text-align: left;
 }
+.profile-two-factor-toggle {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(15, 20, 28, .86);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 820;
+  cursor: pointer;
+}
+.profile-two-factor-toggle:hover {
+  border-color: rgba(139, 92, 246, .45);
+  background: rgba(124, 58, 237, .12);
+}
+.profile-two-factor-toggle > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.profile-two-factor-toggle input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.profile-toggle-track {
+  position: relative;
+  flex: 0 0 auto;
+  width: 38px;
+  height: 22px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--panel-3);
+  transition: background .18s ease, border-color .18s ease;
+}
+.profile-toggle-track::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--muted);
+  transition: transform .18s ease, background .18s ease;
+}
+.profile-two-factor-toggle input:checked + .profile-toggle-track {
+  border-color: rgba(139, 92, 246, .8);
+  background: linear-gradient(135deg, #6d28d9, #4c1d95);
+}
+.profile-two-factor-toggle input:checked + .profile-toggle-track::after {
+  transform: translateX(16px);
+  background: #fff;
+}
+.profile-two-factor-toggle input:focus-visible + .profile-toggle-track {
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, .22);
+}
 .profile-popover .profile-logout {
   color: #fecaca;
   border-color: rgba(239, 68, 68, .28);
@@ -10576,6 +10641,7 @@ small,
 :root[data-theme='light'] .topbar-result,
 :root[data-theme='light'] .profile-popover a,
 :root[data-theme='light'] .profile-popover button,
+:root[data-theme='light'] .profile-two-factor-toggle,
 :root[data-theme='light'] .theme-option {
   border-color: #E5E7EB;
   background: #FFFFFF;
@@ -10586,6 +10652,7 @@ small,
 :root[data-theme='light'] .topbar-result:hover,
 :root[data-theme='light'] .profile-popover a:hover,
 :root[data-theme='light'] .profile-popover button:hover,
+:root[data-theme='light'] .profile-two-factor-toggle:hover,
 :root[data-theme='light'] .secondary-button:hover,
 :root[data-theme='light'] .icon-button:hover {
   border-color: #CBD5E1;
