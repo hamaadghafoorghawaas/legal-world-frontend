@@ -88,13 +88,29 @@ button { cursor: pointer; }
   height: 100dvh;
   padding: 12px 10px;
   overflow-x: hidden;
-  overflow-y: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   border-right: 1px solid var(--line);
   background:
     radial-gradient(circle at 20% 0%, rgba(124, 58, 237, .13), transparent 18rem),
     rgba(5, 10, 17, 0.96);
   color: var(--ink);
   backdrop-filter: blur(18px);
+  -webkit-overflow-scrolling: touch;
+}
+
+.sidebar::-webkit-scrollbar {
+  width: 6px;
+}
+
+.sidebar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sidebar::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(148, 163, 184, .28);
 }
 
 .brand {
