@@ -13,37 +13,43 @@ import {
   UserX,
   Loader2,
 } from 'lucide-react'
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Badge } from '../../components/UI'
 import WatchGuide from '../../components/WatchGuide'
+import { fetchClient, performPortalAction } from '../../services/clientService'
 
 const configs = {
   invite: {
+    action: 'send_invite',
     icon: Send,
     title: 'Invite Client',
     intro: 'Send secure portal access for one client and matter.',
     primary: 'Send Invite',
   },
   view: {
+    action: 'open_view',
     icon: ShieldCheck,
     title: 'Portal View',
     intro: 'Preview what the client can safely see.',
     primary: 'Open Secure Preview',
   },
   access: {
+    action: 'edit_access',
     icon: UserRoundCog,
     title: 'Edit Access',
     intro: 'Update client portal permissions for this matter.',
     primary: 'Save Changes',
   },
   reset: {
+    action: 'reset_2fa',
     icon: KeyRound,
     title: 'Reset 2FA',
     intro: 'Reset client verification for the next login.',
     primary: 'Reset 2FA',
   },
   suspend: {
+    action: 'suspend_access',
     icon: UserX,
     title: 'Suspend Access',
     intro: 'Temporarily stop client portal access.',
@@ -70,6 +76,13 @@ const recentActivity = [
   ['Message sent to case team', '28 May 2026', 'Done'],
 ]
 
+const defaultSecurityStatuses = [
+  '2FA Enabled',
+  'Invite Sent',
+  '2FA reset required',
+  'Suspended',
+]
+
 function PortalSection({ id, icon: Icon, title, description, status, isOpen, onToggle, children }) {
   return (
     <section className={`case-card client-accordion add-case-ref-accordion portal-action-card ${isOpen ? 'is-open' : ''}`} id={id}>
@@ -92,15 +105,51 @@ function PortalSection({ id, icon: Icon, title, description, status, isOpen, onT
 }
 
 function ClientPortalAction({ mode }) {
+  const [searchParams] = useSearchParams()
   const navigate = useNavigate()
+
+  const clientId = searchParams.get('clientId')
   const config = configs[mode] ?? configs.invite
   const Icon = config.icon
   const isView = mode === 'view'
   const isReset = mode === 'reset'
   const isSuspend = mode === 'suspend'
   const steps = ['Client & Matter', 'Portal Access', isView ? 'Client Preview' : 'Security', 'Review']
+
   const [openSection, setOpenSection] = useState('portal-action-0')
   const [flow, setFlow] = useState('idle')
+  const [formError, setFormError] = useState('')
+  const [portalClient, setPortalClient] = useState(null)
+  const [selectedAccess, setSelectedAccess] = useState(permissionOptions.slice(0, 5))
+  const [statusValue, setStatusValue] = useState('Pending')
+  const [securityValue, setSecurityValue] = useState(defaultSecurityStatuses[0])
+  const [noteValue, setNoteValue] = useState('')
+
+  useEffect(() => {
+    let active = true
+    const loadClient = async () => {
+      if (!clientId) return
+      try {
+        const data = await fetchClient(clientId)
+        if (!active) return
+        setPortalClient(data)
+        const nextAccess = Array.isArray(data.portal_access) ? data.portal_access : []
+        setSelectedAccess(nextAccess.length ? nextAccess : permissionOptions.slice(0, 5))
+        if (data.portal_status) setStatusValue(data.portal_status)
+        if (data.security_status) setSecurityValue(data.security_status)
+      } catch (errorValue) {
+        if (!active) return
+        setFormError(errorValue.message || 'Unable to load selected client.')
+      }
+    }
+
+    loadClient()
+    return () => {
+      active = false
+    }
+  }, [clientId])
+
+  const permissionCount = useMemo(() => selectedAccess.length, [selectedAccess])
 
   const toggleSection = (target) => {
     setOpenSection((current) => (current === target ? '' : target))
@@ -111,20 +160,48 @@ function ClientPortalAction({ mode }) {
     document.getElementById(target)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
+    if (!portalClient?.id) {
+      setFormError('No client selected for this portal action.')
+      return
+    }
+
     setFlow('saving')
-    window.setTimeout(() => {
-      const audit = {
-        action: config.primary,
-        mode,
-        client: 'Ahmed Khan',
-        matter: 'Khan v Federation',
-        at: new Date().toISOString(),
+    setFormError('')
+
+    try {
+      const payload = {
+        action: config.action,
+        access: selectedAccess,
+        note: noteValue,
+        portal_category: portalClient.portal_category || 'Access',
+        security_status: securityValue,
+        portal_status: statusValue,
       }
-      window.localStorage.setItem('legal-world-client-portal-action', JSON.stringify(audit))
+
+      await performPortalAction(portalClient.id, payload)
       setFlow('success')
-    }, 700)
+    } catch (errorValue) {
+      setFormError(errorValue.message || 'Unable to process this action.')
+      setFlow('idle')
+    }
+  }
+
+  if (!clientId) {
+    return (
+      <section className="add-case-page add-case-page--clean add-case-entry-page add-case-reference-page client-portal-action-page" aria-label="No client selected">
+        <header className="add-case-header">
+          <div>
+            <h1>Missing client</h1>
+            <p>Select a client from Client Portal first.</p>
+          </div>
+          <div className="add-case-header-actions">
+            <Link className="secondary-button" to="/client-portal">Back</Link>
+          </div>
+        </header>
+      </section>
+    )
   }
 
   return (
@@ -165,27 +242,19 @@ function ClientPortalAction({ mode }) {
           <div className="form-grid case-form-grid">
             <label>
               <span>Client *</span>
-              <select defaultValue="Ahmed Khan">
-                <option>Ahmed Khan</option>
-                <option>Apex Textiles</option>
-                <option>Rahman Family</option>
-              </select>
+              <input defaultValue={portalClient?.name || ''} placeholder="client name" readOnly />
             </label>
             <label>
               <span>Linked Case *</span>
-              <select defaultValue="Khan v Federation">
-                <option>Khan v Federation</option>
-                <option>Corporate Advisory</option>
-                <option>Estate of Rahman</option>
-              </select>
+              <input defaultValue={portalClient?.primary_case || ''} placeholder="case" readOnly />
             </label>
             <label>
               <span>Email *</span>
-              <input defaultValue="client@example.com" placeholder="client@example.com" type="email" />
+              <input defaultValue={portalClient?.email || ''} placeholder="client@example.com" readOnly type="email" />
             </label>
             <label>
               <span>Phone</span>
-              <input defaultValue="+92 300 1234567" placeholder="+92 300 1234567" />
+              <input defaultValue={portalClient?.phone || ''} placeholder="+92 300 1234567" readOnly />
             </label>
           </div>
         </PortalSection>
@@ -200,14 +269,29 @@ function ClientPortalAction({ mode }) {
           title="2. Portal Access"
         >
           <div className="client-portal-presets">
-            <button className="case-purple-button" type="button">Basic Access</button>
-            <button className="secondary-button" type="button">Billing Access</button>
-            <button className="secondary-button" type="button">Full Access</button>
+            <button className="case-purple-button" disabled={isSuspend || isReset} onClick={() => setSelectedAccess(permissionOptions.slice(0, 3))} type="button">Basic Access</button>
+            <button className="secondary-button" disabled={isSuspend || isReset} onClick={() => setSelectedAccess(['Documents', 'Invoices', 'Payments'])} type="button">Billing Access</button>
+            <button className="secondary-button" disabled={isSuspend || isReset} onClick={() => setSelectedAccess(permissionOptions)} type="button">Full Access</button>
           </div>
           <div className="option-grid">
             {permissionOptions.map((option, index) => (
-              <label key={option}><input type="checkbox" defaultChecked={index < 5} disabled={isReset || isSuspend} />{option}</label>
+              <label key={option}>
+                <input
+                  checked={selectedAccess.includes(option)}
+                  disabled={isReset || isSuspend}
+                  onChange={(event) => {
+                    if (event.target.checked) {
+                      setSelectedAccess((current) => [...current, option])
+                    } else {
+                      setSelectedAccess((current) => current.filter((value) => value !== option))
+                    }
+                  }}
+                  type="checkbox"
+                />
+                {option}
+              </label>
             ))}
+            <label><span>Selected</span><input readOnly value={`${permissionCount} permissions selected`} /></label>
           </div>
         </PortalSection>
 
@@ -249,10 +333,10 @@ function ClientPortalAction({ mode }) {
             title="3. Security"
           >
             <div className="option-grid">
-              <label><input type="checkbox" defaultChecked disabled={isSuspend} />Enable 2FA</label>
-              <label><input type="checkbox" defaultChecked disabled={isSuspend} />Require password setup</label>
-              <label><input type="checkbox" defaultChecked disabled={isReset} />Allow file upload</label>
-              <label><input type="checkbox" defaultChecked disabled={isReset} />Allow secure messages</label>
+              <label><input checked readOnly type="checkbox" disabled={isSuspend} />Enable 2FA</label>
+              <label><input checked readOnly type="checkbox" disabled={isSuspend} />Require password setup</label>
+              <label><input checked readOnly disabled={isReset || isSuspend} type="checkbox" />Allow file upload</label>
+              <label><input checked readOnly disabled={isReset || isSuspend} type="checkbox" />Allow secure messages</label>
             </div>
             <div className="form-grid case-form-grid">
               <label>
@@ -264,8 +348,14 @@ function ClientPortalAction({ mode }) {
                 </select>
               </label>
               <label>
+                <span>Security Status</span>
+                <select onChange={(event) => setSecurityValue(event.target.value)} value={securityValue}>
+                  {defaultSecurityStatuses.map((status) => <option key={status}>{status}</option>)}
+                </select>
+              </label>
+              <label>
                 <span>Status After Action</span>
-                <select defaultValue={isSuspend ? 'Suspended' : isReset ? '2FA reset required' : 'Pending'}>
+                <select onChange={(event) => setStatusValue(event.target.value)} value={statusValue}>
                   <option>Pending</option>
                   <option>Active</option>
                   <option>2FA reset required</option>
@@ -286,14 +376,19 @@ function ClientPortalAction({ mode }) {
           title="4. Review"
         >
           <div className="detail-grid">
-            <div><span>Client</span><strong>Ahmed Khan</strong></div>
-            <div><span>Case</span><strong>Khan v Federation</strong></div>
-            <div><span>Access</span><strong>Documents, invoices, updates</strong></div>
-            <div><span>Security</span><strong>{isReset ? 'Reset 2FA on next login' : isSuspend ? 'Suspend portal login' : '2FA enabled'}</strong></div>
+            <div><span>Client</span><strong>{portalClient?.name || '—'}</strong></div>
+            <div><span>Case</span><strong>{portalClient?.primary_case || '—'}</strong></div>
+            <div><span>Access</span><strong>{selectedAccess.join(', ') || 'No permissions'}</strong></div>
+            <div><span>Security</span><strong>{securityValue}</strong></div>
           </div>
           <label className="case-final-notes">
             <span>Internal Note</span>
-            <textarea placeholder="Optional note for firm audit..." rows="3" />
+            <textarea
+              onChange={(event) => setNoteValue(event.target.value)}
+              placeholder="Optional note for firm audit..."
+              rows="3"
+              value={noteValue}
+            />
           </label>
         </PortalSection>
       </form>
@@ -304,6 +399,8 @@ function ClientPortalAction({ mode }) {
           <button className="primary-button local-action-flow" form="client-portal-action-form" type="submit"><Save size={16} />{config.primary}</button>
         </span>
       </footer>
+
+      {formError && <div className="action-toast" role="status"><CheckCircle2 size={16} />{formError}</div>}
 
       {flow !== 'idle' && (
         <div className="action-modal-backdrop" role="presentation">
@@ -318,7 +415,7 @@ function ClientPortalAction({ mode }) {
               <>
                 <div className="action-modal-heading">
                   <span className="action-modal-icon is-success"><CheckCircle2 size={21} /></span>
-                  <div><strong>{config.primary} Completed</strong><p>The client portal record has been updated and logged locally.</p></div>
+                  <div><strong>{config.primary} Completed</strong><p>The client portal record has been updated.</p></div>
                 </div>
                 <div className="action-modal-actions">
                   <button className="secondary-button" onClick={() => setFlow('idle')} type="button">Continue Editing</button>

@@ -1,36 +1,240 @@
 import { ArrowLeft, ArrowRight, BadgeDollarSign, BriefcaseBusiness, Plus, ShieldCheck, TrendingUp, UserRoundCheck, UsersRound } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
+import { fetchClients, archiveClient } from '../../services/clientService'
 import { ActionMenu, Badge, Tabs, Toolbar, ViewToggle } from '../../components/UI'
 
-const clients = [
-  ['Ahmed Khan', 'ahmed@khan.co', '+92 300 1111111', '3', 'PKR 420,000', 'Today', 'Active', 'Civil'],
-  ['Apex Textiles', 'legal@apextextiles.pk', '+92 21 3560000', '5', 'PKR 1,250,000', 'Yesterday', 'Active', 'Corporate'],
-  ['Rahman Family', 'family@rahman.pk', '+92 333 2222222', '2', 'PKR 180,000', '12 May', 'Review', 'Property'],
-  ['Naveed Ali', 'naveed@email.com', '+92 301 4545454', '1', 'PKR 0', '8 May', 'Active', 'Labor'],
-  ['Zara Retail Pvt Ltd', 'legal@zararetail.pk', '+92 42 3570000', '4', 'PKR 780,000', 'Today', 'Active', 'Corporate'],
-  ['M/s Builders', 'admin@builders.pk', '+92 51 2200000', '2', 'PKR 350,000', '18 May', 'Active', 'Property'],
-  ['John Doe', 'john@email.com', '+92 302 8888888', '1', 'PKR 90,000', '15 May', 'KYC Due', 'Criminal'],
-  ['State Department', 'legal@gov.pk', '+92 51 1110000', '6', 'PKR 0', '10 May', 'Review', 'Service'],
-]
+const statusTone = {
+  Active: 'success',
+  Review: 'warning',
+  'KYC Due': 'purple',
+  Suspended: 'warning',
+}
+const pipelineStages = ['All', 'Active', 'KYC Due', 'Review', 'High Value', 'Archived']
+const pageLimits = [8, 12, 24]
 
-const clientStats = [
+const defaultClientStats = [
   ['Total Clients', '214', 'Individuals & companies', '10%', 'blue', UsersRound],
   ['Active Clients', '88', 'With open work', '6%', 'teal', UserRoundCheck],
   ['Open Cases', '126', 'Linked matters', '9%', 'purple', BriefcaseBusiness],
   ['Outstanding', 'PKR 8.1M', '31 clients', '4%', 'orange', BadgeDollarSign],
 ]
 
-const statusTone = {
-  Active: 'success',
-  Review: 'warning',
-  'KYC Due': 'purple',
+function moneyFormat(value) {
+  const num = Number(value ?? 0)
+  if (Number.isNaN(num)) return 'PKR 0'
+  return `PKR ${new Intl.NumberFormat('en-PK').format(num)}`
+}
+
+function safeName(initials) {
+  if (!initials || !initials.length) return 'CL'
+  return initials
+    .split(' ')
+    .map((part) => part?.trim()?.[0] ?? '')
+    .filter(Boolean)
+    .join('')
+    .slice(0, 2)
+    .toUpperCase()
 }
 
 function Clients() {
   const [viewMode, setViewMode] = useState('list')
+  const [search, setSearch] = useState('')
+  const [filters, setFilters] = useState({})
+  const [tabIndex, setTabIndex] = useState(0)
+  const [pipelineFilter, setPipelineFilter] = useState('All')
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(pageLimits[0])
+  const [totalPages, setTotalPages] = useState(1)
+  const [totalCount, setTotalCount] = useState(0)
+  const [clients, setClients] = useState([])
+  const [statsClients, setStatsClients] = useState(null)
+
+  const stats = useMemo(() => {
+    const activeClients = statsClients
+      ? statsClients.filter((item) => item.status === 'Active').length
+      : 0
+    const openCases = statsClients ? statsClients.reduce((acc, item) => acc + Number(item.active_cases || 0), 0) : 0
+    const outstanding = statsClients ? statsClients.reduce((acc, item) => acc + Number(item.outstanding_balance || 0), 0) : 0
+
+    return [
+      ['Total Clients', String(totalCount || statsClients?.length || 0), 'Individuals & companies', '10%', 'blue', UsersRound],
+      ['Active Clients', String(activeClients), 'With open work', '6%', 'teal', UserRoundCheck],
+      ['Open Cases', String(openCases), 'Linked matters', '9%', 'purple', BriefcaseBusiness],
+      ['Outstanding', moneyFormat(outstanding), '31 clients', '4%', 'orange', BadgeDollarSign],
+    ]
+  }, [totalCount, statsClients])
+
+  const filtersPayload = useMemo(() => {
+    const activeTab = ['All', 'Individuals', 'Companies', 'KYC Due'][tabIndex] || 'All'
+    const listStatus = pipelineFilter === 'High Value' ? 'High Value' : pipelineFilter === 'All' ? '' : pipelineFilter
+    const toolbarClientType = filters['Client Type'] || ''
+    const selectedClientType = activeTab === 'Individuals' ? 'Individual' : activeTab === 'Companies' ? 'Company' : toolbarClientType
+
+    return {
+      search,
+      client_type: selectedClientType,
+      status: filters.Status || '',
+      practice_tag: filters['Practice Tag'] || '',
+      ...(activeTab === 'KYC Due' ? { status: 'KYC Due' } : {}),
+      ...(listStatus ? { status: listStatus } : {}),
+      page,
+      page_size: pageSize,
+    }
+  }, [search, filters, tabIndex, pipelineFilter, page, pageSize])
+
+  useEffect(() => {
+    let active = true
+
+    const loadClients = async () => {
+      setLoading(true)
+      setError('')
+      try {
+        const response = await fetchClients(filtersPayload)
+        if (!active) return
+
+        const list = response.items || []
+        setClients(list)
+        setTotalPages(Math.max(1, response.total_pages || 1))
+        setTotalCount(response.count || 0)
+      } catch (errorValue) {
+        if (!active) return
+        setError(errorValue.message || 'Unable to load clients.')
+        setClients([])
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+
+    loadClients()
+    return () => {
+      active = false
+    }
+  }, [filtersPayload])
+
+  useEffect(() => {
+    let active = true
+    const loadStats = async () => {
+      try {
+        const response = await fetchClients({ page_size: 1000 })
+        if (!active) return
+        setStatsClients(response.items || [])
+      } catch {
+        // stats are best-effort only
+      }
+    }
+    loadStats()
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const onFilterChange = (label, value) => {
+    setFilters((current) => ({
+      ...current,
+      [label]: value,
+    }))
+    setPage(1)
+  }
+
+  const onSearchChange = (value) => {
+    setSearch(value)
+    setPage(1)
+  }
+
+  const onTabChange = (index) => {
+    setTabIndex(index)
+    setPage(1)
+  }
+
+  const onPipelineFilter = (stage) => {
+    setPipelineFilter(stage)
+    setPage(1)
+  }
+
+  const handleArchive = async (clientId) => {
+    try {
+      setLoading(true)
+      await archiveClient(clientId)
+      setClients((current) => current.filter((client) => client.id !== clientId))
+      setTotalCount((current) => Math.max(0, current - 1))
+    } catch (errorValue) {
+      window.alert(errorValue.message || 'Unable to archive client.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const renderClientRow = (client) => (
+    <div className="data-row" key={client.id}>
+      <strong className="client-cell"><span className="avatar">{safeName(client.name)}</span>{client.name}<Badge>{client.practice_area || client.practice_tag || client.client_category || 'Client'}</Badge></strong>
+      <span>{client.email || '--'}</span>
+      <span>{client.phone || '--'}</span>
+      <span>{client.active_cases || 0}</span>
+      <span>{client.balance_display || moneyFormat(client.outstanding_balance || 0)}</span>
+      <span>{client.last_activity_display || '--'}</span>
+      <Badge tone={statusTone[client.status] || 'neutral'}>{client.status}</Badge>
+      <span>{client.client_type}</span>
+      <ActionMenu
+        itemRoutes={{
+          Open: `/clients/new?clientId=${client.id}&readonly=1`,
+          Edit: `/clients/new?clientId=${client.id}`,
+          Invoice: '/billing/new',
+          Archive: '/clients',
+        }}
+        items={['Open', 'Edit', 'Invoice', 'Archive']}
+        onAction={(item) => {
+          if (item === 'Archive') {
+            if (!window.confirm(`Archive ${client.name}?`)) return
+            handleArchive(client.id)
+          }
+        }}
+      />
+    </div>
+  )
+
+  const renderClientCard = (client) => (
+    <article className="client-grid-card" key={client.id}>
+      <div className="client-grid-card-head">
+        <div className="client-grid-identity">
+          <span className="avatar">{safeName(client.name)}</span>
+          <div>
+            <strong>{client.name}</strong>
+            <span>{client.email || '--'}</span>
+          </div>
+        </div>
+        <ActionMenu
+          itemRoutes={{
+            Open: `/clients/new?clientId=${client.id}&readonly=1`,
+            Edit: `/clients/new?clientId=${client.id}`,
+            Invoice: '/billing/new',
+            Archive: '/clients',
+          }}
+          items={['Open', 'Edit', 'Invoice', 'Archive']}
+          onAction={(item) => {
+            if (item === 'Archive') {
+              if (!window.confirm(`Archive ${client.name}?`)) return
+              handleArchive(client.id)
+            }
+          }}
+        />
+      </div>
+      <div className="client-grid-card-meta">
+        <span><b>Phone</b>{client.phone || '--'}</span>
+        <span><b>Cases</b>{client.active_cases || 0}</span>
+        <span><b>Balance</b>{client.balance_display || moneyFormat(client.outstanding_balance || 0)}</span>
+        <span><b>Last Activity</b>{client.last_activity_display || '--'}</span>
+        <span><b>Status</b><Badge tone={statusTone[client.status] || 'neutral'}>{client.status}</Badge></span>
+        <span><b>Type</b><Badge>{client.client_type}</Badge></span>
+      </div>
+    </article>
+  )
+
+  const emptyState = !loading && !clients.length
 
   return (
     <section className="clients-page" aria-label="Clients workspace">
@@ -48,7 +252,16 @@ function Clients() {
         }
       />
       <section className="cases-stat-grid clients-stat-grid" aria-label="Client summary">
-        {clientStats.map(([label, value, detail, trend, tone, Icon]) => (
+        {stats.length ? stats.map(([label, value, detail, trend, tone, Icon]) => (
+          <article className={`cases-stat cases-stat-${tone}`} key={label}>
+            <div className="cases-stat-icon"><Icon aria-hidden="true" size={25} /></div>
+            <span className="cases-stat-trend"><TrendingUp aria-hidden="true" size={14} />{trend}</span>
+            <p>{label}</p>
+            <strong>{value}</strong>
+            <small>{detail}</small>
+            <Icon aria-hidden="true" className="cases-stat-watermark" size={92} strokeWidth={1.1} />
+          </article>
+        )) : defaultClientStats.map(([label, value, detail, trend, tone, Icon]) => (
           <article className={`cases-stat cases-stat-${tone}`} key={label}>
             <div className="cases-stat-icon"><Icon aria-hidden="true" size={25} /></div>
             <span className="cases-stat-trend"><TrendingUp aria-hidden="true" size={14} />{trend}</span>
@@ -61,74 +274,104 @@ function Clients() {
       </section>
 
       <ContentCard title="Client List" description="Search and manage client records.">
-        <Tabs tabs={['All', 'Individuals', 'Companies', 'KYC Due']} />
+        <Tabs
+          active={tabIndex}
+          onChange={onTabChange}
+          tabs={['All', 'Individuals', 'Companies', 'KYC Due']}
+        />
         <Toolbar
           placeholder="Search name, phone, CNIC, NTN, case..."
+          searchValue={search}
+          onSearchChange={onSearchChange}
           filters={[
             { label: 'Client Type', options: ['Individual', 'Company', 'Government', 'Firm'] },
             { label: 'Practice Tag', options: ['Civil', 'Criminal', 'Family', 'Property', 'Corporate', 'Tax'] },
             { label: 'Status', options: ['Active', 'Review', 'KYC Due'] },
           ]}
+          filterValues={filters}
+          onFilterChange={onFilterChange}
           actions={<ViewToggle onChange={setViewMode} value={viewMode} />}
         />
         <div className="pipeline" aria-label="Client stages">
-          {['All', 'Active', 'KYC Due', 'Review', 'High Value', 'Archived'].map((stage) => <span key={stage}>{stage}</span>)}
+          {pipelineStages.map((stage) => (
+            <span
+              className={pipelineFilter === stage ? 'is-active' : ''}
+              key={stage}
+              onClick={() => onPipelineFilter(stage)}
+              role="button"
+              tabIndex={0}
+            >
+              {stage}
+            </span>
+          ))}
         </div>
+
+        <div className="toolbar-inline" style={{ marginBottom: '0.75rem' }}>
+          <label className="field search-field">
+            <span>Rows</span>
+            <select
+              aria-label="Rows per page"
+              className="select-field"
+              onChange={(event) => {
+                setPageSize(Number(event.target.value))
+                setPage(1)
+              }}
+              value={pageSize}
+            >
+              {pageLimits.map((value) => <option key={value} value={value}>{value}</option>)}
+            </select>
+          </label>
+          {loading && <span className="cases-pagination"><em>Loading clients...</em></span>}
+          {error ? <span role="status"><em>{error}</em></span> : null}
+        </div>
+
         {viewMode === 'list' ? (
           <div className="data-table clients-table" aria-label="Client list table">
             <div className="data-row data-head">
               <span>Client</span><span>Email</span><span>Phone</span><span>Cases</span><span>Balance</span><span>Last Activity</span><span>Status</span><span>Type</span><span>Action</span>
             </div>
-            {clients.map(([name, email, phone, cases, balance, activity, status, tag]) => (
-              <div className="data-row" key={email}>
-                <strong className="client-cell"><span className="avatar">{name.split(' ').map((p) => p[0]).join('').slice(0, 2)}</span>{name}<Badge>{tag}</Badge></strong>
-                <span>{email}</span>
-                <span>{phone}</span>
-                <span>{cases}</span>
-                <span>{balance}</span>
-                <span>{activity}</span>
-                <Badge tone={statusTone[status] || 'neutral'}>{status}</Badge>
-                <span>{tag}</span>
-                <ActionMenu items={['Open', 'Edit', 'Invoice', 'Archive']} />
-              </div>
-            ))}
+            {emptyState ? <div className="data-row data-empty-row"><span /><strong>No clients found</strong><span>Try adjusting search or filters.</span><span /><span /><span /><span /><span /></div> : clients.map(renderClientRow)}
           </div>
         ) : (
           <div className="client-grid-view" aria-label="Client grid">
-            {clients.map(([name, email, phone, cases, balance, activity, status, tag]) => (
-              <article className="client-grid-card" key={email}>
-                <div className="client-grid-card-head">
-                  <div className="client-grid-identity">
-                    <span className="avatar">{name.split(' ').map((p) => p[0]).join('').slice(0, 2)}</span>
-                    <div>
-                      <strong>{name}</strong>
-                      <span>{email}</span>
-                    </div>
-                  </div>
-                  <ActionMenu items={['Open', 'Edit', 'Invoice', 'Archive']} />
-                </div>
-                <div className="client-grid-card-meta">
-                  <span><b>Phone</b>{phone}</span>
-                  <span><b>Cases</b>{cases}</span>
-                  <span><b>Balance</b>{balance}</span>
-                  <span><b>Last Activity</b>{activity}</span>
-                  <span><b>Status</b><Badge tone={statusTone[status] || 'neutral'}>{status}</Badge></span>
-                  <span><b>Type</b><Badge>{tag}</Badge></span>
-                </div>
-              </article>
-            ))}
+            {emptyState ? <div className="data-row data-empty-row"><span /><strong>No clients found</strong><span>Try adjusting search or filters.</span><span /><span /><span /><span /></div> : clients.map(renderClientCard)}
           </div>
         )}
         <div className="cases-table-footer">
-          <span>Showing 1 to 8 of 214 clients</span>
+          <span>Showing {(clients.length ? ((page - 1) * pageSize + 1) : 0)} to {Math.min(page * pageSize, totalCount)} of {totalCount} clients</span>
           <div className="cases-pagination" aria-label="Client list pages">
-            <button aria-label="Previous page" type="button"><ArrowLeft aria-hidden="true" size={15} /></button>
-            <button className="is-active" type="button">1</button>
-            <button type="button">2</button>
-            <button type="button">3</button>
-            <button type="button">...</button>
-            <button type="button">27</button>
-            <button aria-label="Next page" type="button"><ArrowRight aria-hidden="true" size={15} /></button>
+            <button
+              aria-label="Previous page"
+              disabled={page <= 1 || loading}
+              onClick={() => setPage((current) => Math.max(1, current - 1))}
+              type="button"
+            >
+              <ArrowLeft aria-hidden="true" size={15} />
+            </button>
+            {Array.from({ length: Math.min(totalPages, 5) }, (_, index) => index + 1).map((pageNumber) => (
+              <button
+                className={pageNumber === page ? 'is-active' : ''}
+                key={pageNumber}
+                onClick={() => setPage(pageNumber)}
+                type="button"
+              >
+                {pageNumber}
+              </button>
+            ))}
+            {totalPages > 5 && <span>...</span>}
+            {totalPages > 5 && (
+              <button onClick={() => setPage(totalPages)} type="button">
+                {totalPages}
+              </button>
+            )}
+            <button
+              aria-label="Next page"
+              disabled={page >= totalPages || loading}
+              onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
+              type="button"
+            >
+              <ArrowRight aria-hidden="true" size={15} />
+            </button>
           </div>
         </div>
       </ContentCard>

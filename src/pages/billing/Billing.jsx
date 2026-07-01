@@ -1,35 +1,196 @@
-import { BadgeDollarSign, BellRing, CheckCheck, FilePlus2, ReceiptText, TrendingUp, WalletCards } from 'lucide-react'
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { ArrowLeft, ArrowRight, BadgeDollarSign, BellRing, CheckCheck, FilePlus2, ReceiptText, TrendingUp, WalletCards } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
 import { ActionMenu, Badge, Tabs, Toolbar, ViewToggle } from '../../components/UI'
-
-const invoices = [
-  ['LW-2026-042', 'Apex Textiles', 'Corporate Advisory', '20 May 2026', '04 Jun 2026', 'PKR 1,200,000', 'PKR 400,000', 'PKR 800,000', 'Partially Paid'],
-  ['LW-2026-043', 'Ahmed Khan', 'Khan v Federation', '22 May 2026', '06 Jun 2026', 'PKR 420,000', 'PKR 0', 'PKR 420,000', 'Unpaid'],
-  ['LW-2026-044', 'Rahman Family', 'Estate of Rahman', '24 May 2026', '08 Jun 2026', 'PKR 180,000', 'PKR 180,000', 'PKR 0', 'Paid'],
-  ['LW-2026-045', 'Naveed Ali', 'Employment Claim', 'Draft', 'Draft', 'PKR 95,000', 'PKR 0', 'PKR 95,000', 'Draft'],
-  ['LW-2026-046', 'State v Imran Ahmad', 'Bail Matter', '26 May 2026', '10 Jun 2026', 'PKR 150,000', 'PKR 50,000', 'PKR 100,000', 'Partially Paid'],
-  ['LW-2026-047', 'Zara Retail Pvt Ltd', 'Trademark Notice', '27 May 2026', '12 Jun 2026', 'PKR 260,000', 'PKR 0', 'PKR 260,000', 'Unpaid'],
-]
+import { fetchClients } from '../../services/clientService'
+import { downloadInvoice, fetchInvoicePreview, fetchInvoices, fetchInvoiceSummary } from '../../services/billingService'
 
 const statusTone = {
-  Paid: 'success',
+  Draft: 'info',
   Unpaid: 'danger',
   'Partially Paid': 'warning',
-  Draft: 'info',
+  Paid: 'success',
+  Overdue: 'warning',
 }
 
-const stats = [
-  ['Outstanding', 'PKR 8.1M', '31 unpaid invoices', '12%', 'blue', BadgeDollarSign],
-  ['Collected', 'PKR 3.4M', 'This month', '18%', 'teal', TrendingUp],
-  ['Overdue', '12', 'Need reminder', '7%', 'orange', BellRing],
-  ['Drafts', '7', 'Awaiting review', '5%', 'purple', ReceiptText],
-]
+const statusTabs = ['All', 'Unpaid', 'Paid', 'Drafts', 'Overdue']
+const defaultMonthFilters = (() => {
+  const now = new Date()
+  const months = []
+  for (let i = 0; i < 12; i++) {
+    const month = new Date(now.getFullYear(), now.getMonth() - i, 1)
+    months.push(month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }))
+  }
+  return months
+})()
+
+function parseToDateValue(value) {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '--' : date.toLocaleDateString('en-PK', { day: '2-digit', month: 'short', year: 'numeric' })
+}
+
+function moneyFormat(value) {
+  const num = Number(value || 0)
+  if (Number.isNaN(num)) return 'PKR 0'
+  return `PKR ${new Intl.NumberFormat('en-PK').format(num)}`
+}
+
+function tabFilterValue(tab) {
+  if (tab === 'Drafts') return 'Draft'
+  return tab
+}
 
 function Billing() {
+  const navigate = useNavigate()
   const [viewMode, setViewMode] = useState('list')
+  const [invoices, setInvoices] = useState([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [search, setSearch] = useState('')
+  const [filters, setFilters] = useState({})
+  const [tabIndex, setTabIndex] = useState(0)
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(8)
+  const [totalPages, setTotalPages] = useState(1)
+  const [totalCount, setTotalCount] = useState(0)
+  const [clients, setClients] = useState([])
+  const [stats, setStats] = useState([
+    ['Outstanding', 'PKR 0', '0 unpaid invoices', '12%', 'blue', BadgeDollarSign],
+    ['Collected', 'PKR 0', 'This month', '18%', 'teal', TrendingUp],
+    ['Overdue', '0', 'Need reminder', '7%', 'orange', BellRing],
+    ['Drafts', '0', 'Awaiting review', '5%', 'purple', ReceiptText],
+  ])
+  const [preview, setPreview] = useState(null)
+  const [actionLoading, setActionLoading] = useState('')
+
+  const clientFilterOptions = useMemo(() => ['All clients', ...clients.map((client) => client.name)], [clients])
+  const monthOptions = useMemo(() => ['All', ...defaultMonthFilters], [])
+
+  const activeTab = statusTabs[tabIndex] || 'All'
+  const selectedClient = filters.Client || ''
+  const selectedMonth = filters.Month || ''
+  const payload = useMemo(() => ({
+    search,
+    tab: activeTab === 'All' ? '' : activeTab.toLowerCase(),
+    status: tabFilterValue(activeTab),
+    client: selectedClient && selectedClient !== 'All clients' ? clients.find((client) => client.name === selectedClient)?.id || '' : '',
+    month: selectedMonth && selectedMonth !== 'All' ? selectedMonth : '',
+    page,
+    page_size: pageSize,
+  }), [search, activeTab, selectedClient, clients, selectedMonth, page, pageSize])
+
+  const loadClients = async () => {
+    try {
+      const response = await fetchClients({ page_size: 1000 })
+      setClients(response.items || [])
+    } catch {
+      // keep client filters disabled on failure
+    }
+  }
+
+  const loadSummary = async () => {
+    try {
+      const summary = await fetchInvoiceSummary()
+      setStats([
+        ['Outstanding', moneyFormat(summary.total_unpaid_amount), 'Unpaid', '12%', 'blue', BadgeDollarSign],
+        ['Collected', moneyFormat(summary.monthly_revenue), 'This month', '18%', 'teal', TrendingUp],
+        ['Overdue', String(summary.invoices_needing_reminder || 0), 'Need reminder', '7%', 'orange', BellRing],
+        ['Drafts', String(summary.drafts_awaiting_review || 0), 'Awaiting review', '5%', 'purple', ReceiptText],
+      ])
+    } catch {
+      // keep dashboard defaults
+    }
+  }
+
+  const loadInvoices = async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const response = await fetchInvoices(payload)
+      setInvoices(response.items || [])
+      setTotalCount(response.count || 0)
+      setTotalPages(Math.max(1, response.total_pages || 1))
+    } catch (errorValue) {
+      setError(errorValue.message || 'Unable to load invoices.')
+      setInvoices([])
+      setTotalCount(0)
+      setTotalPages(1)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadClients()
+  }, [])
+
+  useEffect(() => {
+    loadSummary()
+  }, [])
+
+  useEffect(() => {
+    loadInvoices()
+  }, [payload])
+
+  const onFilterChange = (label, value) => {
+    setFilters((current) => ({ ...current, [label]: value }))
+    setPage(1)
+  }
+
+  const onSearchChange = (value) => {
+    setSearch(value)
+    setPage(1)
+  }
+
+  const onTabChange = (index) => {
+    setTabIndex(index)
+    setPage(1)
+  }
+
+  const handleAction = async (item, invoice) => {
+    if (item === 'Edit') {
+      navigate(`/billing/new?invoiceId=${invoice.id}`)
+      return
+    }
+
+    if (item === 'Record Payment') {
+      navigate(`/billing/payment?invoiceId=${invoice.id}`)
+      return
+    }
+
+    if (item === 'Send Reminder') {
+      navigate(`/billing/reminder?invoiceId=${invoice.id}`)
+      return
+    }
+
+    if (item === 'Download') {
+      setActionLoading(invoice.id)
+      try {
+        await downloadInvoice(invoice.id, `${invoice.invoice_number || 'invoice'}.txt`)
+      } catch (errorValue) {
+        window.alert(errorValue.message || 'Unable to download invoice.')
+      } finally {
+        setActionLoading('')
+      }
+      return
+    }
+
+    if (item === 'Preview') {
+      setActionLoading(invoice.id)
+      try {
+        const data = await fetchInvoicePreview(invoice.id)
+        setPreview(data)
+      } catch (errorValue) {
+        window.alert(errorValue.message || 'Unable to load invoice preview.')
+      } finally {
+        setActionLoading('')
+      }
+    }
+  }
+
+  const isEmpty = !loading && !invoices.length
 
   return (
     <section className="billing-page" aria-label="Billing and Invoices workspace">
@@ -64,43 +225,148 @@ function Billing() {
       </section>
 
       <ContentCard title="Invoice List" description="Search and manage invoices.">
-        <Tabs tabs={['All', 'Unpaid', 'Paid', 'Drafts', 'Overdue']} />
+        <Tabs onChange={onTabChange} tabs={statusTabs} />
         <Toolbar
           placeholder="Search invoice, client, case, amount..."
+          searchValue={search}
+          onSearchChange={onSearchChange}
           filters={[
-            { label: 'Status', options: ['Paid', 'Unpaid', 'Partially Paid', 'Draft'] },
-            { label: 'Client', options: ['Apex Textiles', 'Ahmed Khan', 'Rahman Family'] },
-            { label: 'Month', options: ['May 2026', 'June 2026', 'July 2026'] },
+            { label: 'Client', options: clientFilterOptions },
+            { label: 'Month', options: monthOptions },
           ]}
+          filterValues={filters}
+          onFilterChange={onFilterChange}
           actions={<ViewToggle onChange={setViewMode} value={viewMode} />}
         />
+        <div className="toolbar-inline" style={{ marginBottom: '0.75rem' }}>
+          <label className="field search-field">
+            <span>Rows</span>
+            <select
+              aria-label="Rows per page"
+              className="select-field"
+              onChange={(event) => {
+                setPageSize(Number(event.target.value))
+                setPage(1)
+              }}
+              value={pageSize}
+            >
+              {[8, 12, 24].map((value) => <option key={value} value={value}>{value}</option>)}
+            </select>
+          </label>
+          {loading && <span className="cases-pagination"><em>Loading invoices...</em></span>}
+          {error && <span role="status"><em>{error}</em></span>}
+        </div>
         {viewMode === 'list' ? (
           <div className="data-table invoice-table" aria-label="Invoice list table">
             <div className="data-row data-head">
               <span>Invoice</span><span>Client</span><span>Case</span><span>Date</span><span>Due</span><span>Total</span><span>Paid</span><span>Balance</span><span>Status</span><span>Action</span>
             </div>
-            {invoices.map(([number, client, matter, date, due, total, paid, amountDue, status]) => (
-              <div className="data-row" key={number}>
-                <strong>{number}</strong><span>{client}</span><span>{matter}</span><span>{date}</span><span>{due}</span><span>{total}</span><span>{paid}</span><span>{amountDue}</span>
-                <Badge tone={statusTone[status]}>{status}</Badge>
-                <ActionMenu items={['Preview', 'Edit', 'Record Payment', 'Send Reminder', 'Download']} />
+            {isEmpty ? (
+              <div className="data-row data-empty-row">
+                <span /><strong>No invoices found</strong><span>Try adjusting search or filters.</span><span /><span /><span /><span /><span /><span /><span />
+              </div>
+            ) : invoices.map((invoice) => (
+              <div className="data-row" key={invoice.id}>
+                <strong>{invoice.invoice_number || '--'}</strong>
+                <span>{invoice.client_name || invoice.client || '--'}</span>
+                <span>{invoice.case_reference || '--'}</span>
+                <span>{parseToDateValue(invoice.invoice_date)}</span>
+                <span>{parseToDateValue(invoice.due_date)}</span>
+                <span>{moneyFormat(invoice.total_amount)}</span>
+                <span>{moneyFormat(invoice.paid_amount)}</span>
+                <span>{moneyFormat(invoice.balance_amount)}</span>
+                <Badge tone={statusTone[invoice.status] || 'neutral'}>{invoice.status || 'Draft'}</Badge>
+                <ActionMenu
+                  items={['Preview', 'Edit', 'Record Payment', 'Send Reminder', 'Download']}
+                  onAction={(action) => handleAction(action, invoice)}
+                />
               </div>
             ))}
           </div>
         ) : (
           <div className="module-grid-view" aria-label="Invoice grid">
-            {invoices.map(([number, client, matter, date, due, total, paid, amountDue, status]) => (
-              <article className="module-grid-card" key={number}>
-                <div className="module-grid-card-head"><strong>{number}</strong><ActionMenu items={['Preview', 'Edit', 'Record Payment', 'Send Reminder', 'Download']} /></div>
+            {isEmpty ? (
+              <div className="data-row data-empty-row">
+                <span /><strong>No invoices found</strong><span>Try adjusting search or filters.</span><span /><span /><span /><span />
+              </div>
+            ) : invoices.map((invoice) => (
+              <article className="module-grid-card" key={invoice.id}>
+                <div className="module-grid-card-head"><strong>{invoice.invoice_number || '--'}</strong><ActionMenu items={['Preview', 'Edit', 'Record Payment', 'Send Reminder', 'Download']} onAction={(action) => handleAction(action, invoice)} /></div>
                 <div className="module-grid-card-meta">
-                  <span><b>Client</b>{client}</span><span><b>Case</b>{matter}</span><span><b>Date</b>{date}</span><span><b>Due</b>{due}</span>
-                  <span><b>Total</b>{total}</span><span><b>Paid</b>{paid}</span><span><b>Balance</b>{amountDue}</span><span><b>Status</b><Badge tone={statusTone[status]}>{status}</Badge></span>
+                  <span><b>Client</b>{invoice.client_name || invoice.client || '--'}</span><span><b>Case</b>{invoice.case_reference || '--'}</span><span><b>Date</b>{parseToDateValue(invoice.invoice_date)}</span><span><b>Due</b>{parseToDateValue(invoice.due_date)}</span>
+                  <span><b>Total</b>{moneyFormat(invoice.total_amount)}</span><span><b>Paid</b>{moneyFormat(invoice.paid_amount)}</span><span><b>Balance</b>{moneyFormat(invoice.balance_amount)}</span><span><b>Status</b><Badge tone={statusTone[invoice.status] || 'neutral'}>{invoice.status || 'Draft'}</Badge></span>
                 </div>
+                <ActionMenu
+                  items={['Preview', 'Edit', 'Record Payment', 'Send Reminder', 'Download']}
+                  onAction={(action) => handleAction(action, invoice)}
+                />
               </article>
             ))}
           </div>
         )}
+        <div className="cases-table-footer">
+          <span>Showing {(invoices.length ? ((page - 1) * pageSize + 1) : 0)} to {Math.min(page * pageSize, totalCount)} of {totalCount} invoices</span>
+          <div className="cases-pagination" aria-label="Invoice list pages">
+            <button
+              aria-label="Previous page"
+              disabled={page <= 1 || loading}
+              onClick={() => setPage((current) => Math.max(1, current - 1))}
+              type="button"
+            >
+              <ArrowLeft aria-hidden="true" size={15} />
+            </button>
+            {Array.from({ length: Math.min(totalPages, 5) }, (_, index) => index + 1).map((pageNumber) => (
+              <button
+                className={pageNumber === page ? 'is-active' : ''}
+                key={pageNumber}
+                onClick={() => setPage(pageNumber)}
+                type="button"
+              >
+                {pageNumber}
+              </button>
+            ))}
+            {totalPages > 5 && <span>...</span>}
+            {totalPages > 5 && (
+              <button onClick={() => setPage(totalPages)} type="button">
+                {totalPages}
+              </button>
+            )}
+            <button
+              aria-label="Next page"
+              disabled={page >= totalPages || loading}
+              onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
+              type="button"
+            >
+              <ArrowRight aria-hidden="true" size={15} />
+            </button>
+          </div>
+        </div>
       </ContentCard>
+      {actionLoading && <p className="action-toast" role="status">Working...</p>}
+      {preview && (
+        <div className="action-modal-backdrop" role="presentation">
+          <section className="action-modal" aria-label="Invoice preview" aria-modal="true" role="dialog">
+            <div className="action-modal-heading">
+              <div>
+                <strong>Invoice Preview</strong>
+                <p>{preview.invoice_number} - {preview.client_name}</p>
+              </div>
+            </div>
+            <div className="action-modal-body">
+              <p><strong>Case</strong> {preview.case_reference || '--'}</p>
+              <p><strong>Date</strong> {parseToDateValue(preview.invoice_date)}</p>
+              <p><strong>Due</strong> {parseToDateValue(preview.due_date)}</p>
+              <p><strong>Total</strong> {moneyFormat(preview.total_amount)}</p>
+              <p><strong>Paid</strong> {moneyFormat(preview.paid_amount)}</p>
+              <p><strong>Balance</strong> {moneyFormat(preview.balance_amount)}</p>
+              <p><strong>Status</strong> {preview.status}</p>
+            </div>
+            <div className="action-modal-actions">
+              <button className="secondary-button local-action-flow" onClick={() => setPreview(null)} type="button">Close</button>
+            </div>
+          </section>
+        </div>
+      )}
 
     </section>
   )

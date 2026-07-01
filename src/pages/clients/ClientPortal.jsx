@@ -1,73 +1,97 @@
 import { BadgeDollarSign, CheckCircle2, FileUp, Loader2, MessageSquareText, ShieldAlert, UsersRound } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
 import StatCard from '../../components/StatCard'
 import { ActionMenu, Badge, Tabs, Toolbar } from '../../components/UI'
-
-const initialPortalUsers = [
-  { id: 1, client: 'Ahmed Khan', matter: 'Khan v Federation', access: 'Documents, invoices, updates', security: '2FA Enabled', status: 'Active', category: 'Access' },
-  { id: 2, client: 'Apex Textiles', matter: 'Corporate Advisory', access: 'Documents, ledger, messages', security: 'Invite Sent', status: 'Pending', category: 'Documents' },
-  { id: 3, client: 'Rahman Family', matter: 'Estate of Rahman', access: 'Updates only', security: '2FA Enabled', status: 'Active', category: 'Messages' },
-  { id: 4, client: 'Malik Builders', matter: 'Payment Recovery', access: 'Invoices, payments, ledger', security: '2FA Enabled', status: 'Active', category: 'Payments' },
-  { id: 5, client: 'Zainab Foods', matter: 'Employment Advisory', access: 'Approvals and documents', security: '2FA Required', status: 'Suspended', category: 'Approvals' },
-]
+import { fetchPortalClients } from '../../services/clientService'
 
 const portalTabs = ['Access', 'Documents', 'Invoices', 'Payments', 'Messages', 'Approvals']
 
 function ClientPortal() {
-  const [portalUsers, setPortalUsers] = useState(initialPortalUsers)
+  const [portalUsers, setPortalUsers] = useState([])
   const [activeTab, setActiveTab] = useState(0)
   const [query, setQuery] = useState('')
   const [filters, setFilters] = useState({})
-  const [pendingAction, setPendingAction] = useState(null)
   const [isLoading, setIsLoading] = useState(false)
-  const [toast, setToast] = useState('')
+  const [error, setError] = useState('')
 
-  const filteredUsers = useMemo(() => {
-    const normalizedQuery = query.trim().toLowerCase()
-    const activeTabName = portalTabs[activeTab]
-    const statusFilter = filters.Status
+  useEffect(() => {
+    let active = true
+    const loadPortalClients = async () => {
+      setIsLoading(true)
+      setError('')
+      const tabName = portalTabs[activeTab]
+      try {
+        const response = await fetchPortalClients({
+          tab: tabName === 'Access' ? 'Access' : tabName,
+          status: filters.Status || '',
+          search: query,
+          page_size: 100,
+        })
 
-    return portalUsers.filter((user) => {
-      const matchesTab = activeTabName === 'Access' || user.category === activeTabName || user.access.toLowerCase().includes(activeTabName.toLowerCase())
-      const matchesStatus = !statusFilter || user.status === statusFilter
-      const matchesQuery = !normalizedQuery || [user.client, user.matter, user.access, user.security, user.status].some((value) => value.toLowerCase().includes(normalizedQuery))
+        if (active) {
+          setPortalUsers(response.items || [])
+        }
+      } catch (errorValue) {
+        if (active) setError(errorValue.message || 'Unable to load portal users.')
+      } finally {
+        if (active) setIsLoading(false)
+      }
+    }
 
-      return matchesTab && matchesStatus && matchesQuery
-    })
-  }, [activeTab, filters.Status, portalUsers, query])
+    loadPortalClients()
+    return () => {
+      active = false
+    }
+  }, [activeTab, filters.Status, query])
 
-  const handleAction = (label, user) => {
-    setPendingAction({ label, user })
-  }
+  const itemLabel = useMemo(() => {
+    const filteredUsers = portalUsers
+      .filter((user) => {
+        const matchesStatus = !filters.Status || user.portal_status === filters.Status
+        const searchValue = query.trim().toLowerCase()
+        const matchesSearch = !searchValue || [
+          user.name,
+          user.primary_case,
+          user.portal_access_display,
+          user.security_status,
+          user.portal_status,
+        ].some((value) => value?.toLowerCase().includes(searchValue))
 
-  const confirmAction = () => {
-    if (!pendingAction) return
+        return matchesStatus && matchesSearch
+      })
 
-    setIsLoading(true)
-    window.setTimeout(() => {
-      const { label, user } = pendingAction
-      const nextStatus =
-        label === 'Suspend Access' ? 'Suspended' :
-          label === 'Send Invite' ? 'Pending' :
-            label === 'Reset 2FA' ? 'Pending' :
-              user.status
-      const nextSecurity =
-        label === 'Reset 2FA' ? '2FA Reset Sent' :
-          label === 'Send Invite' ? 'Invite Sent' :
-            user.security
+    const total = filteredUsers.length
+    const active = filteredUsers.filter((item) => item.portal_status === 'Active').length
+    const pending = filteredUsers.filter((item) => item.portal_status === 'Pending').length
+    const suspended = filteredUsers.filter((item) => item.portal_status === 'Suspended').length
 
-      setPortalUsers((users) => users.map((item) => (
-        item.id === user.id ? { ...item, status: nextStatus, security: nextSecurity } : item
-      )))
-      setToast(`${label} completed for ${user.client}.`)
-      window.localStorage.setItem('legal-world-client-portal-audit', JSON.stringify({ label, client: user.client, at: new Date().toISOString() }))
-      setIsLoading(false)
-      setPendingAction(null)
-      window.setTimeout(() => setToast(''), 2800)
-    }, 650)
+    return {
+      total,
+      active,
+      pending,
+      suspended,
+      display: filteredUsers,
+    }
+  }, [portalUsers, query, filters.Status])
+
+  const getActionRoute = (mode, id) => {
+    switch (mode) {
+      case 'Open Portal View':
+        return `/client-portal/view?clientId=${id}`
+      case 'Edit Access':
+        return `/client-portal/access?clientId=${id}`
+      case 'Send Invite':
+        return `/client-portal/invite?clientId=${id}`
+      case 'Reset 2FA':
+        return `/client-portal/reset-2fa?clientId=${id}`
+      case 'Suspend Access':
+        return `/client-portal/suspend?clientId=${id}`
+      default:
+        return '/client-portal'
+    }
   }
 
   return (
@@ -81,7 +105,7 @@ function ClientPortal() {
         action={<Link className="primary-button" to="/client-portal/invite"><UsersRound size={17} />Invite client</Link>}
       />
       <section className="stats-grid">
-        <StatCard label="Portal Users" value="76" detail="Active client accounts" icon={UsersRound} />
+        <StatCard label="Portal Users" value={itemLabel.total} detail="Active client accounts" icon={UsersRound} />
         <StatCard label="Documents Uploaded" value="214" detail="Last 30 days" icon={FileUp} />
         <StatCard label="Invoices Viewed" value="39" detail="Client-side tracking" icon={BadgeDollarSign} />
         <StatCard label="Secure Messages" value="182" detail="Matter-linked threads" icon={MessageSquareText} />
@@ -98,19 +122,42 @@ function ClientPortal() {
           searchValue={query}
           actions={<button className="secondary-button" onClick={() => { setQuery(''); setFilters({}); setActiveTab(0) }} type="button">Reset</button>}
         />
+
+        {error ? <p role="status" style={{ margin: '0 0 .7rem' }}>{error}</p> : null}
+
         <div className="data-table portal-table">
           <div className="data-row data-head"><span>Client</span><span>Case</span><span>Access</span><span>Security</span><span>Status</span><span>Action</span></div>
-          {filteredUsers.map(({ id, client, matter, access, security, status }) => (
-            <div className="data-row" key={id}>
-              <strong>{client}</strong><span>{matter}</span><span>{access}</span><span>{security}</span>
-              <Badge tone={status === 'Active' ? 'success' : 'warning'}>{status}</Badge>
+          {isLoading ? (
+            <div className="data-row data-empty-row">
+              <span><Loader2 size={15} /></span>
+              <strong>Loading portal users...</strong>
+              <span>Fetching client access list</span>
+              <span />
+              <span />
+              <span />
+            </div>
+          ) : null}
+
+          {!isLoading && itemLabel.display.map((client) => (
+            <div className="data-row" key={client.id}>
+              <strong>{client.name}</strong>
+              <span>{client.primary_case || '—'}</span>
+              <span>{client.portal_access_display || 'No access configured'}</span>
+              <span>{client.security_status || '2FA Enabled'}</span>
+              <Badge tone={client.portal_status === 'Active' ? 'success' : client.portal_status === 'Pending' ? 'warning' : 'danger'}>{client.portal_status || 'Pending'}</Badge>
               <ActionMenu
+                itemRoutes={{
+                  'Open Portal View': getActionRoute('Open Portal View', client.id),
+                  'Edit Access': getActionRoute('Edit Access', client.id),
+                  'Send Invite': getActionRoute('Send Invite', client.id),
+                  'Reset 2FA': getActionRoute('Reset 2FA', client.id),
+                  'Suspend Access': getActionRoute('Suspend Access', client.id),
+                }}
                 items={['Open Portal View', 'Edit Access', 'Send Invite', 'Reset 2FA', 'Suspend Access']}
-                onAction={(label) => handleAction(label, { id, client, matter, access, security, status })}
               />
             </div>
           ))}
-          {!filteredUsers.length && (
+          {!isLoading && !itemLabel.display.length && (
             <div className="data-row data-empty-row">
               <span />
               <strong>No portal users found</strong>
@@ -123,26 +170,11 @@ function ClientPortal() {
         </div>
       </ContentCard>
 
-      {pendingAction && (
-        <div className="action-modal-backdrop" role="presentation">
-          <section className="action-modal" aria-label="Client portal action" aria-modal="true" role="dialog">
-            <div className="action-modal-heading">
-              <span className={`action-modal-icon ${isLoading ? 'is-loading' : ''}`}>{isLoading ? <Loader2 size={21} /> : <ShieldAlert size={21} />}</span>
-              <div>
-                <strong>{isLoading ? 'Processing Action' : pendingAction.label}</strong>
-                <p>{isLoading ? 'Updating client portal access.' : `Apply this action to ${pendingAction.user.client}?`}</p>
-              </div>
-            </div>
-            {!isLoading && (
-              <div className="action-modal-actions">
-                <button className="secondary-button" onClick={() => setPendingAction(null)} type="button">Cancel</button>
-                <button className="primary-button" onClick={confirmAction} type="button">Confirm</button>
-              </div>
-            )}
-          </section>
+      {itemLabel.total > 0 && (
+        <div className="client-portal-stats">
+          <small>Status: {itemLabel.active} active, {itemLabel.pending} pending, {itemLabel.suspended} suspended</small>
         </div>
       )}
-      {toast && <div className="action-toast" role="status"><CheckCircle2 size={16} />{toast}</div>}
     </>
   )
 }

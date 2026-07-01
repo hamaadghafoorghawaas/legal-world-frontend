@@ -13,9 +13,11 @@ import {
   Send,
   Trash2,
 } from 'lucide-react'
-import { useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
+import { fetchClients } from '../../services/clientService'
+import { createInvoice, fetchInvoice, updateInvoice } from '../../services/billingService'
 
 const sections = [
   ['invoice-details', 'Invoice Details', FilePlus2, 'In progress'],
@@ -24,6 +26,33 @@ const sections = [
   ['invoice-payment', 'Payment Instructions', Send, 'Not started'],
   ['invoice-preview', 'Preview', ReceiptText, 'Not started'],
 ]
+
+const initialValues = {
+  client: '',
+  caseReference: '',
+  invoiceDate: '',
+  dueDate: '',
+  feeType: 'Fixed fee',
+  currency: 'PKR',
+  items: [{ id: 1, description: '', amount: '', quantity: '1' }],
+  discountAmount: '',
+  taxRate: '0',
+  notes: '',
+  terms: '',
+  paymentMethod: 'Bank transfer',
+  accountIban: '',
+  instructions: '',
+  amountPaid: '',
+  status: 'Draft',
+}
+
+const statusTone = {
+  Draft: 'success',
+  Unpaid: 'danger',
+  'Partially Paid': 'warning',
+  Paid: 'success',
+  Overdue: 'warning',
+}
 
 function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, children }) {
   return (
@@ -37,65 +66,290 @@ function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, c
   )
 }
 
+function toTwoDecimal(value) {
+  const num = Number(value)
+  if (Number.isNaN(num)) return 0
+  return Number(num.toFixed(2))
+}
+
+function moneyFormat(value, currency = 'PKR') {
+  const num = Number(value || 0)
+  if (Number.isNaN(num)) return `${currency} 0`
+  return `${currency} ${new Intl.NumberFormat('en-PK').format(num)}`
+}
+
+function normalizePayload(values) {
+  const parsedItems = (values.items || []).map((item) => ({
+    description: item.description || 'Service',
+    quantity: toTwoDecimal(item.quantity || 1),
+    amount: toTwoDecimal(item.amount || 0),
+  }))
+  const subtotal = parsedItems.reduce((acc, item) => acc + (item.quantity || 0) * (item.amount || 0), 0)
+  const discountAmount = toTwoDecimal(values.discountAmount)
+  const taxRate = toTwoDecimal(values.taxRate)
+  const taxAmount = ((subtotal - discountAmount) * taxRate) / 100
+  const totalAmount = Math.max(subtotal - discountAmount + taxAmount, 0)
+
+  return {
+    client: Number(values.client),
+    case_reference: values.caseReference,
+    invoice_date: values.invoiceDate,
+    due_date: values.dueDate,
+    currency: values.currency || 'PKR',
+    subtotal,
+    discount_amount: discountAmount,
+    tax_rate: taxRate,
+    tax_amount: toTwoDecimal(taxAmount),
+    total_amount: toTwoDecimal(totalAmount),
+    paid_amount: toTwoDecimal(values.amountPaid),
+    status: values.status || 'Draft',
+    notes: values.notes,
+    terms: [
+      values.paymentMethod ? `Payment method: ${values.paymentMethod}` : '',
+      values.accountIban ? `Account/IBAN: ${values.accountIban}` : '',
+      values.instructions ? `Instructions: ${values.instructions}` : '',
+      values.terms,
+    ].filter(Boolean).join('\n'),
+    items: parsedItems,
+  }
+}
+
+function mapInvoiceToValues(data) {
+  const items = Array.isArray(data.items) && data.items.length > 0
+    ? data.items.map((item) => ({
+      id: item.id,
+      description: item.description || '',
+      amount: item.unit_price || item.amount || '',
+      quantity: String(item.quantity || 1),
+    }))
+    : [{ id: Date.now(), description: '', amount: '', quantity: '1' }]
+
+  return {
+    client: data.client ? String(data.client) : '',
+    caseReference: data.case_reference || '',
+    invoiceDate: data.invoice_date || '',
+    dueDate: data.due_date || '',
+    feeType: 'Fixed fee',
+    currency: data.currency || 'PKR',
+    items,
+    discountAmount: String(data.discount_amount || ''),
+    taxRate: String(data.tax_rate || '0'),
+    notes: data.notes || '',
+    terms: data.terms || '',
+    paymentMethod: 'Bank transfer',
+    accountIban: '',
+    instructions: '',
+    amountPaid: String(data.paid_amount || ''),
+    status: data.status || 'Draft',
+  }
+}
+
+function parseTermFromText(terms = '') {
+  if (!terms) return { paymentMethod: 'Bank transfer', accountIban: '', instructions: '' }
+  const lines = String(terms || '').split('\n').map((line) => line.trim()).filter(Boolean)
+  let paymentMethod = 'Bank transfer'
+  let accountIban = ''
+  let instructions = ''
+  const remaining = []
+
+  lines.forEach((line) => {
+    if (/^payment method:/i.test(line)) {
+      paymentMethod = line.replace(/^payment method:/i, '').trim() || paymentMethod
+    } else if (/^account|^iban:/i.test(line)) {
+      accountIban = line.replace(/^(account|iban):/i, '').trim()
+    } else if (/^instructions:/i.test(line)) {
+      instructions = line.replace(/^instructions:/i, '').trim()
+    } else {
+      remaining.push(line)
+    }
+  })
+
+  return {
+    paymentMethod,
+    accountIban,
+    instructions,
+    terms: remaining.join('\n'),
+  }
+}
+
 function CreateInvoice() {
-  const formRef = useRef(null)
+  const [searchParams] = useSearchParams()
   const navigate = useNavigate()
-  const [openSection, setOpenSection] = useState('invoice-details')
+  const formRef = useRef(null)
+
+  const invoiceId = searchParams.get('invoiceId')
+  const readonly = searchParams.get('readonly') === '1'
+  const isEdit = Boolean(invoiceId)
+
+  const [clients, setClients] = useState([])
   const [flow, setFlow] = useState('idle')
+  const [openSection, setOpenSection] = useState('invoice-details')
   const [leaveTarget, setLeaveTarget] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [loadingInvoice, setLoadingInvoice] = useState(false)
+  const [error, setError] = useState('')
+  const [clientsError, setClientsError] = useState('')
+  const [initialValuesState, setInitialValuesState] = useState(initialValues)
+  const [formData, setFormData] = useState(initialValues)
+
+  const title = isEdit ? (readonly ? 'Invoice Profile' : 'Edit Invoice') : 'Create New Invoice'
+  const totals = useMemo(() => {
+    const subtotal = formData.items.reduce((acc, item) => acc + toTwoDecimal(item.quantity || 0) * toTwoDecimal(item.amount || 0), 0)
+    const discountAmount = toTwoDecimal(formData.discountAmount)
+    const taxRate = toTwoDecimal(formData.taxRate)
+    const taxAmount = ((subtotal - discountAmount) * taxRate) / 100
+    const totalAmount = Math.max(subtotal - discountAmount + taxAmount, 0)
+    return { subtotal, discountAmount, taxAmount, totalAmount }
+  }, [formData.items, formData.discountAmount, formData.taxRate])
+
+  const hasUnsavedChanges = useMemo(() => JSON.stringify(formData) !== JSON.stringify(initialValuesState), [formData, initialValuesState])
+
+  useEffect(() => {
+    let active = true
+    const loadClients = async () => {
+      setClientsError('')
+      try {
+        const response = await fetchClients({ page_size: 1000 })
+        if (!active) return
+        setClients(response.items || [])
+      } catch (errorValue) {
+        if (!active) return
+        setClientsError(errorValue.message || 'Unable to load clients.')
+      }
+    }
+
+    loadClients()
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    if (!isEdit) return
+
+    const loadInvoice = async () => {
+      setLoadingInvoice(true)
+      setError('')
+      try {
+        const data = await fetchInvoice(invoiceId)
+        if (!active) return
+        const next = mapInvoiceToValues(data)
+        const parsedTerms = parseTermFromText(next.terms)
+        setFormData({ ...next, ...parsedTerms })
+        setInitialValuesState({ ...next, ...parsedTerms })
+        setOpenSection('invoice-details')
+      } catch (errorValue) {
+        if (!active) return
+        setError(errorValue.message || 'Unable to load invoice details.')
+      } finally {
+        if (active) setLoadingInvoice(false)
+      }
+    }
+
+    loadInvoice()
+    return () => {
+      active = false
+    }
+  }, [invoiceId, isEdit])
+
+  const setField = (field, value) => {
+    setFormData((current) => ({ ...current, [field]: value }))
+  }
+
+  const updateItem = (id, field, value) => {
+    setFormData((current) => ({
+      ...current,
+      items: current.items.map((item) => (item.id === id ? { ...item, [field]: value } : item)),
+    }))
+  }
+
+  const addItem = () => {
+    setFormData((current) => ({
+      ...current,
+      items: [...current.items, { id: Date.now(), description: '', amount: '', quantity: '1' }],
+    }))
+  }
+
+  const removeItem = (id) => {
+    setFormData((current) => ({
+      ...current,
+      items: current.items.filter((item) => item.id !== id),
+    }))
+  }
 
   const toggleSection = (section) => setOpenSection((current) => (current === section ? '' : section))
   const jumpToSection = (section) => {
     setOpenSection(section)
     window.requestAnimationFrame(() => document.getElementById(section)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
   }
-  const scrollToFirstError = () => formRef.current?.querySelector(':invalid')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+
+  const scrollToFirstError = () => {
+    formRef.current?.querySelector(':invalid')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }
+
+  const requestLeave = (event, target) => {
+    if (readonly || !hasUnsavedChanges) return
+    event.preventDefault()
+    setLeaveTarget(target)
+    setFlow('leave')
+  }
+
   const handleSubmit = (event) => {
     event.preventDefault()
     if (!formRef.current?.reportValidity()) {
       scrollToFirstError()
       return
     }
+
+    if (hasUnsavedChanges === false && isEdit) {
+      setFlow('success')
+      return
+    }
+
     setFlow('confirm')
   }
-  const handleConfirm = () => {
+
+  const saveInvoice = async () => {
     setFlow('saving')
-    window.setTimeout(() => setFlow('success'), 750)
+    setError('')
+    try {
+      const payload = normalizePayload(formData)
+      if (isEdit && invoiceId) {
+        await updateInvoice(invoiceId, payload)
+      } else {
+        await createInvoice(payload)
+      }
+      setFlow('success')
+      return true
+    } catch (errorValue) {
+      setFlow('idle')
+      setError(errorValue.message || 'Unable to save invoice.')
+      return false
+    }
   }
-  const hasUnsavedChanges = () => {
-    const form = formRef.current
-    if (!form) return false
-    return Array.from(form.elements).some((field) => {
-      if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement)) return false
-      return field.value !== field.defaultValue
-    })
+
+  const saveAndLeave = async () => {
+    const ok = await saveInvoice()
+    if (ok) {
+      navigate(leaveTarget ?? '/billing')
+    }
   }
-  const requestLeave = (event, target) => {
-    if (!hasUnsavedChanges()) return
-    event.preventDefault()
-    setLeaveTarget(target)
-    setFlow('leave')
-  }
-  const saveAndLeave = () => {
-    setFlow('saving')
-    window.setTimeout(() => navigate(leaveTarget ?? '/billing'), 650)
-  }
-  const leaveWithoutSaving = () => navigate(leaveTarget ?? '/billing')
 
   return (
-    <section className="add-case-page add-case-page--clean add-case-entry-page add-case-reference-page invoice-form-page" aria-label="Create invoice workspace">
+    <section className="add-case-page add-case-page--clean add-case-entry-page add-case-reference-page invoice-form-page" aria-label="Create or edit invoice workspace">
       <header className="add-case-header">
         <div>
           <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, '/billing')} to="/billing"><ArrowLeft size={14} />Back to Billing</Link>
-          <h1>Create New Invoice</h1>
-          <p>Client, case, services, tax, payment notes, and final invoice in one place.</p>
+          <h1>{title}</h1>
+          <p>Create invoices, add service line items, and share professional billing details with clients.</p>
         </div>
         <div className="add-case-header-actions">
           <WatchGuide moduleKey="CreateInvoice" />
         </div>
       </header>
 
-      <nav className="add-case-progress invoice-form-progress" aria-label="Create invoice progress">
+      <nav className="add-case-progress invoice-small-progress" aria-label="Invoice progress">
         {sections.map(([id, title, , status], index) => (
           <button className={openSection === id ? 'is-active' : ''} key={id} onClick={() => jumpToSection(id)} type="button">
             <span>{status === 'Completed' ? <CheckCircle2 size={14} /> : index + 1}</span>
@@ -106,58 +360,109 @@ function CreateInvoice() {
       </nav>
 
       <section className="case-create-shell">
-        <form aria-label="Create invoice form" className="case-create-form client-short-form" id="create-invoice-form" ref={formRef} onSubmit={handleSubmit}>
-          {sections.map(([id, title, Icon, status], index) => (
-            <SectionCard icon={Icon} id={id} index={index + 1} isOpen={openSection === id} key={id} onToggle={() => toggleSection(id)} status={status} title={title}>
-              {id === 'invoice-details' && (
-                <div className="form-grid case-form-grid">
-                  <label><span>Client *</span><select defaultValue="" required><option value="" disabled>Search and select client</option><option>Apex Textiles</option><option>Ahmed Khan</option><option>Rahman Family</option><option>Naveed Ali</option></select></label>
-                  <label><span>Case / Reference</span><input placeholder="Case title or reference number" /></label>
-                  <label><span>Invoice Date *</span><input required type="date" /></label>
-                  <label><span>Due Date *</span><input required type="date" /></label>
-                  <label><span>Fee Type</span><select defaultValue="Fixed fee"><option>Fixed fee</option><option>Hourly</option><option>Retainer adjustment</option><option>Court appearance</option><option>Stage payment</option></select></label>
-                  <label><span>Currency</span><select defaultValue="PKR"><option>PKR</option><option>USD</option><option>AED</option></select></label>
+        {(loadingInvoice || loading) ? (
+          <div className="action-modal-backdrop" role="presentation">
+            <section className="action-modal" aria-label="Loading invoice form">
+              <div className="action-modal-heading">
+                <span className="action-modal-icon is-loading"><Loader2 size={21} /></span>
+                <div><strong>Loading invoice</strong><p>Please wait while we load invoice details.</p></div>
+                <div className="action-loading-bar"><span /></div>
+              </div>
+            </section>
+          </div>
+        ) : null}
+
+        <form aria-label="Invoice form" className="case-create-form client-short-form" id="create-invoice-form" ref={formRef} onSubmit={handleSubmit}>
+          <SectionCard icon={FilePlus2} id="invoice-details" index={1} isOpen={openSection === 'invoice-details'} onToggle={() => toggleSection('invoice-details')} status="In progress" title="Invoice Details">
+            <div className="form-grid case-form-grid">
+              <label><span>Client *</span>
+                <select disabled={readonly || loadingInvoice} onChange={(event) => setField('client', event.target.value)} required value={formData.client}>
+                  <option value="" disabled>Select client</option>
+                  {clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name}</option>)}
+                </select>
+              </label>
+              <label><span>Invoice Date *</span><input disabled={readonly || loadingInvoice} onChange={(event) => setField('invoiceDate', event.target.value)} required type="date" value={formData.invoiceDate} /></label>
+              <label><span>Due Date *</span><input disabled={readonly || loadingInvoice} onChange={(event) => setField('dueDate', event.target.value)} required type="date" value={formData.dueDate} /></label>
+              <label><span>Case Reference</span><input disabled={readonly || loadingInvoice} onChange={(event) => setField('caseReference', event.target.value)} placeholder="Case ID or matter name" value={formData.caseReference} /></label>
+              <label><span>Status</span>
+                <select disabled={readonly || loadingInvoice} onChange={(event) => setField('status', event.target.value)} value={formData.status}>
+                  <option>Draft</option>
+                  <option>Unpaid</option>
+                  <option>Paid</option>
+                  <option>Partially Paid</option>
+                  <option>Overdue</option>
+                </select>
+              </label>
+              <label><span>Fee Type</span><input disabled={readonly || loadingInvoice} onChange={(event) => setField('feeType', event.target.value)} value={formData.feeType} /></label>
+              <label><span>Currency</span>
+                <select disabled={readonly || loadingInvoice} onChange={(event) => setField('currency', event.target.value)} value={formData.currency}>
+                  <option>PKR</option>
+                  <option>USD</option>
+                  <option>GBP</option>
+                </select>
+              </label>
+              <label><span>Amount Paid</span><input disabled={readonly || loadingInvoice} onChange={(event) => setField('amountPaid', event.target.value)} placeholder={`0 ${formData.currency}`} type="number" value={formData.amountPaid} /></label>
+            </div>
+          </SectionCard>
+
+          <SectionCard icon={ReceiptText} id="invoice-services" index={2} isOpen={openSection === 'invoice-services'} onToggle={() => toggleSection('invoice-services')} status="Not started" title="Services">
+            <div className="form-grid case-form-grid">
+              {formData.items.map((item) => (
+                <div className="form-grid case-form-grid" key={item.id} style={{ borderBottom: '1px solid rgba(15, 23, 42, 0.08)', paddingBottom: '0.8rem', marginBottom: '0.8rem' }}>
+                  <label><span>Description</span><input disabled={readonly || loadingInvoice} onChange={(event) => updateItem(item.id, 'description', event.target.value)} placeholder="Consultation / drafting / appearance" value={item.description} /></label>
+                  <label><span>Quantity</span><input disabled={readonly || loadingInvoice} onChange={(event) => updateItem(item.id, 'quantity', event.target.value)} placeholder="1" type="number" value={item.quantity} /></label>
+                  <label><span>Amount</span><input disabled={readonly || loadingInvoice} onChange={(event) => updateItem(item.id, 'amount', event.target.value)} placeholder="PKR" type="number" value={item.amount} /></label>
+                  <label><span>Line Total</span><input disabled value={moneyFormat((toTwoDecimal(item.quantity || 0) * toTwoDecimal(item.amount || 0)), formData.currency)} readOnly type="text" /></label>
+                  {!readonly && <button className="secondary-button" onClick={() => removeItem(item.id)} type="button"><Trash2 size={14} /> Remove</button>}
                 </div>
+              ))}
+              {!readonly && (
+                <button className="secondary-button" onClick={addItem} type="button"><Plus size={14} /> Add Service</button>
               )}
-              {id === 'invoice-services' && (
-                <>
-                  <div className="invoice-service-head"><span>Description *</span><span>Amount *</span><span>Total</span><span></span></div>
-                  <div className="invoice-service-row">
-                    <textarea placeholder="Example: Draft petition, court appearance, legal notice, research, consultation..." required />
-                    <input placeholder="Price" required />
-                    <strong>PKR 0.00</strong>
-                    <button aria-label="Remove service" className="icon-button" type="button"><Trash2 size={16} /></button>
-                  </div>
-                  <button className="secondary-button invoice-add-service" type="button"><Plus size={16} />Add Service</button>
-                </>
-              )}
-              {id === 'invoice-summary' && (
-                <div className="invoice-summary-card invoice-summary-stack">
-                  <div className="invoice-summary-line"><span>Subtotal</span><strong>PKR 0.00</strong></div>
-                  <label><span>Discount</span><input placeholder="0" /></label>
-                  <label><span>Tax / GST</span><select defaultValue="0"><option>0%</option><option>5%</option><option>13%</option><option>15%</option></select></label>
-                  <div className="invoice-summary-line total"><span>Total</span><strong>PKR 0.00</strong></div>
-                  <label><span>Amount Paid</span><input placeholder="0" /></label>
-                  <div className="invoice-summary-line due"><span>Amount Due</span><strong>PKR 0.00</strong></div>
-                </div>
-              )}
-              {id === 'invoice-payment' && (
-                <div className="form-grid case-form-grid">
-                  <label><span>Payment Method</span><select defaultValue=""><option value="" disabled>Select method</option><option>Bank transfer</option><option>Cash</option><option>Cheque</option><option>JazzCash / Easypaisa</option></select></label>
-                  <label><span>Account / IBAN</span><input placeholder="Bank account or IBAN" /></label>
-                  <label className="case-wide"><span>Instructions</span><textarea placeholder="Please pay before due date. Mention invoice number in payment reference." /></label>
-                  <label className="case-wide"><span>Notes</span><textarea placeholder="Optional internal or client-facing note..." /></label>
-                </div>
-              )}
-              {id === 'invoice-preview' && (
-                <section className="invoice-preview-card">
-                  <div className="invoice-preview-top"><div><strong>LEGAL WORLD</strong><span>Tax Invoice</span></div><div><strong>LW-2026-048</strong><span>Draft</span></div></div>
-                  <div className="invoice-preview-box"><span>Bill To</span><strong>Client not selected</strong><p>Case / reference will appear here.</p></div>
-                  <div className="invoice-preview-total"><span>Total Due</span><strong>PKR 0.00</strong></div>
-                </section>
-              )}
-            </SectionCard>
-          ))}
+            </div>
+          </SectionCard>
+
+          <SectionCard icon={ReceiptText} id="invoice-summary" index={3} isOpen={openSection === 'invoice-summary'} onToggle={() => toggleSection('invoice-summary')} status="Not started" title="Summary">
+            <div className="briefcase-simple-review filing-review">
+              <div><strong>Subtotal</strong><span>{moneyFormat(totals.subtotal, formData.currency)}</span></div>
+              <div><strong>Discount</strong><span>{moneyFormat(totals.discountAmount, formData.currency)}</span></div>
+              <div><span>
+                <label><span>Tax Rate (%)</span><input disabled={readonly || loadingInvoice} onChange={(event) => setField('taxRate', event.target.value)} placeholder="0" type="number" value={formData.taxRate} /></label>
+              </span><span>{moneyFormat(totals.taxAmount, formData.currency)}</span></div>
+              <div><strong>Total</strong><span>{moneyFormat(totals.totalAmount, formData.currency)}</span></div>
+            </div>
+            <div className="form-grid case-form-grid">
+              <label><span>Discount Amount</span><input disabled={readonly || loadingInvoice} onChange={(event) => setField('discountAmount', event.target.value)} placeholder="0" type="number" value={formData.discountAmount} /></label>
+            </div>
+          </SectionCard>
+
+          <SectionCard icon={Send} id="invoice-payment" index={4} isOpen={openSection === 'invoice-payment'} onToggle={() => toggleSection('invoice-payment')} status="Not started" title="Payment Instructions">
+            <div className="form-grid case-form-grid">
+              <label><span>Payment Method</span>
+                <select disabled={readonly || loadingInvoice} onChange={(event) => setField('paymentMethod', event.target.value)} value={formData.paymentMethod}>
+                  <option>Bank transfer</option>
+                  <option>Cash</option>
+                  <option>Cheque</option>
+                  <option>JazzCash / Easypaisa</option>
+                </select>
+              </label>
+              <label><span>Account / IBAN</span><input disabled={readonly || loadingInvoice} onChange={(event) => setField('accountIban', event.target.value)} placeholder="PKR account or IBAN" value={formData.accountIban} /></label>
+              <label><span>Extra Instructions</span><input disabled={readonly || loadingInvoice} onChange={(event) => setField('instructions', event.target.value)} placeholder="Optional instructions" value={formData.instructions} /></label>
+              <label className="case-wide"><span>Notes</span><textarea disabled={readonly || loadingInvoice} onChange={(event) => setField('notes', event.target.value)} placeholder="Internal notes" value={formData.notes} /></label>
+              <label className="case-wide"><span>Terms</span><textarea disabled={readonly || loadingInvoice} onChange={(event) => setField('terms', event.target.value)} placeholder="General terms and due instructions" value={formData.terms} /></label>
+            </div>
+          </SectionCard>
+
+          <SectionCard icon={ReceiptText} id="invoice-preview" index={5} isOpen={openSection === 'invoice-preview'} onToggle={() => toggleSection('invoice-preview')} status="Not started" title="Preview">
+            <div className="briefcase-simple-review filing-review">
+              <div><strong>Client</strong><span>{clients.find((client) => String(client.id) === String(formData.client))?.name || '--'}</span></div>
+              <div><strong>Case</strong><span>{formData.caseReference || '--'}</span></div>
+              <div><strong>Date</strong><span>{formData.invoiceDate || '--'}</span></div>
+              <div><strong>Due</strong><span>{formData.dueDate || '--'}</span></div>
+              <div><strong>Status</strong><span><span className={`badge badge-${statusTone[formData.status] || 'neutral'}`}>{formData.status || 'Draft'}</span></span></div>
+              <div><strong>Total</strong><span>{moneyFormat(totals.totalAmount, formData.currency)}</span></div>
+            </div>
+          </SectionCard>
         </form>
       </section>
 
@@ -165,18 +470,73 @@ function CreateInvoice() {
         <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/billing')} to="/billing"><ArrowLeft size={15} />Back</Link>
         <span>
           <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/billing')} to="/billing">Cancel</Link>
-          <button className="secondary-button" type="button"><Save size={16} />Save Draft</button>
-          <button className="primary-button local-action-flow" form="create-invoice-form" type="submit">Create Invoice <ArrowRight size={16} /></button>
+          {!readonly && <button className="primary-button local-action-flow" form="create-invoice-form" type="submit">{isEdit ? <><Save size={16} />Update Invoice <ArrowRight size={16} /></> : <><Save size={16} />Create Invoice <ArrowRight size={16} /></>}</button>}
         </span>
       </footer>
 
-      {flow !== 'idle' && (
+      {clientsError ? <div role="status" className="action-toast"><AlertTriangle size={16} />{clientsError}</div> : null}
+      {error ? <div role="status" className="action-toast"><AlertTriangle size={16} />{error}</div> : null}
+
+      {flow !== 'idle' && !loading && !loadingInvoice && (
         <div className="action-modal-backdrop" role="presentation">
           <section className="action-modal" aria-label="Invoice action status" aria-modal="true" role="dialog">
-            {flow === 'confirm' && <><div className="action-modal-heading"><span className="action-modal-icon"><CircleHelp size={21} /></span><div><strong>Create Invoice?</strong><p>Please confirm the invoice information before creating this invoice.</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button><button className="primary-button local-action-flow" onClick={handleConfirm} type="button">Create Invoice</button></div></>}
-            {flow === 'saving' && <div className="action-modal-heading"><span className="action-modal-icon is-loading"><Loader2 size={21} /></span><div><strong>Creating Invoice...</strong><p>Please wait while Legal World creates the invoice.</p></div><div className="action-loading-bar"><span /></div></div>}
-            {flow === 'success' && <><div className="action-modal-heading"><span className="action-modal-icon is-success"><CheckCircle2 size={21} /></span><div><strong>Invoice Created Successfully</strong><p>The invoice has been created and is ready to send.</p></div></div><div className="action-modal-actions"><Link className="secondary-button local-action-flow" to="/billing">Open Invoice</Link><button className="secondary-button local-action-flow" onClick={() => { formRef.current?.reset(); setOpenSection('invoice-details'); setFlow('idle') }} type="button">Add Another Invoice</button><Link className="primary-button local-action-flow" to="/billing">Go to Billing</Link></div></>}
-            {flow === 'leave' && <><div className="action-modal-heading"><span className="action-modal-icon is-warning"><AlertTriangle size={21} /></span><div><strong>Unsaved Invoice Information</strong><p>You have unsaved invoice details.</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button><button className="secondary-button local-action-flow" onClick={leaveWithoutSaving} type="button">Leave Without Saving</button><button className="primary-button local-action-flow" onClick={saveAndLeave} type="button">Save & Leave</button></div></>}
+            {flow === 'confirm' && (
+              <>
+                <div className="action-modal-heading">
+                  <span className="action-modal-icon"><CircleHelp size={21} /></span>
+                  <div>
+                    <strong>{isEdit ? 'Update Invoice?' : 'Create Invoice?'}</strong>
+                    <p>Please confirm that invoice information is correct before saving.</p>
+                  </div>
+                </div>
+                <div className="action-modal-actions">
+                  <button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button>
+                  <button className="primary-button local-action-flow" onClick={saveInvoice} type="button">{isEdit ? 'Update Invoice' : 'Create Invoice'}</button>
+                </div>
+              </>
+            )}
+            {flow === 'saving' && (
+              <div className="action-modal-heading">
+                <span className="action-modal-icon is-loading"><Loader2 size={21} /></span>
+                <div>
+                  <strong>{isEdit ? 'Updating Invoice...' : 'Creating Invoice...'}</strong>
+                  <p>Please wait while Legal World saves the invoice.</p>
+                </div>
+                <div className="action-loading-bar"><span /></div>
+              </div>
+            )}
+            {flow === 'success' && (
+              <>
+                <div className="action-modal-heading">
+                  <span className="action-modal-icon is-success"><CheckCircle2 size={21} /></span>
+                  <div>
+                    <strong>{isEdit ? 'Invoice Updated' : 'Invoice Created'}</strong>
+                    <p>{isEdit ? 'The invoice was updated successfully.' : 'Your invoice has been created successfully.'}</p>
+                  </div>
+                </div>
+                <div className="action-modal-actions">
+                  <button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Close</button>
+                  <Link className="secondary-button local-action-flow" to="/billing">Open Billing</Link>
+                  <button className="primary-button local-action-flow" onClick={() => { setOpenSection('invoice-details'); setFlow('idle'); setFormData(initialValuesState); }} type="button">New Invoice</button>
+                </div>
+              </>
+            )}
+            {flow === 'leave' && (
+              <>
+                <div className="action-modal-heading">
+                  <span className="action-modal-icon is-warning"><AlertTriangle size={21} /></span>
+                  <div>
+                    <strong>Unsaved Invoice Changes</strong>
+                    <p>You have unsaved invoice changes. Save before leaving?</p>
+                  </div>
+                </div>
+                <div className="action-modal-actions">
+                  <button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button>
+                  <button className="secondary-button local-action-flow" onClick={() => navigate(leaveTarget ?? '/billing')} type="button">Leave Without Saving</button>
+                  <button className="primary-button local-action-flow" onClick={saveAndLeave} type="button">Save & Leave</button>
+                </div>
+              </>
+            )}
           </section>
         </div>
       )}

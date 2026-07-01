@@ -4,13 +4,6 @@ import { Link, useNavigate } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
 import { fetchLawFirmPermissions, fetchLawFirmRoles, updateLawFirmRole } from '../../services/lawFirmService'
 
-const defaultRoles = [
-  ['Partner', 'Full access', 'Cases, billing, reports, team'],
-  ['Associate', 'Matter access', 'Assigned cases, documents, tasks'],
-  ['Accounts', 'Billing access', 'Invoices, payments, ledgers'],
-  ['Clerk', 'Court support', 'Hearings, documents, filing tasks'],
-]
-
 function SectionCard({ role, access, scope, index, isOpen, onToggle, permissions, selectedPermissionIds, onPermissionToggle }) {
   return (
     <article className={`case-card client-accordion add-case-ref-accordion ${isOpen ? 'is-open' : ''}`} id={`permission-${index}`}>
@@ -38,15 +31,16 @@ function SectionCard({ role, access, scope, index, isOpen, onToggle, permissions
 function TeamPermissions() {
   const formRef = useRef(null)
   const navigate = useNavigate()
-  const [openSection, setOpenSection] = useState('Partner')
+  const [openSection, setOpenSection] = useState('')
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [roles, setRoles] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
   const [availablePermissions, setAvailablePermissions] = useState([])
   const [selectedPermissionsByRole, setSelectedPermissionsByRole] = useState({})
   const [error, setError] = useState('')
 
-  const visibleRoles = roles.length ? roles.map((role) => [role.name, role.role_type || 'Role access', role.description || '', role]) : defaultRoles.map(([role, access, scope]) => [role, access, scope, null])
+  const visibleRoles = roles.map((role) => [role.name, role.role_type || 'Role access', role.description || '', role])
 
   useEffect(() => {
     let mounted = true
@@ -55,6 +49,10 @@ function TeamPermissions() {
         if (!mounted) return
         setRoles(Array.isArray(rolesData) ? rolesData : [])
         setAvailablePermissions(Array.isArray(permissionsData) ? permissionsData : [])
+        const initialRoles = Array.isArray(rolesData) ? rolesData : []
+        if (initialRoles.length > 0) {
+          setOpenSection(initialRoles[0].name || '')
+        }
         setSelectedPermissionsByRole(Object.fromEntries((Array.isArray(rolesData) ? rolesData : []).map((role) => [
           role.id,
           (role.permissions || []).map((permission) => permission.id),
@@ -65,6 +63,11 @@ function TeamPermissions() {
           setRoles([])
           setAvailablePermissions([])
           setError(loadError.message || 'Unable to load roles and permissions.')
+        }
+      })
+      .finally(() => {
+        if (mounted) {
+          setIsLoading(false)
         }
       })
     return () => {
@@ -153,6 +156,8 @@ function TeamPermissions() {
       </nav>
       <section className="case-create-shell">
         {error && <div className="form-alert form-alert-error">{error}</div>}
+        {isLoading && <div className="form-alert">Loading role permissions...</div>}
+        {!isLoading && visibleRoles.length === 0 && !error && <div className="form-alert form-alert-error">No roles available. Add roles in Team settings first.</div>}
         <form aria-label="Role permission cards" className="case-create-form client-short-form" id="team-permissions-form" ref={formRef} onSubmit={(event) => { event.preventDefault(); setFlow('confirm') }}>
           {visibleRoles.map(([role, access, scope, roleRecord], index) => (
             <SectionCard

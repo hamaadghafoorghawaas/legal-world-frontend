@@ -1,0 +1,194 @@
+import { baseUrl, authHeaders } from '../@utils/constants'
+
+function getErrorMessage(data, fallback) {
+  if (!data || typeof data !== 'object') return fallback
+  if (data.detail || data.message || data.error) return data.detail || data.message || data.error
+
+  const firstValue = Object.values(data)[0]
+  if (Array.isArray(firstValue) && firstValue[0]) return firstValue[0]
+  if (typeof firstValue === 'string') return firstValue
+  return fallback
+}
+
+async function request(path, options = {}) {
+  const response = await fetch(`${baseUrl}${path}`, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders.headers,
+      ...options.headers,
+    },
+  })
+
+  const contentType = response.headers.get('content-type') || ''
+  const data = contentType.includes('application/json') ? await response.json().catch(() => ({})) : await response.text()
+
+  if (!response.ok) {
+    throw new Error(getErrorMessage(typeof data === 'string' ? { message: data } : data, 'Unable to process billing request.'))
+  }
+
+  return data
+}
+
+function toQuery(params = {}) {
+  const query = new URLSearchParams()
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '') {
+      query.set(key, String(value))
+    }
+  })
+  const queryValue = query.toString()
+  return queryValue ? `?${queryValue}` : ''
+}
+
+function normalizeMoney(value) {
+  const num = Number(value ?? 0)
+  if (Number.isNaN(num)) return 'PKR 0'
+  return `PKR ${new Intl.NumberFormat('en-PK').format(num)}`
+}
+
+function formatPayload(values = {}) {
+  const rawClient = values.client ?? values.client_id ?? values.clientId
+  const clientId = rawClient ? Number(rawClient) : undefined
+
+  const items = (values.items || []).map((item) => {
+    const quantity = Number(item.quantity || 1)
+    return {
+      description: item.description || 'Service',
+      quantity: Number.isFinite(quantity) ? quantity : 1,
+      amount: Number(item.amount || item.unit_price || 0),
+    }
+  })
+
+  return {
+    ...(clientId ? { client: clientId } : {}),
+    invoice_date: values.invoice_date || values.invoiceDate,
+    due_date: values.due_date || values.dueDate,
+    case_reference: values.case_reference || values.caseReference,
+    currency: values.currency,
+    notes: values.notes || '',
+    terms: values.terms || '',
+    items: items.map((item) => ({
+      description: item.description || '',
+      quantity: Number(item.quantity || 1),
+      unit_price: Number(item.amount || 0),
+    })),
+    subtotal: Number(values.subtotal || 0),
+    discount_amount: Number(values.discount_amount || 0),
+    tax_rate: Number(values.tax_rate || 0),
+    tax_amount: Number(values.tax_amount || 0),
+    total_amount: Number(values.total_amount || 0),
+    paid_amount: Number(values.paid_amount || values.amountPaid || 0),
+    status: values.status || 'Draft',
+  }
+}
+
+function normalizeList(payload) {
+  if (Array.isArray(payload)) {
+    return {
+      count: payload.length,
+      items: payload,
+      next: null,
+      previous: null,
+      total_pages: 1,
+      page: 1,
+      page_size: payload.length,
+    }
+  }
+  if (payload && Array.isArray(payload.results)) {
+    const count = payload.count || payload.results.length
+    const page = payload.page || Number((payload.next || '').match(/page=(\d+)/)?.[1] || 1)
+    const pageSize = payload.page_size || 8
+    const totalPages = payload.total_pages || (count && pageSize ? Math.ceil(count / pageSize) : 1)
+    return {
+      count,
+      items: payload.results,
+      next: payload.next,
+      previous: payload.previous,
+      total_pages: Math.max(totalPages, 1),
+      page,
+      page_size: pageSize,
+      total_unpaid_amount: payload.total_unpaid_amount,
+      total_unpaid_label: payload.total_unpaid_label,
+      monthly_revenue: payload.monthly_revenue,
+      monthly_revenue_label: payload.monthly_revenue_label,
+      invoices_needing_reminder: payload.invoices_needing_reminder,
+      drafts_awaiting_review: payload.drafts_awaiting_review,
+    }
+  }
+  return { count: 0, items: [], next: null, previous: null, total_pages: 1, page: 1, page_size: 0 }
+}
+
+export async function fetchInvoiceSummary() {
+  return request('/billing-invoice/invoices/summary/')
+}
+
+export async function fetchInvoices(params = {}) {
+  return normalizeList(await request(`/billing-invoice/invoices/${toQuery(params)}`))
+}
+
+export async function fetchInvoice(invoiceId) {
+  return request(`/billing-invoice/invoices/${invoiceId}/`)
+}
+
+export async function createInvoice(values) {
+  return request('/billing-invoice/invoices/', {
+    method: 'POST',
+    body: JSON.stringify(formatPayload(values)),
+  })
+}
+
+export async function updateInvoice(invoiceId, values) {
+  return request(`/billing-invoice/invoices/${invoiceId}/`, {
+    method: 'PATCH',
+    body: JSON.stringify(formatPayload(values)),
+  })
+}
+
+export async function deleteInvoice(invoiceId) {
+  return request(`/billing-invoice/invoices/${invoiceId}/`, {
+    method: 'DELETE',
+  })
+}
+
+export async function fetchInvoicePreview(invoiceId) {
+  return request(`/billing-invoice/invoices/${invoiceId}/preview/`)
+}
+
+export async function recordInvoicePayment(invoiceId, payload) {
+  return request(`/billing-invoice/invoices/${invoiceId}/payment/`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function sendInvoiceReminder(invoiceId, payload) {
+  return request(`/billing-invoice/invoices/${invoiceId}/reminder/`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function downloadInvoice(invoiceId, filename = 'invoice.txt') {
+  const response = await fetch(`${baseUrl}/billing-invoice/invoices/${invoiceId}/download/`, {
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders.headers,
+    },
+  })
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}))
+    throw new Error(getErrorMessage(data, 'Unable to download invoice.'))
+  }
+  const blob = await response.blob()
+  const url = window.URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  window.URL.revokeObjectURL(url)
+}
+
+export { normalizeMoney }

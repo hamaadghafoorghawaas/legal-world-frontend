@@ -2,6 +2,7 @@ import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronDown, CircleHelp, Loader
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import WatchGuide from '../components/WatchGuide'
+import { submitFeedback, uploadFeedbackAttachment } from '../services/feedbackService'
 
 const sections = [
   ['feedback-submit', 'Submit Feedback', Send, 'In progress'],
@@ -26,6 +27,11 @@ function Feedback() {
   const [openSection, setOpenSection] = useState('feedback-submit')
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [error, setError] = useState('')
+
+  const supportedExtensions = ['png', 'jpg', 'jpeg', 'pdf', 'doc', 'docx']
+  const MAX_FILE_SIZE = 10 * 1024 * 1024
 
   const hasUnsavedChanges = () => {
     const form = formRef.current
@@ -44,17 +50,57 @@ function Feedback() {
   }
   const handleSubmit = (event) => {
     event.preventDefault()
+    setError('')
     if (!formRef.current?.reportValidity()) {
       formRef.current?.querySelector(':invalid')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       return
     }
+    const fileInput = formRef.current?.querySelector('input[name="attachment"]')
+    const file = fileInput?.files?.[0]
+    if (file) {
+      const name = (file.name || '').toLowerCase()
+      const extension = name.includes('.') ? name.split('.').pop() : ''
+      if (!supportedExtensions.includes(extension)) {
+        setError('Unsupported attachment format. Use PNG, JPG, JPEG, PDF, DOC, or DOCX.')
+        return
+      }
+      if (file.size > MAX_FILE_SIZE) {
+        setError('Attachment must not exceed 10MB.')
+        return
+      }
+    }
     setFlow('confirm')
   }
-  const processAction = () => {
+  const processAction = async () => {
+    if (!formRef.current) return
     setFlow('saving')
-    window.setTimeout(() => setFlow('success'), 750)
+    setIsSubmitting(true)
+    setError('')
+    try {
+      const formData = new FormData(formRef.current)
+      const attachment = formData.get('attachment')
+      const payload = {
+        subject: formData.get('subject') || '',
+        category: formData.get('category') || '',
+        description: formData.get('details') || '',
+      }
+      const created = await submitFeedback(payload)
+      if (attachment && attachment instanceof File) {
+        const attachmentPayload = new FormData()
+        attachmentPayload.append('file', attachment)
+        await uploadFeedbackAttachment(created.id, attachmentPayload)
+      }
+      setError('')
+      setFlow('success')
+    } catch (submitError) {
+      setFlow('idle')
+      setError(submitError.message || 'Unable to send feedback.')
+    } finally {
+      setIsSubmitting(false)
+    }
   }
   const saveAndLeave = () => {
+    setError('')
     setFlow('saving')
     window.setTimeout(() => navigate(leaveTarget ?? '/dashboard'), 650)
   }
@@ -105,8 +151,9 @@ function Feedback() {
       <footer className="client-sticky-footer">
         <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/dashboard')} to="/dashboard"><ArrowLeft size={15} />Back</Link>
         <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/dashboard')} to="/dashboard">Cancel</Link>
-        <button className="primary-button local-action-flow" form="feedback-form" type="submit"><Send size={17} />Send Feedback</button>
+        <button className="primary-button local-action-flow" disabled={isSubmitting} form="feedback-form" type="submit"><Send size={17} />{isSubmitting ? 'Sending...' : 'Send Feedback'}</button>
       </footer>
+      {error && <div role="status" className="action-toast"><AlertTriangle size={16} />{error}</div>}
 
       {flow !== 'idle' && (
         <div className="action-modal-backdrop" role="presentation"><section className="action-modal" aria-label="Feedback action status" aria-modal="true" role="dialog">

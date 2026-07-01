@@ -1,0 +1,116 @@
+import { authHeaders, baseUrl } from '../@utils/constants'
+
+function getErrorMessage(data, fallback) {
+  if (!data || typeof data !== 'object') return fallback
+  if (data.detail || data.message || data.error) return data.detail || data.message || data.error
+
+  const firstValue = Object.values(data)[0]
+  if (Array.isArray(firstValue) && firstValue[0]) return firstValue[0]
+  if (typeof firstValue === 'string') return firstValue
+  return fallback
+}
+
+async function request(path, options = {}) {
+  const response = await fetch(`${baseUrl}${path}`, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders.headers,
+      ...options.headers,
+    },
+  })
+
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    throw new Error(getErrorMessage(data, 'Unable to process client request.'))
+  }
+  return data
+}
+
+function toQuery(params = {}) {
+  const query = new URLSearchParams()
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '') {
+      query.set(key, String(value))
+    }
+  })
+  const queryValue = query.toString()
+  return queryValue ? `?${queryValue}` : ''
+}
+
+export function normalizeListPayload(payload) {
+  if (Array.isArray(payload)) {
+    return {
+      count: payload.length,
+      items: payload,
+      next: null,
+      previous: null,
+      total_pages: 1,
+      page: 1,
+      page_size: payload.length,
+    }
+  }
+  if (payload && Array.isArray(payload.results)) {
+    const page = payload.page || 1
+    const pageSize = payload.page_size || 20
+    const totalPages = payload.count ? Math.max(1, Math.ceil(payload.count / pageSize || 1)) : 1
+    return {
+      count: payload.count,
+      items: payload.results,
+      next: payload.next,
+      previous: payload.previous,
+      total_pages: payload.total_pages || totalPages,
+      page,
+      page_size: pageSize,
+    }
+  }
+  return { count: 0, items: [], next: null, previous: null, total_pages: 1, page: 1, page_size: 0 }
+}
+
+export async function fetchClients(params = {}) {
+  const data = await request(`/billing-invoice/clients/${toQuery(params)}`)
+  return normalizeListPayload(data)
+}
+
+export async function fetchClient(clientId) {
+  return request(`/billing-invoice/clients/${clientId}/`)
+}
+
+export async function createClient(payload) {
+  return request('/billing-invoice/clients/', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function updateClient(clientId, payload) {
+  return request(`/billing-invoice/clients/${clientId}/`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function archiveClient(clientId) {
+  return request(`/billing-invoice/clients/${clientId}/`, {
+    method: 'DELETE',
+  })
+}
+
+export async function updateClientStatus(clientId, status) {
+  return request(`/billing-invoice/clients/${clientId}/status/`, {
+    method: 'POST',
+    body: JSON.stringify({ status }),
+  })
+}
+
+export async function fetchPortalClients(params = {}) {
+  const data = await request(`/billing-invoice/client-portal/${toQuery(params)}`)
+  return normalizeListPayload(data)
+}
+
+export async function performPortalAction(clientId, payload) {
+  return request(`/billing-invoice/clients/${clientId}/portal-action/`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
