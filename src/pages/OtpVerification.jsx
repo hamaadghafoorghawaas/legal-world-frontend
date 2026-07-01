@@ -118,7 +118,7 @@ function OtpVerification() {
 
   const verifyOtp = async (event) => {
     event.preventDefault()
-    if (!pendingOtp.verification_token && !isResetPasswordFlow) {
+    if (!pendingOtp.verification_token && !pendingOtp.mfa_token && !isResetPasswordFlow) {
       setErrorMessage('OTP session expired. Please sign in again.')
       setStatus('error')
       return
@@ -176,11 +176,13 @@ function OtpVerification() {
     }
 
     try {
-      const response = await fetch(`${baseUrl}/account/otp/verify/`, {
+      const isMfaFlow = flow === 'mfa' || pendingOtp.flow === 'mfa' || Boolean(pendingOtp.mfa_token)
+      const response = await fetch(`${baseUrl}${isMfaFlow ? '/account/verify-otp/' : '/account/otp/verify/'}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           verification_token: pendingOtp.verification_token,
+          mfa_token: pendingOtp.mfa_token,
           otp,
         }),
       })

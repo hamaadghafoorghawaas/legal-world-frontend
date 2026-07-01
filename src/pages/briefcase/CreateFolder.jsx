@@ -14,6 +14,7 @@ import {
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
+import { createBriefcaseFolder } from '../../services/briefcaseService'
 
 const sections = [
   ['folder-details', 'Folder Details', FolderPlus, 'In progress'],
@@ -53,6 +54,8 @@ function CreateFolder() {
   const [openSection, setOpenSection] = useState('folder-details')
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
+  const [pendingPayload, setPendingPayload] = useState(null)
+  const [error, setError] = useState('')
 
   const toggleSection = (section) => {
     setOpenSection((current) => (current === section ? '' : section))
@@ -72,23 +75,47 @@ function CreateFolder() {
 
   const handleSubmit = (event) => {
     event.preventDefault()
+    setError('')
 
     if (!formRef.current?.reportValidity()) {
       scrollToFirstError()
       return
     }
 
+    const formData = new FormData(formRef.current)
+    setPendingPayload({
+      name: formData.get('name'),
+      folder_type: formData.get('folder_type'),
+      confidentiality: formData.get('confidentiality') || 'Assigned team only',
+      notes: formData.get('notes') || '',
+      client_name: formData.get('client_name'),
+      case_name: formData.get('case_name'),
+      responsible_lawyer: formData.get('responsible_lawyer') || '',
+      court_forum: formData.get('court_forum') || '',
+      assigned_team_can_view: formData.has('assigned_team_can_view'),
+      assigned_team_can_upload: formData.has('assigned_team_can_upload'),
+      share_with_client_portal: formData.has('share_with_client_portal'),
+      enable_ocr_ai_summary: formData.has('enable_ocr_ai_summary'),
+    })
     setFlow('confirm')
   }
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     setFlow('saving')
-    window.setTimeout(() => setFlow('success'), 750)
+    try {
+      await createBriefcaseFolder(pendingPayload)
+      setFlow('success')
+    } catch (err) {
+      setError(err.message || 'Unable to create folder.')
+      setFlow('idle')
+    }
   }
 
   const resetFlow = () => {
     formRef.current?.reset()
     setOpenSection('folder-details')
+    setPendingPayload(null)
+    setError('')
     setFlow('idle')
   }
 
@@ -158,28 +185,28 @@ function CreateFolder() {
             >
               {id === 'folder-details' && (
                 <div className="form-grid case-form-grid">
-                  <label className="case-wide"><span>Folder Name *</span><input placeholder="Evidence Bundle - June Hearing" required /></label>
-                  <label><span>Folder Type *</span><select defaultValue="" required><option value="" disabled>Select type</option><option>Pleadings</option><option>Evidence</option><option>Court Orders</option><option>Client KYC</option><option>Contracts</option></select></label>
-                  <label><span>Confidentiality</span><select defaultValue="Assigned team only"><option>Assigned team only</option><option>Firm internal</option><option>Client shareable</option><option>Highly confidential</option></select></label>
-                  <label className="case-wide"><span>Notes</span><textarea placeholder="Short note about this folder..." /></label>
+                  <label className="case-wide"><span>Folder Name *</span><input name="name" placeholder="Evidence Bundle - June Hearing" required /></label>
+                  <label><span>Folder Type *</span><select defaultValue="" name="folder_type" required><option value="" disabled>Select type</option><option>Pleadings</option><option>Evidence</option><option>Court Orders</option><option>Client KYC</option><option>Contracts</option></select></label>
+                  <label><span>Confidentiality</span><select defaultValue="Assigned team only" name="confidentiality"><option>Assigned team only</option><option>Firm internal</option><option>Client shareable</option><option>Highly confidential</option></select></label>
+                  <label className="case-wide"><span>Notes</span><textarea name="notes" placeholder="Short note about this folder..." /></label>
                 </div>
               )}
 
               {id === 'folder-matter' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Client *</span><select defaultValue="" required><option value="" disabled>Select client</option><option>Ahmed Khan</option><option>Apex Textiles</option><option>Rahman Family</option></select></label>
-                  <label><span>Case *</span><select defaultValue="" required><option value="" disabled>Select case</option><option>Khan v Federation</option><option>Corporate Advisory</option><option>Estate of Rahman</option></select></label>
-                  <label><span>Responsible Lawyer</span><select defaultValue=""><option value="" disabled>Select lawyer</option><option>Adv. Ahmad Khan</option><option>Sara Malik</option><option>Omar Raza</option></select></label>
-                  <label><span>Court / Forum</span><input placeholder="High Court, District Court..." /></label>
+                  <label><span>Client *</span><select defaultValue="" name="client_name" required><option value="" disabled>Select client</option><option>Ahmed Khan</option><option>Apex Textiles</option><option>Rahman Family</option></select></label>
+                  <label><span>Case *</span><select defaultValue="" name="case_name" required><option value="" disabled>Select case</option><option>Khan v Federation</option><option>Corporate Advisory</option><option>Estate of Rahman</option></select></label>
+                  <label><span>Responsible Lawyer</span><select defaultValue="" name="responsible_lawyer"><option value="" disabled>Select lawyer</option><option>Adv. Ahmad Khan</option><option>Sara Malik</option><option>Omar Raza</option></select></label>
+                  <label><span>Court / Forum</span><input name="court_forum" placeholder="High Court, District Court..." /></label>
                 </div>
               )}
 
               {id === 'folder-access' && (
                 <div className="option-grid">
-                  <label><input defaultChecked type="checkbox" />Assigned team can view</label>
-                  <label><input defaultChecked type="checkbox" />Assigned team can upload</label>
-                  <label><input type="checkbox" />Share with client portal</label>
-                  <label><input defaultChecked type="checkbox" />Enable OCR and AI summary</label>
+                  <label><input defaultChecked name="assigned_team_can_view" type="checkbox" />Assigned team can view</label>
+                  <label><input defaultChecked name="assigned_team_can_upload" type="checkbox" />Assigned team can upload</label>
+                  <label><input name="share_with_client_portal" type="checkbox" />Share with client portal</label>
+                  <label><input defaultChecked name="enable_ocr_ai_summary" type="checkbox" />Enable OCR and AI summary</label>
                 </div>
               )}
 
@@ -191,6 +218,7 @@ function CreateFolder() {
             </SectionCard>
           ))}
         </form>
+        {error && <p className="form-error">{error}</p>}
       </section>
 
       <footer className="client-sticky-footer add-case-reference-footer">

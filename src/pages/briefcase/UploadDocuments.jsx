@@ -10,9 +10,10 @@ import {
   Save,
   UploadCloud,
 } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
+import { fetchBriefcaseFolders, uploadBriefcaseFiles } from '../../services/briefcaseService'
 
 const sections = [
   ['upload-files', 'Select Files', UploadCloud, 'In progress'],
@@ -47,6 +48,14 @@ function UploadDocuments() {
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [selectedFiles, setSelectedFiles] = useState([])
   const [extractedText, setExtractedText] = useState('')
+  const [folders, setFolders] = useState([])
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    fetchBriefcaseFolders()
+      .then((data) => setFolders(Array.isArray(data?.results) ? data.results : Array.isArray(data) ? data : []))
+      .catch((err) => setError(err.message || 'Unable to load folders.'))
+  }, [])
 
   const toggleSection = (section) => {
     setOpenSection((current) => (current === section ? '' : section))
@@ -66,6 +75,7 @@ function UploadDocuments() {
 
   const handleSubmit = (event) => {
     event.preventDefault()
+    setError('')
 
     if (!selectedFiles.length) {
       setOpenSection('upload-files')
@@ -83,7 +93,21 @@ function UploadDocuments() {
 
   const handleConfirm = () => {
     setFlow('saving')
-    window.setTimeout(() => setFlow('success'), 750)
+    const formData = new FormData(formRef.current)
+    selectedFiles.forEach((file) => formData.append('files', file))
+    formData.set('ai_text_preview', extractedText)
+    formData.delete('client_name')
+    formData.delete('case_name')
+    ;['run_ocr', 'create_ai_summary', 'extract_dates_and_parties', 'share_with_client_portal'].forEach((key) => {
+      formData.set(key, formData.has(key) ? 'true' : 'false')
+    })
+
+    uploadBriefcaseFiles(formData)
+      .then(() => setFlow('success'))
+      .catch((err) => {
+        setError(err.message || 'Unable to save documents.')
+        setFlow('idle')
+      })
   }
 
   const resetFlow = () => {
@@ -91,6 +115,7 @@ function UploadDocuments() {
     if (fileInputRef.current) fileInputRef.current.value = ''
     setSelectedFiles([])
     setExtractedText('')
+    setError('')
     setOpenSection('upload-files')
     setFlow('idle')
   }
@@ -198,26 +223,27 @@ function UploadDocuments() {
 
               {id === 'upload-details' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Client *</span><select defaultValue="" required><option value="" disabled>Select client</option><option>Ahmed Khan</option><option>Apex Textiles</option><option>Rahman Family</option></select></label>
-                  <label><span>Case *</span><select defaultValue="" required><option value="" disabled>Select case</option><option>Khan v Federation</option><option>Corporate Advisory</option><option>Estate of Rahman</option></select></label>
-                  <label><span>Folder *</span><select defaultValue="" required><option value="" disabled>Select folder</option><option>High Court Petition</option><option>Evidence Bundles</option><option>Client KYC</option></select></label>
-                  <label><span>Document Type</span><select defaultValue=""><option value="" disabled>Select type</option><option>Pleading</option><option>Evidence</option><option>Court Order</option><option>CNIC / KYC</option><option>Contract</option></select></label>
-                  <label className="case-wide"><span>Tags</span><input placeholder="urgent, affidavit, exhibit A, hearing" /></label>
+                  <label><span>Client *</span><select defaultValue="" name="client_name" required><option value="" disabled>Select client</option><option>Ahmed Khan</option><option>Apex Textiles</option><option>Rahman Family</option></select></label>
+                  <label><span>Case *</span><select defaultValue="" name="case_name" required><option value="" disabled>Select case</option><option>Khan v Federation</option><option>Corporate Advisory</option><option>Estate of Rahman</option></select></label>
+                  <label><span>Folder *</span><select defaultValue="" name="folder" required><option value="" disabled>Select folder</option>{folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}</select></label>
+                  <label><span>Document Type</span><select defaultValue="" name="document_type"><option value="" disabled>Select type</option><option>Pleading</option><option>Evidence</option><option>Court Order</option><option>CNIC / KYC</option><option>Contract</option></select></label>
+                  <label className="case-wide"><span>Tags</span><input name="tags" placeholder="urgent, affidavit, exhibit A, hearing" /></label>
                 </div>
               )}
 
               {id === 'upload-processing' && (
                 <div className="option-grid">
-                  <label><input defaultChecked type="checkbox" />Run OCR on scans/images</label>
-                  <label><input defaultChecked type="checkbox" />Create AI summary</label>
-                  <label><input defaultChecked type="checkbox" />Extract dates and parties</label>
-                  <label><input type="checkbox" />Share selected files with client portal</label>
+                  <label><input defaultChecked name="run_ocr" type="checkbox" />Run OCR on scans/images</label>
+                  <label><input defaultChecked name="create_ai_summary" type="checkbox" />Create AI summary</label>
+                  <label><input defaultChecked name="extract_dates_and_parties" type="checkbox" />Extract dates and parties</label>
+                  <label><input name="share_with_client_portal" type="checkbox" />Share selected files with client portal</label>
                 </div>
               )}
 
             </SectionCard>
           ))}
         </form>
+        {error && <p className="form-error">{error}</p>}
       </section>
 
       <footer className="client-sticky-footer add-case-reference-footer">

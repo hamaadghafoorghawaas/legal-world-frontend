@@ -40,7 +40,10 @@ const securityDefaults = [
 ]
 
 const profileInitialValues = Object.fromEntries(profileFields.map(([name, , value]) => [name, value]))
-const accountSettingsInitialValues = Object.fromEntries([...moduleDefaults.map(([, , name, , value]) => [name, value]), ...securityDefaults.map(([name, , value]) => [name, value])])
+const accountSettingsInitialValues = {
+  ...Object.fromEntries([...moduleDefaults.map(([, , name, , value]) => [name, value]), ...securityDefaults.map(([name, , value]) => [name, value])]),
+  mfa_enabled: false,
+}
 
 function getErrorMessage(data, fallback) {
   if (!data || typeof data !== 'object') return fallback
@@ -175,7 +178,8 @@ function SettingsPage() {
     setPasswordValues((current) => ({ ...current, [name]: event.target.value }))
   }
   const updateAccountSettingValue = (name) => (event) => {
-    setAccountSettingsValues((current) => ({ ...current, [name]: event.target.value }))
+    const value = event.target.type === 'checkbox' ? event.target.checked : event.target.value
+    setAccountSettingsValues((current) => ({ ...current, [name]: value }))
   }
 
   useEffect(() => {
@@ -346,7 +350,15 @@ function SettingsPage() {
 
           <ContentCard title="Security" description="Simple access control defaults.">
             <div className="settings-defaults">
-              <div><LockKeyhole size={18} /><span>Two-Step Login</span><strong>Optional</strong></div>
+              <label className="settings-toggle">
+                <input
+                  checked={Boolean(accountSettingsValues.mfa_enabled)}
+                  name="mfa_enabled"
+                  onChange={updateAccountSettingValue('mfa_enabled')}
+                  type="checkbox"
+                />
+                <span><LockKeyhole size={18} />Two-Step Login</span>
+              </label>
               <div><ShieldCheck size={18} /><span>Role Permissions</span><strong>Team module</strong></div>
               <div><BadgeCheck size={18} /><span>Audit Trail</span><strong>Enabled</strong></div>
             </div>

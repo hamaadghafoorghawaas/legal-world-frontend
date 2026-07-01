@@ -1,28 +1,131 @@
 import { Bot, CheckCheck, Download, FileText, Folder, FolderOpen, Plus, TrendingUp, UploadCloud } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
-import { ActionMenu, Badge, Toolbar, ViewToggle } from '../../components/UI'
-
-const folders = [
-  ['High Court Petition', '34 files', '1.8 GB', 'Today', 'Khan v Federation', 'Indexed'],
-  ['Corporate Advisory', '18 files', '640 MB', 'Yesterday', 'Apex Textiles', 'Indexed'],
-  ['Evidence Bundles', '92 files', '4.6 GB', '12 May', 'Naveed Claim', 'Pending'],
-  ['Property Dispute', '27 files', '890 MB', '8 May', 'Rahman Estate', 'Indexed'],
-  ['Client KYC', '41 files', '320 MB', '7 May', 'General', 'Indexed'],
-  ['Court Orders', '56 files', '1.1 GB', '3 May', 'All matters', 'Indexed'],
-]
+import { ActionMenu, Badge, EmptyState, Toolbar, ViewToggle } from '../../components/UI'
+import {
+  deleteBriefcaseFolder,
+  downloadBriefcaseFolder,
+  fetchBriefcaseFolders,
+  fetchBriefcaseSummary,
+  moveBriefcaseFolder,
+  renameBriefcaseFolder,
+} from '../../services/briefcaseService'
 
 function Documents() {
   const [viewMode, setViewMode] = useState('list')
+  const [folders, setFolders] = useState([])
+  const [summary, setSummary] = useState(null)
+  const [searchValue, setSearchValue] = useState('')
+  const [filterValues, setFilterValues] = useState({})
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  const params = useMemo(() => ({
+    search: searchValue,
+    type: filterValues.Type,
+    case: filterValues.Case,
+    status: filterValues.Status,
+  }), [filterValues, searchValue])
 
   const stats = [
-    ['Folders', '42', 'Matter files', '11%', 'blue', Folder],
-    ['Documents', '1,284', 'Saved files', '9%', 'teal', FileText],
-    ['Storage', '28.6 GB', 'Used', '6%', 'purple', Download],
-    ['AI Indexed', '1,019', 'Ready', '14%', 'orange', Bot],
+    ['Folders', summary?.folders ?? 0, 'Matter files', 'Live', 'blue', Folder],
+    ['Documents', summary?.documents ?? 0, 'Saved files', 'Live', 'teal', FileText],
+    ['Storage', summary?.storage_used_label ?? '0 B', 'Used', 'Live', 'purple', Download],
+    ['AI Indexed', summary?.ai_indexed ?? 0, 'Ready', 'Live', 'orange', Bot],
   ]
+
+  const loadBriefcase = async (showLoading = true) => {
+    if (showLoading) setIsLoading(true)
+    setError('')
+    try {
+      const [summaryData, folderData] = await Promise.all([
+        fetchBriefcaseSummary(),
+        fetchBriefcaseFolders(params),
+      ])
+      setSummary(summaryData)
+      setFolders(Array.isArray(folderData?.results) ? folderData.results : Array.isArray(folderData) ? folderData : [])
+    } catch (err) {
+      setError(err.message || 'Unable to load briefcase.')
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    let mounted = true
+    Promise.all([
+      fetchBriefcaseSummary(),
+      fetchBriefcaseFolders(params),
+    ])
+      .then(([summaryData, folderData]) => {
+        if (!mounted) return
+        setSummary(summaryData)
+        setFolders(Array.isArray(folderData?.results) ? folderData.results : Array.isArray(folderData) ? folderData : [])
+        setError('')
+      })
+      .catch((err) => {
+        if (!mounted) return
+        setError(err.message || 'Unable to load briefcase.')
+      })
+      .finally(() => {
+        if (mounted) setIsLoading(false)
+      })
+    return () => {
+      mounted = false
+    }
+  }, [params])
+
+  const handleFilterChange = (label, value) => {
+    setIsLoading(true)
+    setFilterValues((current) => ({ ...current, [label]: value }))
+  }
+
+  const handleSearchChange = (value) => {
+    setIsLoading(true)
+    setSearchValue(value)
+  }
+
+  const handleFolderAction = async (folder, action) => {
+    if (action === 'Open') return
+
+    try {
+      if (action === 'Rename') {
+        const name = window.prompt('Folder name', folder.name)
+        if (!name || name === folder.name) return
+        await renameBriefcaseFolder(folder.id, name)
+      }
+
+      if (action === 'Move') {
+        const caseName = window.prompt('Linked case', folder.case_name || '')
+        if (!caseName || caseName === folder.case_name) return
+        await moveBriefcaseFolder(folder.id, { case_name: caseName })
+      }
+
+      if (action === 'Download') {
+        await downloadBriefcaseFolder(folder.id, `${folder.name}.zip`)
+        return
+      }
+
+      if (action === 'Delete') {
+        if (!window.confirm(`Delete ${folder.name}?`)) return
+        await deleteBriefcaseFolder(folder.id)
+      }
+
+      await loadBriefcase()
+    } catch (err) {
+      setError(err.message || 'Unable to complete action.')
+    }
+  }
+
+  const actionRoutes = {
+    Open: '/documents',
+    Rename: '/documents',
+    Move: '/documents',
+    Download: '/documents',
+    Delete: '/documents',
+  }
 
   return (
     <section className="briefcase-page" aria-label="My Briefcase workspace">
@@ -56,15 +159,24 @@ function Documents() {
 
       <ContentCard title="Folders" description="Search and open document folders.">
         <Toolbar
+          filterValues={filterValues}
           placeholder="Search folders, files, case, client..."
           filters={[
             { label: 'Type', options: ['Pleadings', 'Evidence', 'Orders', 'KYC', 'Contracts'] },
             { label: 'Case', options: ['Khan v Federation', 'Apex Textiles', 'Rahman Estate'] },
             { label: 'Status', options: ['Indexed', 'Pending'] },
           ]}
+          onFilterChange={handleFilterChange}
+          onSearchChange={handleSearchChange}
+          searchValue={searchValue}
           actions={<ViewToggle onChange={setViewMode} value={viewMode} />}
         />
-        {viewMode === 'list' ? (
+        {error && <p className="form-error">{error}</p>}
+        {isLoading ? (
+          <EmptyState icon={FolderOpen} title="Loading folders" description="Fetching your briefcase folders." />
+        ) : !folders.length ? (
+          <EmptyState icon={FolderOpen} title="No folders found" description="Create a folder or adjust your search and filters." action={<Link className="primary-button" to="/documents/create-folder"><Plus size={17} />Create Folder</Link>} />
+        ) : viewMode === 'list' ? (
           <div className="data-table briefcase-table" aria-label="Document folder table">
             <div className="data-row data-head">
               <span>Folder</span>
@@ -75,33 +187,33 @@ function Documents() {
               <span>Status</span>
               <span>Action</span>
             </div>
-            {folders.map(([name, files, size, modified, linkedCase, status]) => (
-              <div className="data-row" key={name}>
-                <strong><FolderOpen aria-hidden="true" size={17} />{name}</strong>
-                <span>{files}</span>
-                <span>{size}</span>
-                <span>{modified}</span>
-                <span>{linkedCase}</span>
-                <Badge tone={status === 'Indexed' ? 'success' : 'warning'}>{status}</Badge>
-                <ActionMenu items={['Open', 'Rename', 'Move', 'Download', 'Delete']} />
+            {folders.map((folder) => (
+              <div className="data-row" key={folder.id}>
+                <strong><FolderOpen aria-hidden="true" size={17} />{folder.name}</strong>
+                <span>{folder.files_label}</span>
+                <span>{folder.size_label}</span>
+                <span>{folder.modified}</span>
+                <span>{folder.linked_case}</span>
+                <Badge tone={folder.status === 'Indexed' ? 'success' : 'warning'}>{folder.status}</Badge>
+                <ActionMenu itemRoutes={actionRoutes} items={['Open', 'Rename', 'Move', 'Download', 'Delete']} onAction={(action) => handleFolderAction(folder, action)} />
               </div>
             ))}
           </div>
         ) : (
           <div className="folder-grid-view" aria-label="Document folder grid">
-            {folders.map(([name, files, size, modified, linkedCase, status]) => (
-              <article className="folder-grid-card" key={name}>
+            {folders.map((folder) => (
+              <article className="folder-grid-card" key={folder.id}>
                 <div className="folder-grid-card-head">
                   <div className="folder-grid-icon"><FolderOpen aria-hidden="true" size={20} /></div>
-                  <ActionMenu items={['Open', 'Rename', 'Move', 'Download', 'Delete']} />
+                  <ActionMenu itemRoutes={actionRoutes} items={['Open', 'Rename', 'Move', 'Download', 'Delete']} onAction={(action) => handleFolderAction(folder, action)} />
                 </div>
-                <strong>{name}</strong>
+                <strong>{folder.name}</strong>
                 <div className="folder-grid-card-meta">
-                  <span><b>Files</b>{files}</span>
-                  <span><b>Size</b>{size}</span>
-                  <span><b>Modified</b>{modified}</span>
-                  <span><b>Linked Case</b>{linkedCase}</span>
-                  <span><b>Status</b><Badge tone={status === 'Indexed' ? 'success' : 'warning'}>{status}</Badge></span>
+                  <span><b>Files</b>{folder.files_label}</span>
+                  <span><b>Size</b>{folder.size_label}</span>
+                  <span><b>Modified</b>{folder.modified}</span>
+                  <span><b>Linked Case</b>{folder.linked_case}</span>
+                  <span><b>Status</b><Badge tone={folder.status === 'Indexed' ? 'success' : 'warning'}>{folder.status}</Badge></span>
                 </div>
               </article>
             ))}

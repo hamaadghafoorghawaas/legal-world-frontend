@@ -285,6 +285,7 @@ function persistPendingOtp(data, target, workspaceKey) {
   window.localStorage.removeItem('payment_made')
   window.localStorage.setItem(PENDING_OTP_KEY, JSON.stringify({
     verification_token: data.verification_token,
+    mfa_token: data.mfa_token,
     masked_destination: data.masked_destination,
     expires_in: data.expires_in,
     flow: data.flow,
@@ -810,7 +811,7 @@ function AuthFlow({ mode = '/login' }) {
       setSignupLoading(false)
     }
   }
-  const submitSignIn = async (event, { source, target = '/verify-otp?next=/dashboard&flow=signin', workspace = selectedWorkspace } = {}) => {
+  const submitSignIn = async (event, { source, target = '/dashboard', workspace = selectedWorkspace } = {}) => {
     event.preventDefault()
     setSignInLoading(true)
     setAuthNotice('')
@@ -840,8 +841,10 @@ function AuthFlow({ mode = '/login' }) {
       })
       if (isSuperAdminLogin) {
         setWorkspaceAndEnter(getWorkspaceKeyFromAuth(data, workspace), target, false, data)
+      } else if (data.mfa_required) {
+        setPendingOtpAndEnter(getWorkspaceKeyFromAuth(data, workspace), `/verify-otp?next=${encodeURIComponent(target)}&flow=mfa`, data)
       } else {
-        setPendingOtpAndEnter(getWorkspaceKeyFromAuth(data, workspace), target, data)
+        setWorkspaceAndEnter(getWorkspaceKeyFromAuth(data, workspace), target, true, data)
       }
     } catch (error) {
       showTemporaryNotice(error.message || 'Unable to sign in. Please try again.')

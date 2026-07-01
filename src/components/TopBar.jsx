@@ -18,6 +18,7 @@ import {
   Sun,
   UserRound,
 } from 'lucide-react'
+import { baseUrl, isLoggedIn } from '../@utils/constants'
 import { clearAccountSession, getCurrentWorkspace } from '../data/workspaceAccess'
 
 const searchResults = [
@@ -43,8 +44,30 @@ function TopBar({ onMenuClick }) {
   const [theme, setTheme] = useState(getStoredTheme)
   const [themePanelOpen, setThemePanelOpen] = useState(false)
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(false)
+  const [twoFactorSaving, setTwoFactorSaving] = useState(false)
+  const [twoFactorError, setTwoFactorError] = useState('')
   const actionsRef = useRef(null)
   const currentWorkspace = getCurrentWorkspace()
+
+  const accountSettingsRequest = async (options = {}) => {
+    const token = isLoggedIn()
+    const response = await fetch(`${baseUrl}/account/settings/`, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...options.headers,
+      },
+    })
+    const data = await response.json().catch(() => ({}))
+
+    if (!response.ok) {
+      const message = data.detail || data.message || data.error || Object.values(data).flat?.()[0]
+      throw new Error(typeof message === 'string' ? message : 'Unable to update two-factor authentication.')
+    }
+
+    return data
+  }
 
   useEffect(() => {
     function handleClickOutside(event) {
@@ -73,6 +96,36 @@ function TopBar({ onMenuClick }) {
     document.documentElement.dataset.theme = theme
     window.localStorage.setItem('legal-world-theme', theme)
   }, [theme])
+
+  useEffect(() => {
+    if (!isLoggedIn()) return
+
+    accountSettingsRequest()
+      .then((data) => {
+        setTwoFactorEnabled(Boolean(data.mfa_enabled))
+      })
+      .catch(() => {})
+  }, [])
+
+  const updateTwoFactor = async (enabled) => {
+    const previousValue = twoFactorEnabled
+    setTwoFactorEnabled(enabled)
+    setTwoFactorSaving(true)
+    setTwoFactorError('')
+
+    try {
+      const data = await accountSettingsRequest({
+        method: 'PATCH',
+        body: JSON.stringify({ mfa_enabled: enabled }),
+      })
+      setTwoFactorEnabled(Boolean(data.mfa_enabled))
+    } catch (error) {
+      setTwoFactorEnabled(previousValue)
+      setTwoFactorError(error.message || 'Unable to update two-factor authentication.')
+    } finally {
+      setTwoFactorSaving(false)
+    }
+  }
 
   return (
     <header className="topbar">
@@ -167,15 +220,17 @@ function TopBar({ onMenuClick }) {
               <Palette size={16} />Theme Settings
             </button>
             <label className="profile-two-factor-toggle">
-              <span><KeyRound size={16} />Two-factor authantication</span>
+              <span><KeyRound size={16} />Two-factor authentication</span>
               <input
-                aria-label="Two-factor authantication"
+                aria-label="Two-factor authentication"
                 checked={twoFactorEnabled}
-                onChange={(event) => setTwoFactorEnabled(event.target.checked)}
+                disabled={twoFactorSaving}
+                onChange={(event) => updateTwoFactor(event.target.checked)}
                 type="checkbox"
               />
               <span className="profile-toggle-track" aria-hidden="true" />
             </label>
+            {twoFactorError && <small className="profile-menu-error">{twoFactorError}</small>}
             <Link onClick={() => setOpenMenu(null)} to="/settings"><CreditCard size={16} />Plan and Usage</Link>
             <Link onClick={() => setOpenMenu(null)} to="/feedback"><Bell size={16} />Feedback</Link>
             <Link className="profile-logout" onClick={() => { clearAccountSession(); setOpenMenu(null) }} to="/login"><LogOut size={16} />Sign Out</Link>
