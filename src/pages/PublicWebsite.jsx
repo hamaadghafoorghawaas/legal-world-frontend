@@ -33,6 +33,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { baseUrl } from '../@utils/constants'
 import { trackConversion, trackEvent } from '../utils/analytics'
 
 const features = [
@@ -84,15 +85,6 @@ const socialLinks = [
   ['Instagram'],
   ['TikTok'],
   ['YouTube'],
-]
-
-const faqs = [
-  ['Who can use Legal World?', 'Legal World is designed for individual lawyers, law firms, legal teams, partners, associates, paralegals, accountants, and administrative staff.'],
-  ['Can individual lawyers and law firms use separate workspaces?', 'Yes. Individual lawyers get a private workspace, while law firms get a firm workspace with users, roles, permissions, shared cases, and team controls.'],
-  ['Does Legal World include AI legal tools?', 'Yes. Ask Lex AI supports legal research, drafting, document review, case strategy, case law assistance, and legal workflow support.'],
-  ['Is client and case data secure?', 'Yes. Legal World is designed around encrypted data, secure document storage, role-based permissions, audit logs, access control, and tenant-specific workspace separation.'],
-  ['Can I manage billing and invoices?', 'Yes. Legal World includes billing, invoices, payment records, client ledgers, reminders, and plan-based usage management.'],
-  ['How do I get started?', 'Choose Individual Lawyer or Law Firm, select a plan, create your account, and enter your Legal World workspace.'],
 ]
 
 const blogPosts = [
@@ -912,11 +904,40 @@ function OnePagePricingSection() {
 }
 
 function FAQSection({ className = '' }) {
+  const [faqItems, setFaqItems] = useState([])
+  const [faqStatus, setFaqStatus] = useState('loading')
+
+  useEffect(() => {
+    let active = true
+
+    setFaqStatus('loading')
+    fetch(`${baseUrl}/faq/public/`)
+      .then((response) => response.ok ? response.json() : Promise.reject(new Error('Unable to load FAQs.')))
+      .then((data) => {
+        if (!active) return
+        const items = Array.isArray(data) ? data : Array.isArray(data?.results) ? data.results : []
+        setFaqItems(items.map((item) => ({ question: item.question, answer: item.answer })))
+        setFaqStatus('ready')
+      })
+      .catch(() => {
+        if (!active) return
+        setFaqItems([])
+        setFaqStatus('error')
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
+
   return (
     <section className={`website-section ${className}`.trim()} id="faq">
       <SectionHeader eyebrow="FAQ" title="Frequently Asked Questions" description="Simple answers for lawyers and law firms evaluating Legal World." />
       <div className="website-faq-grid">
-        {faqs.map(([question, answer]) => (
+        {faqStatus === 'loading' && <p>Loading FAQs...</p>}
+        {faqStatus === 'error' && <p>FAQs are currently unavailable.</p>}
+        {faqStatus === 'ready' && !faqItems.length && <p>No FAQs have been published yet.</p>}
+        {faqItems.map(({ question, answer }) => (
           <details key={question}>
             <summary>{question}</summary>
             <p>{answer}</p>
@@ -1794,14 +1815,7 @@ function getPageSpecificSchema(page, location, seo, canonicalUrl) {
       '@context': 'https://schema.org',
       '@type': 'FAQPage',
       '@id': `${canonicalUrl}#faq`,
-      mainEntity: faqs.map(([question, answer]) => ({
-        '@type': 'Question',
-        name: question,
-        acceptedAnswer: {
-          '@type': 'Answer',
-          text: answer,
-        },
-      })),
+      mainEntity: [],
     }
   }
 
