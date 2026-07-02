@@ -746,76 +746,44 @@ function OnePagePricingSection() {
   const [billingCycle, setBillingCycle] = useState('monthly')
   const [salesModal, setSalesModal] = useState(null)
   const [salesSubmitted, setSalesSubmitted] = useState(false)
-  const sharedFeatures = [
-    'Ask Lex AI',
-    'AI Drafting Assistant',
-    'Legal Research Workspace',
-    'AI Document Review',
-    'AI Case Summaries',
-    'Clients & Cases Management',
-    'Secure Legal Document Vault',
-    'Task & Reminder Management',
-    'Calendar & Hearing Tracking',
-    'Technical Support',
-  ]
-  const plans = [
-    {
-      audience: 'Individual Lawyer',
-      name: 'Basic',
-      color: 'blue',
-      monthly: 'PKR 1,500',
-      yearly: 'PKR 15,000',
-      alternate: billingCycle === 'monthly' ? 'PKR 15,000 /year' : 'PKR 1,500 /month',
-      route: '/signup/individual',
-      button: 'Start Free Trial',
-      features: ['1 User', '5 GB Storage', '100K AI Tokens / Month', ...sharedFeatures],
-    },
-    {
-      audience: 'Individual Lawyer',
-      name: 'Pro',
-      color: 'blue',
-      popular: true,
-      monthly: 'PKR 3,000',
-      yearly: 'PKR 30,000',
-      alternate: billingCycle === 'monthly' ? 'PKR 30,000 /year' : 'PKR 3,000 /month',
-      route: '/signup/individual',
-      button: 'Start Free Trial',
-      features: ['1 User', '25 GB Storage', '500K AI Tokens / Month', ...sharedFeatures],
-    },
-    {
-      audience: 'Law Firm',
-      name: 'Starter',
-      color: 'teal',
-      monthly: 'PKR 15,000',
-      yearly: 'PKR 150,000',
-      alternate: billingCycle === 'monthly' ? 'PKR 150,000 /year' : 'PKR 15,000 /month',
-      route: '/signup/law-firm',
-      button: 'Book Demo',
-      features: ['Up to 5 Users', '100 GB Storage', '1M AI Tokens / Month', ...sharedFeatures],
-    },
-    {
-      audience: 'Law Firm',
-      name: 'Growth',
-      color: 'purple',
-      monthly: 'PKR 30,000',
-      yearly: 'PKR 300,000',
-      alternate: billingCycle === 'monthly' ? 'PKR 300,000 /year' : 'PKR 30,000 /month',
-      route: '/signup/law-firm',
-      button: 'Book Demo',
-      features: ['Up to 20 Users', '500 GB Storage', '5M AI Tokens / Month', ...sharedFeatures],
-    },
-    {
-      audience: 'Law Firm',
-      name: 'Enterprise',
-      color: 'orange',
-      monthly: 'Custom Pricing',
-      yearly: 'Custom Pricing',
-      alternate: 'Custom',
-      route: '/signup/law-firm',
-      button: 'Contact Sales',
-      features: ['Custom Users', 'Custom Storage', 'Custom AI Tokens / Month', ...sharedFeatures],
-    },
-  ]
+  const [plans, setPlans] = useState([])
+  const [plansLoading, setPlansLoading] = useState(true)
+  const [plansError, setPlansError] = useState('')
+
+  useEffect(() => {
+    let isMounted = true
+    const loadPlans = async () => {
+      setPlansLoading(true)
+      setPlansError('')
+      try {
+        const response = await fetch(`${baseUrl}/account/subscription-plans/`)
+        if (!response.ok) throw new Error('Unable to load pricing plans.')
+        const data = await response.json()
+        const rows = Array.isArray(data) ? data : Array.isArray(data.results) ? data.results : []
+        if (isMounted) {
+          setPlans(rows.map((plan) => ({
+            audience: plan.audience || '',
+            name: plan.name || plan.plan || '',
+            color: plan.color || plan.tone || 'blue',
+            monthly: plan.monthly || '',
+            yearly: plan.yearly || '',
+            route: plan.route || '/signup/individual',
+            button: plan.button || 'Start Free Trial',
+            popular: Boolean(plan.popular),
+            features: Array.isArray(plan.features) ? plan.features : [],
+          })))
+        }
+      } catch (error) {
+        if (isMounted) setPlansError(error.message || 'Unable to load pricing plans.')
+      } finally {
+        if (isMounted) setPlansLoading(false)
+      }
+    }
+    loadPlans()
+    return () => {
+      isMounted = false
+    }
+  }, [])
   const closeSalesModal = () => {
     setSalesModal(null)
     setSalesSubmitted(false)
@@ -840,8 +808,12 @@ function OnePagePricingSection() {
       </div>
 
       <div className="website-pricing-grid">
-        {plans.map((plan) => {
+        {plansLoading && <p className="website-faq-state">Loading pricing plans...</p>}
+        {!plansLoading && plansError && <p className="website-faq-state">{plansError}</p>}
+        {!plansLoading && !plansError && plans.length === 0 && <p className="website-faq-state">No pricing plans are available right now.</p>}
+        {!plansLoading && !plansError && plans.map((plan) => {
           const price = billingCycle === 'monthly' ? plan.monthly : plan.yearly
+          const alternate = billingCycle === 'monthly' ? `${plan.yearly} /year` : `${plan.monthly} /month`
 
           return (
           <article className={`website-pricing-card is-${plan.color} ${plan.popular ? 'is-popular' : ''}`} key={plan.name}>
@@ -852,7 +824,7 @@ function OnePagePricingSection() {
             <span>{plan.audience}</span>
             <h3>{plan.name}</h3>
             <strong>{price}<small>{price === 'Custom Pricing' ? '' : billingCycle === 'monthly' ? '/month' : '/year'}</small></strong>
-            <em>{plan.alternate}</em>
+            <em>{price === 'Custom Pricing' ? 'Custom' : alternate}</em>
             <ul>
               {plan.features.map((feature) => (
                 <li key={feature}><CheckCircle2 size={15} />{feature}</li>
