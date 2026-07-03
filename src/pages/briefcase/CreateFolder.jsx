@@ -30,6 +30,21 @@ const reviewItems = [
   ['AI indexing', 'OCR and summary'],
 ]
 
+const initialFolderForm = {
+  name: '',
+  folder_type: '',
+  confidentiality: 'Assigned team only',
+  notes: '',
+  client_name: '',
+  case_name: '',
+  responsible_lawyer: '',
+  court_forum: '',
+  assigned_team_can_view: true,
+  assigned_team_can_upload: true,
+  share_with_client_portal: false,
+  enable_ocr_ai_summary: true,
+}
+
 function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, children }) {
   return (
     <section className={`case-card client-accordion add-case-ref-accordion ${isOpen ? 'is-open' : ''}`} id={id}>
@@ -56,6 +71,16 @@ function CreateFolder() {
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [pendingPayload, setPendingPayload] = useState(null)
   const [error, setError] = useState('')
+  const [folderForm, setFolderForm] = useState(initialFolderForm)
+
+  const updateFolderField = (field, value) => {
+    setFolderForm((current) => ({ ...current, [field]: value }))
+  }
+
+  const updateFolderInput = (event) => {
+    const { name, type, checked, value } = event.target
+    updateFolderField(name, type === 'checkbox' ? checked : value)
+  }
 
   const toggleSection = (section) => {
     setOpenSection((current) => (current === section ? '' : section))
@@ -73,30 +98,29 @@ function CreateFolder() {
     firstInvalid?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }
 
+  const getMissingRequiredSection = () => {
+    if (!folderForm.name || !folderForm.folder_type) return 'folder-details'
+    if (!folderForm.client_name || !folderForm.case_name) return 'folder-matter'
+    return ''
+  }
+
   const handleSubmit = (event) => {
     event.preventDefault()
     setError('')
+
+    const missingSection = getMissingRequiredSection()
+    if (missingSection) {
+      jumpToSection(missingSection)
+      window.requestAnimationFrame(() => formRef.current?.reportValidity())
+      return
+    }
 
     if (!formRef.current?.reportValidity()) {
       scrollToFirstError()
       return
     }
 
-    const formData = new FormData(formRef.current)
-    setPendingPayload({
-      name: formData.get('name'),
-      folder_type: formData.get('folder_type'),
-      confidentiality: formData.get('confidentiality') || 'Assigned team only',
-      notes: formData.get('notes') || '',
-      client_name: formData.get('client_name'),
-      case_name: formData.get('case_name'),
-      responsible_lawyer: formData.get('responsible_lawyer') || '',
-      court_forum: formData.get('court_forum') || '',
-      assigned_team_can_view: formData.has('assigned_team_can_view'),
-      assigned_team_can_upload: formData.has('assigned_team_can_upload'),
-      share_with_client_portal: formData.has('share_with_client_portal'),
-      enable_ocr_ai_summary: formData.has('enable_ocr_ai_summary'),
-    })
+    setPendingPayload({ ...folderForm })
     setFlow('confirm')
   }
 
@@ -113,6 +137,7 @@ function CreateFolder() {
 
   const resetFlow = () => {
     formRef.current?.reset()
+    setFolderForm(initialFolderForm)
     setOpenSection('folder-details')
     setPendingPayload(null)
     setError('')
@@ -120,15 +145,7 @@ function CreateFolder() {
   }
 
   const hasUnsavedChanges = () => {
-    const form = formRef.current
-    if (!form) return false
-
-    return Array.from(form.elements).some((field) => {
-      if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement)) return false
-      if (field.type === 'file') return field.files.length > 0
-      if (field.type === 'checkbox' || field.type === 'radio') return field.checked !== field.defaultChecked
-      return field.value !== field.defaultValue
-    })
+    return Object.entries(initialFolderForm).some(([key, value]) => folderForm[key] !== value)
   }
 
   const requestLeave = (event, target) => {
@@ -185,28 +202,28 @@ function CreateFolder() {
             >
               {id === 'folder-details' && (
                 <div className="form-grid case-form-grid">
-                  <label className="case-wide"><span>Folder Name *</span><input name="name" placeholder="Evidence Bundle - June Hearing" required /></label>
-                  <label><span>Folder Type *</span><select defaultValue="" name="folder_type" required><option value="" disabled>Select type</option><option>Pleadings</option><option>Evidence</option><option>Court Orders</option><option>Client KYC</option><option>Contracts</option></select></label>
-                  <label><span>Confidentiality</span><select defaultValue="Assigned team only" name="confidentiality"><option>Assigned team only</option><option>Firm internal</option><option>Client shareable</option><option>Highly confidential</option></select></label>
-                  <label className="case-wide"><span>Notes</span><textarea name="notes" placeholder="Short note about this folder..." /></label>
+                  <label className="case-wide"><span>Folder Name *</span><input name="name" onChange={updateFolderInput} placeholder="Evidence Bundle - June Hearing" required value={folderForm.name} /></label>
+                  <label><span>Folder Type *</span><select name="folder_type" onChange={updateFolderInput} required value={folderForm.folder_type}><option value="" disabled>Select type</option><option>Pleadings</option><option>Evidence</option><option>Court Orders</option><option>Client KYC</option><option>Contracts</option></select></label>
+                  <label><span>Confidentiality</span><select name="confidentiality" onChange={updateFolderInput} value={folderForm.confidentiality}><option>Assigned team only</option><option>Firm internal</option><option>Client shareable</option><option>Highly confidential</option></select></label>
+                  <label className="case-wide"><span>Notes</span><textarea name="notes" onChange={updateFolderInput} placeholder="Short note about this folder..." value={folderForm.notes} /></label>
                 </div>
               )}
 
               {id === 'folder-matter' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Client *</span><select defaultValue="" name="client_name" required><option value="" disabled>Select client</option><option>Ahmed Khan</option><option>Apex Textiles</option><option>Rahman Family</option></select></label>
-                  <label><span>Case *</span><select defaultValue="" name="case_name" required><option value="" disabled>Select case</option><option>Khan v Federation</option><option>Corporate Advisory</option><option>Estate of Rahman</option></select></label>
-                  <label><span>Responsible Lawyer</span><select defaultValue="" name="responsible_lawyer"><option value="" disabled>Select lawyer</option><option>Adv. Ahmad Khan</option><option>Sara Malik</option><option>Omar Raza</option></select></label>
-                  <label><span>Court / Forum</span><input name="court_forum" placeholder="High Court, District Court..." /></label>
+                  <label><span>Client *</span><select name="client_name" onChange={updateFolderInput} required value={folderForm.client_name}><option value="" disabled>Select client</option><option>Ahmed Khan</option><option>Apex Textiles</option><option>Rahman Family</option></select></label>
+                  <label><span>Case *</span><select name="case_name" onChange={updateFolderInput} required value={folderForm.case_name}><option value="" disabled>Select case</option><option>Khan v Federation</option><option>Corporate Advisory</option><option>Estate of Rahman</option></select></label>
+                  <label><span>Responsible Lawyer</span><select name="responsible_lawyer" onChange={updateFolderInput} value={folderForm.responsible_lawyer}><option value="" disabled>Select lawyer</option><option>Adv. Ahmad Khan</option><option>Sara Malik</option><option>Omar Raza</option></select></label>
+                  <label><span>Court / Forum</span><input name="court_forum" onChange={updateFolderInput} placeholder="High Court, District Court..." value={folderForm.court_forum} /></label>
                 </div>
               )}
 
               {id === 'folder-access' && (
                 <div className="option-grid">
-                  <label><input defaultChecked name="assigned_team_can_view" type="checkbox" />Assigned team can view</label>
-                  <label><input defaultChecked name="assigned_team_can_upload" type="checkbox" />Assigned team can upload</label>
-                  <label><input name="share_with_client_portal" type="checkbox" />Share with client portal</label>
-                  <label><input defaultChecked name="enable_ocr_ai_summary" type="checkbox" />Enable OCR and AI summary</label>
+                  <label><input checked={folderForm.assigned_team_can_view} name="assigned_team_can_view" onChange={updateFolderInput} type="checkbox" />Assigned team can view</label>
+                  <label><input checked={folderForm.assigned_team_can_upload} name="assigned_team_can_upload" onChange={updateFolderInput} type="checkbox" />Assigned team can upload</label>
+                  <label><input checked={folderForm.share_with_client_portal} name="share_with_client_portal" onChange={updateFolderInput} type="checkbox" />Share with client portal</label>
+                  <label><input checked={folderForm.enable_ocr_ai_summary} name="enable_ocr_ai_summary" onChange={updateFolderInput} type="checkbox" />Enable OCR and AI summary</label>
                 </div>
               )}
 
