@@ -190,7 +190,7 @@ function AddMember() {
               )}
               {id === 'member-role' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Role</span><select name="role" defaultValue={editMember?.role_name || ''}><option value="" disabled>Select role</option>{roles.map((role) => <option key={role.id} value={role.name}>{role.name}</option>)}</select></label>
+                  <label><span>Role</span><select required name="role" defaultValue={editMember?.role_name || ''}><option value="" disabled>{roles.length ? 'Select role' : 'No roles available'}</option>{roles.map((role) => <option key={role.id} value={role.name}>{role.name}</option>)}</select></label>
                   <label><span>Department</span><select name="department" defaultValue={editMember?.department || ''}><option value="" disabled>Select department</option><option>Litigation</option><option>Corporate</option><option>Family</option><option>Criminal</option><option>Labor</option><option>Finance</option></select></label>
                   <label><span>Reporting Partner</span><select name="reporting_manager_id" defaultValue={editMember?.reporting_manager_id || ''}><option value="" disabled>Select partner</option><option value="">None</option>{teamMembers.filter((member) => String(member.id) !== String(memberId)).map((member) => (
                     <option key={member.id} value={member.id}>{member.name || member.email}</option>
