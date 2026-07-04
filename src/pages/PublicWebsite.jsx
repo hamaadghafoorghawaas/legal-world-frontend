@@ -34,6 +34,7 @@ import {
 } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { baseUrl } from '../@utils/constants'
+import { sendContactEmail } from '../services/publicWebsiteService'
 import { trackConversion, trackEvent } from '../utils/analytics'
 
 const features = [
@@ -330,7 +331,6 @@ const whatsappNumber = '923019775260'
 const seoBaseUrl = 'https://legalworld.ai'
 const seoLogoUrl = `${seoBaseUrl}/legal-world-logo.jpg`
 const seoKeywords = 'AI Legal Software Pakistan, Legal Operating System, Legal Technology Platform, AI Lawyer Assistant, Case Management Software, Legal Document Automation, Legal CRM, Law Firm Management Software, Legal Research Platform, Pakistan Legal Database, Legal AI Pakistan, Legal World'
-const supportEmail = 'support@legalworld.ai'
 const seoSocialProfiles = Object.values(socialMeta).map((item) => item.href)
 const seoContactEmail = 'support@legalworld.ai'
 const seoContactPhone = '+92 301 9775260'
@@ -686,9 +686,13 @@ function AboutPreview() {
 
 function ContactSection() {
   const [submitted, setSubmitted] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState('')
 
-  function submitContactForm(event) {
+  async function submitContactForm(event) {
     event.preventDefault()
+    setSubmitting(true)
+    setSubmitError('')
 
     const formData = new FormData(event.currentTarget)
     const name = formData.get('name') || ''
@@ -696,22 +700,17 @@ function ContactSection() {
     const phone = formData.get('phone') || ''
     const accountType = formData.get('accountType') || ''
     const message = formData.get('message') || ''
-    const subject = `Legal World website query from ${name || 'visitor'}`
-    const body = [
-      'New Legal World website query',
-      '',
-      `Name: ${name}`,
-      `Email: ${email}`,
-      `Phone: ${phone}`,
-      `Account Type: ${accountType}`,
-      '',
-      'Message:',
-      message,
-    ].join('\n')
 
-    trackConversion('contact_sales_submission', { source: 'website_contact_form' })
-    setSubmitted(true)
-    window.location.href = `mailto:${supportEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+    try {
+      await sendContactEmail({ name, email, phone, accountType, message })
+      trackConversion('contact_sales_submission', { source: 'website_contact_form' })
+      setSubmitted(true)
+      event.currentTarget.reset()
+    } catch (error) {
+      setSubmitError(error.message || 'Unable to send contact email. Please try again.')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -735,8 +734,9 @@ function ContactSection() {
           </select>
         </label>
         <label className="is-wide"><span>Message</span><textarea name="message" placeholder="How can we help?" required /></label>
-        <button className="website-primary-button" type="submit"><Phone size={17} />Submit</button>
-        {submitted && <p className="website-form-note">Your email is ready for support@legalworld.ai.</p>}
+        <button className="website-primary-button" disabled={submitting} type="submit"><Phone size={17} />{submitting ? 'Sending...' : 'Submit'}</button>
+        {submitted && <p className="website-form-note">Your email has been sent to our support inbox.</p>}
+        {submitError && <p className="website-form-note" role="alert">{submitError}</p>}
       </form>
     </section>
   )
