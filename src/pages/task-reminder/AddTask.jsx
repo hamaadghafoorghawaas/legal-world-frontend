@@ -15,6 +15,7 @@ import {
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
+import { createTask } from '../../services/taskReminderService'
 
 const sections = [
   ['task-basic', 'Task Details', FileText, 'In progress'],
@@ -49,12 +50,18 @@ function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, c
   )
 }
 
+const toNullableId = (value) => {
+  const numeric = Number(value)
+  return Number.isFinite(numeric) && numeric > 0 ? numeric : null
+}
+
 function AddTask() {
   const formRef = useRef(null)
   const navigate = useNavigate()
   const [openSection, setOpenSection] = useState('task-basic')
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
+  const [savingError, setSavingError] = useState('')
 
   const toggleSection = (section) => {
     setOpenSection((current) => (current === section ? '' : section))
@@ -74,6 +81,7 @@ function AddTask() {
 
   const handleSubmit = (event) => {
     event.preventDefault()
+    setSavingError('')
 
     if (!formRef.current?.reportValidity()) {
       scrollToFirstError()
@@ -83,9 +91,32 @@ function AddTask() {
     setFlow('confirm')
   }
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     setFlow('saving')
-    window.setTimeout(() => setFlow('success'), 750)
+    try {
+      const values = new FormData(formRef.current)
+      await createTask({
+        title: String(values.get('title') || 'Task').trim(),
+        task_type: String(values.get('taskType') || 'Document review'),
+        description: String(values.get('notes') || '').trim(),
+        client_id: toNullableId(values.get('client')),
+        case_id: toNullableId(values.get('case')),
+        due_date: String(values.get('dueDate') || '').trim(),
+        due_time: String(values.get('dueTime') || '').trim() || null,
+        reminder: String(values.get('reminder') || '1 day before'),
+        repeat: String(values.get('repeat') || 'No repeat'),
+        priority: String(values.get('priority') || 'Medium'),
+        status: String(values.get('status') || 'Pending'),
+        assigned: toNullableId(values.get('assignedLawyer')),
+        support: toNullableId(values.get('supportStaff')),
+        notify: String(values.get('notify') || 'Lawyer only'),
+        internal_note: String(values.get('internalNote') || '').trim(),
+      })
+      setFlow('success')
+    } catch (error) {
+      setSavingError(error.message || 'Unable to save task.')
+      setFlow('idle')
+    }
   }
 
   const resetFlow = () => {
@@ -115,7 +146,29 @@ function AddTask() {
 
   const saveAndLeave = () => {
     setFlow('saving')
-    window.setTimeout(() => navigate(leaveTarget ?? '/calendar'), 650)
+    const values = new FormData(formRef.current)
+    createTask({
+      title: String(values.get('title') || 'Task').trim(),
+      task_type: String(values.get('taskType') || 'Document review'),
+      description: String(values.get('notes') || '').trim(),
+      client_id: toNullableId(values.get('client')),
+      case_id: toNullableId(values.get('case')),
+      due_date: String(values.get('dueDate') || '').trim(),
+      due_time: String(values.get('dueTime') || '').trim() || null,
+      reminder: String(values.get('reminder') || '1 day before'),
+      repeat: String(values.get('repeat') || 'No repeat'),
+      priority: String(values.get('priority') || 'Medium'),
+      status: String(values.get('status') || 'Pending'),
+      assigned: toNullableId(values.get('assignedLawyer')),
+      support: toNullableId(values.get('supportStaff')),
+      notify: String(values.get('notify') || 'Lawyer only'),
+      internal_note: String(values.get('internalNote') || '').trim(),
+    })
+      .then(() => window.setTimeout(() => navigate(leaveTarget ?? '/calendar'), 650))
+      .catch((error) => {
+        setSavingError(error.message || 'Unable to save task.')
+        setFlow('idle')
+      })
   }
 
   const leaveWithoutSaving = () => {
@@ -160,37 +213,37 @@ function AddTask() {
             >
               {id === 'task-basic' && (
                 <div className="form-grid case-form-grid">
-                  <label className="case-wide"><span>Task Title *</span><input placeholder="Prepare interim application" required /></label>
-                  <label><span>Task Type *</span><select defaultValue="" required><option value="" disabled>Select type</option><option>Legal drafting</option><option>Client meeting</option><option>Court filing</option><option>Hearing preparation</option><option>Document review</option><option>Payment follow-up</option></select></label>
-                  <label><span>Priority</span><select defaultValue="Medium"><option>High</option><option>Medium</option><option>Low</option></select></label>
-                  <label className="case-wide"><span>Notes</span><textarea placeholder="Short instructions for the lawyer or team..." /></label>
+                  <label className="case-wide"><span>Task Title *</span><input name="title" placeholder="Prepare interim application" required /></label>
+                  <label><span>Task Type *</span><select defaultValue="" name="taskType" required><option value="" disabled>Select type</option><option>Legal drafting</option><option>Client meeting</option><option>Court filing</option><option>Hearing preparation</option><option>Document review</option><option>Payment follow-up</option></select></label>
+                  <label><span>Priority</span><select defaultValue="Medium" name="priority"><option>High</option><option>Medium</option><option>Low</option></select></label>
+                  <label className="case-wide"><span>Notes</span><textarea name="notes" placeholder="Short instructions for the lawyer or team..." /></label>
                 </div>
               )}
 
               {id === 'task-matter' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Client *</span><select defaultValue="" required><option value="" disabled>Select client</option><option>Ahmed Khan</option><option>Apex Textiles</option><option>Rahman Family</option><option>John Doe</option></select></label>
-                  <label><span>Case *</span><select defaultValue="" required><option value="" disabled>Select case</option><option>Khan v Federation</option><option>Apex Textiles Advisory</option><option>Estate of Rahman</option><option>John Doe v Police</option></select></label>
-                  <label><span>Court / Forum</span><input placeholder="High Court, Sessions Court..." /></label>
-                  <label><span>Case No.</span><input placeholder="CP-148/2026" /></label>
+                  <label><span>Client *</span><select defaultValue="" name="client" required><option value="" disabled>Select client</option><option>Ahmed Khan</option><option>Apex Textiles</option><option>Rahman Family</option><option>John Doe</option></select></label>
+                  <label><span>Case *</span><select defaultValue="" name="case" required><option value="" disabled>Select case</option><option>Khan v Federation</option><option>Apex Textiles Advisory</option><option>Estate of Rahman</option><option>John Doe v Police</option></select></label>
+                  <label><span>Court / Forum</span><input name="courtForum" placeholder="High Court, Sessions Court..." /></label>
+                  <label><span>Case No.</span><input name="caseNo" placeholder="CP-148/2026" /></label>
                 </div>
               )}
 
               {id === 'task-schedule' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Due Date *</span><input required type="date" /></label>
-                  <label><span>Due Time</span><input type="time" /></label>
-                  <label><span>Reminder</span><select defaultValue="1 day before"><option>Same day</option><option>1 day before</option><option>3 days before</option><option>7 days before</option></select></label>
-                  <label><span>Repeat</span><select defaultValue="No repeat"><option>No repeat</option><option>Daily</option><option>Weekly</option><option>Monthly</option></select></label>
+                  <label><span>Due Date *</span><input name="dueDate" required type="date" /></label>
+                  <label><span>Due Time</span><input name="dueTime" type="time" /></label>
+                  <label><span>Reminder</span><select defaultValue="1 day before" name="reminder"><option>Same day</option><option>1 day before</option><option>3 days before</option><option>7 days before</option></select></label>
+                  <label><span>Repeat</span><select defaultValue="No repeat" name="repeat"><option>No repeat</option><option>Daily</option><option>Weekly</option><option>Monthly</option></select></label>
                 </div>
               )}
 
               {id === 'task-assign' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Assigned Lawyer *</span><select defaultValue="" required><option value="" disabled>Select lawyer</option><option>Adv. Ahmad Khan</option><option>Sara Malik</option><option>Omar Raza</option><option>Hina Shah</option></select></label>
-                  <label><span>Support Staff</span><select defaultValue=""><option value="" disabled>Select staff</option><option>Paralegal</option><option>Clerk</option><option>Accounts</option></select></label>
-                  <label><span>Status</span><select defaultValue="Pending"><option>Pending</option><option>Scheduled</option><option>In Progress</option></select></label>
-                  <label><span>Notify</span><select defaultValue="Lawyer only"><option>Lawyer only</option><option>Team</option><option>Client also</option></select></label>
+                  <label><span>Assigned Lawyer *</span><select defaultValue="" name="assignedLawyer" required><option value="" disabled>Select lawyer</option><option>Adv. Ahmad Khan</option><option>Sara Malik</option><option>Omar Raza</option><option>Hina Shah</option></select></label>
+                  <label><span>Support Staff</span><select defaultValue="" name="supportStaff"><option value="" disabled>Select staff</option><option>Paralegal</option><option>Clerk</option><option>Accounts</option></select></label>
+                  <label><span>Status</span><select defaultValue="Pending" name="status"><option>Pending</option><option>Scheduled</option><option>In Progress</option></select></label>
+                  <label><span>Notify</span><select defaultValue="Lawyer only" name="notify"><option>Lawyer only</option><option>Team</option><option>Client also</option></select></label>
                 </div>
               )}
 
@@ -203,7 +256,7 @@ function AddTask() {
                   </div>
                   <label className="case-final-notes">
                     <span>Internal Note (Optional)</span>
-                    <textarea placeholder="Add any note for your team..." />
+                    <textarea name="internalNote" placeholder="Add any note for your team..." />
                   </label>
                 </>
               )}
@@ -284,6 +337,7 @@ function AddTask() {
           </section>
         </div>
       )}
+      {savingError && <p className="action-toast" role="alert">{savingError}</p>}
     </section>
   )
 }

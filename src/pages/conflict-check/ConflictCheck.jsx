@@ -1,28 +1,70 @@
 import { AlertTriangle, CheckCircle2, ScanSearch, ShieldAlert, TrendingUp } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
 import { ActionMenu, Badge, Toolbar, ViewToggle } from '../../components/UI'
+import { fetchConflictChecks, fetchConflictDashboard } from '../../services/conflictCheckService'
 
-const checks = [
-  ['CC-2026-018', 'Horizon Builders', 'Ahmed Khan', 'Property', 'Medium Risk', 'Sara Malik', 'Review'],
-  ['CC-2026-019', 'Apex Textiles', 'Nova Suppliers', 'Corporate', 'Clear', 'Omar Raza', 'Approved'],
-  ['CC-2026-020', 'Rahman Family', 'City Bank', 'Estate', 'High Risk', 'Hina Shah', 'Partner Review'],
-  ['CC-2026-021', 'Zara Retail', 'Old Vendor', 'Commercial', 'Clear', 'Ahmad Khan', 'Approved'],
-  ['CC-2026-022', 'John Doe', 'Police Station', 'Criminal', 'Medium Risk', 'Sara Malik', 'Review'],
-  ['CC-2026-023', 'M/s Builders', 'Rahman Family', 'Property', 'High Risk', 'Omar Raza', 'Hold'],
-]
-
-const stats = [
-  ['Checks', '42', 'This month', '12%', 'blue', ScanSearch],
-  ['Clear', '31', 'No issue', '8%', 'teal', CheckCircle2],
-  ['Review', '8', 'Needs lawyer', '5%', 'purple', AlertTriangle],
-  ['High Risk', '3', 'Partner approval', '2%', 'orange', ShieldAlert],
+const statsFallback = [
+  ['Checks', '0', 'This month', '12%', 'blue', ScanSearch],
+  ['Clear', '0', 'No issue', '8%', 'teal', CheckCircle2],
+  ['Review', '0', 'Needs lawyer', '5%', 'purple', AlertTriangle],
+  ['High Risk', '0', 'Partner approval', '2%', 'orange', ShieldAlert],
 ]
 
 function ConflictCheck() {
   const [viewMode, setViewMode] = useState('list')
+  const [checks, setChecks] = useState([])
+  const [stats, setStats] = useState(statsFallback)
+  const [loading, setLoading] = useState(false)
+  const [loadingSummary, setLoadingSummary] = useState(false)
+  const [searchValue, setSearchValue] = useState('')
+  const [filterValues, setFilterValues] = useState({})
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    setLoadingSummary(true)
+    fetchConflictDashboard()
+      .then((summary) => {
+        if (summary && typeof summary === 'object') {
+          setStats([
+            ['Checks', String(summary.checks || 0), 'This month', '12%', 'blue', ScanSearch],
+            ['Clear', String(summary.clear || 0), 'No issue', '8%', 'teal', CheckCircle2],
+            ['Review', String(summary.review || 0), 'Needs lawyer', '5%', 'purple', AlertTriangle],
+            ['High Risk', String(summary.high_risk || 0), 'Partner approval', '2%', 'orange', ShieldAlert],
+          ])
+        }
+      })
+      .catch((err) => setError(err.message || 'Unable to load conflict summary.'))
+      .finally(() => setLoadingSummary(false))
+  }, [])
+
+  useEffect(() => {
+    setLoading(true)
+    fetchConflictChecks({
+      search: searchValue || undefined,
+      risk: filterValues.Risk || undefined,
+      matter_type: filterValues['Matter Type'] || undefined,
+      decision: filterValues.Decision || undefined,
+    })
+      .then((rows) => setChecks(Array.isArray(rows) ? rows : []))
+      .catch((err) => {
+        setError(err.message || 'Unable to load conflict checks.')
+        setChecks([])
+      })
+      .finally(() => setLoading(false))
+  }, [searchValue, filterValues.Risk, filterValues['Matter Type'], filterValues.Decision])
+
+  const rows = checks.map((item) => ({
+    id: item.check_id || `CC-${item.id}`,
+    client: item.client_name || '--',
+    opposing: item.opposing_party || '--',
+    matter: item.matter_type || '--',
+    risk: item.risk || 'Medium Risk',
+    reviewer: item.reviewer?.name || '--',
+    decision: item.decision || '--',
+  }))
 
   return (
     <section className="conflict-page" aria-label="Conflict Check workspace">
@@ -48,11 +90,11 @@ function ConflictCheck() {
         ))}
       </section>
 
-      <ContentCard title="Conflict Register" description="Review previous checks and decisions.">
-        <Toolbar
-          placeholder="Search client, opposing party, CNIC, NTN..."
-          filters={[
-            { label: 'Risk', options: ['Clear', 'Medium Risk', 'High Risk'] },
+        <ContentCard title="Conflict Register" description="Review previous checks and decisions.">
+          <Toolbar
+            placeholder="Search client, opposing party, CNIC, NTN..."
+            filters={[
+              { label: 'Risk', options: ['Clear', 'Medium Risk', 'High Risk'] },
             { label: 'Matter Type', options: ['Civil', 'Criminal', 'Corporate', 'Family', 'Property'] },
             { label: 'Decision', options: ['Approved', 'Review', 'Hold'] },
           ]}
@@ -60,33 +102,37 @@ function ConflictCheck() {
         />
         {viewMode === 'list' ? (
           <div className="data-table conflict-table" aria-label="Conflict register table">
-            <div className="data-row data-head">
+              <div className="data-row data-head">
               <span>Check ID</span><span>Client</span><span>Opposing Party</span><span>Matter</span><span>Risk</span><span>Reviewer</span><span>Decision</span><span>Action</span>
             </div>
-            {checks.map(([id, client, opposing, matter, risk, reviewer, decision]) => (
-              <div className="data-row" key={id}>
-                <strong>{id}</strong><span>{client}</span><span>{opposing}</span><span>{matter}</span>
-                <Badge tone={risk === 'Clear' ? 'success' : risk === 'High Risk' ? 'danger' : 'warning'}>{risk}</Badge>
-                <span>{reviewer}</span><span>{decision}</span>
+            {loading && <p className="cases-table-placeholder">Loading conflict checks...</p>}
+            {!loading && rows.length === 0 && <p className="cases-table-placeholder">No conflict checks found.</p>}
+            {!loading && rows.map((item) => (
+              <div className="data-row" key={item.id}>
+                <strong>{item.id}</strong><span>{item.client}</span><span>{item.opposing}</span><span>{item.matter}</span>
+                <Badge tone={item.risk === 'Clear' ? 'success' : item.risk === 'High Risk' ? 'danger' : 'warning'}>{item.risk}</Badge>
+                <span>{item.reviewer}</span><span>{item.decision}</span>
                 <ActionMenu items={['Open', 'Assign Reviewer', 'Approve', 'Decline', 'Export PDF']} />
               </div>
             ))}
           </div>
         ) : (
           <div className="module-grid-view" aria-label="Conflict check grid">
-            {checks.map(([id, client, opposing, matter, risk, reviewer, decision]) => (
-              <article className="module-grid-card" key={id}>
-                <div className="module-grid-card-head"><strong>{id}</strong><ActionMenu items={['Open', 'Assign Reviewer', 'Approve', 'Decline', 'Export PDF']} /></div>
+            {!loading && rows.length === 0 && <p className="cases-table-placeholder">No conflict checks found.</p>}
+            {rows.map((item) => (
+              <article className="module-grid-card" key={item.id}>
+                <div className="module-grid-card-head"><strong>{item.id}</strong><ActionMenu items={['Open', 'Assign Reviewer', 'Approve', 'Decline', 'Export PDF']} /></div>
                 <div className="module-grid-card-meta">
-                  <span><b>Client</b>{client}</span><span><b>Opposing Party</b>{opposing}</span><span><b>Matter</b>{matter}</span>
-                  <span><b>Risk</b><Badge tone={risk === 'Clear' ? 'success' : risk === 'High Risk' ? 'danger' : 'warning'}>{risk}</Badge></span>
-                  <span><b>Reviewer</b>{reviewer}</span><span><b>Decision</b>{decision}</span>
+                  <span><b>Client</b>{item.client}</span><span><b>Opposing Party</b>{item.opposing}</span><span><b>Matter</b>{item.matter}</span>
+                  <span><b>Risk</b><Badge tone={item.risk === 'Clear' ? 'success' : item.risk === 'High Risk' ? 'danger' : 'warning'}>{item.risk}</Badge></span>
+                  <span><b>Reviewer</b>{item.reviewer}</span><span><b>Decision</b>{item.decision}</span>
                 </div>
               </article>
             ))}
           </div>
         )}
       </ContentCard>
+      {error && <p className="cases-table-placeholder" role="alert">{error}</p>}
     </section>
   )
 }

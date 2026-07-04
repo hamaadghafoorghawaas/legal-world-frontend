@@ -15,6 +15,7 @@ import {
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
+import { createConflictCheck } from '../../services/conflictCheckService'
 
 const sections = [
   ['conflict-matter', 'Matter Details', FileText, 'In progress'],
@@ -54,6 +55,7 @@ function RunConflictCheck() {
   const [openSection, setOpenSection] = useState('conflict-matter')
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
+  const [savingError, setSavingError] = useState('')
 
   const toggleSection = (section) => setOpenSection((current) => (current === section ? '' : section))
   const jumpToSection = (section) => {
@@ -65,15 +67,44 @@ function RunConflictCheck() {
   const scrollToFirstError = () => formRef.current?.querySelector(':invalid')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   const handleSubmit = (event) => {
     event.preventDefault()
+    setSavingError('')
     if (!formRef.current?.reportValidity()) {
       scrollToFirstError()
       return
     }
     setFlow('confirm')
   }
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     setFlow('saving')
-    window.setTimeout(() => setFlow('success'), 750)
+    try {
+      const values = new FormData(formRef.current)
+      await createConflictCheck({
+        check_id: `CC-${Date.now()}`,
+        client_name: String(values.get('clientName') || '').trim(),
+        client_type: String(values.get('clientType') || 'Individual'),
+        matter_type: String(values.get('matterType') || '').trim(),
+        opposing_party: String(values.get('opposingParty') || '').trim(),
+        client_cnic: String(values.get('clientCnic') || '').trim(),
+        opposing_cnic: String(values.get('opposingCnic') || '').trim(),
+        ntn: String(values.get('ntn') || '').trim(),
+        seck_or_registration: String(values.get('registration') || '').trim(),
+        city: String(values.get('city') || '').trim(),
+        police_station: String(values.get('policeStation') || '').trim(),
+        short_summary: String(values.get('summary') || '').trim(),
+        decision: String(values.get('decision') || 'Review'),
+        reason_notes: String(values.get('notes') || '').trim(),
+        existing_clients: values.get('existingClients') === 'on',
+        opposing_parties: values.get('opposingParties') === 'on',
+        closed_matters: values.get('closedMatters') === 'on',
+        related_companies: values.get('relatedCompanies') === 'on',
+        restricted_contacts: values.get('restrictedContacts') === 'on',
+        client_portal_records: values.get('portalRecords') === 'on',
+      })
+      setFlow('success')
+    } catch (error) {
+      setSavingError(error.message || 'Unable to save conflict check.')
+      setFlow('idle')
+    }
   }
   const hasUnsavedChanges = () => {
     const form = formRef.current
@@ -125,40 +156,40 @@ function RunConflictCheck() {
             <SectionCard icon={Icon} id={id} index={index + 1} isOpen={openSection === id} key={id} onToggle={() => toggleSection(id)} status={status} title={title}>
               {id === 'conflict-matter' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Prospective Client *</span><input placeholder="Client name" required /></label>
-                  <label><span>Client Type</span><select defaultValue="Individual"><option>Individual</option><option>Company</option><option>Government body</option><option>Law firm referral</option></select></label>
-                  <label><span>Matter Type *</span><select defaultValue="" required><option value="" disabled>Select matter</option><option>Civil</option><option>Criminal</option><option>Family</option><option>Property</option><option>Corporate</option><option>Tax</option><option>Service</option></select></label>
+                  <label><span>Prospective Client *</span><input name="clientName" placeholder="Client name" required /></label>
+                  <label><span>Client Type</span><select defaultValue="Individual" name="clientType"><option>Individual</option><option>Company</option><option>Government body</option><option>Law firm referral</option></select></label>
+                  <label><span>Matter Type *</span><select defaultValue="" name="matterType" required><option value="" disabled>Select matter</option><option>Civil</option><option>Criminal</option><option>Family</option><option>Property</option><option>Corporate</option><option>Tax</option><option>Service</option></select></label>
                   <label><span>Responsible Lawyer</span><select defaultValue=""><option value="" disabled>Select lawyer</option><option>Adv. Ahmad Khan</option><option>Sara Malik</option><option>Omar Raza</option></select></label>
-                  <label className="case-wide"><span>Short Summary</span><textarea placeholder="Brief facts and relief requested..." /></label>
+                  <label className="case-wide"><span>Short Summary</span><textarea name="summary" placeholder="Brief facts and relief requested..." /></label>
                 </div>
               )}
               {id === 'conflict-parties' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Opposing Party *</span><input placeholder="Name / company / department" required /></label>
-                  <label><span>Related Persons</span><input placeholder="Family, directors, partners, witnesses" /></label>
-                  <label><span>Related Companies</span><input placeholder="Group companies, employers, vendors" /></label>
-                  <label><span>Previous Counsel / Referral</span><input placeholder="Optional" /></label>
+                  <label><span>Opposing Party *</span><input name="opposingParty" placeholder="Name / company / department" required /></label>
+                  <label><span>Related Persons</span><input name="relatedPersons" placeholder="Family, directors, partners, witnesses" /></label>
+                  <label><span>Related Companies</span><input name="relatedCompaniesList" placeholder="Group companies, employers, vendors" /></label>
+                  <label><span>Previous Counsel / Referral</span><input name="referral" placeholder="Optional" /></label>
                 </div>
               )}
               {id === 'conflict-identity' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Client CNIC</span><input placeholder="42101-0000000-0" /></label>
-                  <label><span>Opposing CNIC</span><input placeholder="If known" /></label>
-                  <label><span>NTN / STRN</span><input placeholder="For companies or tax matters" /></label>
-                  <label><span>SECP / Registration No.</span><input placeholder="For companies" /></label>
-                  <label><span>City</span><input placeholder="Karachi, Lahore, Islamabad..." /></label>
-                  <label><span>Police Station / Court</span><input placeholder="If relevant" /></label>
+                  <label><span>Client CNIC</span><input name="clientCnic" placeholder="42101-0000000-0" /></label>
+                  <label><span>Opposing CNIC</span><input name="opposingCnic" placeholder="If known" /></label>
+                  <label><span>NTN / STRN</span><input name="ntn" placeholder="For companies or tax matters" /></label>
+                  <label><span>SECP / Registration No.</span><input name="registration" placeholder="For companies" /></label>
+                  <label><span>City</span><input name="city" placeholder="Karachi, Lahore, Islamabad..." /></label>
+                  <label><span>Police Station / Court</span><input name="policeStation" placeholder="If relevant" /></label>
                 </div>
               )}
               {id === 'conflict-scope' && (
                 <>
                   <div className="option-grid">
-                    <label><input defaultChecked type="checkbox" />Existing clients</label>
-                    <label><input defaultChecked type="checkbox" />Opposing parties</label>
-                    <label><input defaultChecked type="checkbox" />Closed matters</label>
-                    <label><input defaultChecked type="checkbox" />Related companies</label>
-                    <label><input defaultChecked type="checkbox" />Restricted contacts</label>
-                    <label><input type="checkbox" />Client portal records</label>
+                    <label><input defaultChecked name="existingClients" type="checkbox" />Existing clients</label>
+                    <label><input defaultChecked name="opposingParties" type="checkbox" />Opposing parties</label>
+                    <label><input defaultChecked name="closedMatters" type="checkbox" />Closed matters</label>
+                    <label><input defaultChecked name="relatedCompanies" type="checkbox" />Related companies</label>
+                    <label><input defaultChecked name="restrictedContacts" type="checkbox" />Restricted contacts</label>
+                    <label><input name="portalRecords" type="checkbox" />Client portal records</label>
                   </div>
                   <div className="case-inline-actions">
                     <button className="primary-button local-action-flow" type="submit"><ScanSearch size={16} />Run Conflict Check</button>
@@ -175,9 +206,9 @@ function RunConflictCheck() {
                     ))}
                   </div>
                   <div className="conflict-decision-grid">
-                    <label><span>Decision</span><select defaultValue=""><option value="" disabled>Select decision</option><option>Clear to proceed</option><option>Needs partner review</option><option>Decline matter</option><option>Obtain written consent</option></select></label>
-                    <label><span>Reviewer</span><select defaultValue=""><option value="" disabled>Select reviewer</option><option>Adv. Ahmad Khan</option><option>Sara Malik</option><option>Omar Raza</option></select></label>
-                    <label className="case-wide"><span>Reason / Notes</span><textarea placeholder="Record why the matter is approved, reviewed, or declined..." /></label>
+                    <label><span>Decision</span><select defaultValue="" name="decision"><option value="" disabled>Select decision</option><option>Clear to proceed</option><option>Needs partner review</option><option>Decline matter</option><option>Obtain written consent</option></select></label>
+                    <label><span>Reviewer</span><select defaultValue="" name="reviewer"><option value="" disabled>Select reviewer</option><option>Adv. Ahmad Khan</option><option>Sara Malik</option><option>Omar Raza</option></select></label>
+                    <label className="case-wide"><span>Reason / Notes</span><textarea name="notes" placeholder="Record why the matter is approved, reviewed, or declined..." /></label>
                   </div>
                 </>
               )}
@@ -220,6 +251,7 @@ function RunConflictCheck() {
           </section>
         </div>
       )}
+      {savingError && <p className="action-toast" role="alert">{savingError}</p>}
     </section>
   )
 }

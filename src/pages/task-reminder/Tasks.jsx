@@ -1,24 +1,14 @@
 import { AlarmClock, CalendarDays, CheckCircle2, Gavel, Plus, TrendingUp } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
 import { ActionMenu, Badge, Tabs, Toolbar, ViewToggle } from '../../components/UI'
-
-const tasks = [
-  ['Prepare interim application', 'Khan v Federation', 'Ahmed Khan', 'Sara Malik', 'Today', 'High', 'In Progress'],
-  ['Client strategy meeting', 'Apex Textiles', 'Apex Textiles', 'Omar Raza', 'Tomorrow', 'Medium', 'Scheduled'],
-  ['Evidence index review', 'Naveed Employment Claim', 'Naveed Ali', 'Hina Shah', '02 Jun', 'High', 'Pending'],
-  ['Retainer follow-up', 'Estate of Rahman', 'Rahman Family', 'Bilal Noor', '05 Jun', 'Low', 'Pending'],
-  ['Draft reply', 'Zara Retail Pvt Ltd', 'Zara Retail', 'Sara Malik', '07 Jun', 'Medium', 'Pending'],
-  ['File certified copy', 'M/s Builders Dispute', 'M/s Builders', 'Omar Raza', '10 Jun', 'High', 'Scheduled'],
-  ['Call client for documents', 'John Doe v Police', 'John Doe', 'Hina Shah', '12 Jun', 'Low', 'Pending'],
-]
+import { completeTask, fetchTaskDashboard, fetchTasks } from '../../services/taskReminderService'
 
 const priorityTone = { High: 'danger', Medium: 'warning', Low: 'success' }
-const statusTone = { 'In Progress': 'info', Scheduled: 'purple', Pending: 'neutral' }
-
-const stats = [
+const statusTone = { 'In Progress': 'info', Scheduled: 'purple', Pending: 'neutral', Completed: 'success', Overdue: 'danger' }
+const statFallback = [
   ['Today', '8', 'Due today', '12%', 'blue', CheckCircle2],
   ['Hearings', '6', 'Next 7 days', '8%', 'teal', Gavel],
   ['Overdue', '3', 'Need action', '5%', 'purple', AlarmClock],
@@ -27,6 +17,98 @@ const stats = [
 
 function Tasks() {
   const [viewMode, setViewMode] = useState('list')
+  const [activeTab, setActiveTab] = useState(0)
+  const [tasks, setTasks] = useState([])
+  const [stats, setStats] = useState(statFallback)
+  const [loading, setLoading] = useState(false)
+  const [loadingSummary, setLoadingSummary] = useState(false)
+  const [searchValue, setSearchValue] = useState('')
+  const [filterValues, setFilterValues] = useState({})
+  const [notice, setNotice] = useState('')
+  const [error, setError] = useState('')
+
+  const loadData = async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const [summary, taskData] = await Promise.all([
+        fetchTaskDashboard(),
+        fetchTasks({
+          search: searchValue || undefined,
+          priority: filterValues.Priority || undefined,
+          status: filterValues.Status || undefined,
+          lawyer: filterValues.Lawyer || undefined,
+          period: ['today', 'today', 'this_week', 'this_week', 'next_7'][activeTab] || undefined,
+        }),
+      ])
+      if (summary && typeof summary === 'object') {
+        setStats([
+          ['Today', String(summary.today || 0), 'Due today', '12%', 'blue', CheckCircle2],
+          ['Overdue', String(summary.overdue || 0), 'Need action', '5%', 'purple', AlarmClock],
+          ['Hearings', String(summary.hearings || 0), 'Hearing prep', '8%', 'teal', Gavel],
+          ['Deadlines', String(summary.deadlines || 0), 'Upcoming', '7%', 'orange', CalendarDays],
+        ])
+      }
+      setTasks(Array.isArray(taskData) ? taskData : [])
+    } catch (err) {
+      setError(err.message || 'Unable to load tasks.')
+      setTasks([])
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    setLoadingSummary(true)
+    fetchTaskDashboard()
+      .then((summary) => {
+        if (summary && typeof summary === 'object') {
+          setStats([
+            ['Today', String(summary.today || 0), 'Due today', '12%', 'blue', CheckCircle2],
+            ['Overdue', String(summary.overdue || 0), 'Need action', '5%', 'purple', AlarmClock],
+            ['Hearings', String(summary.hearings || 0), 'Hearing prep', '8%', 'teal', Gavel],
+            ['Deadlines', String(summary.deadlines || 0), 'Upcoming', '7%', 'orange', CalendarDays],
+          ])
+        }
+      })
+      .catch((err) => setError(err.message || 'Unable to load task summary.'))
+      .finally(() => setLoadingSummary(false))
+    loadData()
+  }, [])
+
+  useEffect(() => {
+    loadData()
+  }, [searchValue, filterValues.Priority, filterValues.Status, filterValues.Lawyer])
+
+  const refreshNotice = (message) => {
+    setNotice(message)
+    window.setTimeout(() => setNotice(''), 2500)
+  }
+
+  const handleAction = async (action, id) => {
+    if (action === 'Complete') {
+      try {
+        await completeTask(id)
+        refreshNotice('Task marked as completed.')
+        loadData()
+      } catch (err) {
+        setError(err.message || 'Unable to complete task.')
+      }
+      return
+    }
+    refreshNotice(`Action "${action}" triggered for task ${id}.`)
+  }
+
+  const rows = tasks.map((item) => ({
+    id: item.id,
+    title: item.title || '--',
+    caseName: item.case?.name || item.case_title || '--',
+    client: item.client?.full_name || item.client_name || '--',
+    lawyer: item.assigned?.name || item.assigned_lawyer?.name || '--',
+    due: item.due || item.due_date || '--',
+    priority: item.priority || 'Medium',
+    status: item.status || 'Pending',
+  }))
 
   return (
     <section className="tasks-page" aria-label="Tasks and Reminders workspace">
@@ -40,12 +122,12 @@ function Tasks() {
       />
 
       <section className="cases-stat-grid" aria-label="Task summary">
-        {stats.map(([label, value, detail, trend, tone, Icon]) => (
+        {(loadingSummary ? statFallback : stats).map(([label, value, detail, trend, tone, Icon]) => (
           <article className={`cases-stat cases-stat-${tone}`} key={label}>
             <div className="cases-stat-icon"><Icon aria-hidden="true" size={25} /></div>
             <span className="cases-stat-trend"><TrendingUp aria-hidden="true" size={14} />{trend}</span>
             <p>{label}</p>
-            <strong>{value}</strong>
+            <strong>{loading ? '--' : value}</strong>
             <small>{detail}</small>
             <Icon aria-hidden="true" className="cases-stat-watermark" size={92} strokeWidth={1.1} />
           </article>
@@ -53,14 +135,18 @@ function Tasks() {
       </section>
 
       <ContentCard title="Task List" description="Search and manage work.">
-        <Tabs tabs={['All', 'Today', 'Overdue', 'Hearings', 'Deadlines']} />
+        <Tabs tabs={['All', 'Today', 'Overdue', 'Hearings', 'Deadlines']} active={activeTab} onChange={setActiveTab} />
         <Toolbar
           placeholder="Search task, case, client, lawyer..."
           filters={[
             { label: 'Priority', options: ['High', 'Medium', 'Low'] },
-            { label: 'Status', options: ['Pending', 'In Progress', 'Scheduled'] },
+            { label: 'Status', options: ['Pending', 'Scheduled', 'In Progress', 'Completed', 'Overdue'] },
             { label: 'Lawyer', options: ['Sara Malik', 'Omar Raza', 'Hina Shah'] },
           ]}
+          searchValue={searchValue}
+          onSearchChange={setSearchValue}
+          filterValues={filterValues}
+          onFilterChange={(label, value) => setFilterValues((current) => ({ ...current, [label]: value }))}
           actions={<ViewToggle onChange={setViewMode} value={viewMode} />}
         />
         <div className="pipeline" aria-label="Task stages">
@@ -71,33 +157,39 @@ function Tasks() {
             <div className="data-row data-head">
               <span>Task</span><span>Case</span><span>Client</span><span>Lawyer</span><span>Due</span><span>Priority</span><span>Status</span><span>Action</span>
             </div>
-            {tasks.map(([task, matter, client, lawyer, due, priority, status]) => (
-              <div className="data-row" key={task}>
-                <strong>{task}</strong>
-                <span>{matter}</span>
-                <span>{client}</span>
-                <span>{lawyer}</span>
-                <span>{due}</span>
-                <Badge tone={priorityTone[priority]}>{priority}</Badge>
-                <Badge tone={statusTone[status] || 'neutral'}>{status}</Badge>
-                <ActionMenu items={['Open', 'Edit', 'Complete', 'Reassign', 'Delete']} />
+            {loading && <p className="cases-table-placeholder">Loading tasks...</p>}
+            {!loading && rows.length === 0 && <p className="cases-table-placeholder">No tasks found.</p>}
+            {!loading && rows.map((item) => (
+              <div className="data-row" key={item.id}>
+                <strong>{item.title}</strong>
+                <span>{item.caseName}</span>
+                <span>{item.client}</span>
+                <span>{item.lawyer}</span>
+                <span>{item.due}</span>
+                <Badge tone={priorityTone[item.priority] || 'neutral'}>{item.priority}</Badge>
+                <Badge tone={statusTone[item.status] || 'neutral'}>{item.status}</Badge>
+                <ActionMenu items={['Open', 'Edit', 'Complete', 'Reassign', 'Delete']} onAction={(action) => handleAction(action, item.id)} />
               </div>
             ))}
           </div>
         ) : (
           <div className="module-grid-view" aria-label="Task grid">
-            {tasks.map(([task, matter, client, lawyer, due, priority, status]) => (
-              <article className="module-grid-card" key={task}>
-                <div className="module-grid-card-head"><strong>{task}</strong><ActionMenu items={['Open', 'Edit', 'Complete', 'Reassign', 'Delete']} /></div>
+            {!loading && rows.length === 0 && <p className="cases-table-placeholder">No tasks found.</p>}
+            {rows.map((item) => (
+              <article className="module-grid-card" key={item.id}>
+                <div className="module-grid-card-head"><strong>{item.title}</strong><ActionMenu items={['Open', 'Edit', 'Complete', 'Reassign', 'Delete']} onAction={(action) => handleAction(action, item.id)} /></div>
                 <div className="module-grid-card-meta">
-                  <span><b>Case</b>{matter}</span><span><b>Client</b>{client}</span><span><b>Lawyer</b>{lawyer}</span><span><b>Due</b>{due}</span>
-                  <span><b>Priority</b><Badge tone={priorityTone[priority]}>{priority}</Badge></span><span><b>Status</b><Badge tone={statusTone[status] || 'neutral'}>{status}</Badge></span>
+                  <span><b>Case</b>{item.caseName}</span><span><b>Client</b>{item.client}</span><span><b>Lawyer</b>{item.lawyer}</span><span><b>Due</b>{item.due}</span>
+                  <span><b>Priority</b><Badge tone={priorityTone[item.priority] || 'neutral'}>{item.priority}</Badge></span><span><b>Status</b><Badge tone={statusTone[item.status] || 'neutral'}>{item.status}</Badge></span>
                 </div>
               </article>
             ))}
           </div>
         )}
       </ContentCard>
+
+      {notice && <p className="action-toast" role="status">{notice}</p>}
+      {error && <p className="cases-table-placeholder" role="alert">{error}</p>}
     </section>
   )
 }

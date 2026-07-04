@@ -23,6 +23,10 @@ import { Badge } from '../../components/UI'
 import { fetchClients } from '../../services/clientService'
 import { fetchBriefcaseSummary } from '../../services/briefcaseService'
 import { fetchInvoiceSummary } from '../../services/billingService'
+import { fetchConflictDashboard } from '../../services/conflictCheckService'
+import { fetchHearingDashboard } from '../../services/hearingService'
+import { fetchSupportDashboard } from '../../services/supportService'
+import { fetchTaskDashboard } from '../../services/taskReminderService'
 import {
   canAccessRoute,
   formatNumber,
@@ -46,13 +50,6 @@ const formatCount = (value) => {
   return formatNumber(amount)
 }
 
-const todayItems = [
-  ['10:30 AM', 'Sindh High Court hearing', 'Khan v Federation', 'High'],
-  ['12:15 PM', 'Evidence documents due', 'Estate of Rahman', 'High'],
-  ['03:00 PM', 'Client reply pending', 'Apex Textiles', 'Medium'],
-  ['05:00 PM', 'Invoice reminder', 'Ahmed Khan', 'Medium'],
-]
-
 const stats = [
   ['Hearings Today', '7', 'Across courts', '12%', 'blue', Gavel],
   ['Active Cases', '62', 'Currently moving', '8%', 'teal', BriefcaseBusiness],
@@ -74,6 +71,19 @@ const modules = [
 ]
 
 function Dashboard() {
+  const [dashboardSummary, setDashboardSummary] = useState({
+    hearingsToday: 0,
+    activeCases: 0,
+    pendingTasks: 0,
+    outstanding: 'PKR 0',
+    briefcaseCount: 0,
+    clientCount: 0,
+    conflictChecks: 0,
+    supportOpenTickets: 0,
+    supportAssignedTickets: 0,
+    taskDueToday: 0,
+    hearingDueToday: 0,
+  })
   const [billingStats, setBillingStats] = useState(null)
   const [billingStatus, setBillingStatus] = useState('idle')
   const [briefcaseSummary, setBriefcaseSummary] = useState(null)
@@ -98,6 +108,22 @@ function Dashboard() {
     storage: { usedLabel: 'Used', limitLabel: 'Limit', remainingLabel: 'remaining' },
     users: { usedLabel: 'Active Users', limitLabel: 'Seat Limit', remainingLabel: 'seat remaining' },
   }
+  const todayItems = useMemo(() => {
+    const items = []
+    if (dashboardSummary.hearingDueToday > 0) {
+      items.push(['Today', 'Hearings due today', `${formatCount(dashboardSummary.hearingDueToday)} hearing${dashboardSummary.hearingDueToday === 1 ? '' : 's'}`, 'High'])
+    }
+    if (dashboardSummary.taskDueToday > 0) {
+      items.push(['Today', 'Tasks due today', `${formatCount(dashboardSummary.taskDueToday)} task${dashboardSummary.taskDueToday === 1 ? '' : 's'}`, 'Medium'])
+    }
+    if (dashboardSummary.supportOpenTickets > 0) {
+      items.push(['Today', 'Support tickets open', `${formatCount(dashboardSummary.supportOpenTickets)} ticket${dashboardSummary.supportOpenTickets === 1 ? '' : 's'}`, 'Medium'])
+    }
+    if (dashboardSummary.conflictChecks > 0) {
+      items.push(['Today', 'Conflict checks reviewed', `${formatCount(dashboardSummary.conflictChecks)} check${dashboardSummary.conflictChecks === 1 ? '' : 's'}`, 'Low'])
+    }
+    return items.slice(0, 4)
+  }, [dashboardSummary])
   const formatUsageValue = (value, key) => {
     if (typeof value !== 'number') return value
     if (key === 'storage') return `${value % 1 === 0 ? value : value.toFixed(1)} GB`
@@ -125,12 +151,12 @@ function Dashboard() {
       : null
 
     return [
-      ['Hearings Today', '7', 'Across courts', '12%', 'blue', Gavel],
-      ['Active Cases', resolvedCaseCount != null ? formatCount(resolvedCaseCount) : '62', 'Currently moving', '8%', 'teal', BriefcaseBusiness],
-      ['Pending Tasks', '37', 'Assigned to team', '5%', 'purple', CheckCircle2],
-      ['Outstanding', resolvedOutstanding ?? 'PKR 8.1M', 'Billing follow-up', '7%', 'orange', BadgeDollarSign],
+      ['Hearings Today', formatCount(dashboardSummary.hearingsToday), 'Across courts', '12%', 'blue', Gavel],
+      ['Active Cases', resolvedCaseCount != null ? formatCount(resolvedCaseCount) : formatCount(dashboardSummary.activeCases), 'Currently moving', '8%', 'teal', BriefcaseBusiness],
+      ['Pending Tasks', formatCount(dashboardSummary.pendingTasks), 'Assigned to team', '5%', 'purple', CheckCircle2],
+      ['Outstanding', resolvedOutstanding ?? dashboardSummary.outstanding, 'Billing follow-up', '7%', 'orange', BadgeDollarSign],
     ]
-  }, [briefcaseSummary, billingStats, billingStatus])
+  }, [briefcaseSummary, billingStats, billingStatus, dashboardSummary])
   const invoiceSummary = useMemo(() => {
     if (!billingStats) return null
 
@@ -155,10 +181,14 @@ function Dashboard() {
     const loadDashboardData = async () => {
       setBillingStatus('loading')
 
-      const [invoiceData, clientData, briefcaseData] = await Promise.all([
+      const [invoiceData, clientData, briefcaseData, taskData, hearingData, conflictData, supportData] = await Promise.all([
         safeFetch(() => fetchInvoiceSummary()),
         safeFetch(() => fetchClients({ page_size: 1 })),
         safeFetch(() => fetchBriefcaseSummary()),
+        safeFetch(() => fetchTaskDashboard()),
+        safeFetch(() => fetchHearingDashboard()),
+        safeFetch(() => fetchConflictDashboard()),
+        safeFetch(() => fetchSupportDashboard()),
       ])
 
       if (!alive) return
@@ -173,6 +203,19 @@ function Dashboard() {
 
       void clientData
       setBriefcaseSummary(briefcaseData)
+      setDashboardSummary({
+        hearingsToday: Number(hearingData?.hearings_today ?? hearingData?.today_hearings ?? hearingData?.upcoming_hearings ?? 0),
+        activeCases: Number(briefcaseData?.active_cases ?? briefcaseData?.cases_count ?? 0),
+        pendingTasks: Number(taskData?.pending_tasks ?? taskData?.open_tasks ?? taskData?.tasks_due_today ?? 0),
+        outstanding: billingDataToOutstanding(invoiceData),
+        briefcaseCount: Number(briefcaseData?.files_count ?? briefcaseData?.documents_count ?? 0),
+        clientCount: Number(clientData?.count ?? clientData?.items?.length ?? 0),
+        conflictChecks: Number(conflictData?.total_checks ?? conflictData?.checks ?? 0),
+        supportOpenTickets: Number(supportData?.open_tickets ?? 0),
+        supportAssignedTickets: Number(supportData?.assigned_tickets ?? 0),
+        taskDueToday: Number(taskData?.due_today ?? taskData?.tasks_due_today ?? 0),
+        hearingDueToday: Number(hearingData?.due_today ?? hearingData?.deadlines_due_today ?? 0),
+      })
     }
 
     loadDashboardData()
@@ -181,6 +224,13 @@ function Dashboard() {
       alive = false
     }
   }, [])
+
+  const billingDataToOutstanding = (invoiceData) => {
+    if (invoiceData && typeof invoiceData.pending_revenue === 'number') {
+      return formatMoney(invoiceData.pending_revenue)
+    }
+    return 'PKR 0'
+  }
 
   return (
     <section className="dashboard-page">
@@ -208,7 +258,7 @@ function Dashboard() {
       <section className="dashboard-main-grid" aria-label="Today and quick actions">
         <ContentCard title="Today" description="Most important work for the firm.">
           <div className="dashboard-today-list" role="list">
-            {todayItems.map(([time, title, matter, priority]) => (
+            {(todayItems.length ? todayItems : []).map(([time, title, matter, priority]) => (
               <div className="dashboard-today-item" key={title} role="listitem">
                 <time>{time}</time>
                 <div>
@@ -218,6 +268,7 @@ function Dashboard() {
                 <Badge tone={priority === 'High' ? 'danger' : 'warning'}>{priority}</Badge>
               </div>
             ))}
+            {!todayItems.length && <p className="premium-usage-remaining">No live dashboard items available yet.</p>}
           </div>
         </ContentCard>
 
