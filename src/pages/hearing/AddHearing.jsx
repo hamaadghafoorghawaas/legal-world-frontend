@@ -30,6 +30,24 @@ const reviewItems = [
   ['Lawyer', 'Not assigned', UserRound],
 ]
 
+const initialHearingForm = {
+  client: '',
+  caseTitle: '',
+  court: '',
+  city: '',
+  caseNo: '',
+  judgeBench: '',
+  hearingDate: '',
+  hearingTime: '',
+  purpose: '',
+  causeListNo: '',
+  hearingNotes: '',
+  appearingLawyer: '',
+  supportStaff: '',
+  reminder: '1 day before',
+  preparationStatus: 'Pending',
+}
+
 function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, children }) {
   return (
     <section className={`case-card client-accordion add-case-ref-accordion ${isOpen ? 'is-open' : ''}`} id={id}>
@@ -55,6 +73,12 @@ function AddHearing() {
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [savingError, setSavingError] = useState('')
+  const [hearingForm, setHearingForm] = useState(initialHearingForm)
+
+  const updateHearingInput = (event) => {
+    const { name, value } = event.target
+    setHearingForm((current) => ({ ...current, [name]: value }))
+  }
 
   const toggleSection = (section) => {
     setOpenSection((current) => (current === section ? '' : section))
@@ -73,28 +97,41 @@ function AddHearing() {
   }
 
   const toPayload = () => {
-    const values = new FormData(formRef.current)
-    const hearingDate = String(values.get('hearingDate') || '').trim()
-    const hearingTime = String(values.get('hearingTime') || '').trim() || '09:00'
+    const hearingDate = hearingForm.hearingDate.trim()
+    const hearingTime = hearingForm.hearingTime.trim() || '09:00'
 
     return {
-      case_title: String(values.get('caseTitle') || '').trim(),
-      court_forum: String(values.get('court') || '').trim(),
-      case_number: String(values.get('caseNo') || '').trim(),
-      city: String(values.get('city') || '').trim(),
-      judge_bench_officer: String(values.get('judgeBench') || '').trim(),
+      case_title: hearingForm.caseTitle.trim(),
+      court_forum: hearingForm.court.trim(),
+      case_number: hearingForm.caseNo.trim(),
+      city: hearingForm.city.trim(),
+      judge_bench_officer: hearingForm.judgeBench.trim(),
       hearing_datetime: hearingDate ? `${hearingDate}T${hearingTime}:00` : '',
-      purpose: String(values.get('purpose') || 'Notice'),
-      notes: String(values.get('hearingNotes') || '').trim(),
-      cause_list_no: String(values.get('causeListNo') || '').trim(),
-      reminder: String(values.get('reminder') || '1 day before'),
-      preparation_status: String(values.get('preparationStatus') || 'Pending'),
+      purpose: hearingForm.purpose || 'Notice',
+      notes: hearingForm.hearingNotes.trim(),
+      cause_list_no: hearingForm.causeListNo.trim(),
+      reminder: hearingForm.reminder || '1 day before',
+      preparation_status: hearingForm.preparationStatus || 'Pending',
     }
+  }
+
+  const getMissingRequiredSection = () => {
+    if (!hearingForm.client || !hearingForm.caseTitle || !hearingForm.court) return 'hearing-court'
+    if (!hearingForm.hearingDate || !hearingForm.purpose) return 'hearing-date'
+    if (!hearingForm.appearingLawyer) return 'hearing-team'
+    return ''
   }
 
   const handleSubmit = (event) => {
     event.preventDefault()
     setSavingError('')
+
+    const missingSection = getMissingRequiredSection()
+    if (missingSection) {
+      jumpToSection(missingSection)
+      window.requestAnimationFrame(() => formRef.current?.reportValidity())
+      return
+    }
 
     if (!formRef.current?.reportValidity()) {
       scrollToFirstError()
@@ -119,20 +156,13 @@ function AddHearing() {
 
   const resetFlow = () => {
     formRef.current?.reset()
+    setHearingForm(initialHearingForm)
     setOpenSection('hearing-court')
     setFlow('idle')
   }
 
   const hasUnsavedChanges = () => {
-    const form = formRef.current
-    if (!form) return false
-
-    return Array.from(form.elements).some((field) => {
-      if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement)) return false
-      if (field.type === 'file') return field.files.length > 0
-      if (field.type === 'checkbox' || field.type === 'radio') return field.checked !== field.defaultChecked
-      return field.value !== field.defaultValue
-    })
+    return Object.entries(initialHearingForm).some(([key, value]) => hearingForm[key] !== value)
   }
 
   const requestLeave = (event, target) => {
@@ -195,19 +225,19 @@ function AddHearing() {
             >
               {id === 'hearing-court' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Client *</span><select defaultValue="" name="client" required>
+                  <label><span>Client *</span><select name="client" onChange={updateHearingInput} required value={hearingForm.client}>
                     <option value="" disabled>Select client</option>
                     <option>Ahmed Khan</option>
                     <option>Apex Textiles</option>
                     <option>Rahman Family</option>
                   </select></label>
-                  <label><span>Case *</span><select defaultValue="" name="caseTitle" required>
+                  <label><span>Case *</span><select name="caseTitle" onChange={updateHearingInput} required value={hearingForm.caseTitle}>
                     <option value="" disabled>Select case</option>
                     <option>Khan v Federation</option>
                     <option>Estate of Rahman</option>
                     <option>John Doe v Police</option>
                   </select></label>
-                  <label><span>Court *</span><select defaultValue="" name="court" required>
+                  <label><span>Court *</span><select name="court" onChange={updateHearingInput} required value={hearingForm.court}>
                     <option value="" disabled>Select court</option>
                     <option>Supreme Court of Pakistan</option>
                     <option>Sindh High Court</option>
@@ -217,17 +247,17 @@ function AddHearing() {
                     <option>Banking Court</option>
                     <option>Labor Court</option>
                   </select></label>
-                  <label><span>City</span><input name="city" placeholder="Karachi, Lahore, Islamabad..." /></label>
-                  <label><span>Case No.</span><input name="caseNo" placeholder="CP-148/2026" /></label>
-                  <label><span>Judge / Bench</span><input name="judgeBench" placeholder="Judge, bench, or court room" /></label>
+                  <label><span>City</span><input name="city" onChange={updateHearingInput} placeholder="Karachi, Lahore, Islamabad..." value={hearingForm.city} /></label>
+                  <label><span>Case No.</span><input name="caseNo" onChange={updateHearingInput} placeholder="CP-148/2026" value={hearingForm.caseNo} /></label>
+                  <label><span>Judge / Bench</span><input name="judgeBench" onChange={updateHearingInput} placeholder="Judge, bench, or court room" value={hearingForm.judgeBench} /></label>
                 </div>
               )}
 
               {id === 'hearing-date' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Hearing Date *</span><input name="hearingDate" required type="date" /></label>
-                  <label><span>Time</span><input name="hearingTime" type="time" /></label>
-                  <label><span>Purpose *</span><select defaultValue="" name="purpose" required>
+                  <label><span>Hearing Date *</span><input name="hearingDate" onChange={updateHearingInput} required type="date" value={hearingForm.hearingDate} /></label>
+                  <label><span>Time</span><input name="hearingTime" onChange={updateHearingInput} type="time" value={hearingForm.hearingTime} /></label>
+                  <label><span>Purpose *</span><select name="purpose" onChange={updateHearingInput} required value={hearingForm.purpose}>
                     <option value="" disabled>Select purpose</option>
                     <option>Notice</option>
                     <option>Arguments</option>
@@ -237,23 +267,23 @@ function AddHearing() {
                     <option>Reconciliation</option>
                     <option>Adjournment</option>
                   </select></label>
-                  <label><span>Cause List No.</span><input name="causeListNo" placeholder="Optional" /></label>
-                  <label className="case-wide"><span>Hearing Notes</span><textarea name="hearingNotes" placeholder="What should the lawyer prepare or carry?" /></label>
+                  <label><span>Cause List No.</span><input name="causeListNo" onChange={updateHearingInput} placeholder="Optional" value={hearingForm.causeListNo} /></label>
+                  <label className="case-wide"><span>Hearing Notes</span><textarea name="hearingNotes" onChange={updateHearingInput} placeholder="What should the lawyer prepare or carry?" value={hearingForm.hearingNotes} /></label>
                 </div>
               )}
 
               {id === 'hearing-team' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Appearing Lawyer *</span><select defaultValue="" name="appearingLawyer" required>
+                  <label><span>Appearing Lawyer *</span><select name="appearingLawyer" onChange={updateHearingInput} required value={hearingForm.appearingLawyer}>
                     <option value="" disabled>Select lawyer</option>
                     <option>Adv. Ahmad Khan</option>
                     <option>Sara Malik</option>
                     <option>Omar Raza</option>
                     <option>Hina Shah</option>
                   </select></label>
-                  <label><span>Support Staff</span><select defaultValue=""><option value="" disabled>Select staff</option><option>Clerk</option><option>Paralegal</option><option>Office runner</option></select></label>
-                  <label><span>Reminder</span><select defaultValue="1 day before" name="reminder"><option>Same day</option><option>1 day before</option><option>3 days before</option><option>7 days before</option></select></label>
-                  <label><span>Preparation Status</span><select defaultValue="Pending" name="preparationStatus"><option>Pending</option><option>Documents ready</option><option>Arguments ready</option><option>Awaiting client</option></select></label>
+                  <label><span>Support Staff</span><select name="supportStaff" onChange={updateHearingInput} value={hearingForm.supportStaff}><option value="" disabled>Select staff</option><option>Clerk</option><option>Paralegal</option><option>Office runner</option></select></label>
+                  <label><span>Reminder</span><select name="reminder" onChange={updateHearingInput} value={hearingForm.reminder}><option>Same day</option><option>1 day before</option><option>3 days before</option><option>7 days before</option></select></label>
+                  <label><span>Preparation Status</span><select name="preparationStatus" onChange={updateHearingInput} value={hearingForm.preparationStatus}><option>Pending</option><option>Documents ready</option><option>Arguments ready</option><option>Awaiting client</option></select></label>
                 </div>
               )}
 

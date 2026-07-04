@@ -32,6 +32,26 @@ const reviewItems = [
   ['Assignee', 'Not assigned', UserRound],
 ]
 
+const initialTaskForm = {
+  title: '',
+  taskType: '',
+  priority: 'Medium',
+  notes: '',
+  client: '',
+  case: '',
+  courtForum: '',
+  caseNo: '',
+  dueDate: '',
+  dueTime: '',
+  reminder: '1 day before',
+  repeat: 'No repeat',
+  assignedLawyer: '',
+  supportStaff: '',
+  status: 'Pending',
+  notify: 'Lawyer only',
+  internalNote: '',
+}
+
 function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, children }) {
   return (
     <section className={`case-card client-accordion add-case-ref-accordion ${isOpen ? 'is-open' : ''}`} id={id}>
@@ -62,6 +82,12 @@ function AddTask() {
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [savingError, setSavingError] = useState('')
+  const [taskForm, setTaskForm] = useState(initialTaskForm)
+
+  const updateTaskInput = (event) => {
+    const { name, value } = event.target
+    setTaskForm((current) => ({ ...current, [name]: value }))
+  }
 
   const toggleSection = (section) => {
     setOpenSection((current) => (current === section ? '' : section))
@@ -79,9 +105,42 @@ function AddTask() {
     firstInvalid?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }
 
+  const getTaskPayload = () => ({
+    title: taskForm.title.trim() || 'Task',
+    task_type: taskForm.taskType || 'Document review',
+    description: taskForm.notes.trim(),
+    client_id: toNullableId(taskForm.client),
+    case_id: toNullableId(taskForm.case),
+    due_date: taskForm.dueDate.trim(),
+    due_time: taskForm.dueTime.trim() || null,
+    reminder: taskForm.reminder || '1 day before',
+    repeat: taskForm.repeat || 'No repeat',
+    priority: taskForm.priority || 'Medium',
+    status: taskForm.status || 'Pending',
+    assigned: toNullableId(taskForm.assignedLawyer),
+    support: toNullableId(taskForm.supportStaff),
+    notify: taskForm.notify || 'Lawyer only',
+    internal_note: taskForm.internalNote.trim(),
+  })
+
+  const getMissingRequiredSection = () => {
+    if (!taskForm.title || !taskForm.taskType) return 'task-basic'
+    if (!taskForm.client || !taskForm.case) return 'task-matter'
+    if (!taskForm.dueDate) return 'task-schedule'
+    if (!taskForm.assignedLawyer) return 'task-assign'
+    return ''
+  }
+
   const handleSubmit = (event) => {
     event.preventDefault()
     setSavingError('')
+
+    const missingSection = getMissingRequiredSection()
+    if (missingSection) {
+      jumpToSection(missingSection)
+      window.requestAnimationFrame(() => formRef.current?.reportValidity())
+      return
+    }
 
     if (!formRef.current?.reportValidity()) {
       scrollToFirstError()
@@ -94,24 +153,7 @@ function AddTask() {
   const handleConfirm = async () => {
     setFlow('saving')
     try {
-      const values = new FormData(formRef.current)
-      await createTask({
-        title: String(values.get('title') || 'Task').trim(),
-        task_type: String(values.get('taskType') || 'Document review'),
-        description: String(values.get('notes') || '').trim(),
-        client_id: toNullableId(values.get('client')),
-        case_id: toNullableId(values.get('case')),
-        due_date: String(values.get('dueDate') || '').trim(),
-        due_time: String(values.get('dueTime') || '').trim() || null,
-        reminder: String(values.get('reminder') || '1 day before'),
-        repeat: String(values.get('repeat') || 'No repeat'),
-        priority: String(values.get('priority') || 'Medium'),
-        status: String(values.get('status') || 'Pending'),
-        assigned: toNullableId(values.get('assignedLawyer')),
-        support: toNullableId(values.get('supportStaff')),
-        notify: String(values.get('notify') || 'Lawyer only'),
-        internal_note: String(values.get('internalNote') || '').trim(),
-      })
+      await createTask(getTaskPayload())
       setFlow('success')
     } catch (error) {
       setSavingError(error.message || 'Unable to save task.')
@@ -121,20 +163,13 @@ function AddTask() {
 
   const resetFlow = () => {
     formRef.current?.reset()
+    setTaskForm(initialTaskForm)
     setOpenSection('task-basic')
     setFlow('idle')
   }
 
   const hasUnsavedChanges = () => {
-    const form = formRef.current
-    if (!form) return false
-
-    return Array.from(form.elements).some((field) => {
-      if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement)) return false
-      if (field.type === 'file') return field.files.length > 0
-      if (field.type === 'checkbox' || field.type === 'radio') return field.checked !== field.defaultChecked
-      return field.value !== field.defaultValue
-    })
+    return Object.entries(initialTaskForm).some(([key, value]) => taskForm[key] !== value)
   }
 
   const requestLeave = (event, target) => {
@@ -146,24 +181,7 @@ function AddTask() {
 
   const saveAndLeave = () => {
     setFlow('saving')
-    const values = new FormData(formRef.current)
-    createTask({
-      title: String(values.get('title') || 'Task').trim(),
-      task_type: String(values.get('taskType') || 'Document review'),
-      description: String(values.get('notes') || '').trim(),
-      client_id: toNullableId(values.get('client')),
-      case_id: toNullableId(values.get('case')),
-      due_date: String(values.get('dueDate') || '').trim(),
-      due_time: String(values.get('dueTime') || '').trim() || null,
-      reminder: String(values.get('reminder') || '1 day before'),
-      repeat: String(values.get('repeat') || 'No repeat'),
-      priority: String(values.get('priority') || 'Medium'),
-      status: String(values.get('status') || 'Pending'),
-      assigned: toNullableId(values.get('assignedLawyer')),
-      support: toNullableId(values.get('supportStaff')),
-      notify: String(values.get('notify') || 'Lawyer only'),
-      internal_note: String(values.get('internalNote') || '').trim(),
-    })
+    createTask(getTaskPayload())
       .then(() => window.setTimeout(() => navigate(leaveTarget ?? '/calendar'), 650))
       .catch((error) => {
         setSavingError(error.message || 'Unable to save task.')
@@ -213,37 +231,37 @@ function AddTask() {
             >
               {id === 'task-basic' && (
                 <div className="form-grid case-form-grid">
-                  <label className="case-wide"><span>Task Title *</span><input name="title" placeholder="Prepare interim application" required /></label>
-                  <label><span>Task Type *</span><select defaultValue="" name="taskType" required><option value="" disabled>Select type</option><option>Legal drafting</option><option>Client meeting</option><option>Court filing</option><option>Hearing preparation</option><option>Document review</option><option>Payment follow-up</option></select></label>
-                  <label><span>Priority</span><select defaultValue="Medium" name="priority"><option>High</option><option>Medium</option><option>Low</option></select></label>
-                  <label className="case-wide"><span>Notes</span><textarea name="notes" placeholder="Short instructions for the lawyer or team..." /></label>
+                  <label className="case-wide"><span>Task Title *</span><input name="title" onChange={updateTaskInput} placeholder="Prepare interim application" required value={taskForm.title} /></label>
+                  <label><span>Task Type *</span><select name="taskType" onChange={updateTaskInput} required value={taskForm.taskType}><option value="" disabled>Select type</option><option>Legal drafting</option><option>Client meeting</option><option>Court filing</option><option>Hearing preparation</option><option>Document review</option><option>Payment follow-up</option></select></label>
+                  <label><span>Priority</span><select name="priority" onChange={updateTaskInput} value={taskForm.priority}><option>High</option><option>Medium</option><option>Low</option></select></label>
+                  <label className="case-wide"><span>Notes</span><textarea name="notes" onChange={updateTaskInput} placeholder="Short instructions for the lawyer or team..." value={taskForm.notes} /></label>
                 </div>
               )}
 
               {id === 'task-matter' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Client *</span><select defaultValue="" name="client" required><option value="" disabled>Select client</option><option>Ahmed Khan</option><option>Apex Textiles</option><option>Rahman Family</option><option>John Doe</option></select></label>
-                  <label><span>Case *</span><select defaultValue="" name="case" required><option value="" disabled>Select case</option><option>Khan v Federation</option><option>Apex Textiles Advisory</option><option>Estate of Rahman</option><option>John Doe v Police</option></select></label>
-                  <label><span>Court / Forum</span><input name="courtForum" placeholder="High Court, Sessions Court..." /></label>
-                  <label><span>Case No.</span><input name="caseNo" placeholder="CP-148/2026" /></label>
+                  <label><span>Client *</span><select name="client" onChange={updateTaskInput} required value={taskForm.client}><option value="" disabled>Select client</option><option>Ahmed Khan</option><option>Apex Textiles</option><option>Rahman Family</option><option>John Doe</option></select></label>
+                  <label><span>Case *</span><select name="case" onChange={updateTaskInput} required value={taskForm.case}><option value="" disabled>Select case</option><option>Khan v Federation</option><option>Apex Textiles Advisory</option><option>Estate of Rahman</option><option>John Doe v Police</option></select></label>
+                  <label><span>Court / Forum</span><input name="courtForum" onChange={updateTaskInput} placeholder="High Court, Sessions Court..." value={taskForm.courtForum} /></label>
+                  <label><span>Case No.</span><input name="caseNo" onChange={updateTaskInput} placeholder="CP-148/2026" value={taskForm.caseNo} /></label>
                 </div>
               )}
 
               {id === 'task-schedule' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Due Date *</span><input name="dueDate" required type="date" /></label>
-                  <label><span>Due Time</span><input name="dueTime" type="time" /></label>
-                  <label><span>Reminder</span><select defaultValue="1 day before" name="reminder"><option>Same day</option><option>1 day before</option><option>3 days before</option><option>7 days before</option></select></label>
-                  <label><span>Repeat</span><select defaultValue="No repeat" name="repeat"><option>No repeat</option><option>Daily</option><option>Weekly</option><option>Monthly</option></select></label>
+                  <label><span>Due Date *</span><input name="dueDate" onChange={updateTaskInput} required type="date" value={taskForm.dueDate} /></label>
+                  <label><span>Due Time</span><input name="dueTime" onChange={updateTaskInput} type="time" value={taskForm.dueTime} /></label>
+                  <label><span>Reminder</span><select name="reminder" onChange={updateTaskInput} value={taskForm.reminder}><option>Same day</option><option>1 day before</option><option>3 days before</option><option>7 days before</option></select></label>
+                  <label><span>Repeat</span><select name="repeat" onChange={updateTaskInput} value={taskForm.repeat}><option>No repeat</option><option>Daily</option><option>Weekly</option><option>Monthly</option></select></label>
                 </div>
               )}
 
               {id === 'task-assign' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Assigned Lawyer *</span><select defaultValue="" name="assignedLawyer" required><option value="" disabled>Select lawyer</option><option>Adv. Ahmad Khan</option><option>Sara Malik</option><option>Omar Raza</option><option>Hina Shah</option></select></label>
-                  <label><span>Support Staff</span><select defaultValue="" name="supportStaff"><option value="" disabled>Select staff</option><option>Paralegal</option><option>Clerk</option><option>Accounts</option></select></label>
-                  <label><span>Status</span><select defaultValue="Pending" name="status"><option>Pending</option><option>Scheduled</option><option>In Progress</option></select></label>
-                  <label><span>Notify</span><select defaultValue="Lawyer only" name="notify"><option>Lawyer only</option><option>Team</option><option>Client also</option></select></label>
+                  <label><span>Assigned Lawyer *</span><select name="assignedLawyer" onChange={updateTaskInput} required value={taskForm.assignedLawyer}><option value="" disabled>Select lawyer</option><option>Adv. Ahmad Khan</option><option>Sara Malik</option><option>Omar Raza</option><option>Hina Shah</option></select></label>
+                  <label><span>Support Staff</span><select name="supportStaff" onChange={updateTaskInput} value={taskForm.supportStaff}><option value="" disabled>Select staff</option><option>Paralegal</option><option>Clerk</option><option>Accounts</option></select></label>
+                  <label><span>Status</span><select name="status" onChange={updateTaskInput} value={taskForm.status}><option>Pending</option><option>Scheduled</option><option>In Progress</option></select></label>
+                  <label><span>Notify</span><select name="notify" onChange={updateTaskInput} value={taskForm.notify}><option>Lawyer only</option><option>Team</option><option>Client also</option></select></label>
                 </div>
               )}
 
@@ -256,7 +274,7 @@ function AddTask() {
                   </div>
                   <label className="case-final-notes">
                     <span>Internal Note (Optional)</span>
-                    <textarea name="internalNote" placeholder="Add any note for your team..." />
+                    <textarea name="internalNote" onChange={updateTaskInput} placeholder="Add any note for your team..." value={taskForm.internalNote} />
                   </label>
                 </>
               )}
