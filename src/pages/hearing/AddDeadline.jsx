@@ -14,6 +14,7 @@ import {
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
+import { createHearingDeadline } from '../../services/hearingService'
 
 const sections = [
   ['deadline-details', 'Deadline Details', AlarmClock, 'In progress'],
@@ -53,6 +54,7 @@ function AddDeadline() {
   const [openSection, setOpenSection] = useState('deadline-details')
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
+  const [savingError, setSavingError] = useState('')
 
   const toggleSection = (section) => {
     setOpenSection((current) => (current === section ? '' : section))
@@ -70,8 +72,27 @@ function AddDeadline() {
     firstInvalid?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }
 
+  const toPayload = () => {
+    const values = new FormData(formRef.current)
+
+    return {
+      title: String(values.get('deadlineTitle') || '').trim(),
+      deadline_type: String(values.get('deadlineType') || 'Reply filing'),
+      risk: String(values.get('risk') || 'Medium'),
+      deadline_date: String(values.get('deadlineDate') || '').trim(),
+      reminder: String(values.get('reminder') || '7 days before'),
+      court_forum: String(values.get('court') || '').trim(),
+      case_number: String(values.get('caseNo') || '').trim(),
+      basis_notes: String(values.get('basisNotes') || '').trim(),
+      create_task: values.get('createTask') === 'Yes',
+      notify_team: values.get('notify') === 'Team' || values.get('notify') === 'Partner also',
+      partner_notify: values.get('notify') === 'Partner also',
+    }
+  }
+
   const handleSubmit = (event) => {
     event.preventDefault()
+    setSavingError('')
 
     if (!formRef.current?.reportValidity()) {
       scrollToFirstError()
@@ -81,9 +102,17 @@ function AddDeadline() {
     setFlow('confirm')
   }
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
+    if (!formRef.current) return
+
     setFlow('saving')
-    window.setTimeout(() => setFlow('success'), 750)
+    try {
+      await createHearingDeadline(toPayload())
+      setFlow('success')
+    } catch (error) {
+      setSavingError(error.message || 'Unable to save deadline.')
+      setFlow('idle')
+    }
   }
 
   const resetFlow = () => {
@@ -111,9 +140,15 @@ function AddDeadline() {
     setFlow('leave')
   }
 
-  const saveAndLeave = () => {
+  const saveAndLeave = async () => {
     setFlow('saving')
-    window.setTimeout(() => navigate(leaveTarget ?? '/court-deadlines'), 650)
+    try {
+      await createHearingDeadline(toPayload())
+      window.setTimeout(() => navigate(leaveTarget ?? '/court-deadlines'), 650)
+    } catch (error) {
+      setSavingError(error.message || 'Unable to save deadline.')
+      setFlow('idle')
+    }
   }
 
   const leaveWithoutSaving = () => {
@@ -158,30 +193,48 @@ function AddDeadline() {
             >
               {id === 'deadline-details' && (
                 <div className="form-grid case-form-grid">
-                  <label className="case-wide"><span>Deadline Title *</span><input placeholder="Appeal limitation / reply filing / evidence submission" required /></label>
-                  <label><span>Deadline Type *</span><select defaultValue="" required><option value="" disabled>Select type</option><option>Appeal limitation</option><option>Reply filing</option><option>Evidence submission</option><option>Certified copy</option><option>Court fee</option><option>Notice period</option></select></label>
-                  <label><span>Risk</span><select defaultValue="Medium"><option>High</option><option>Medium</option><option>Low</option></select></label>
-                  <label><span>Deadline Date *</span><input required type="date" /></label>
-                  <label><span>Reminder</span><select defaultValue="7 days before"><option>1 day before</option><option>3 days before</option><option>7 days before</option><option>14 days before</option></select></label>
+                  <label className="case-wide"><span>Deadline Title *</span><input name="deadlineTitle" placeholder="Appeal limitation / reply filing / evidence submission" required /></label>
+                  <label><span>Deadline Type *</span><select defaultValue="" name="deadlineType" required>
+                    <option value="" disabled>Select type</option>
+                    <option>Appeal limitation</option>
+                    <option>Reply filing</option>
+                    <option>Evidence submission</option>
+                    <option>Certified copy</option>
+                    <option>Court fee</option>
+                    <option>Notice period</option>
+                  </select></label>
+                  <label><span>Risk</span><select defaultValue="Medium" name="risk"><option>High</option><option>Medium</option><option>Low</option></select></label>
+                  <label><span>Deadline Date *</span><input name="deadlineDate" required type="date" /></label>
+                  <label><span>Reminder</span><select defaultValue="7 days before" name="reminder"><option>1 day before</option><option>3 days before</option><option>7 days before</option><option>14 days before</option></select></label>
                 </div>
               )}
 
               {id === 'deadline-case' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Client *</span><select defaultValue="" required><option value="" disabled>Select client</option><option>Ahmed Khan</option><option>Apex Textiles</option><option>Rahman Family</option></select></label>
-                  <label><span>Case *</span><select defaultValue="" required><option value="" disabled>Select case</option><option>Khan v Federation</option><option>Apex Textiles Advisory</option><option>Estate of Rahman</option></select></label>
-                  <label><span>Court / Forum</span><input placeholder="High Court, Tribunal, District Court..." /></label>
-                  <label><span>Case No.</span><input placeholder="CP-148/2026" /></label>
-                  <label className="case-wide"><span>Basis / Notes</span><textarea placeholder="How this deadline was calculated or what must be filed..." /></label>
+                  <label><span>Client *</span><select defaultValue="" name="client" required>
+                    <option value="" disabled>Select client</option>
+                    <option>Ahmed Khan</option>
+                    <option>Apex Textiles</option>
+                    <option>Rahman Family</option>
+                  </select></label>
+                  <label><span>Case *</span><select defaultValue="" name="caseTitle" required>
+                    <option value="" disabled>Select case</option>
+                    <option>Khan v Federation</option>
+                    <option>Apex Textiles Advisory</option>
+                    <option>Estate of Rahman</option>
+                  </select></label>
+                  <label><span>Court / Forum</span><input name="court" placeholder="High Court, Tribunal, District Court..." /></label>
+                  <label><span>Case No.</span><input name="caseNo" placeholder="CP-148/2026" /></label>
+                  <label className="case-wide"><span>Basis / Notes</span><textarea name="basisNotes" placeholder="How this deadline was calculated or what must be filed..." /></label>
                 </div>
               )}
 
               {id === 'deadline-assign' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Responsible Lawyer *</span><select defaultValue="" required><option value="" disabled>Select lawyer</option><option>Adv. Ahmad Khan</option><option>Sara Malik</option><option>Omar Raza</option></select></label>
+                  <label><span>Responsible Lawyer *</span><select defaultValue="" name="responsibleLawyer" required><option value="" disabled>Select lawyer</option><option>Adv. Ahmad Khan</option><option>Sara Malik</option><option>Omar Raza</option></select></label>
                   <label><span>Support Staff</span><select defaultValue=""><option value="" disabled>Select staff</option><option>Clerk</option><option>Paralegal</option><option>Accounts</option></select></label>
-                  <label><span>Create Task</span><select defaultValue="Yes"><option>Yes</option><option>No</option></select></label>
-                  <label><span>Notify</span><select defaultValue="Team"><option>Lawyer only</option><option>Team</option><option>Partner also</option></select></label>
+                  <label><span>Create Task</span><select defaultValue="Yes" name="createTask"><option>Yes</option><option>No</option></select></label>
+                  <label><span>Notify</span><select defaultValue="Team" name="notify"><option>Lawyer only</option><option>Team</option><option>Partner also</option></select></label>
                 </div>
               )}
 
@@ -205,6 +258,8 @@ function AddDeadline() {
           <button className="primary-button local-action-flow" form="add-deadline-form" type="submit">Save Deadline <ArrowRight size={16} /></button>
         </span>
       </footer>
+
+      {savingError && <p className="action-toast" role="alert">{savingError}</p>}
 
       {flow !== 'idle' && (
         <div className="action-modal-backdrop" role="presentation">

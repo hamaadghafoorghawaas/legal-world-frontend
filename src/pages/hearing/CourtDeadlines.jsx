@@ -1,35 +1,208 @@
 import { AlarmClock, CalendarDays, ClipboardCheck, Gavel, Plus, TrendingUp } from 'lucide-react'
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
 import { ActionMenu, Badge, Tabs, Toolbar, ViewToggle } from '../../components/UI'
+import {
+  fetchHearingDashboard,
+  fetchHearingDeadlines,
+  fetchHearings,
+  fetchFilingChecklists,
+  markDeadlineFiled,
+} from '../../services/hearingService'
 
-const hearings = [
-  ['10:30', 'Sindh High Court', 'Khan v Federation', 'Arguments', 'Sara Malik', 'Awaiting call'],
-  ['12:15', 'District Court', 'Estate of Rahman', 'Evidence', 'Bilal Noor', 'Documents ready'],
-  ['14:00', 'Labor Court', 'Naveed Employment Claim', 'Order', 'Hina Shah', 'Follow up'],
-  ['09:00', 'Sessions Court', 'John Doe v Police', 'Bail', 'Hina Shah', 'Ready'],
-  ['11:45', 'Banking Court', 'Apex Textiles', 'Notice', 'Omar Raza', 'Pending'],
-  ['13:30', 'Family Court', 'Rahman Family', 'Reconciliation', 'Sara Malik', 'Listed'],
+const defaultChecklist = ['Petition / application', 'Vakalatnama', 'Affidavit', 'Annexures', 'Court fee', 'Copies set']
+const statFallback = [
+  ['Hearings Today', '7', 'Across 4 courts', 'Live', 'blue', Gavel],
+  ['Limitation Risks', '3', 'Due soon', 'Live', 'teal', AlarmClock],
+  ['Checklists', '11', 'Ready', 'Live', 'purple', ClipboardCheck],
+  ['Deadlines', '19', 'Upcoming', 'Live', 'orange', CalendarDays],
 ]
 
-const deadlines = [
-  ['Appeal limitation', 'Khan v Federation', '07 Jun 2026', '8 days left', 'High'],
-  ['Reply filing', 'Apex Textiles', '11 Jun 2026', '12 days left', 'Medium'],
-  ['Evidence submission', 'Estate of Rahman', '03 Jun 2026', '4 days left', 'High'],
-  ['Certified copy follow-up', 'John Doe v Police', '15 Jun 2026', '16 days left', 'Low'],
-]
-
-const stats = [
-  ['Hearings Today', '7', 'Across 4 courts', '12%', 'blue', Gavel],
-  ['Limitation Risks', '3', 'Due soon', '8%', 'teal', AlarmClock],
-  ['Checklists', '11', 'Awaiting review', '5%', 'purple', ClipboardCheck],
-  ['Deadlines', '19', 'Upcoming', '7%', 'orange', CalendarDays],
-]
+function toDisplayDate(value) {
+  if (!value) return '--'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+}
 
 function CourtDeadlines() {
+  const navigate = useNavigate()
   const [viewMode, setViewMode] = useState('list')
+  const [activeTab, setActiveTab] = useState(0)
+  const [hearings, setHearings] = useState([])
+  const [deadlines, setDeadlines] = useState([])
+  const [checklists, setChecklists] = useState([])
+  const [stats, setStats] = useState(statFallback)
+  const [loading, setLoading] = useState(false)
+  const [loadingSummary, setLoadingSummary] = useState(false)
+  const [searchValue, setSearchValue] = useState('')
+  const [filterValues, setFilterValues] = useState({})
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  const getHearingQuery = () => {
+    const payload = {
+      search: searchValue || undefined,
+      court: filterValues.Court || undefined,
+      lawyer: filterValues.Lawyer || undefined,
+      status: filterValues.Status || undefined,
+    }
+
+    const tab = ['today', 'this_week', 'court_wise', 'lawyer_wise', 'outcomes'][activeTab] || 'today'
+    if (tab === 'today') payload.tab = 'today'
+    if (tab === 'this_week') payload.tab = 'this_week'
+
+    return payload
+  }
+
+  const getDeadlineQuery = () => ({
+    search: searchValue || undefined,
+    court: filterValues.Court || undefined,
+    status: filterValues.Status || undefined,
+  })
+
+  const loadData = async () => {
+    setLoading(true)
+    setError('')
+
+    try {
+      const [summary, hearingData, deadlineData, checklistData] = await Promise.all([
+        fetchHearingDashboard(),
+        fetchHearings(getHearingQuery()),
+        fetchHearingDeadlines(getDeadlineQuery()),
+        fetchFilingChecklists({ limit: 20 }),
+      ])
+
+      if (summary && typeof summary === 'object') {
+        setStats([
+          ['Hearings Today', String(summary.hearings_today || 0), 'Across 4 courts', 'Live', 'blue', Gavel],
+          ['Limitation Risks', String(summary.limitation_risks || 0), 'Due soon', 'Live', 'teal', AlarmClock],
+          ['Checklists', String(summary.ready_checklists || 0), 'Ready', 'Live', 'purple', ClipboardCheck],
+          ['Deadlines', String(summary.upcoming_deadlines || 0), 'Upcoming', 'Live', 'orange', CalendarDays],
+        ])
+      }
+
+      setHearings(Array.isArray(hearingData) ? hearingData : [])
+      setDeadlines(Array.isArray(deadlineData) ? deadlineData : [])
+      setChecklists(Array.isArray(checklistData) ? checklistData : [])
+    } catch (err) {
+      setError(err.message || 'Unable to load hearing section data.')
+      setHearings([])
+      setDeadlines([])
+      setChecklists([])
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    setLoadingSummary(true)
+    const loadDashboardOnly = async () => {
+      try {
+        const summary = await fetchHearingDashboard()
+        if (summary && typeof summary === 'object') {
+          setStats([
+            ['Hearings Today', String(summary.hearings_today || 0), 'Across 4 courts', 'Live', 'blue', Gavel],
+            ['Limitation Risks', String(summary.limitation_risks || 0), 'Due soon', 'Live', 'teal', AlarmClock],
+            ['Checklists', String(summary.ready_checklists || 0), 'Ready', 'Live', 'purple', ClipboardCheck],
+            ['Deadlines', String(summary.upcoming_deadlines || 0), 'Upcoming', 'Live', 'orange', CalendarDays],
+          ])
+        }
+      } catch (err) {
+        setError((err && err.message) || 'Unable to load hearing summary.')
+      } finally {
+        setLoadingSummary(false)
+      }
+    }
+
+    loadDashboardOnly()
+    loadData()
+  }, [])
+
+  useEffect(() => {
+    loadData()
+  }, [activeTab, searchValue, filterValues.Court, filterValues.Lawyer, filterValues.Status])
+
+  const clearNotice = () => {
+    window.setTimeout(() => setNotice(''), 2200)
+  }
+
+  const actionItemRoutes = {
+    Open: '/court-deadlines',
+    'Add Outcome': '/court-deadlines',
+    'Set Next Date': '/court-deadlines',
+    'Upload Order': '/court-deadlines',
+    'Create Task': '/calendar/new',
+    'Add Reminder': '/calendar/new',
+    'Assign Task': '/calendar/new',
+    'Mark Filed': '/court-deadlines',
+  }
+
+  const handleHearingAction = (action, id) => {
+    if (action === 'Open') {
+      navigate(`/court-deadlines/new`)
+      return
+    }
+    setNotice(`Action "${action}" triggered for hearing ${id}.`)
+    clearNotice()
+  }
+
+  const handleDeadlineAction = async (action, id) => {
+    if (action === 'Mark Filed') {
+      try {
+        await markDeadlineFiled(id)
+        setNotice('Deadline marked as filed.')
+        await loadData()
+      } catch (apiError) {
+        setError(apiError.message || 'Unable to mark deadline.')
+      }
+      clearNotice()
+      return
+    }
+
+    setNotice(`Action "${action}" triggered for deadline ${id}.`)
+    clearNotice()
+  }
+
+  const hearingRows = hearings.map((item) => ({
+    id: item.id,
+    time: item.time || '--',
+    court: item.court_forum || '--',
+    matter: item.case_title || '--',
+    purpose: item.purpose || '--',
+    lawyer: item.lawyer || item.appearing_lawyer?.name || '--',
+    status: item.status || '--',
+  }))
+
+  const deadlineRows = deadlines.map((item) => ({
+    id: item.id,
+    deadline: item.title || item.deadline_type || '--',
+    matter: item.case_title || '--',
+    date: toDisplayDate(item.deadline_date),
+    remaining: item.remaining || '--',
+    risk: item.risk || 'Medium',
+  }))
+
+  const checklistPreview = () => {
+    const source = new Set()
+
+    checklists.forEach((item) => {
+      const entries = item.checklist_items || []
+      if (!Array.isArray(entries)) return
+      entries.forEach((row) => {
+        if (!row) return
+        if (typeof row === 'string') return source.add(row.trim())
+        if (typeof row.label === 'string' && row.label.trim()) source.add(row.label.trim())
+      })
+    })
+
+    return Array.from(source).slice(0, 6)
+  }
+
+  const tabs = ['Today', 'This Week', 'Court Wise', 'Lawyer Wise', 'Outcomes']
+  const checklistItems = checklistPreview()
 
   return (
     <section className="hearings-page" aria-label="Hearings and Calendar workspace">
@@ -49,12 +222,12 @@ function CourtDeadlines() {
       />
 
       <section className="cases-stat-grid" aria-label="Hearing summary">
-        {stats.map(([label, value, detail, trend, tone, Icon]) => (
+        {(loadingSummary ? statFallback : stats).map(([label, value, detail, trend, tone, Icon]) => (
           <article className={`cases-stat cases-stat-${tone}`} key={label}>
             <div className="cases-stat-icon"><Icon aria-hidden="true" size={25} /></div>
             <span className="cases-stat-trend"><TrendingUp aria-hidden="true" size={14} />{trend}</span>
             <p>{label}</p>
-            <strong>{value}</strong>
+            <strong>{loading ? '--' : value}</strong>
             <small>{detail}</small>
             <Icon aria-hidden="true" className="cases-stat-watermark" size={92} strokeWidth={1.1} />
           </article>
@@ -62,7 +235,7 @@ function CourtDeadlines() {
       </section>
 
       <ContentCard title="Cause List" description="Today's court appearances.">
-        <Tabs tabs={['Today', 'This Week', 'Court Wise', 'Lawyer Wise', 'Outcomes']} />
+        <Tabs tabs={tabs} onChange={setActiveTab} />
         <Toolbar
           placeholder="Search court, judge, case, lawyer..."
           filters={[
@@ -70,27 +243,43 @@ function CourtDeadlines() {
             { label: 'Lawyer', options: ['Sara Malik', 'Hina Shah', 'Bilal Noor', 'Omar Raza'] },
             { label: 'Status', options: ['Awaiting call', 'Ready', 'Pending', 'Listed'] },
           ]}
+          searchValue={searchValue}
+          onSearchChange={setSearchValue}
+          filterValues={filterValues}
+          onFilterChange={(label, value) => setFilterValues((current) => ({ ...current, [label]: value }))}
           actions={<ViewToggle onChange={setViewMode} value={viewMode} />}
         />
         {viewMode === 'list' ? (
           <div className="data-table hearing-table" aria-label="Cause list table">
             <div className="data-row data-head"><span>Time</span><span>Court</span><span>Case</span><span>Purpose</span><span>Lawyer</span><span>Status</span><span>Action</span></div>
-            {hearings.map(([time, court, matter, purpose, lawyer, status]) => (
-              <div className="data-row" key={`${time}-${matter}`}>
-                <strong>{time}</strong><span>{court}</span><span>{matter}</span><span>{purpose}</span><span>{lawyer}</span>
-                <Badge tone="info">{status}</Badge>
-                <ActionMenu items={['Open', 'Add Outcome', 'Set Next Date', 'Upload Order', 'Create Task']} />
+            {loading && <p className="cases-table-placeholder">Loading hearing list...</p>}
+            {!loading && hearingRows.length === 0 && <p className="cases-table-placeholder">No hearing entries found.</p>}
+            {!loading && hearingRows.map((item) => (
+              <div className="data-row" key={item.id}>
+                <strong>{item.time}</strong><span>{item.court}</span><span>{item.matter}</span><span>{item.purpose}</span><span>{item.lawyer}</span>
+                <Badge tone="info">{item.status}</Badge>
+                <ActionMenu
+                  items={['Open', 'Add Outcome', 'Set Next Date', 'Upload Order', 'Create Task']}
+                  itemRoutes={actionItemRoutes}
+                  onAction={(action) => handleHearingAction(action, item.id)}
+                />
               </div>
             ))}
           </div>
         ) : (
           <div className="module-grid-view" aria-label="Cause list grid">
-            {hearings.map(([time, court, matter, purpose, lawyer, status]) => (
-              <article className="module-grid-card" key={`${time}-${matter}`}>
-                <div className="module-grid-card-head"><strong>{matter}</strong><ActionMenu items={['Open', 'Add Outcome', 'Set Next Date', 'Upload Order', 'Create Task']} /></div>
+            {loading && <p className="cases-table-placeholder">Loading hearing list...</p>}
+            {!loading && hearingRows.length === 0 && <p className="cases-table-placeholder">No hearing entries found.</p>}
+            {!loading && hearingRows.map((item) => (
+              <article className="module-grid-card" key={item.id}>
+                <div className="module-grid-card-head"><strong>{item.matter}</strong><ActionMenu
+                  items={['Open', 'Add Outcome', 'Set Next Date', 'Upload Order', 'Create Task']}
+                  itemRoutes={actionItemRoutes}
+                  onAction={(action) => handleHearingAction(action, item.id)}
+                /></div>
                 <div className="module-grid-card-meta">
-                  <span><b>Time</b>{time}</span><span><b>Court</b>{court}</span><span><b>Purpose</b>{purpose}</span><span><b>Lawyer</b>{lawyer}</span>
-                  <span><b>Status</b><Badge tone="info">{status}</Badge></span>
+                  <span><b>Time</b>{item.time}</span><span><b>Court</b>{item.court}</span><span><b>Purpose</b>{item.purpose}</span><span><b>Lawyer</b>{item.lawyer}</span>
+                  <span><b>Status</b><Badge tone="info">{item.status}</Badge></span>
                 </div>
               </article>
             ))}
@@ -102,14 +291,20 @@ function CourtDeadlines() {
         <ContentCard title="Deadlines" description="Limitation, replies, evidence, and filing dates.">
           <div className="data-table deadline-table" aria-label="Deadline table">
             <div className="data-row data-head"><span>Deadline</span><span>Case</span><span>Date</span><span>Remaining</span><span>Risk</span><span>Action</span></div>
-            {deadlines.map(([name, matter, date, remaining, risk]) => (
-              <div className="data-row" key={name}>
-                <strong>{name}</strong>
-                <span>{matter}</span>
-                <span>{date}</span>
-                <span>{remaining}</span>
-                <Badge tone={risk === 'High' ? 'danger' : risk === 'Low' ? 'success' : 'warning'}>{risk}</Badge>
-                <ActionMenu items={['Open', 'Add Reminder', 'Assign Task', 'Mark Filed']} />
+            {loading && <p className="cases-table-placeholder">Loading deadlines...</p>}
+            {!loading && deadlineRows.length === 0 && <p className="cases-table-placeholder">No deadlines found.</p>}
+            {!loading && deadlineRows.map((item) => (
+              <div className="data-row" key={item.id}>
+                <strong>{item.deadline}</strong>
+                <span>{item.matter}</span>
+                <span>{item.date}</span>
+                <span>{item.remaining}</span>
+                <Badge tone={item.risk === 'High' ? 'danger' : item.risk === 'Low' ? 'success' : 'warning'}>{item.risk}</Badge>
+                <ActionMenu
+                  items={['Open', 'Add Reminder', 'Assign Task', 'Mark Filed']}
+                  itemRoutes={actionItemRoutes}
+                  onAction={(action) => handleDeadlineAction(action, item.id)}
+                />
               </div>
             ))}
           </div>
@@ -117,13 +312,16 @@ function CourtDeadlines() {
 
         <ContentCard title="Filing Checklist" description="Common Pakistan court filing items.">
           <div className="hearing-checklist-preview">
-            {['Petition / application', 'Vakalatnama', 'Affidavit', 'Annexures', 'Court fee', 'Copies set'].map((item) => (
+            {(checklistItems.length ? checklistItems : defaultChecklist).map((item) => (
               <span key={item}>{item}</span>
             ))}
           </div>
           <Link className="primary-button" to="/court-deadlines/checklist">Open Checklist</Link>
         </ContentCard>
       </section>
+
+      {notice && <p className="action-toast" role="status">{notice}</p>}
+      {error && <p className="cases-table-placeholder" role="alert">{error}</p>}
     </section>
   )
 }

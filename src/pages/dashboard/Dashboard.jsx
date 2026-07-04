@@ -20,6 +20,9 @@ import { Link } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
 import { Badge } from '../../components/UI'
+import { fetchClients } from '../../services/clientService'
+import { fetchBriefcaseSummary } from '../../services/briefcaseService'
+import { fetchInvoiceSummary } from '../../services/billingService'
 import {
   canAccessRoute,
   formatNumber,
@@ -30,20 +33,6 @@ import {
   getWorkspaceHeaderLabel,
   getWorkspaceUsage,
 } from '../../data/workspaceAccess'
-
-const stats = [
-  ['Hearings Today', '7', 'Across courts', '12%', 'blue', Gavel],
-  ['Active Cases', '62', 'Currently moving', '8%', 'teal', BriefcaseBusiness],
-  ['Pending Tasks', '37', 'Assigned to team', '5%', 'purple', CheckCircle2],
-  ['Outstanding', 'PKR 8.1M', 'Billing follow-up', '7%', 'orange', BadgeDollarSign],
-]
-
-const BILLING_DASHBOARD_STATS_URL = 'https://admin.pakistanilaws.com/api/billing/dashboard/stats/'
-
-const getAccessToken = () => {
-  if (typeof window === 'undefined') return ''
-  return window.localStorage.getItem('access_token') || window.localStorage.getItem('token') || ''
-}
 
 const formatMoney = (value) => {
   const amount = Number(value)
@@ -64,6 +53,13 @@ const todayItems = [
   ['05:00 PM', 'Invoice reminder', 'Ahmed Khan', 'Medium'],
 ]
 
+const stats = [
+  ['Hearings Today', '7', 'Across courts', '12%', 'blue', Gavel],
+  ['Active Cases', '62', 'Currently moving', '8%', 'teal', BriefcaseBusiness],
+  ['Pending Tasks', '37', 'Assigned to team', '5%', 'purple', CheckCircle2],
+  ['Outstanding', 'PKR 8.1M', 'Billing follow-up', '7%', 'orange', BadgeDollarSign],
+]
+
 const modules = [
   ['Case Management', 'Cases, hearings, parties', '/cases', BriefcaseBusiness],
   ['Clients', 'Client records and KYC', '/clients', UsersRound],
@@ -80,6 +76,7 @@ const modules = [
 function Dashboard() {
   const [billingStats, setBillingStats] = useState(null)
   const [billingStatus, setBillingStatus] = useState('idle')
+  const [briefcaseSummary, setBriefcaseSummary] = useState(null)
   const currentWorkspace = getCurrentWorkspace()
   const visibleModules = modules.filter(([, , to]) => canAccessRoute(to.replace(/^\//, '')))
   const subscriptionDetails = getSubscriptionDetails(currentWorkspace)
@@ -117,16 +114,23 @@ function Dashboard() {
   const planPillLabel = subscriptionDetails.currentPlan?.toLowerCase().includes('plan')
     ? subscriptionDetails.currentPlan
     : `${subscriptionDetails.currentPlan} Plan`
-  const dashboardStats = useMemo(() => {
-    if (!billingStats) return stats
+  const computedDashboardStats = useMemo(() => {
+    const resolvedCaseCount = billingStatus === 'ready' && typeof briefcaseSummary?.active_cases === 'number'
+      ? briefcaseSummary.active_cases
+      : billingStatus === 'ready' && typeof briefcaseSummary?.cases_count === 'number'
+        ? briefcaseSummary.cases_count
+        : null
+    const resolvedOutstanding = billingStatus === 'ready' && typeof billingStats?.pending_revenue === 'number'
+      ? formatMoney(billingStats.pending_revenue)
+      : null
 
     return [
-      ['Total Revenue', formatMoney(billingStats.total_revenue), 'Billing dashboard', 'Live', 'blue', BadgeDollarSign],
-      ['Monthly Revenue', formatMoney(billingStats.monthly_revenue), 'Current filtered period', 'Live', 'teal', BarChart3],
-      ['Unpaid Invoices', formatCount(billingStats.unpaid_invoices), 'Need follow-up', 'Live', 'purple', FileText],
-      ['Overdue Invoices', formatCount(billingStats.overdue_invoices), 'Payment reminders', 'Live', 'orange', BadgeDollarSign],
+      ['Hearings Today', '7', 'Across courts', '12%', 'blue', Gavel],
+      ['Active Cases', resolvedCaseCount != null ? formatCount(resolvedCaseCount) : '62', 'Currently moving', '8%', 'teal', BriefcaseBusiness],
+      ['Pending Tasks', '37', 'Assigned to team', '5%', 'purple', CheckCircle2],
+      ['Outstanding', resolvedOutstanding ?? 'PKR 8.1M', 'Billing follow-up', '7%', 'orange', BadgeDollarSign],
     ]
-  }, [billingStats])
+  }, [briefcaseSummary, billingStats, billingStatus])
   const invoiceSummary = useMemo(() => {
     if (!billingStats) return null
 
@@ -139,36 +143,43 @@ function Dashboard() {
   }, [billingStats])
 
   useEffect(() => {
-    const controller = new AbortController()
-    const token = getAccessToken()
-
-    if (!token) {
-      setBillingStatus('unauthenticated')
-      return () => controller.abort()
+    let alive = true
+    const safeFetch = async (getter) => {
+      try {
+        return await getter()
+      } catch {
+        return null
+      }
     }
 
-    setBillingStatus('loading')
-    fetch(BILLING_DASHBOARD_STATS_URL, {
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      signal: controller.signal,
-    })
-      .then((response) => {
-        if (!response.ok) throw new Error(`Dashboard stats request failed with ${response.status}`)
-        return response.json()
-      })
-      .then((data) => {
-        setBillingStats(data)
-        setBillingStatus('ready')
-      })
-      .catch((error) => {
-        if (error.name === 'AbortError') return
-        setBillingStatus('error')
-      })
+    const loadDashboardData = async () => {
+      setBillingStatus('loading')
 
-    return () => controller.abort()
+      const [invoiceData, clientData, briefcaseData] = await Promise.all([
+        safeFetch(() => fetchInvoiceSummary()),
+        safeFetch(() => fetchClients({ page_size: 1 })),
+        safeFetch(() => fetchBriefcaseSummary()),
+      ])
+
+      if (!alive) return
+
+      if (invoiceData) {
+        setBillingStats(invoiceData)
+        setBillingStatus('ready')
+      } else {
+        setBillingStats(null)
+        setBillingStatus('error')
+      }
+
+      void clientData
+      setBriefcaseSummary(briefcaseData)
+    }
+
+    loadDashboardData()
+
+    return () => {
+      alive = false
+    }
   }, [])
 
   return (
@@ -182,7 +193,7 @@ function Dashboard() {
       />
 
       <section className="cases-stat-grid" aria-label="Dashboard summary">
-        {dashboardStats.map(([label, value, detail, trend, tone, Icon]) => (
+        {computedDashboardStats.map(([label, value, detail, trend, tone, Icon]) => (
           <article className={`cases-stat cases-stat-${tone}`} key={label}>
             <div className="cases-stat-icon"><Icon size={25} /></div>
             <span className="cases-stat-trend">{trend === 'Live' ? 'Live' : `+ ${trend}`}</span>
@@ -241,9 +252,9 @@ function Dashboard() {
           <div className="dashboard-briefing">
             <Bot size={24} />
             <p>
-              {billingStatus === 'ready'
+              {billingStatus === 'ready' && billingStats
                 ? `${formatCount(billingStats.overdue_invoices)} overdue invoices, ${formatCount(billingStats.unpaid_invoices)} unpaid invoices, and ${formatMoney(billingStats.pending_revenue)} pending revenue need attention.`
-                : '7 hearings, 37 tasks, 12 overdue invoices, and 5 client replies need attention today.'}
+                : 'No live data available yet. Connect dashboard APIs to show real attention items.'}
             </p>
           </div>
           {invoiceSummary && (

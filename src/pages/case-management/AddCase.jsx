@@ -52,9 +52,18 @@ const initialValues = {
   name: '',
   opposing_party: '',
   priority: 'Normal',
+  fir_diary: '',
+  judge_bench_officer: '',
+  police_station: '',
+  opposing_counsel: '',
   start_date: '',
   tasks: [emptyTask()],
   documents: [emptyDocument()],
+  fee_arrangement: '',
+  advance_retainer: '',
+  approval_required: true,
+  matter_status: 'Open matter',
+  status: 'New',
 }
 
 const getAuthHeaders = () => ({
@@ -108,6 +117,7 @@ function AddCase() {
   const [notice, setNotice] = useState('')
   const [openSections, setOpenSections] = useState(['case-conflict', 'case-info', 'case-documents'])
   const [teamsList, setTeamsList] = useState([])
+  const [teamUsers, setTeamUsers] = useState([])
   const [values, setValues] = useState(initialValues)
 
   const selectedClient = useMemo(() => clients.find((client) => String(client.id) === String(values.client)), [clients, values.client])
@@ -141,12 +151,14 @@ function AddCase() {
   const loadLookups = async () => {
     if (!isLoggedIn()) return
     try {
-      const [clientData, teamData] = await Promise.all([
+      const [clientData, teamData, userData] = await Promise.all([
         apiRequest('/billing/clients/?').catch(() => []),
-        apiRequest('/collaboration/team/?').catch(() => []),
+        apiRequest('/case-management/teams/').catch(() => []),
+        apiRequest('/case-management/users/').catch(() => []),
       ])
       setClients(normalizeList(clientData))
       setTeamsList(normalizeList(teamData))
+      setTeamUsers(normalizeList(userData))
     } catch (error) {
       showNotice(error.message)
     }
@@ -156,17 +168,28 @@ function AddCase() {
     if (!id) return
     setLoading(true)
     try {
-      const data = await apiRequest(`/collaboration/case/management/${id}/`)
+      const data = await apiRequest(`/case-management/cases/${id}/`)
       setValues({
         ...initialValues,
         ...data,
-        assigned: data.assigned?.id || data.assigned || '',
+        assigned: data.assigned || '',
         case_type: data.case_type || data.type || '',
         client: data.client?.id || data.client || '',
         court: data.court || '',
+        city: data.city || '',
+        case_number: data.case_number || data.case_no || '',
+        fir_diary: data.fir_diary || '',
+        judge_bench_officer: data.judge_bench_officer || '',
+        police_station: data.police_station || '',
+        opposing_counsel: data.opposing_counsel || '',
         documents: data.documents?.length ? data.documents.map((item) => ({ ...item, fId: item.id || Date.now(), file: item.file ? { path: item.file, full_url: item.file } : null })) : [emptyDocument()],
         end_date: normalizeDate(data.end_date),
         start_date: normalizeDate(data.start_date),
+        fee_arrangement: data.fee_arrangement || '',
+        advance_retainer: data.advance_retainer || '',
+        approval_required: Boolean(data.approval_required),
+        matter_status: data.matter_status || 'Open matter',
+        status: data.status || 'New',
         tasks: data.tasks?.length ? data.tasks.map((item) => ({ ...item, assigned: item.assigned?.id || item.assigned || '', fId: item.id || Date.now(), file: item.file ? { path: item.file, full_url: item.file } : null })) : [emptyTask()],
       })
     } catch (error) {
@@ -242,10 +265,25 @@ function AddCase() {
   const buildPayload = () => ({
     assigned: values.assigned || '',
     client: values.client || '',
+    case_type: values.case_type,
+    court: values.court,
+    city: values.city,
+    case_number: values.case_number,
+    fir_diary: values.fir_diary,
+    judge_bench_officer: values.judge_bench_officer,
+    police_station: values.police_station,
     client_email: values.client_email,
+    opposing_counsel: values.opposing_counsel,
+    opposing_party: values.opposing_party,
+    priority: values.priority,
+    status: values.status,
     client_name: values.client_name,
     client_phone: values.client_phone,
     description: values.description,
+    fee_arrangement: values.fee_arrangement || undefined,
+    advance_retainer: values.advance_retainer || undefined,
+    approval_required: values.approval_required,
+    matter_status: values.matter_status || undefined,
     documents: values.documents
       .filter((item) => item.description || item.file)
       .map((item) => ({ description: item.description, file: item.file?.path || item.file?.full_url || item.file || null })),
@@ -279,7 +317,7 @@ function AddCase() {
     setFlow('saving')
     setLoading(true)
     try {
-      await apiRequest(`/collaboration/case/management/${id ? `${id}/` : ''}`, {
+      await apiRequest(`/case-management/cases/${id ? `${id}/` : ''}`, {
         body: JSON.stringify(buildPayload()),
         method: id ? 'PUT' : 'POST',
       })
@@ -369,17 +407,17 @@ function AddCase() {
                   <label><span>Court / Forum</span><select onChange={(event) => setField('court', event.target.value)} value={values.court || ''}><option value="">Select forum</option>{courts.map((court) => <option key={court}>{court}</option>)}</select></label>
                   <label><span>City</span><input onChange={(event) => setField('city', event.target.value)} placeholder="Select city" value={values.city || ''} /></label>
                   <label><span>Case Number</span><input onChange={(event) => setField('case_number', event.target.value)} placeholder="CP-148/2026" value={values.case_number || ''} /></label>
-                  <label><span>FIR / Diary Number</span><input placeholder="Enter if applicable" /></label>
-                  <label><span>Judge / Bench / Officer</span><input placeholder="Enter name" /></label>
-                  <label><span>Police Station</span><input placeholder="Enter police station (if any)" /></label>
+                  <label><span>FIR / Diary Number</span><input onChange={(event) => setField('fir_diary', event.target.value)} placeholder="Enter if applicable" value={values.fir_diary || ''} /></label>
+                  <label><span>Judge / Bench / Officer</span><input onChange={(event) => setField('judge_bench_officer', event.target.value)} placeholder="Enter name" value={values.judge_bench_officer || ''} /></label>
+                  <label><span>Police Station</span><input onChange={(event) => setField('police_station', event.target.value)} placeholder="Enter police station (if any)" value={values.police_station || ''} /></label>
                 </div>
               )}
 
               {sectionId === 'case-parties' && (
                 <div className="form-grid case-parties-grid">
                   <label><span>Opposing Party</span><input onChange={(event) => setField('opposing_party', event.target.value)} placeholder="Name / company / department" value={values.opposing_party || ''} /></label>
-                  <label><span>Opposing Counsel</span><input placeholder="Advocate name" /></label>
-                  {teams.map((team) => <label key={team}><span>{team}</span><select defaultValue=""><option value="">Select team member</option>{teamsList.map((member) => <option key={member.id}>{member.name || member.title || `Team ${member.id}`}</option>)}</select></label>)}
+                  <label><span>Opposing Counsel</span><input onChange={(event) => setField('opposing_counsel', event.target.value)} placeholder="Advocate name" value={values.opposing_counsel || ''} /></label>
+                  {teams.map((team) => <label key={team}><span>{team}</span><select defaultValue=""><option value="">Select team member</option>{teamUsers.map((member) => <option key={member.id} value={member.id}>{member.full_name || member.name || `Team ${member.id}`}</option>)}</select></label>)}
                 </div>
               )}
 
@@ -388,7 +426,7 @@ function AddCase() {
                   {values.tasks.map((task) => (
                     <article className="case-integration-row" key={task.fId}>
                       <label className="case-wide"><span>Task Description</span><input onChange={(event) => updateCollection('tasks', task.fId, 'description', event.target.value)} placeholder="Prepare vakalatnama / draft petition" value={task.description || ''} /></label>
-                      <label><span>Assigned</span><select onChange={(event) => updateCollection('tasks', task.fId, 'assigned', event.target.value)} value={task.assigned || ''}><option value="">Select assignee</option>{teamsList.map((team) => <option key={team.id} value={team.id}>{team.name || team.title || `Team ${team.id}`}</option>)}</select></label>
+                      <label><span>Assigned</span><select onChange={(event) => updateCollection('tasks', task.fId, 'assigned', event.target.value)} value={task.assigned || ''}><option value="">Select assignee</option>{teamUsers.map((member) => <option key={member.id} value={member.id}>{member.full_name || member.name || `Team ${member.id}`}</option>)}</select></label>
                       <label><span>File</span><input onChange={(event) => uploadCollectionFile('tasks', task.fId, event.target.files?.[0])} type="file" /></label>
                       {task.file && <a href={task.file.full_url || task.file.path} rel="noreferrer" target="_blank">View file</a>}
                       {values.tasks.length > 1 && <button className="secondary-button" onClick={() => removeCollectionRow('tasks', task.fId)} type="button"><Trash2 size={15} />Remove</button>}
@@ -414,10 +452,10 @@ function AddCase() {
 
               {sectionId === 'case-billing' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Fee Arrangement</span><select defaultValue=""><option value="">Select fee type</option><option>Fixed fee</option><option>Hourly</option><option>Retainer</option><option>Stage-based</option><option>Pro bono</option></select></label>
-                  <label><span>Advance / Retainer</span><input placeholder="PKR amount" /></label>
-                  <label><span>Approval Required?</span><select defaultValue="Yes"><option>Yes</option><option>No</option></select></label>
-                  <label><span>Matter Status</span><select defaultValue="Open matter"><option>Draft</option><option>Ready for approval</option><option>Open matter</option></select></label>
+                  <label><span>Fee Arrangement</span><select onChange={(event) => setField('fee_arrangement', event.target.value)} value={values.fee_arrangement || ''}><option value="">Select fee type</option><option>Fixed fee</option><option>Hourly</option><option>Retainer</option><option>Stage-based</option><option>Pro bono</option></select></label>
+                  <label><span>Advance / Retainer</span><input onChange={(event) => setField('advance_retainer', event.target.value)} placeholder="PKR amount" value={values.advance_retainer || ''} /></label>
+                  <label><span>Approval Required?</span><select onChange={(event) => setField('approval_required', event.target.value === 'Yes')} value={values.approval_required ? 'Yes' : 'No'}><option>Yes</option><option>No</option></select></label>
+                  <label><span>Matter Status</span><select onChange={(event) => setField('matter_status', event.target.value)} value={values.matter_status || ''}><option>Draft</option><option>Ready for approval</option><option>Open matter</option></select></label>
                 </div>
               )}
             </SectionCard>

@@ -7,16 +7,9 @@ import PageHeader from '../../components/PageHeader'
 import { Badge, Tabs, Toolbar, ViewToggle } from '../../components/UI'
 
 const filters = [
-  { label: 'Status', options: ['New', 'Drafting', 'Filed', 'Under Hearing', 'Awaiting Order'] },
+  { label: 'Status', options: ['All', 'New', 'Drafting', 'Filed', 'Under Hearing', 'Awaiting Order', 'Closed'] },
   { label: 'Case Type', options: ['Civil', 'Criminal', 'Family', 'Property', 'Corporate', 'Tax'] },
   { label: 'Court', options: ['High Court', 'District Court', 'Tribunal'] },
-]
-
-const fallbackCases = [
-  ['Khan v Federation', 'Ahmed Khan', 'Constitutional', 'Sindh High Court', 'CP-148/2026', '03 Jun 2026', 'Under Hearing', 'Sara Malik'],
-  ['Apex Textiles Pvt Ltd', 'Apex Textiles', 'Corporate', 'SECP Tribunal', 'ADV-22/2026', '12 Jun 2026', 'Drafting', 'Omar Raza'],
-  ['Naveed Employment Claim', 'Naveed Ali', 'Labor', 'Labor Court', 'LC-887/2025', '18 Jun 2026', 'Awaiting Order', 'Hina Shah'],
-  ['Estate of Rahman', 'Rahman Family', 'Civil', 'District Court', 'CS-310/2024', '25 Jun 2026', 'Filed', 'Bilal Noor'],
 ]
 
 const statusTone = {
@@ -71,7 +64,13 @@ function Cases() {
 
     setLoading(true)
     try {
-      const response = await fetch(`${baseUrl}/collaboration/case/management/`, {
+      const query = new URLSearchParams()
+      if (filterValues.Status && filterValues.Status !== 'All') query.set('status', filterValues.Status)
+      if (filterValues['Case Type']) query.set('case_type', filterValues['Case Type'])
+      if (filterValues.Court) query.set('court', filterValues.Court)
+      if (searchValue) query.set('search', searchValue)
+
+      const response = await fetch(`${baseUrl}/case-management/cases/?${query.toString()}`, {
         headers: getAuthHeaders(),
       })
       const data = await response.json().catch(() => ({}))
@@ -86,7 +85,7 @@ function Cases() {
 
   useEffect(() => {
     fetchCases()
-  }, [])
+  }, [filterValues, searchValue])
 
   const liveRows = useMemo(() => caseList.map((item) => ({
     id: item.id,
@@ -101,22 +100,12 @@ function Cases() {
     raw: item,
   })), [caseList])
 
-  const displayRows = liveRows.length ? liveRows : fallbackCases.map(([title, client, type, court, number, hearing, status, lawyer], index) => ({
-    id: `demo-${index}`,
-    title,
-    client,
-    type,
-    court,
-    number,
-    hearing,
-    status,
-    lawyer,
-  }))
+  const displayRows = liveRows
 
   const filteredRows = displayRows.filter((item) => {
     const haystack = [item.title, item.client, item.type, item.court, item.number, item.status, item.lawyer].join(' ').toLowerCase()
     const matchesSearch = !searchValue || haystack.includes(searchValue.toLowerCase())
-    const matchesStatus = !filterValues.Status || item.status === filterValues.Status
+    const matchesStatus = !filterValues.Status || filterValues.Status === 'All' || item.status === filterValues.Status
     const matchesType = !filterValues['Case Type'] || item.type === filterValues['Case Type']
     const matchesCourt = !filterValues.Court || item.court.includes(filterValues.Court)
     return matchesSearch && matchesStatus && matchesType && matchesCourt
@@ -134,7 +123,7 @@ function Cases() {
 
     setLoading(true)
     try {
-      const response = await fetch(`${baseUrl}/collaboration/case/management/${item.id}/`, {
+      const response = await fetch(`${baseUrl}/case-management/cases/${item.id}/`, {
         headers: getAuthHeaders(),
         method: 'DELETE',
       })

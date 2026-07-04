@@ -15,16 +15,17 @@ import {
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
+import { createFilingChecklist } from '../../services/hearingService'
 
-const checklistItems = [
-  'Petition / application',
-  'Vakalatnama',
-  'Affidavit',
-  'CNIC / authority letter',
-  'Annexures indexed',
-  'Court fee',
-  'Copies set',
-  'Limitation checked',
+const initialChecklistItems = [
+  { label: 'Petition / application', checked: true },
+  { label: 'Vakalatnama', checked: true },
+  { label: 'Affidavit', checked: true },
+  { label: 'CNIC / authority letter', checked: false },
+  { label: 'Annexures indexed', checked: false },
+  { label: 'Court fee', checked: false },
+  { label: 'Copies set', checked: false },
+  { label: 'Limitation checked', checked: false },
 ]
 
 const sections = [
@@ -66,6 +67,8 @@ function FilingChecklist() {
   const [openSection, setOpenSection] = useState('filing-matter')
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
+  const [checklistItems, setChecklistItems] = useState(initialChecklistItems)
+  const [savingError, setSavingError] = useState('')
 
   const toggleSection = (section) => {
     setOpenSection((current) => (current === section ? '' : section))
@@ -83,8 +86,26 @@ function FilingChecklist() {
     firstInvalid?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }
 
+  const toPayload = () => {
+    const values = new FormData(formRef.current)
+
+    return {
+      case_title: String(values.get('caseTitle') || '').trim(),
+      court_forum: String(values.get('courtForum') || '').trim(),
+      city: String(values.get('city') || '').trim(),
+      document_type: String(values.get('documentType') || 'Civil suit'),
+      filing_mode: String(values.get('filingMode') || 'Physical'),
+      expected_filing_date: String(values.get('expectedFilingDate') || '').trim() || null,
+      short_note: String(values.get('shortNote') || '').trim(),
+      checklist_items: checklistItems,
+      sets_required: Number(values.get('setsRequired') || 0),
+      court_fee: String(values.get('courtFee') || '').trim(),
+    }
+  }
+
   const handleSubmit = (event) => {
     event.preventDefault()
+    setSavingError('')
 
     if (!formRef.current?.reportValidity()) {
       scrollToFirstError()
@@ -94,13 +115,22 @@ function FilingChecklist() {
     setFlow('confirm')
   }
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
+    if (!formRef.current) return
+
     setFlow('saving')
-    window.setTimeout(() => setFlow('success'), 750)
+    try {
+      await createFilingChecklist(toPayload())
+      setFlow('success')
+    } catch (error) {
+      setSavingError(error.message || 'Unable to save checklist.')
+      setFlow('idle')
+    }
   }
 
   const resetFlow = () => {
     formRef.current?.reset()
+    setChecklistItems(initialChecklistItems)
     setOpenSection('filing-matter')
     setFlow('idle')
   }
@@ -124,13 +154,23 @@ function FilingChecklist() {
     setFlow('leave')
   }
 
-  const saveAndLeave = () => {
+  const saveAndLeave = async () => {
     setFlow('saving')
-    window.setTimeout(() => navigate(leaveTarget ?? '/court-deadlines'), 650)
+    try {
+      await createFilingChecklist(toPayload())
+      window.setTimeout(() => navigate(leaveTarget ?? '/court-deadlines'), 650)
+    } catch (error) {
+      setSavingError(error.message || 'Unable to save checklist.')
+      setFlow('idle')
+    }
   }
 
   const leaveWithoutSaving = () => {
     navigate(leaveTarget ?? '/court-deadlines')
+  }
+
+  const toggleChecklistItem = (index) => {
+    setChecklistItems((items) => items.map((entry, current) => (current === index ? { ...entry, checked: !entry.checked } : entry)))
   }
 
   return (
@@ -171,29 +211,57 @@ function FilingChecklist() {
             >
               {id === 'filing-matter' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Client *</span><select defaultValue="" required><option value="" disabled>Select client</option><option>Ahmed Khan</option><option>Apex Textiles</option><option>Rahman Family</option></select></label>
-                  <label><span>Case *</span><select defaultValue="" required><option value="" disabled>Select case</option><option>Khan v Federation</option><option>Apex Textiles Advisory</option><option>Estate of Rahman</option></select></label>
-                  <label><span>Court / Forum *</span><select defaultValue="" required><option value="" disabled>Select court</option><option>Supreme Court of Pakistan</option><option>Sindh High Court</option><option>Lahore High Court</option><option>Islamabad High Court</option><option>District Court</option><option>Sessions Court</option><option>Tribunal</option></select></label>
-                  <label><span>City</span><input placeholder="Karachi, Lahore, Islamabad..." /></label>
+                  <label><span>Client *</span><select defaultValue="" name="client" required>
+                    <option value="" disabled>Select client</option>
+                    <option>Ahmed Khan</option>
+                    <option>Apex Textiles</option>
+                    <option>Rahman Family</option>
+                  </select></label>
+                  <label><span>Case *</span><select defaultValue="" name="caseTitle" required>
+                    <option value="" disabled>Select case</option>
+                    <option>Khan v Federation</option>
+                    <option>Apex Textiles Advisory</option>
+                    <option>Estate of Rahman</option>
+                  </select></label>
+                  <label><span>Court / Forum *</span><select defaultValue="" name="courtForum" required>
+                    <option value="" disabled>Select court</option>
+                    <option>Supreme Court of Pakistan</option>
+                    <option>Sindh High Court</option>
+                    <option>Lahore High Court</option>
+                    <option>Islamabad High Court</option>
+                    <option>District Court</option>
+                    <option>Sessions Court</option>
+                    <option>Tribunal</option>
+                  </select></label>
+                  <label><span>City</span><input name="city" placeholder="Karachi, Lahore, Islamabad..." /></label>
                 </div>
               )}
 
               {id === 'filing-type' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Document Type *</span><select defaultValue="" required><option value="" disabled>Select type</option><option>Constitutional petition</option><option>Civil suit</option><option>Bail application</option><option>Written statement</option><option>Appeal</option><option>Revision</option><option>Application / CMA</option></select></label>
-                  <label><span>Filing Mode</span><select defaultValue="Physical"><option>Physical</option><option>E-filing</option><option>Both</option></select></label>
-                  <label><span>Expected Filing Date</span><input type="date" /></label>
-                  <label><span>Diary / Filing No.</span><input placeholder="Add after filing" /></label>
-                  <label className="case-wide"><span>Short Note</span><textarea placeholder="Urgency, relief, defects, or filing counter note..." /></label>
+                  <label><span>Document Type *</span><select defaultValue="" name="documentType" required>
+                    <option value="" disabled>Select type</option>
+                    <option>Constitutional petition</option>
+                    <option>Civil suit</option>
+                    <option>Bail application</option>
+                    <option>Written statement</option>
+                    <option>Appeal</option>
+                    <option>Revision</option>
+                    <option>Application / CMA</option>
+                  </select></label>
+                  <label><span>Filing Mode</span><select defaultValue="Physical" name="filingMode"><option>Physical</option><option>E-filing</option><option>Both</option></select></label>
+                  <label><span>Expected Filing Date</span><input name="expectedFilingDate" type="date" /></label>
+                  <label><span>Diary / Filing No.</span><input name="diaryFilingNo" placeholder="Add after filing" /></label>
+                  <label className="case-wide"><span>Short Note</span><textarea name="shortNote" placeholder="Urgency, relief, defects, or filing counter note..." /></label>
                 </div>
               )}
 
               {id === 'filing-checklist' && (
                 <div className="filing-check-grid">
                   {checklistItems.map((item, index) => (
-                    <label className="filing-check-item" key={item}>
-                      <input defaultChecked={index < 3} type="checkbox" />
-                      <span>{item}</span>
+                    <label className="filing-check-item" key={item.label}>
+                      <input checked={item.checked} onChange={() => toggleChecklistItem(index)} type="checkbox" />
+                      <span>{item.label}</span>
                     </label>
                   ))}
                 </div>
@@ -201,10 +269,10 @@ function FilingChecklist() {
 
               {id === 'filing-copies' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Sets Required</span><input min="1" placeholder="4" type="number" /></label>
-                  <label><span>Court Fee</span><input placeholder="PKR amount / exempt" /></label>
+                  <label><span>Sets Required</span><input name="setsRequired" min="1" placeholder="4" type="number" /></label>
+                  <label><span>Court Fee</span><input name="courtFee" placeholder="PKR amount / exempt" /></label>
                   <label><span>Prepared By</span><select defaultValue=""><option value="" disabled>Select person</option><option>Adv. Ahmad Khan</option><option>Clerk</option><option>Paralegal</option></select></label>
-                  <label><span>Status</span><select defaultValue="Preparing"><option>Preparing</option><option>Ready for filing</option><option>Filed</option><option>Defect raised</option></select></label>
+                  <label><span>Status</span><select defaultValue="Preparing" name="status"><option>Preparing</option><option>Ready for filing</option><option>Filed</option><option>Defect raised</option></select></label>
                 </div>
               )}
 
@@ -228,6 +296,8 @@ function FilingChecklist() {
           <button className="primary-button local-action-flow" form="filing-checklist-form" type="submit">Mark Ready <ArrowRight size={16} /></button>
         </span>
       </footer>
+
+      {savingError && <p className="action-toast" role="alert">{savingError}</p>}
 
       {flow !== 'idle' && (
         <div className="action-modal-backdrop" role="presentation">

@@ -14,6 +14,7 @@ import {
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
+import { createHearing } from '../../services/hearingService'
 
 const sections = [
   ['hearing-court', 'Court & Case', Gavel, 'In progress'],
@@ -53,6 +54,7 @@ function AddHearing() {
   const [openSection, setOpenSection] = useState('hearing-court')
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
+  const [savingError, setSavingError] = useState('')
 
   const toggleSection = (section) => {
     setOpenSection((current) => (current === section ? '' : section))
@@ -70,8 +72,29 @@ function AddHearing() {
     firstInvalid?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }
 
+  const toPayload = () => {
+    const values = new FormData(formRef.current)
+    const hearingDate = String(values.get('hearingDate') || '').trim()
+    const hearingTime = String(values.get('hearingTime') || '').trim() || '09:00'
+
+    return {
+      case_title: String(values.get('caseTitle') || '').trim(),
+      court_forum: String(values.get('court') || '').trim(),
+      case_number: String(values.get('caseNo') || '').trim(),
+      city: String(values.get('city') || '').trim(),
+      judge_bench_officer: String(values.get('judgeBench') || '').trim(),
+      hearing_datetime: hearingDate ? `${hearingDate}T${hearingTime}:00` : '',
+      purpose: String(values.get('purpose') || 'Notice'),
+      notes: String(values.get('hearingNotes') || '').trim(),
+      cause_list_no: String(values.get('causeListNo') || '').trim(),
+      reminder: String(values.get('reminder') || '1 day before'),
+      preparation_status: String(values.get('preparationStatus') || 'Pending'),
+    }
+  }
+
   const handleSubmit = (event) => {
     event.preventDefault()
+    setSavingError('')
 
     if (!formRef.current?.reportValidity()) {
       scrollToFirstError()
@@ -81,9 +104,17 @@ function AddHearing() {
     setFlow('confirm')
   }
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
+    if (!formRef.current) return
+
     setFlow('saving')
-    window.setTimeout(() => setFlow('success'), 750)
+    try {
+      await createHearing(toPayload())
+      setFlow('success')
+    } catch (error) {
+      setSavingError(error.message || 'Unable to save hearing.')
+      setFlow('idle')
+    }
   }
 
   const resetFlow = () => {
@@ -111,9 +142,15 @@ function AddHearing() {
     setFlow('leave')
   }
 
-  const saveAndLeave = () => {
+  const saveAndLeave = async () => {
     setFlow('saving')
-    window.setTimeout(() => navigate(leaveTarget ?? '/court-deadlines'), 650)
+    try {
+      await createHearing(toPayload())
+      window.setTimeout(() => navigate(leaveTarget ?? '/court-deadlines'), 650)
+    } catch (error) {
+      setSavingError(error.message || 'Unable to save hearing.')
+      setFlow('idle')
+    }
   }
 
   const leaveWithoutSaving = () => {
@@ -158,31 +195,65 @@ function AddHearing() {
             >
               {id === 'hearing-court' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Client *</span><select defaultValue="" required><option value="" disabled>Select client</option><option>Ahmed Khan</option><option>Apex Textiles</option><option>Rahman Family</option></select></label>
-                  <label><span>Case *</span><select defaultValue="" required><option value="" disabled>Select case</option><option>Khan v Federation</option><option>Estate of Rahman</option><option>John Doe v Police</option></select></label>
-                  <label><span>Court *</span><select defaultValue="" required><option value="" disabled>Select court</option><option>Supreme Court of Pakistan</option><option>Sindh High Court</option><option>Lahore High Court</option><option>District & Sessions Court</option><option>Family Court</option><option>Banking Court</option><option>Labor Court</option></select></label>
-                  <label><span>City</span><input placeholder="Karachi, Lahore, Islamabad..." /></label>
-                  <label><span>Case No.</span><input placeholder="CP-148/2026" /></label>
-                  <label><span>Judge / Bench</span><input placeholder="Judge, bench, or court room" /></label>
+                  <label><span>Client *</span><select defaultValue="" name="client" required>
+                    <option value="" disabled>Select client</option>
+                    <option>Ahmed Khan</option>
+                    <option>Apex Textiles</option>
+                    <option>Rahman Family</option>
+                  </select></label>
+                  <label><span>Case *</span><select defaultValue="" name="caseTitle" required>
+                    <option value="" disabled>Select case</option>
+                    <option>Khan v Federation</option>
+                    <option>Estate of Rahman</option>
+                    <option>John Doe v Police</option>
+                  </select></label>
+                  <label><span>Court *</span><select defaultValue="" name="court" required>
+                    <option value="" disabled>Select court</option>
+                    <option>Supreme Court of Pakistan</option>
+                    <option>Sindh High Court</option>
+                    <option>Lahore High Court</option>
+                    <option>District & Sessions Court</option>
+                    <option>Family Court</option>
+                    <option>Banking Court</option>
+                    <option>Labor Court</option>
+                  </select></label>
+                  <label><span>City</span><input name="city" placeholder="Karachi, Lahore, Islamabad..." /></label>
+                  <label><span>Case No.</span><input name="caseNo" placeholder="CP-148/2026" /></label>
+                  <label><span>Judge / Bench</span><input name="judgeBench" placeholder="Judge, bench, or court room" /></label>
                 </div>
               )}
 
               {id === 'hearing-date' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Hearing Date *</span><input required type="date" /></label>
-                  <label><span>Time</span><input type="time" /></label>
-                  <label><span>Purpose *</span><select defaultValue="" required><option value="" disabled>Select purpose</option><option>Notice</option><option>Arguments</option><option>Evidence</option><option>Order</option><option>Bail</option><option>Reconciliation</option><option>Adjournment</option></select></label>
-                  <label><span>Cause List No.</span><input placeholder="Optional" /></label>
-                  <label className="case-wide"><span>Hearing Notes</span><textarea placeholder="What should the lawyer prepare or carry?" /></label>
+                  <label><span>Hearing Date *</span><input name="hearingDate" required type="date" /></label>
+                  <label><span>Time</span><input name="hearingTime" type="time" /></label>
+                  <label><span>Purpose *</span><select defaultValue="" name="purpose" required>
+                    <option value="" disabled>Select purpose</option>
+                    <option>Notice</option>
+                    <option>Arguments</option>
+                    <option>Evidence</option>
+                    <option>Order</option>
+                    <option>Bail</option>
+                    <option>Reconciliation</option>
+                    <option>Adjournment</option>
+                  </select></label>
+                  <label><span>Cause List No.</span><input name="causeListNo" placeholder="Optional" /></label>
+                  <label className="case-wide"><span>Hearing Notes</span><textarea name="hearingNotes" placeholder="What should the lawyer prepare or carry?" /></label>
                 </div>
               )}
 
               {id === 'hearing-team' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Appearing Lawyer *</span><select defaultValue="" required><option value="" disabled>Select lawyer</option><option>Adv. Ahmad Khan</option><option>Sara Malik</option><option>Omar Raza</option><option>Hina Shah</option></select></label>
+                  <label><span>Appearing Lawyer *</span><select defaultValue="" name="appearingLawyer" required>
+                    <option value="" disabled>Select lawyer</option>
+                    <option>Adv. Ahmad Khan</option>
+                    <option>Sara Malik</option>
+                    <option>Omar Raza</option>
+                    <option>Hina Shah</option>
+                  </select></label>
                   <label><span>Support Staff</span><select defaultValue=""><option value="" disabled>Select staff</option><option>Clerk</option><option>Paralegal</option><option>Office runner</option></select></label>
-                  <label><span>Reminder</span><select defaultValue="1 day before"><option>Same day</option><option>1 day before</option><option>3 days before</option><option>7 days before</option></select></label>
-                  <label><span>Preparation Status</span><select defaultValue="Pending"><option>Pending</option><option>Documents ready</option><option>Arguments ready</option><option>Awaiting client</option></select></label>
+                  <label><span>Reminder</span><select defaultValue="1 day before" name="reminder"><option>Same day</option><option>1 day before</option><option>3 days before</option><option>7 days before</option></select></label>
+                  <label><span>Preparation Status</span><select defaultValue="Pending" name="preparationStatus"><option>Pending</option><option>Documents ready</option><option>Arguments ready</option><option>Awaiting client</option></select></label>
                 </div>
               )}
 
@@ -206,6 +277,8 @@ function AddHearing() {
           <button className="primary-button local-action-flow" form="add-hearing-form" type="submit"><FileText size={16} />Save Hearing</button>
         </span>
       </footer>
+
+      {savingError && <p className="action-toast" role="alert">{savingError}</p>}
 
       {flow !== 'idle' && (
         <div className="action-modal-backdrop" role="presentation">
