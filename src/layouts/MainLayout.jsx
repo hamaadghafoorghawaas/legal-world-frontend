@@ -5,6 +5,7 @@ import Sidebar from '../components/Sidebar'
 import TopBar from '../components/TopBar'
 import { getLimitReachedMessage, isUsageLimitReached } from '../data/workspaceAccess'
 import { appRoutes } from '../routes/appRoutes'
+import { completeUserPayment } from '../services/paymentService'
 
 const actionWords = [
   'create',
@@ -110,7 +111,8 @@ function MainLayout() {
   const [actionToast, setActionToast] = useState(null)
   const [limitWarning, setLimitWarning] = useState(null)
   const [isPaymentSaving, setIsPaymentSaving] = useState(false)
-  const [paymentMade, setPaymentMade] = useState(() => window.localStorage.getItem('payment_made') === 'true')
+  const [paymentError, setPaymentError] = useState('')
+  const [isPaymentCompleted, setIsPaymentCompleted] = useState(() => window.localStorage.getItem('is_payment_completed') === 'true' || window.localStorage.getItem('payment_made') === 'true')
   const location = useLocation()
   const navigate = useNavigate()
   const isPublicEntryPage =
@@ -159,7 +161,7 @@ function MainLayout() {
     location.pathname === '/client-portal/suspend' ||
     location.pathname === '/communications/new'
   const hasAuthSession = Boolean(window.localStorage.getItem('access_token') || window.localStorage.getItem('legal-world-auth-session'))
-  const paymentRequired = !isPublicEntryPage && hasAuthSession && !paymentMade
+  const paymentRequired = !isPublicEntryPage && hasAuthSession && !isPaymentCompleted
 
   useEffect(() => {
     const warnBeforeUnload = (event) => {
@@ -185,7 +187,7 @@ function MainLayout() {
   }, [location.pathname])
 
   useEffect(() => {
-    setPaymentMade(window.localStorage.getItem('payment_made') === 'true')
+    setIsPaymentCompleted(window.localStorage.getItem('is_payment_completed') === 'true' || window.localStorage.getItem('payment_made') === 'true')
   }, [location.pathname])
 
   useEffect(() => {
@@ -263,12 +265,22 @@ function MainLayout() {
     }, 700)
   }
 
-  const completePayment = (event) => {
+  const completePayment = async (event) => {
     event.preventDefault()
+    const formData = new FormData(event.currentTarget)
     setIsPaymentSaving(true)
+    setPaymentError('')
 
-    window.setTimeout(() => {
-      window.localStorage.setItem('payment_made', 'true')
+    try {
+      const response = await completeUserPayment({
+        card_number: formData.get('card_number'),
+        expiry: formData.get('expiry'),
+        cvv: formData.get('cvv'),
+        billing_email: formData.get('billing_email'),
+      })
+      const completed = response.is_payment_completed === true || response.payment_made === true
+      window.localStorage.setItem('is_payment_completed', completed ? 'true' : 'false')
+      window.localStorage.setItem('payment_made', completed ? 'true' : 'false')
       const storedSubscription = window.localStorage.getItem('legal-world-subscription')
 
       if (storedSubscription) {
@@ -284,11 +296,14 @@ function MainLayout() {
         }
       }
 
-      setPaymentMade(true)
-      setIsPaymentSaving(false)
+      setIsPaymentCompleted(completed)
       setActionToast('Payment completed successfully.')
       window.setTimeout(() => setActionToast(null), 2800)
-    }, 800)
+    } catch (error) {
+      setPaymentError(error.message || 'Unable to complete payment.')
+    } finally {
+      setIsPaymentSaving(false)
+    }
   }
 
   if (isPublicEntryPage) {
@@ -378,20 +393,21 @@ function MainLayout() {
             <form className="payment-lock-form" onSubmit={completePayment}>
               <label className="payment-lock-wide">
                 <span>Card Number</span>
-                <div><CreditCard size={18} /><input inputMode="numeric" placeholder="1234 1234 1234 1234" required /></div>
+                <div><CreditCard size={18} /><input inputMode="numeric" name="card_number" placeholder="1234 1234 1234 1234" required /></div>
               </label>
               <label>
                 <span>Expiry</span>
-                <div><CreditCard size={18} /><input placeholder="MM / YY" required /></div>
+                <div><CreditCard size={18} /><input name="expiry" placeholder="MM / YY" required /></div>
               </label>
               <label>
                 <span>CVV</span>
-                <div><Lock size={18} /><input inputMode="numeric" placeholder="123" required /></div>
+                <div><Lock size={18} /><input inputMode="numeric" name="cvv" placeholder="123" required /></div>
               </label>
               <label className="payment-lock-wide">
                 <span>Billing Email</span>
-                <div><ShieldCheck size={18} /><input placeholder="billing@example.com" required type="email" /></div>
+                <div><ShieldCheck size={18} /><input name="billing_email" placeholder="billing@example.com" required type="email" /></div>
               </label>
+              {paymentError && <p className="payment-lock-error" role="alert">{paymentError}</p>}
               <button className="primary-button payment-lock-submit" disabled={isPaymentSaving} type="submit">
                 {isPaymentSaving ? 'Processing Payment...' : 'Pay & Unlock Account'}
               </button>

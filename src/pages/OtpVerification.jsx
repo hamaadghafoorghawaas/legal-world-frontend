@@ -68,8 +68,10 @@ function persistAuthData(data, fallbackWorkspace = ACCOUNT_TYPES.individualBasic
   window.localStorage.removeItem(PENDING_OTP_KEY)
   window.localStorage.setItem('user_data', JSON.stringify(data))
 
-  const paymentMade = data.payment_made ?? data.payment?.made ?? data.subscription?.payment_made
-  window.localStorage.setItem('payment_made', paymentMade === true || paymentMade === 'true' ? 'true' : 'false')
+  const isPaymentCompleted = data.is_payment_completed ?? data.payment_made ?? data.payment?.made ?? data.subscription?.is_payment_completed ?? data.subscription?.payment_made
+  const paymentValue = isPaymentCompleted === true || isPaymentCompleted === 'true' ? 'true' : 'false'
+  window.localStorage.setItem('is_payment_completed', paymentValue)
+  window.localStorage.setItem('payment_made', paymentValue)
 
   if (data.subscription) {
     saveSubscriptionPayload({
