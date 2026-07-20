@@ -238,6 +238,36 @@ function getErrorMessage(data, fallback) {
   return typeof firstError === 'string' ? firstError : fallback
 }
 
+function mapBackendPlanToFrontend(plan) {
+  let limit = plan.limit || {}
+  if (typeof limit === 'string') {
+    try { limit = JSON.parse(limit) } catch (e) {}
+  }
+  let features = plan.features || []
+  if (typeof features === 'string') {
+    try { features = JSON.parse(features) } catch (e) {}
+  }
+  const isEnterprise = plan.plan_key === 'enterprise' || plan.plan === 'Enterprise' || plan.name === 'Enterprise' || plan.audience === 'Enterprise' || plan.plan === 'enterprise'
+  
+  return {
+    id: plan.id,
+    accountType: plan.plan_key || (plan.audience === 'Law Firm' ? ACCOUNT_TYPES.lawFirmBasic : ACCOUNT_TYPES.individualBasic),
+    workspaceType: plan.plan_key,
+    name: plan.plan || plan.name,
+    audience: plan.audience || (plan.plan_key?.includes('firm') ? 'Law Firm' : 'Individual Lawyer'),
+    price: plan.monthly || (plan.monthly_value ? `PKR ${plan.monthly_value.toLocaleString()} / Month` : 'Custom Pricing'),
+    monthlyPrice: plan.monthly_value,
+    yearlyPrice: plan.yearly_value || (plan.monthly_value ? plan.monthly_value * 10 : null),
+    users: features[0] || (limit.users ? `${limit.users} Users` : 'Custom Users'),
+    storage: features[1] || (limit.storage ? `${limit.storage} Storage` : 'Custom Storage'),
+    tokens: features[2] || (limit.ai_tokens ? `${limit.ai_tokens} AI Tokens / Month` : 'Custom AI Tokens / Month'),
+    userLimit: limit.users || (isEnterprise ? 'custom' : 1),
+    storageLimit: limit.storage || (isEnterprise ? 'custom' : '5GB'),
+    aiTokenLimit: limit.ai_tokens || (isEnterprise ? 'custom' : '100K'),
+    enterprise: isEnterprise,
+  }
+}
+
 function maskEmail(email = '') {
   const [name, domain] = email.split('@')
   if (!name || !domain) return ''
@@ -529,51 +559,61 @@ function PlanCard({ billingCycle, plan, selectedPlanId, onSelect }) {
   )
 }
 
-function PlanSelector({ billingCycle, isOpen, onOpen, onSelectBillingCycle, selectedPlanId, selectedWorkspace, onSelectPlan, setBillingCycle, showBillingOptions }) {
-  const individualPlans = allSignupPlans.filter((plan) => plan.audience === 'Individual Lawyer')
-  const firmPlans = allSignupPlans.filter((plan) => plan.audience === 'Law Firm')
+function PlanSelector({ plansLoading, plans, billingCycle, isOpen, onOpen, onSelectBillingCycle, selectedPlanId, selectedWorkspace, onSelectPlan, setBillingCycle, showBillingOptions }) {
+  const individualPlans = plans.filter((plan) => plan.audience === 'Individual Lawyer')
+  const firmPlans = plans.filter((plan) => plan.audience === 'Law Firm')
   const chooseBillingCycle = (cycle) => {
     setBillingCycle(cycle)
     onSelectBillingCycle?.()
   }
 
+  const currentPlans = selectedWorkspace === 'individual' ? individualPlans : firmPlans
+
   return (
     <div className={`auth-flow-section auth-mobile-step-panel ${isOpen ? 'is-open' : 'is-collapsed'}`}>
       <SignupStepHeader detail="Choose your plan and billing option" isOpen={isOpen} onToggle={onOpen} step="2" title="Select Your Plan" />
       <div className="auth-mobile-step-content">
-        <div className={`auth-plan-group ${selectedWorkspace === 'individual' ? 'is-selected-workspace' : 'is-hidden-mobile-workspace'}`}>
-          <span>Individual Lawyer Plans</span>
-          <div className="auth-plan-grid is-individual">
-            {individualPlans.map((plan) => <PlanCard billingCycle={billingCycle} key={plan.id} onSelect={onSelectPlan} plan={plan} selectedPlanId={selectedPlanId} />)}
-          </div>
-        </div>
-        <div className={`auth-plan-group ${selectedWorkspace === 'lawFirm' ? 'is-selected-workspace' : 'is-hidden-mobile-workspace'}`}>
-          <span>Law Firm Plans</span>
-          <div className="auth-plan-grid is-firm">
-            {firmPlans.map((plan) => <PlanCard billingCycle={billingCycle} key={plan.id} onSelect={onSelectPlan} plan={plan} selectedPlanId={selectedPlanId} />)}
-          </div>
-        </div>
-        <p className="auth-plan-note">All plans include 7-day free trial | Cancel anytime | No long term commitment</p>
-        {showBillingOptions && (
-          <div className="auth-billing-inline">
-            <span>Billing Options</span>
-            <div className="auth-billing-toggle" role="group" aria-label="Billing Options">
-              <button
-                className={billingCycle === billingCycles.monthly ? 'is-active' : ''}
-                onClick={() => chooseBillingCycle(billingCycles.monthly)}
-                type="button"
-              >
-                Monthly
-              </button>
-              <button
-                className={billingCycle === billingCycles.yearly ? 'is-active' : ''}
-                onClick={() => chooseBillingCycle(billingCycles.yearly)}
-                type="button"
-              >
-                Yearly <span>Save 2 months</span>
-              </button>
+        {plansLoading ? (
+          <div style={{ padding: '20px', textAlign: 'center', color: '#666' }}>Loading plans...</div>
+        ) : currentPlans.length === 0 ? (
+          <div style={{ padding: '20px', textAlign: 'center', color: '#666' }}>No plans available at the moment.</div>
+        ) : (
+          <>
+            <div className={`auth-plan-group ${selectedWorkspace === 'individual' ? 'is-selected-workspace' : 'is-hidden-mobile-workspace'}`}>
+              <span>Individual Lawyer Plans</span>
+              <div className="auth-plan-grid is-individual">
+                {individualPlans.map((plan) => <PlanCard billingCycle={billingCycle} key={plan.id} onSelect={onSelectPlan} plan={plan} selectedPlanId={selectedPlanId} />)}
+              </div>
             </div>
-          </div>
+            <div className={`auth-plan-group ${selectedWorkspace === 'lawFirm' ? 'is-selected-workspace' : 'is-hidden-mobile-workspace'}`}>
+              <span>Law Firm Plans</span>
+              <div className="auth-plan-grid is-firm">
+                {firmPlans.map((plan) => <PlanCard billingCycle={billingCycle} key={plan.id} onSelect={onSelectPlan} plan={plan} selectedPlanId={selectedPlanId} />)}
+              </div>
+            </div>
+            <p className="auth-plan-note">All plans include 7-day free trial | Cancel anytime | No long term commitment</p>
+            {showBillingOptions && (
+              <div className="auth-billing-inline">
+                <span>Billing Options</span>
+                <div className="auth-billing-toggle" role="group" aria-label="Billing Options">
+                  <button
+                    className={billingCycle === billingCycles.monthly ? 'is-active' : ''}
+                    onClick={() => chooseBillingCycle(billingCycles.monthly)}
+                    type="button"
+                  >
+                    Monthly
+                  </button>
+                  <button
+                    className={billingCycle === billingCycles.yearly ? 'is-active' : ''}
+                    onClick={() => chooseBillingCycle(billingCycles.yearly)}
+                    type="button"
+                  >
+                    Yearly <span>Save 2 months</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>
@@ -725,6 +765,8 @@ function AuthFlow({ mode = '/login' }) {
   const isAdmin = mode === '/super-admin/login'
   const defaultWorkspace = mode === '/signup/law-firm' ? 'lawFirm' : 'individual'
   const [selectedWorkspace, setSelectedWorkspace] = useState(defaultWorkspace)
+  const [plans, setPlans] = useState([])
+  const [plansLoading, setPlansLoading] = useState(true)
   const [selectedPlanId, setSelectedPlanId] = useState(signupPlans[defaultWorkspace][0].id)
   const [billingCycle, setBillingCycle] = useState(billingCycles.monthly)
   const [enterpriseSubmitted, setEnterpriseSubmitted] = useState(false)
@@ -734,7 +776,43 @@ function AuthFlow({ mode = '/login' }) {
   const [resetEmail, setResetEmail] = useState('')
   const [mobileSignupStep, setMobileSignupStep] = useState('account')
   const [showForgotPassword, setShowForgotPassword] = useState(false)
-  const selectedPlan = signupPlans[selectedWorkspace].find((plan) => plan.id === selectedPlanId) ?? signupPlans[selectedWorkspace][0]
+  
+  const firmPlans = plans.filter(p => p.audience === 'Law Firm')
+  const individualPlans = plans.filter(p => p.audience === 'Individual Lawyer')
+  const currentWorkspacePlans = selectedWorkspace === 'lawFirm' ? firmPlans : individualPlans
+  const fallbackPlan = { name: plansLoading ? 'Loading...' : 'No Plan', audience: selectedWorkspace === 'lawFirm' ? 'Law Firm' : 'Individual Lawyer', enterprise: false, price: '-', users: '-', storage: '-', tokens: '-' }
+  const selectedPlan = currentWorkspacePlans.find((plan) => plan.id === selectedPlanId) ?? currentWorkspacePlans[0] ?? fallbackPlan
+
+  useEffect(() => {
+    async function fetchPlans() {
+      try {
+        const response = await fetch(`${baseUrl}/account/subscription-plans/`)
+        const data = await response.json()
+        const backendPlans = Array.isArray(data) ? data : data.results || data.data
+        if (backendPlans && Array.isArray(backendPlans)) {
+          const mappedPlans = backendPlans.map(mapBackendPlanToFrontend)
+          setPlans(mappedPlans)
+        }
+      } catch (error) {
+        console.error('Failed to fetch subscription plans:', error)
+      } finally {
+        setPlansLoading(false)
+      }
+    }
+    if (!isLogin && !isAdmin) {
+      fetchPlans()
+    } else {
+      setPlansLoading(false)
+    }
+  }, [isLogin, isAdmin])
+
+  useEffect(() => {
+    if (plans.length > 0 && currentWorkspacePlans.length > 0) {
+      if (!currentWorkspacePlans.find(p => p.id === selectedPlanId)) {
+        setSelectedPlanId(currentWorkspacePlans[0].id)
+      }
+    }
+  }, [plans, selectedWorkspace, selectedPlanId, currentWorkspacePlans])
 
   const showTemporaryNotice = (message) => {
     setAuthNotice(message)
@@ -762,7 +840,10 @@ function AuthFlow({ mode = '/login' }) {
 
   const changeWorkspace = (workspace) => {
     setSelectedWorkspace(workspace)
-    setSelectedPlanId(signupPlans[workspace][0].id)
+    const nextPlans = workspace === 'lawFirm' ? firmPlans : individualPlans
+    if (nextPlans.length > 0) {
+      setSelectedPlanId(nextPlans[0].id)
+    }
     setEnterpriseSubmitted(false)
     setMobileSignupStep('plan')
   }
@@ -1024,6 +1105,8 @@ function AuthFlow({ mode = '/login' }) {
                 </div>
 
                 <PlanSelector
+                  plans={plans}
+                  plansLoading={plansLoading}
                   billingCycle={billingCycle}
                   isOpen={mobileSignupStep === 'plan'}
                   onOpen={() => setMobileSignupStep('plan')}
@@ -1057,7 +1140,7 @@ function AuthFlow({ mode = '/login' }) {
 
                 {!(selectedPlan.enterprise && enterpriseSubmitted) && (
                   <>
-                    <button className="auth-primary auth-register-submit" disabled={signupLoading} type="submit">
+                    <button className="auth-primary auth-register-submit" disabled={signupLoading || plansLoading || currentWorkspacePlans.length === 0} type="submit">
                       <Lock size={17} />{signupLoading ? 'Creating Account...' : selectedPlan.enterprise ? 'Submit Sales Request' : 'Start 7-Day Free Trial'}
                     </button>
                     {!selectedPlan.enterprise && <p className="auth-trial-note">You won&apos;t be charged until your trial ends. Then {getDisplayPrice(selectedPlan, billingCycle)}.</p>}
