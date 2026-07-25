@@ -1,5 +1,5 @@
 import { AlarmClock, CalendarDays, CheckCircle2, Gavel, Plus, TrendingUp } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
@@ -14,6 +14,13 @@ const statFallback = [
   ['Overdue', '3', 'Need action', '5%', 'purple', AlarmClock],
   ['Deadlines', '14', 'Upcoming', '7%', 'orange', CalendarDays],
 ]
+const tabFilters = [
+  {},
+  { period: 'today' },
+  { period: 'overdue' },
+  { task_type: 'hearing' },
+  { task_type: 'filing' },
+]
 
 function Tasks() {
   const [viewMode, setViewMode] = useState('list')
@@ -21,26 +28,20 @@ function Tasks() {
   const [tasks, setTasks] = useState([])
   const [stats, setStats] = useState(statFallback)
   const [loading, setLoading] = useState(false)
-  const [loadingSummary, setLoadingSummary] = useState(false)
+  const [loadingSummary, setLoadingSummary] = useState(true)
   const [searchValue, setSearchValue] = useState('')
   const [filterValues, setFilterValues] = useState({})
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
 
-  const loadData = async () => {
-    setLoading(true)
-    setError('')
+  const selectedPriority = filterValues.Priority
+  const selectedStatus = filterValues.Status
+  const selectedLawyer = filterValues.Lawyer
+
+  const loadSummary = useCallback(async () => {
+    setLoadingSummary(true)
     try {
-      const [summary, taskData] = await Promise.all([
-        fetchTaskDashboard(),
-        fetchTasks({
-          search: searchValue || undefined,
-          priority: filterValues.Priority || undefined,
-          status: filterValues.Status || undefined,
-          lawyer: filterValues.Lawyer || undefined,
-          period: ['today', 'today', 'this_week', 'this_week', 'next_7'][activeTab] || undefined,
-        }),
-      ])
+      const summary = await fetchTaskDashboard()
       if (summary && typeof summary === 'object') {
         setStats([
           ['Today', String(summary.today || 0), 'Due today', '12%', 'blue', CheckCircle2],
@@ -49,6 +50,24 @@ function Tasks() {
           ['Deadlines', String(summary.deadlines || 0), 'Upcoming', '7%', 'orange', CalendarDays],
         ])
       }
+    } catch (err) {
+      setError(err.message || 'Unable to load task summary.')
+    } finally {
+      setLoadingSummary(false)
+    }
+  }, [])
+
+  const loadData = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const taskData = await fetchTasks({
+        ...tabFilters[activeTab],
+        search: searchValue || undefined,
+        priority: selectedPriority || undefined,
+        status: selectedStatus || undefined,
+        lawyer: selectedLawyer || undefined,
+      })
       setTasks(Array.isArray(taskData) ? taskData : [])
     } catch (err) {
       setError(err.message || 'Unable to load tasks.')
@@ -56,29 +75,17 @@ function Tasks() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [activeTab, searchValue, selectedPriority, selectedStatus, selectedLawyer])
 
   useEffect(() => {
-    setLoadingSummary(true)
-    fetchTaskDashboard()
-      .then((summary) => {
-        if (summary && typeof summary === 'object') {
-          setStats([
-            ['Today', String(summary.today || 0), 'Due today', '12%', 'blue', CheckCircle2],
-            ['Overdue', String(summary.overdue || 0), 'Need action', '5%', 'purple', AlarmClock],
-            ['Hearings', String(summary.hearings || 0), 'Hearing prep', '8%', 'teal', Gavel],
-            ['Deadlines', String(summary.deadlines || 0), 'Upcoming', '7%', 'orange', CalendarDays],
-          ])
-        }
-      })
-      .catch((err) => setError(err.message || 'Unable to load task summary.'))
-      .finally(() => setLoadingSummary(false))
-    loadData()
-  }, [])
+    const timeoutId = window.setTimeout(loadSummary, 0)
+    return () => window.clearTimeout(timeoutId)
+  }, [loadSummary])
 
   useEffect(() => {
-    loadData()
-  }, [searchValue, filterValues.Priority, filterValues.Status, filterValues.Lawyer])
+    const timeoutId = window.setTimeout(loadData, 0)
+    return () => window.clearTimeout(timeoutId)
+  }, [loadData])
 
   const refreshNotice = (message) => {
     setNotice(message)
@@ -90,7 +97,7 @@ function Tasks() {
       try {
         await completeTask(id)
         refreshNotice('Task marked as completed.')
-        loadData()
+        Promise.all([loadData(), loadSummary()])
       } catch (err) {
         setError(err.message || 'Unable to complete task.')
       }

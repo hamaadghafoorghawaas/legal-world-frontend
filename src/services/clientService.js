@@ -76,6 +76,12 @@ export async function fetchClient(clientId) {
   return request(`/billing-invoice/clients/${clientId}/`)
 }
 
+export async function fetchResponsibleLawyers() {
+  const data = await request('/case-management/users/')
+  if (Array.isArray(data)) return data
+  return data?.results || data?.items || []
+}
+
 export async function createClient(payload) {
   return request('/billing-invoice/clients/', {
     method: 'POST',

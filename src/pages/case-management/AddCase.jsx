@@ -152,7 +152,7 @@ function AddCase() {
     if (!isLoggedIn()) return
     try {
       const [clientData, teamData, userData] = await Promise.all([
-        apiRequest('/billing/clients/?').catch(() => []),
+        apiRequest('/billing-invoice/clients/').catch(() => []),
         apiRequest('/case-management/teams/').catch(() => []),
         apiRequest('/case-management/users/').catch(() => []),
       ])

@@ -23,6 +23,7 @@ import WatchGuide from '../../components/WatchGuide'
 import {
   createClient,
   fetchClient,
+  fetchResponsibleLawyers,
   updateClient,
 } from '../../services/clientService'
 
@@ -159,11 +160,33 @@ function AddClient() {
   ])
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [loading, setLoading] = useState(false)
+  const [lawyersLoading, setLawyersLoading] = useState(true)
+  const [lawyersError, setLawyersError] = useState('')
+  const [lawyers, setLawyers] = useState([])
   const [error, setError] = useState('')
   const [initialValues, setInitialValues] = useState(initialForm)
   const [formData, setFormData] = useState(initialForm)
 
   const title = isEdit ? (readonly ? 'Client Profile' : 'Edit Client') : 'Add New Client'
+
+  useEffect(() => {
+    let active = true
+
+    fetchResponsibleLawyers()
+      .then((items) => {
+        if (active) setLawyers(items)
+      })
+      .catch((errorValue) => {
+        if (active) setLawyersError(errorValue.message || 'Unable to load lawyers.')
+      })
+      .finally(() => {
+        if (active) setLawyersLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -571,12 +594,17 @@ function AddClient() {
                     </select>
                   </ClientInput>
                   <ClientInput label="Responsible Lawyer" name="responsible_lawyer" value={formData.responsible_lawyer}>
-                    <select disabled={readonly} onChange={(event) => setField('responsible_lawyer', event.target.value)} value={formData.responsible_lawyer}>
-                      <option value="" disabled>Select lawyer</option>
-                      <option>Adv. Ahmad Khan</option>
-                      <option>Sara Malik</option>
-                      <option>Omar Raza</option>
+                    <select disabled={readonly || lawyersLoading} onChange={(event) => setField('responsible_lawyer', event.target.value)} value={formData.responsible_lawyer}>
+                      <option value="">{lawyersLoading ? 'Loading lawyers...' : 'Select lawyer'}</option>
+                      {formData.responsible_lawyer && !lawyers.some((lawyer) => (lawyer.name || lawyer.full_name) === formData.responsible_lawyer) && (
+                        <option value={formData.responsible_lawyer}>{formData.responsible_lawyer}</option>
+                      )}
+                      {lawyers.map((lawyer) => {
+                        const lawyerName = lawyer.name || lawyer.full_name || lawyer.email
+                        return <option key={lawyer.id || lawyer.email} value={lawyerName}>{lawyerName}{lawyer.email && lawyer.email !== lawyerName ? ` (${lawyer.email})` : ''}</option>
+                      })}
                     </select>
+                    {lawyersError && <small role="alert">{lawyersError}</small>}
                   </ClientInput>
                 </div>
               )}
