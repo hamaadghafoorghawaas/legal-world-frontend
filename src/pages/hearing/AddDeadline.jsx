@@ -14,6 +14,7 @@ import {
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
+import useClientOptions from '../../hooks/useClientOptions'
 import { createHearingDeadline } from '../../services/hearingService'
 
 const sections = [
@@ -51,6 +52,7 @@ function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, c
 function AddDeadline() {
   const formRef = useRef(null)
   const navigate = useNavigate()
+  const { clients, clientsLoading, clientsError } = useClientOptions()
   const [openSection, setOpenSection] = useState('deadline-details')
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
@@ -76,6 +78,7 @@ function AddDeadline() {
     const values = new FormData(formRef.current)
 
     return {
+      client: Number(values.get('client')),
       title: String(values.get('deadlineTitle') || '').trim(),
       deadline_type: String(values.get('deadlineType') || 'Reply filing'),
       risk: String(values.get('risk') || 'Medium'),
@@ -211,12 +214,10 @@ function AddDeadline() {
 
               {id === 'deadline-case' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Client *</span><select defaultValue="" name="client" required>
-                    <option value="" disabled>Select client</option>
-                    <option>Ahmed Khan</option>
-                    <option>Apex Textiles</option>
-                    <option>Rahman Family</option>
-                  </select></label>
+                  <label><span>Client *</span><select defaultValue="" disabled={clientsLoading} name="client" required>
+                    <option value="" disabled>{clientsLoading ? 'Loading clients...' : 'Select client'}</option>
+                    {clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name || client.display_name || `Client ${client.id}`}</option>)}
+                  </select>{clientsError && <small role="alert">{clientsError}</small>}</label>
                   <label><span>Case *</span><select defaultValue="" name="caseTitle" required>
                     <option value="" disabled>Select case</option>
                     <option>Khan v Federation</option>

@@ -16,6 +16,7 @@ import {
 import { useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
+import useClientOptions from '../../hooks/useClientOptions'
 
 const sections = [
   ['communication-client', 'Client & Case', 'Link this note to the correct matter.', UsersRound, 'In progress'],
@@ -46,6 +47,7 @@ function AddCommunicationNote() {
   const formRef = useRef(null)
   const navigate = useNavigate()
   const location = useLocation()
+  const { clients, clientsLoading, clientsError } = useClientOptions()
   const source = location.state?.source ?? 'case'
   const [openSections, setOpenSections] = useState(['communication-client', 'communication-attachments'])
   const [flow, setFlow] = useState('idle')
@@ -144,7 +146,7 @@ function AddCommunicationNote() {
             >
               {id === 'communication-client' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Client *</span><select defaultValue="Ahmed Khan" required><option>Ahmed Khan</option><option>Rahman Family</option><option>Apex Textiles</option><option>Naveed Ali</option></select></label>
+                  <label><span>Client *</span><select defaultValue="" disabled={clientsLoading} name="client" required><option value="" disabled>{clientsLoading ? 'Loading clients...' : 'Select client'}</option>{clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name || client.display_name || `Client ${client.id}`}</option>)}</select>{clientsError && <small role="alert">{clientsError}</small>}</label>
                   <label><span>Case *</span><select defaultValue="Khan v Federation" required><option>Khan v Federation</option><option>Estate of Rahman</option><option>Corporate Advisory</option><option>Naveed Employment Claim</option></select></label>
                   <label><span>Owner *</span><select defaultValue="Sara Malik" required><option>Sara Malik</option><option>Omar Raza</option><option>Hina Shah</option><option>Bilal Noor</option></select></label>
                   <label><span>Visibility</span><select defaultValue="Internal only"><option>Internal only</option><option>Client visible update</option><option>Partner only</option></select></label>

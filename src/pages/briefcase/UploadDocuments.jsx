@@ -13,6 +13,7 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
+import useClientOptions from '../../hooks/useClientOptions'
 import { fetchBriefcaseFolders, uploadBriefcaseFiles } from '../../services/briefcaseService'
 
 const sections = [
@@ -43,6 +44,7 @@ function UploadDocuments() {
   const formRef = useRef(null)
   const fileInputRef = useRef(null)
   const navigate = useNavigate()
+  const { clients, clientsLoading, clientsError } = useClientOptions()
   const [openSection, setOpenSection] = useState('upload-files')
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
@@ -96,7 +98,6 @@ function UploadDocuments() {
     const formData = new FormData(formRef.current)
     selectedFiles.forEach((file) => formData.append('files', file))
     formData.set('ai_text_preview', extractedText)
-    formData.delete('client_name')
     formData.delete('case_name')
     ;['run_ocr', 'create_ai_summary', 'extract_dates_and_parties', 'share_with_client_portal'].forEach((key) => {
       formData.set(key, formData.has(key) ? 'true' : 'false')
@@ -223,7 +224,7 @@ function UploadDocuments() {
 
               {id === 'upload-details' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Client *</span><select defaultValue="" name="client_name" required><option value="" disabled>Select client</option><option>Ahmed Khan</option><option>Apex Textiles</option><option>Rahman Family</option></select></label>
+                  <label><span>Client *</span><select defaultValue="" disabled={clientsLoading} name="client" required><option value="" disabled>{clientsLoading ? 'Loading clients...' : 'Select client'}</option>{clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name || client.display_name || `Client ${client.id}`}</option>)}</select>{clientsError && <small role="alert">{clientsError}</small>}</label>
                   <label><span>Case *</span><select defaultValue="" name="case_name" required><option value="" disabled>Select case</option><option>Khan v Federation</option><option>Corporate Advisory</option><option>Estate of Rahman</option></select></label>
                   <label><span>Folder *</span><select defaultValue="" name="folder" required><option value="" disabled>Select folder</option>{folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}</select></label>
                   <label><span>Document Type</span><select defaultValue="" name="document_type"><option value="" disabled>Select type</option><option>Pleading</option><option>Evidence</option><option>Court Order</option><option>CNIC / KYC</option><option>Contract</option></select></label>

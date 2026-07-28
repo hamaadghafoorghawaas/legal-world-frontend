@@ -15,6 +15,7 @@ import {
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
+import useClientOptions from '../../hooks/useClientOptions'
 import { createFilingChecklist } from '../../services/hearingService'
 
 const initialChecklistItems = [
@@ -64,6 +65,7 @@ function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, c
 function FilingChecklist() {
   const formRef = useRef(null)
   const navigate = useNavigate()
+  const { clients, clientsLoading, clientsError } = useClientOptions()
   const [openSection, setOpenSection] = useState('filing-matter')
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
@@ -90,6 +92,7 @@ function FilingChecklist() {
     const values = new FormData(formRef.current)
 
     return {
+      client: Number(values.get('client')),
       case_title: String(values.get('caseTitle') || '').trim(),
       court_forum: String(values.get('courtForum') || '').trim(),
       city: String(values.get('city') || '').trim(),
@@ -211,12 +214,10 @@ function FilingChecklist() {
             >
               {id === 'filing-matter' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Client *</span><select defaultValue="" name="client" required>
-                    <option value="" disabled>Select client</option>
-                    <option>Ahmed Khan</option>
-                    <option>Apex Textiles</option>
-                    <option>Rahman Family</option>
-                  </select></label>
+                  <label><span>Client *</span><select defaultValue="" disabled={clientsLoading} name="client" required>
+                    <option value="" disabled>{clientsLoading ? 'Loading clients...' : 'Select client'}</option>
+                    {clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name || client.display_name || `Client ${client.id}`}</option>)}
+                  </select>{clientsError && <small role="alert">{clientsError}</small>}</label>
                   <label><span>Case *</span><select defaultValue="" name="caseTitle" required>
                     <option value="" disabled>Select case</option>
                     <option>Khan v Federation</option>

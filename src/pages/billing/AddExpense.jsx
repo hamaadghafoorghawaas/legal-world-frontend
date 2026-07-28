@@ -2,6 +2,7 @@ import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, ChevronDown, Circle
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
+import useClientOptions from '../../hooks/useClientOptions'
 
 const sections = [
   ['expense-details', 'Expense Details', ReceiptText, 'In progress'],
@@ -25,6 +26,7 @@ function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, c
 function AddExpense() {
   const formRef = useRef(null)
   const navigate = useNavigate()
+  const { clients, clientsLoading, clientsError } = useClientOptions()
   const [openSection, setOpenSection] = useState('expense-details')
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
@@ -103,7 +105,7 @@ function AddExpense() {
               )}
               {id === 'expense-matter' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Client *</span><select defaultValue="" required><option value="" disabled>Select client</option><option>Ahmed Khan</option><option>Apex Textiles</option><option>Rahman Family</option></select></label>
+                  <label><span>Client *</span><select defaultValue="" disabled={clientsLoading} name="client" required><option value="" disabled>{clientsLoading ? 'Loading clients...' : 'Select client'}</option>{clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name || client.display_name || `Client ${client.id}`}</option>)}</select>{clientsError && <small role="alert">{clientsError}</small>}</label>
                   <label><span>Case *</span><select defaultValue="" required><option value="" disabled>Select case</option><option>Khan v Federation</option><option>Corporate Advisory</option><option>Estate of Rahman</option></select></label>
                   <label><span>Status</span><select defaultValue="Pending"><option>Approved</option><option>Pending</option><option>Requested</option></select></label>
                   <label><span>Responsible Lawyer</span><select defaultValue=""><option value="" disabled>Select lawyer</option><option>Adv. Ahmad Khan</option><option>Sara Malik</option><option>Omar Raza</option></select></label>

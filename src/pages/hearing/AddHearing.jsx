@@ -14,6 +14,7 @@ import {
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
+import useClientOptions from '../../hooks/useClientOptions'
 import { createHearing } from '../../services/hearingService'
 
 const sections = [
@@ -69,6 +70,7 @@ function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, c
 function AddHearing() {
   const formRef = useRef(null)
   const navigate = useNavigate()
+  const { clients, clientsLoading, clientsError } = useClientOptions()
   const [openSection, setOpenSection] = useState('hearing-court')
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
@@ -101,6 +103,7 @@ function AddHearing() {
     const hearingTime = hearingForm.hearingTime.trim() || '09:00'
 
     return {
+      client: Number(hearingForm.client),
       case_title: hearingForm.caseTitle.trim(),
       court_forum: hearingForm.court.trim(),
       case_number: hearingForm.caseNo.trim(),
@@ -225,12 +228,10 @@ function AddHearing() {
             >
               {id === 'hearing-court' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Client *</span><select name="client" onChange={updateHearingInput} required value={hearingForm.client}>
-                    <option value="" disabled>Select client</option>
-                    <option>Ahmed Khan</option>
-                    <option>Apex Textiles</option>
-                    <option>Rahman Family</option>
-                  </select></label>
+                  <label><span>Client *</span><select disabled={clientsLoading} name="client" onChange={updateHearingInput} required value={hearingForm.client}>
+                    <option value="" disabled>{clientsLoading ? 'Loading clients...' : 'Select client'}</option>
+                    {clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name || client.display_name || `Client ${client.id}`}</option>)}
+                  </select>{clientsError && <small role="alert">{clientsError}</small>}</label>
                   <label><span>Case *</span><select name="caseTitle" onChange={updateHearingInput} required value={hearingForm.caseTitle}>
                     <option value="" disabled>Select case</option>
                     <option>Khan v Federation</option>

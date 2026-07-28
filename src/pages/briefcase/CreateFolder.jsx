@@ -14,6 +14,7 @@ import {
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
+import useClientOptions from '../../hooks/useClientOptions'
 import { createBriefcaseFolder } from '../../services/briefcaseService'
 
 const sections = [
@@ -35,7 +36,7 @@ const initialFolderForm = {
   folder_type: '',
   confidentiality: 'Assigned team only',
   notes: '',
-  client_name: '',
+  client: '',
   case_name: '',
   responsible_lawyer: '',
   court_forum: '',
@@ -66,6 +67,7 @@ function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, c
 function CreateFolder() {
   const formRef = useRef(null)
   const navigate = useNavigate()
+  const { clients, clientsLoading, clientsError } = useClientOptions()
   const [openSection, setOpenSection] = useState('folder-details')
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
@@ -100,7 +102,7 @@ function CreateFolder() {
 
   const getMissingRequiredSection = () => {
     if (!folderForm.name || !folderForm.folder_type) return 'folder-details'
-    if (!folderForm.client_name || !folderForm.case_name) return 'folder-matter'
+    if (!folderForm.client || !folderForm.case_name) return 'folder-matter'
     return ''
   }
 
@@ -120,7 +122,7 @@ function CreateFolder() {
       return
     }
 
-    setPendingPayload({ ...folderForm })
+    setPendingPayload({ ...folderForm, client: Number(folderForm.client) })
     setFlow('confirm')
   }
 
@@ -211,7 +213,7 @@ function CreateFolder() {
 
               {id === 'folder-matter' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Client *</span><select name="client_name" onChange={updateFolderInput} required value={folderForm.client_name}><option value="" disabled>Select client</option><option>Ahmed Khan</option><option>Apex Textiles</option><option>Rahman Family</option></select></label>
+                  <label><span>Client *</span><select disabled={clientsLoading} name="client" onChange={updateFolderInput} required value={folderForm.client}><option value="" disabled>{clientsLoading ? 'Loading clients...' : 'Select client'}</option>{clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name || client.display_name || `Client ${client.id}`}</option>)}</select>{clientsError && <small role="alert">{clientsError}</small>}</label>
                   <label><span>Case *</span><select name="case_name" onChange={updateFolderInput} required value={folderForm.case_name}><option value="" disabled>Select case</option><option>Khan v Federation</option><option>Corporate Advisory</option><option>Estate of Rahman</option></select></label>
                   <label><span>Responsible Lawyer</span><select name="responsible_lawyer" onChange={updateFolderInput} value={folderForm.responsible_lawyer}><option value="" disabled>Select lawyer</option><option>Adv. Ahmad Khan</option><option>Sara Malik</option><option>Omar Raza</option></select></label>
                   <label><span>Court / Forum</span><input name="court_forum" onChange={updateFolderInput} placeholder="High Court, District Court..." value={folderForm.court_forum} /></label>
