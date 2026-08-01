@@ -57,6 +57,7 @@ import CaseDraftSaved from '../pages/case-management/CaseDraftSaved'
 import CaseOpened from '../pages/CaseOpened'
 import Dashboard from '../pages/dashboard/Dashboard'
 import Documents from '../pages/briefcase/Documents'
+import FolderDocuments from '../pages/briefcase/FolderDocuments'
 import Drafting from '../pages/Drafting'
 import Feedback from '../pages/Feedback'
 import FilingChecklist from '../pages/hearing/FilingChecklist'
@@ -592,6 +593,13 @@ export const appRoutes = [
     icon: Files,
     hidden: true,
     element: <UploadDocuments />,
+  },
+  {
+    path: 'documents/:folderId',
+    label: 'Folder Documents',
+    icon: Files,
+    hidden: true,
+    element: <FolderDocuments />,
   },
   {
     path: 'drafting',

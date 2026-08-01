@@ -1,6 +1,6 @@
 import { Bot, CheckCheck, Download, FileText, Folder, FolderOpen, Plus, TrendingUp, UploadCloud } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
 import { ActionMenu, Badge, EmptyState, Toolbar, ViewToggle } from '../../components/UI'
@@ -14,6 +14,7 @@ import {
 } from '../../services/briefcaseService'
 
 function Documents() {
+  const navigate = useNavigate()
   const [viewMode, setViewMode] = useState('list')
   const [folders, setFolders] = useState([])
   const [summary, setSummary] = useState(null)
@@ -88,7 +89,10 @@ function Documents() {
   }
 
   const handleFolderAction = async (folder, action) => {
-    if (action === 'Open') return
+    if (action === 'Open') {
+      navigate(`/documents/${folder.id}`)
+      return
+    }
 
     try {
       if (action === 'Rename') {

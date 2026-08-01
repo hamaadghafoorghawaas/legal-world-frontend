@@ -41,6 +41,14 @@ export function fetchBriefcaseFolders(params) {
   return request(`/briefcase/folders/${toQuery(params)}`)
 }
 
+export function fetchBriefcaseFolder(folderId) {
+  return request(`/briefcase/folders/${folderId}/`)
+}
+
+export function fetchBriefcaseFiles(params) {
+  return request(`/briefcase/files/${toQuery(params)}`)
+}
+
 export function createBriefcaseFolder(payload) {
   return request('/briefcase/folders/', {
     method: 'POST',
@@ -75,6 +83,18 @@ export function uploadBriefcaseFiles(payload) {
 
 export async function downloadBriefcaseFolder(folderId, filename = 'briefcase-folder.zip') {
   const blob = await request(`/briefcase/folders/${folderId}/download/`, { download: true })
+  const url = window.URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  window.URL.revokeObjectURL(url)
+}
+
+export async function downloadBriefcaseFile(fileId, filename = 'document') {
+  const blob = await request(`/briefcase/files/${fileId}/download/`, { download: true })
   const url = window.URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url

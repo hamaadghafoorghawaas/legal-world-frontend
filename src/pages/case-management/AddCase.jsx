@@ -142,7 +142,8 @@ function AddCase() {
     return data
   }
 
-  const setField = (field, value) => setValues((current) => ({ ...current, [field]: value }))
+  const setField = (field, value) =>{ setValues((current) => ({ ...current, [field]: value }))
+console.log('setField', field, value, value) }
 
   const toggleSection = (section) => {
     setOpenSections((current) => current.includes(section) ? current.filter((item) => item !== section) : [...current.slice(-1), section])
@@ -383,9 +384,9 @@ function AddCase() {
                       {clients.map((client) => <option key={client.id} value={client.id}>{client.full_name || client.email || `Client ${client.id}`}</option>)}
                     </select>
                   </label>
-                  <label><span>Client Name *</span><input onChange={(event) => setField('client_name', event.target.value)} placeholder="Client name" required value={values.client_name} /></label>
+                  {/* <label><span>Client Name </span><input disabled placeholder="Client name"  value={values.client?.display_name || ''} /></label>{values.client?.display_name || ''}
                   <label><span>Phone</span><input onChange={(event) => setField('client_phone', event.target.value)} placeholder="+92 300 1234567" value={values.client_phone || ''} /></label>
-                  <label className="case-wide"><span>Email</span><input onChange={(event) => setField('client_email', event.target.value)} placeholder="client@example.com" type="email" value={values.client_email || ''} /></label>
+                  <label className="case-wide"><span>Email</span><input onChange={(event) => setField('client_email', event.target.value)} placeholder="client@example.com" type="email" value={values.client_email || ''} /></label> */}
                   <label className="case-wide"><span>Conflict Parties</span><input onChange={(event) => setField('opposing_party', event.target.value)} placeholder="Add opposing party, companies, directors, etc." value={values.opposing_party || ''} /></label>
                 </div>
               )}

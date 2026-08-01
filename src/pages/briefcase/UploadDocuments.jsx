@@ -11,7 +11,7 @@ import {
   UploadCloud,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
 import useClientOptions from '../../hooks/useClientOptions'
 import { fetchBriefcaseFolders, uploadBriefcaseFiles } from '../../services/briefcaseService'
@@ -35,7 +35,7 @@ function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, c
           <ChevronDown size={18} />
         </span>
       </button>
-      {isOpen && <div className="client-accordion-body">{children}</div>}
+      <div className="client-accordion-body" hidden={!isOpen}>{children}</div>
     </section>
   )
 }
@@ -44,6 +44,8 @@ function UploadDocuments() {
   const formRef = useRef(null)
   const fileInputRef = useRef(null)
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const initialFolderId = searchParams.get('folder') || ''
   const { clients, clientsLoading, clientsError } = useClientOptions()
   const [openSection, setOpenSection] = useState('upload-files')
   const [flow, setFlow] = useState('idle')
@@ -51,6 +53,7 @@ function UploadDocuments() {
   const [selectedFiles, setSelectedFiles] = useState([])
   const [extractedText, setExtractedText] = useState('')
   const [folders, setFolders] = useState([])
+  const [selectedFolderId, setSelectedFolderId] = useState(initialFolderId)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -97,6 +100,7 @@ function UploadDocuments() {
     setFlow('saving')
     const formData = new FormData(formRef.current)
     selectedFiles.forEach((file) => formData.append('files', file))
+    formData.set('folder', selectedFolderId)
     formData.set('ai_text_preview', extractedText)
     formData.delete('case_name')
     ;['run_ocr', 'create_ai_summary', 'extract_dates_and_parties', 'share_with_client_portal'].forEach((key) => {
@@ -115,6 +119,7 @@ function UploadDocuments() {
     formRef.current?.reset()
     if (fileInputRef.current) fileInputRef.current.value = ''
     setSelectedFiles([])
+    setSelectedFolderId(initialFolderId)
     setExtractedText('')
     setError('')
     setOpenSection('upload-files')
@@ -226,7 +231,7 @@ function UploadDocuments() {
                 <div className="form-grid case-form-grid">
                   <label><span>Client *</span><select defaultValue="" disabled={clientsLoading} name="client" required><option value="" disabled>{clientsLoading ? 'Loading clients...' : 'Select client'}</option>{clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name || client.display_name || `Client ${client.id}`}</option>)}</select>{clientsError && <small role="alert">{clientsError}</small>}</label>
                   <label><span>Case *</span><select defaultValue="" name="case_name" required><option value="" disabled>Select case</option><option>Khan v Federation</option><option>Corporate Advisory</option><option>Estate of Rahman</option></select></label>
-                  <label><span>Folder *</span><select defaultValue="" name="folder" required><option value="" disabled>Select folder</option>{folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}</select></label>
+                  <label><span>Folder *</span><select name="folder" onChange={(event) => setSelectedFolderId(event.target.value)} required value={selectedFolderId}><option value="" disabled>Select folder</option>{folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}</select></label>
                   <label><span>Document Type</span><select defaultValue="" name="document_type"><option value="" disabled>Select type</option><option>Pleading</option><option>Evidence</option><option>Court Order</option><option>CNIC / KYC</option><option>Contract</option></select></label>
                   <label className="case-wide"><span>Tags</span><input name="tags" placeholder="urgent, affidavit, exhibit A, hearing" /></label>
                 </div>
