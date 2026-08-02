@@ -560,6 +560,13 @@ export const appRoutes = [
     element: <AddHearing />,
   },
   {
+    path: 'court-deadlines/:id',
+    label: 'Open Hearing',
+    icon: Gavel,
+    hidden: true,
+    element: <AddHearing />,
+  },
+  {
     path: 'court-deadlines/deadline',
     label: 'Add Deadline',
     icon: Gavel,

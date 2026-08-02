@@ -58,6 +58,18 @@ export async function fetchHearing(id) {
   return request(`/hearing/hearings/${id}/`)
 }
 
+export async function fetchHearingCases(params = {}) {
+  return request(`/case-management/cases/${toQuery(params)}`).then(normalize)
+}
+
+export async function fetchHearingLawyers(params = {}) {
+  return request(`/account/admin/lawyers/${toQuery(params)}`).then(normalize)
+}
+
+export async function fetchHearingStaff(params = {}) {
+  return request(`/case-management/users/${toQuery(params)}`).then(normalize)
+}
+
 export async function createHearing(payload) {
   return request('/hearing/hearings/', {
     method: 'POST',

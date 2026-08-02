@@ -142,7 +142,7 @@ function CourtDeadlines() {
 
   const handleHearingAction = (action, id) => {
     if (action === 'Open') {
-      navigate(`/court-deadlines/new`)
+      navigate(`/court-deadlines/${id}`)
       return
     }
     setNotice(`Action "${action}" triggered for hearing ${id}.`)

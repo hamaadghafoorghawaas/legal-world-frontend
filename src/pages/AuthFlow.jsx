@@ -274,6 +274,10 @@ function maskEmail(email = '') {
   return `${name[0]}***@${domain}`
 }
 
+function normalizeEmail(value = '') {
+  return String(value).trim().toLowerCase()
+}
+
 function getWorkspaceKeyFromAuth(data, fallback) {
   const accountType = data?.workspace?.account_type || data?.account_type || data?.subscription?.plan_type
   if (accountType) return accountType
@@ -360,7 +364,7 @@ function setPendingOtpAndEnter(workspaceKey, target, authData) {
 }
 
 function setPendingPasswordResetOtp(email, data) {
-  const trimmedEmail = email.trim()
+  const trimmedEmail = normalizeEmail(email)
   const resetOtp = {
     ...data,
     verification_token: data.verification_token || data.reset_token || data.otp_token || data.token || trimmedEmail,
@@ -862,7 +866,7 @@ function AuthFlow({ mode = '/login' }) {
     const payload = {
       ...createWorkspacePayload(selectedWorkspace, selectedPlan, billingCycle),
       full_name: String(formData.get('full_name') || '').trim(),
-      email: String(formData.get('email') || '').trim(),
+      email: normalizeEmail(formData.get('email')),
       phone: String(formData.get('phone') || '').trim(),
       password: String(formData.get('password') || ''),
       confirm_password: String(formData.get('confirm_password') || ''),
@@ -902,7 +906,7 @@ function AuthFlow({ mode = '/login' }) {
 
     const formData = new FormData(event.currentTarget)
     const credentials = {
-      email: String(formData.get('email') || '').trim(),
+      email: normalizeEmail(formData.get('email')),
       password: String(formData.get('password') || ''),
     }
     const isSuperAdminLogin = workspace === 'superAdmin'
@@ -936,7 +940,9 @@ function AuthFlow({ mode = '/login' }) {
     }
   }
   const submitPasswordReset = async () => {
-    if (!resetEmail.trim()) {
+    const normalizedResetEmail = normalizeEmail(resetEmail)
+
+    if (!normalizedResetEmail) {
       showTemporaryNotice('Enter your email address to reset your password.')
       return
     }
@@ -945,7 +951,7 @@ function AuthFlow({ mode = '/login' }) {
       const response = await fetch(`${baseUrl}/account/password/reset/`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: resetEmail.trim() }),
+        body: JSON.stringify({ email: normalizedResetEmail }),
       })
       const data = await response.json().catch(() => ({}))
 
@@ -954,7 +960,7 @@ function AuthFlow({ mode = '/login' }) {
       }
 
       setShowForgotPassword(false)
-      setPendingPasswordResetOtp(resetEmail, data)
+      setPendingPasswordResetOtp(normalizedResetEmail, data)
     } catch (error) {
       showTemporaryNotice(error.message || 'Unable to prepare password reset. Please try again.')
     }

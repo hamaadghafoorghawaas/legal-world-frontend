@@ -8,6 +8,7 @@ import { ACCOUNT_TYPES, saveSubscriptionPayload, setCurrentWorkspace } from '../
 const OTP_LENGTH = 6
 const RESEND_SECONDS = 59
 const PENDING_OTP_KEY = 'legal-world-pending-otp'
+const RESET_SESSION_KEYS = ['access_token', 'token', 'refresh_token', 'user_data', 'legal-world-auth-session', 'is_payment_completed', 'payment_made', 'legal-world-role']
 
 function getStoredUser() {
   try {
@@ -47,6 +48,11 @@ function getErrorMessage(data, fallback) {
 
   const firstError = Object.values(data).flat?.()[0]
   return typeof firstError === 'string' ? firstError : fallback
+}
+
+function clearResetSessionStorage() {
+  RESET_SESSION_KEYS.forEach((key) => window.localStorage.removeItem(key))
+  window.localStorage.removeItem(PENDING_OTP_KEY)
 }
 
 function getWorkspaceKeyFromAuth(data, fallback) {
@@ -333,7 +339,7 @@ function OtpVerification() {
         throw new Error(getErrorMessage(data, 'Unable to update password.'))
       }
 
-      window.localStorage.removeItem(PENDING_OTP_KEY)
+      clearResetSessionStorage()
       setPasswordStatus('success')
       window.setTimeout(() => navigate('/login', { replace: true }), 900)
     } catch (error) {
