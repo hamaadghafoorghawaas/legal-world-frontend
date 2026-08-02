@@ -22,7 +22,13 @@ import WatchGuide from '../../components/WatchGuide'
 
 const caseTypes = ['Civil', 'Criminal', 'Family', 'Property', 'Constitutional', 'Corporate', 'Banking', 'Tax', 'Labor', 'Service', 'Rent', 'Consumer', 'Customs', 'NAB/FIA', 'Other']
 const courts = ['Supreme Court of Pakistan', 'High Court', 'District & Sessions Court', 'Civil Court', 'Family Court', 'Banking Court', 'Anti-Terrorism Court', 'Labor Court', 'Consumer Court', 'SECP Tribunal', 'FBR/Tax Tribunal', 'NAB Court', 'Other Tribunal']
-const teams = ['Responsible lawyer', 'Partner', 'Associate', 'Paralegal', 'Clerk']
+const teamRoles = [
+  ['responsible_lawyer', 'Responsible lawyer'],
+  ['partner', 'Partner'],
+  ['associate', 'Associate'],
+  ['paralegal', 'Paralegal'],
+  ['clerk', 'Clerk'],
+]
 
 const sections = [
   ['case-conflict', 'Client & Conflict Check', 'Search and select client and check for conflicts of interest.', Users, 'In progress'],
@@ -56,6 +62,7 @@ const initialValues = {
   judge_bench_officer: '',
   police_station: '',
   opposing_counsel: '',
+  party_team: {},
   start_date: '',
   tasks: [emptyTask()],
   documents: [emptyDocument()],
@@ -142,8 +149,19 @@ function AddCase() {
     return data
   }
 
-  const setField = (field, value) =>{ setValues((current) => ({ ...current, [field]: value }))
-console.log('setField', field, value, value) }
+  const setField = (field, value) => {
+    setValues((current) => ({ ...current, [field]: value }))
+  }
+
+  const setPartyTeamMember = (role, memberId) => {
+    setValues((current) => ({
+      ...current,
+      party_team: {
+        ...current.party_team,
+        [role]: memberId,
+      },
+    }))
+  }
 
   const toggleSection = (section) => {
     setOpenSections((current) => current.includes(section) ? current.filter((item) => item !== section) : [...current.slice(-1), section])
@@ -418,7 +436,7 @@ console.log('setField', field, value, value) }
                 <div className="form-grid case-parties-grid">
                   <label><span>Opposing Party</span><input onChange={(event) => setField('opposing_party', event.target.value)} placeholder="Name / company / department" value={values.opposing_party || ''} /></label>
                   <label><span>Opposing Counsel</span><input onChange={(event) => setField('opposing_counsel', event.target.value)} placeholder="Advocate name" value={values.opposing_counsel || ''} /></label>
-                  {teams.map((team) => <label key={team}><span>{team}</span><select defaultValue=""><option value="">Select team member</option>{teamUsers.map((member) => <option key={member.id} value={member.id}>{member.full_name || member.name || `Team ${member.id}`}</option>)}</select></label>)}
+                  {teamRoles.map(([role, label]) => <label key={role}><span>{label}</span><select onChange={(event) => setPartyTeamMember(role, event.target.value)} value={values.party_team?.[role] || ''}><option value="">Select team member</option>{teamUsers.map((member) => <option key={member.id} value={member.id}>{member.full_name || member.name || `Team ${member.id}`}</option>)}</select></label>)}
                 </div>
               )}
 
