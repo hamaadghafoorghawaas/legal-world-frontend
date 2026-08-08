@@ -12,10 +12,10 @@ import {
   UserRound,
   Users,
 } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
-import { createConflictCheck } from '../../services/conflictCheckService'
+import { createConflictCheck, fetchConflictReviewers, finalizeConflictDecision } from '../../services/conflictCheckService'
 
 const sections = [
   ['conflict-matter', 'Matter Details', FileText, 'In progress'],
@@ -23,12 +23,6 @@ const sections = [
   ['conflict-identity', 'Identity Details', UserRound, 'Not started'],
   ['conflict-scope', 'Search Scope', ScanSearch, 'Not started'],
   ['conflict-result', 'Result & Decision', ShieldAlert, 'Not started'],
-]
-
-const possibleMatches = [
-  ['Ahmed Khan', 'Existing client', 'Civil case', 'Medium'],
-  ['Rahman Family', 'Previous opposing party', 'Property matter', 'High'],
-  ['Nova Suppliers', 'Past corporate file', 'Commercial advice', 'Low'],
 ]
 
 function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, children }) {
@@ -56,6 +50,12 @@ function RunConflictCheck() {
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [savingError, setSavingError] = useState('')
+  const [result, setResult] = useState(null)
+  const [reviewers, setReviewers] = useState([])
+
+  useEffect(() => {
+    fetchConflictReviewers().then(setReviewers).catch(() => setReviewers([]))
+  }, [])
 
   const toggleSection = (section) => setOpenSection((current) => (current === section ? '' : section))
   const jumpToSection = (section) => {
@@ -78,8 +78,7 @@ function RunConflictCheck() {
     setFlow('saving')
     try {
       const values = new FormData(formRef.current)
-      await createConflictCheck({
-        check_id: `CC-${Date.now()}`,
+      const created = await createConflictCheck({
         client_name: String(values.get('clientName') || '').trim(),
         client_type: String(values.get('clientType') || 'Individual'),
         matter_type: String(values.get('matterType') || '').trim(),
@@ -91,7 +90,9 @@ function RunConflictCheck() {
         city: String(values.get('city') || '').trim(),
         police_station: String(values.get('policeStation') || '').trim(),
         short_summary: String(values.get('summary') || '').trim(),
-        decision: String(values.get('decision') || 'Review'),
+        related_persons: String(values.get('relatedPersons') || '').trim(),
+        related_companies_list: String(values.get('relatedCompaniesList') || '').trim(),
+        previous_counsel_or_referral: String(values.get('referral') || '').trim(),
         reason_notes: String(values.get('notes') || '').trim(),
         existing_clients: values.get('existingClients') === 'on',
         opposing_parties: values.get('opposingParties') === 'on',
@@ -100,9 +101,38 @@ function RunConflictCheck() {
         restricted_contacts: values.get('restrictedContacts') === 'on',
         client_portal_records: values.get('portalRecords') === 'on',
       })
+      setResult(created)
+      setOpenSection('conflict-result')
       setFlow('success')
     } catch (error) {
       setSavingError(error.message || 'Unable to save conflict check.')
+      setFlow('idle')
+    }
+  }
+  const handleDecision = async () => {
+    if (!result) {
+      formRef.current?.requestSubmit()
+      return
+    }
+    const values = new FormData(formRef.current)
+    const decision = String(values.get('decision') || '')
+    if (!decision) {
+      setSavingError('Select a decision before saving the review.')
+      setOpenSection('conflict-result')
+      return
+    }
+    setFlow('saving')
+    setSavingError('')
+    try {
+      const updated = await finalizeConflictDecision(result.id, {
+        decision,
+        reviewer_id: values.get('reviewer') || null,
+        reason_notes: String(values.get('notes') || '').trim(),
+      })
+      setResult(updated)
+      setFlow('success')
+    } catch (error) {
+      setSavingError(error.message || 'Unable to save conflict decision.')
       setFlow('idle')
     }
   }
@@ -159,7 +189,7 @@ function RunConflictCheck() {
                   <label><span>Prospective Client *</span><input name="clientName" placeholder="Client name" required /></label>
                   <label><span>Client Type</span><select defaultValue="Individual" name="clientType"><option>Individual</option><option>Company</option><option>Government body</option><option>Law firm referral</option></select></label>
                   <label><span>Matter Type *</span><select defaultValue="" name="matterType" required><option value="" disabled>Select matter</option><option>Civil</option><option>Criminal</option><option>Family</option><option>Property</option><option>Corporate</option><option>Tax</option><option>Service</option></select></label>
-                  <label><span>Responsible Lawyer</span><select defaultValue=""><option value="" disabled>Select lawyer</option><option>Adv. Ahmad Khan</option><option>Sara Malik</option><option>Omar Raza</option></select></label>
+                  <label><span>Responsible Lawyer</span><select defaultValue=""><option value="">Select lawyer</option>{reviewers.map((lawyer) => <option key={lawyer.id} value={lawyer.id}>{lawyer.name || lawyer.full_name || lawyer.email}</option>)}</select></label>
                   <label className="case-wide"><span>Short Summary</span><textarea name="summary" placeholder="Brief facts and relief requested..." /></label>
                 </div>
               )}
@@ -201,13 +231,16 @@ function RunConflictCheck() {
                 <>
                   <div className="data-table conflict-match-table" aria-label="Possible conflict matches">
                     <div className="data-row data-head"><span>Match</span><span>Relationship</span><span>Source</span><span>Risk</span></div>
-                    {possibleMatches.map(([match, relation, source, risk]) => (
-                      <div className="data-row" key={match}><strong>{match}</strong><span>{relation}</span><span>{source}</span><span>{risk}</span></div>
+                    {!result && <p className="cases-table-placeholder">Run the check to search the firm’s clients and cases.</p>}
+                    {result && result.matches?.length === 0 && <p className="cases-table-placeholder"><CheckCircle2 size={16} /> No matching firm records found.</p>}
+                    {result?.matches?.map((match, index) => (
+                      <div className="data-row" key={`${match.source_type}-${match.source_id}-${index}`}><strong>{match.name}</strong><span>{match.relationship}</span><span>{match.source}</span><span>{match.risk}</span></div>
                     ))}
                   </div>
+                  {result && <p className="case-status-dot">Result: {result.risk} · {result.matches?.length || 0} possible match{result.matches?.length === 1 ? '' : 'es'} · {result.check_id}</p>}
                   <div className="conflict-decision-grid">
-                    <label><span>Decision</span><select defaultValue="" name="decision"><option value="" disabled>Select decision</option><option>Clear to proceed</option><option>Needs partner review</option><option>Decline matter</option><option>Obtain written consent</option></select></label>
-                    <label><span>Reviewer</span><select defaultValue="" name="reviewer"><option value="" disabled>Select reviewer</option><option>Adv. Ahmad Khan</option><option>Sara Malik</option><option>Omar Raza</option></select></label>
+                    <label><span>Decision</span><select defaultValue="" name="decision"><option value="" disabled>Select decision</option><option value="Approved">Approve</option><option value="Partner Review">Needs partner review</option><option value="Hold">Hold / obtain written consent</option><option value="Decline">Decline matter</option></select></label>
+                    <label><span>Reviewer</span><select defaultValue="" name="reviewer"><option value="">Select reviewer</option>{reviewers.map((lawyer) => <option key={lawyer.id} value={lawyer.id}>{lawyer.name || lawyer.full_name || lawyer.email}</option>)}</select></label>
                     <label className="case-wide"><span>Reason / Notes</span><textarea name="notes" placeholder="Record why the matter is approved, reviewed, or declined..." /></label>
                   </div>
                 </>
@@ -222,7 +255,7 @@ function RunConflictCheck() {
         <span>
           <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/conflict-check')} to="/conflict-check">Cancel</Link>
           <button className="secondary-button" type="button"><Save size={16} />Save Report</button>
-          <button className="primary-button local-action-flow" form="run-conflict-form" type="submit"><CheckCircle2 size={16} />Approve Decision</button>
+          <button className="primary-button local-action-flow" onClick={handleDecision} type="button"><CheckCircle2 size={16} />{result ? 'Save Decision' : 'Run Check'}</button>
         </span>
       </footer>
 
@@ -238,8 +271,8 @@ function RunConflictCheck() {
             {flow === 'saving' && <div className="action-modal-heading"><span className="action-modal-icon is-loading"><Loader2 size={21} /></span><div><strong>Running Check...</strong><p>Please wait while Legal World checks possible conflicts.</p></div><div className="action-loading-bar"><span /></div></div>}
             {flow === 'success' && (
               <>
-                <div className="action-modal-heading"><span className="action-modal-icon is-success"><CheckCircle2 size={21} /></span><div><strong>Conflict Check Completed</strong><p>The conflict report has been prepared for review.</p></div></div>
-                <div className="action-modal-actions"><Link className="secondary-button local-action-flow" to="/conflict-check">Open Report</Link><button className="secondary-button local-action-flow" onClick={() => { formRef.current?.reset(); setOpenSection('conflict-matter'); setFlow('idle') }} type="button">Run Another Check</button><Link className="primary-button local-action-flow" to="/conflict-check">Go to Conflict Check</Link></div>
+                <div className="action-modal-heading"><span className="action-modal-icon is-success"><CheckCircle2 size={21} /></span><div><strong>Conflict Check Completed</strong><p>{result ? `${result.risk}: ${result.matches?.length || 0} possible match${result.matches?.length === 1 ? '' : 'es'} found.` : 'The conflict report has been prepared for review.'}</p></div></div>
+                <div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Review Result</button><button className="secondary-button local-action-flow" onClick={() => { formRef.current?.reset(); setResult(null); setOpenSection('conflict-matter'); setFlow('idle') }} type="button">Run Another Check</button><Link className="primary-button local-action-flow" to="/conflict-check">Go to Register</Link></div>
               </>
             )}
             {flow === 'leave' && (

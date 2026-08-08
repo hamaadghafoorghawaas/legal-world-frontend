@@ -65,3 +65,7 @@ export async function deleteConflictCheck(id) {
 export async function finalizeConflictDecision(id, payload) {
   return request(`/conflict-check/checks/${id}/decision/`, { method: 'POST', body: JSON.stringify(payload) })
 }
+
+export async function fetchConflictReviewers() {
+  return request('/case-management/users/?role_key=lawyer').then(normalize)
+}

@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
 import { ActionMenu, Badge, Toolbar, ViewToggle } from '../../components/UI'
-import { fetchConflictChecks, fetchConflictDashboard } from '../../services/conflictCheckService'
+import { fetchConflictChecks, fetchConflictDashboard, finalizeConflictDecision } from '../../services/conflictCheckService'
 
 const statsFallback = [
   ['Checks', '0', 'This month', '12%', 'blue', ScanSearch],
@@ -17,14 +17,15 @@ function ConflictCheck() {
   const [viewMode, setViewMode] = useState('list')
   const [checks, setChecks] = useState([])
   const [stats, setStats] = useState(statsFallback)
-  const [loading, setLoading] = useState(false)
-  const [loadingSummary, setLoadingSummary] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [searchValue, setSearchValue] = useState('')
   const [filterValues, setFilterValues] = useState({})
   const [error, setError] = useState('')
+  const riskFilter = filterValues.Risk
+  const matterTypeFilter = filterValues['Matter Type']
+  const decisionFilter = filterValues.Decision
 
   useEffect(() => {
-    setLoadingSummary(true)
     fetchConflictDashboard()
       .then((summary) => {
         if (summary && typeof summary === 'object') {
@@ -37,16 +38,14 @@ function ConflictCheck() {
         }
       })
       .catch((err) => setError(err.message || 'Unable to load conflict summary.'))
-      .finally(() => setLoadingSummary(false))
   }, [])
 
   useEffect(() => {
-    setLoading(true)
     fetchConflictChecks({
       search: searchValue || undefined,
-      risk: filterValues.Risk || undefined,
-      matter_type: filterValues['Matter Type'] || undefined,
-      decision: filterValues.Decision || undefined,
+      risk: riskFilter || undefined,
+      matter_type: matterTypeFilter || undefined,
+      decision: decisionFilter || undefined,
     })
       .then((rows) => setChecks(Array.isArray(rows) ? rows : []))
       .catch((err) => {
@@ -54,9 +53,10 @@ function ConflictCheck() {
         setChecks([])
       })
       .finally(() => setLoading(false))
-  }, [searchValue, filterValues.Risk, filterValues['Matter Type'], filterValues.Decision])
+  }, [searchValue, riskFilter, matterTypeFilter, decisionFilter])
 
   const rows = checks.map((item) => ({
+    databaseId: item.id,
     id: item.check_id || `CC-${item.id}`,
     client: item.client_name || '--',
     opposing: item.opposing_party || '--',
@@ -65,6 +65,18 @@ function ConflictCheck() {
     reviewer: item.reviewer?.name || '--',
     decision: item.decision || '--',
   }))
+
+  const handleAction = async (action, item) => {
+    const decision = action === 'Approve' ? 'Approved' : action === 'Decline' ? 'Decline' : null
+    if (!decision) return
+    try {
+      const updated = await finalizeConflictDecision(item.databaseId, { decision })
+      setChecks((current) => current.map((check) => check.id === updated.id ? updated : check))
+      setError('')
+    } catch (err) {
+      setError(err.message || 'Unable to update the conflict decision.')
+    }
+  }
 
   return (
     <section className="conflict-page" aria-label="Conflict Check workspace">
@@ -98,6 +110,10 @@ function ConflictCheck() {
             { label: 'Matter Type', options: ['Civil', 'Criminal', 'Corporate', 'Family', 'Property'] },
             { label: 'Decision', options: ['Approved', 'Review', 'Hold'] },
           ]}
+          searchValue={searchValue}
+          onSearchChange={setSearchValue}
+          filterValues={filterValues}
+          onFilterChange={(label, value) => setFilterValues((current) => ({ ...current, [label]: value }))}
           actions={<ViewToggle onChange={setViewMode} value={viewMode} />}
         />
         {viewMode === 'list' ? (
@@ -112,7 +128,7 @@ function ConflictCheck() {
                 <strong>{item.id}</strong><span>{item.client}</span><span>{item.opposing}</span><span>{item.matter}</span>
                 <Badge tone={item.risk === 'Clear' ? 'success' : item.risk === 'High Risk' ? 'danger' : 'warning'}>{item.risk}</Badge>
                 <span>{item.reviewer}</span><span>{item.decision}</span>
-                <ActionMenu items={['Open', 'Assign Reviewer', 'Approve', 'Decline', 'Export PDF']} />
+                <ActionMenu itemRoutes={{ Approve: '/conflict-check' }} items={['Approve', 'Decline']} onAction={(action) => handleAction(action, item)} />
               </div>
             ))}
           </div>
@@ -121,7 +137,7 @@ function ConflictCheck() {
             {!loading && rows.length === 0 && <p className="cases-table-placeholder">No conflict checks found.</p>}
             {rows.map((item) => (
               <article className="module-grid-card" key={item.id}>
-                <div className="module-grid-card-head"><strong>{item.id}</strong><ActionMenu items={['Open', 'Assign Reviewer', 'Approve', 'Decline', 'Export PDF']} /></div>
+                <div className="module-grid-card-head"><strong>{item.id}</strong><ActionMenu itemRoutes={{ Approve: '/conflict-check' }} items={['Approve', 'Decline']} onAction={(action) => handleAction(action, item)} /></div>
                 <div className="module-grid-card-meta">
                   <span><b>Client</b>{item.client}</span><span><b>Opposing Party</b>{item.opposing}</span><span><b>Matter</b>{item.matter}</span>
                   <span><b>Risk</b><Badge tone={item.risk === 'Clear' ? 'success' : item.risk === 'High Risk' ? 'danger' : 'warning'}>{item.risk}</Badge></span>
