@@ -65,3 +65,11 @@ export async function deleteTask(taskId) {
 export async function completeTask(taskId) {
   return request(`/task-reminder/tasks/${taskId}/complete/`, { method: 'POST' })
 }
+
+export async function fetchTaskCases(params = {}) {
+  return request(`/case-management/cases/${toQuery(params)}`).then(normalize)
+}
+
+export async function fetchTaskUsers() {
+  return request('/case-management/users/').then(normalize)
+}
