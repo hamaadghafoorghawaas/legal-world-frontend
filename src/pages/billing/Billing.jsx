@@ -168,7 +168,7 @@ function Billing() {
     if (item === 'Download') {
       setActionLoading(invoice.id)
       try {
-        await downloadInvoice(invoice.id, `${invoice.invoice_number || 'invoice'}.txt`)
+        await downloadInvoice(invoice.id, `${invoice.invoice_number || 'invoice'}.pdf`)
       } catch (errorValue) {
         window.alert(errorValue.message || 'Unable to download invoice.')
       } finally {

@@ -1,4 +1,5 @@
 import { baseUrl, authHeaders } from '../@utils/constants'
+import { generateInvoicePdf } from '../pages/billing/invoicePdf'
 
 function getErrorMessage(data, fallback) {
   if (!data || typeof data !== 'object') return fallback
@@ -170,25 +171,9 @@ export async function sendInvoiceReminder(invoiceId, payload) {
 }
 
 export async function downloadInvoice(invoiceId, filename = 'invoice.txt') {
-  const response = await fetch(`${baseUrl}/billing-invoice/invoices/${invoiceId}/download/`, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...authHeaders.headers,
-    },
-  })
-  if (!response.ok) {
-    const data = await response.json().catch(() => ({}))
-    throw new Error(getErrorMessage(data, 'Unable to download invoice.'))
-  }
-  const blob = await response.blob()
-  const url = window.URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  window.URL.revokeObjectURL(url)
+  const data = await request(`/billing-invoice/invoices/${invoiceId}/download/`)
+  await generateInvoicePdf(data, filename.replace(/\.txt$/i, '.pdf'))
+  return data
 }
 
 export { normalizeMoney }
