@@ -109,9 +109,9 @@ function Tasks() {
   const rows = tasks.map((item) => ({
     id: item.id,
     title: item.title || '--',
-    caseName: item.case?.name || item.case_title || '--',
-    client: item.client?.full_name || item.client_name || '--',
-    lawyer: item.assigned?.name || item.assigned_lawyer?.name || '--',
+    caseName: item.case_name || item.case?.name || item.case_title || '--',
+    client: item.client_name || item.client?.full_name || '--',
+    lawyer: item.lawyer_name || item.assigned?.name || item.assigned_lawyer?.name || '--',
     due: item.due || item.due_date || '--',
     priority: item.priority || 'Medium',
     status: item.status || 'Pending',
@@ -175,7 +175,7 @@ function Tasks() {
                 <span>{item.due}</span>
                 <Badge tone={priorityTone[item.priority] || 'neutral'}>{item.priority}</Badge>
                 <Badge tone={statusTone[item.status] || 'neutral'}>{item.status}</Badge>
-                <ActionMenu items={['Open', 'Edit', 'Complete', 'Reassign', 'Delete']} onAction={(action) => handleAction(action, item.id)} />
+                <ActionMenu itemRoutes={{ Open: `/calendar/new?task=${item.id}&mode=view`, Edit: `/calendar/new?task=${item.id}&mode=edit` }} items={['Open', 'Edit', 'Complete', 'Reassign', 'Delete']} onAction={(action) => handleAction(action, item.id)} />
               </div>
             ))}
           </div>
@@ -184,7 +184,7 @@ function Tasks() {
             {!loading && rows.length === 0 && <p className="cases-table-placeholder">No tasks found.</p>}
             {rows.map((item) => (
               <article className="module-grid-card" key={item.id}>
-                <div className="module-grid-card-head"><strong>{item.title}</strong><ActionMenu items={['Open', 'Edit', 'Complete', 'Reassign', 'Delete']} onAction={(action) => handleAction(action, item.id)} /></div>
+                <div className="module-grid-card-head"><strong>{item.title}</strong><ActionMenu itemRoutes={{ Open: `/calendar/new?task=${item.id}&mode=view`, Edit: `/calendar/new?task=${item.id}&mode=edit` }} items={['Open', 'Edit', 'Complete', 'Reassign', 'Delete']} onAction={(action) => handleAction(action, item.id)} /></div>
                 <div className="module-grid-card-meta">
                   <span><b>Case</b>{item.caseName}</span><span><b>Client</b>{item.client}</span><span><b>Lawyer</b>{item.lawyer}</span><span><b>Due</b>{item.due}</span>
                   <span><b>Priority</b><Badge tone={priorityTone[item.priority] || 'neutral'}>{item.priority}</Badge></span><span><b>Status</b><Badge tone={statusTone[item.status] || 'neutral'}>{item.status}</Badge></span>

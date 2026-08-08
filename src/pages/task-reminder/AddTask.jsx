@@ -12,11 +12,12 @@ import {
   Save,
   UserRound,
 } from 'lucide-react'
-import { useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
+import useCaseOptions from '../../hooks/useCaseOptions'
 import useClientOptions from '../../hooks/useClientOptions'
-import { createTask } from '../../services/taskReminderService'
+import { createTask, fetchTask, fetchTaskUsers, updateTask } from '../../services/taskReminderService'
 
 const sections = [
   ['task-basic', 'Task Details', FileText, 'In progress'],
@@ -79,12 +80,39 @@ const toNullableId = (value) => {
 function AddTask() {
   const formRef = useRef(null)
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const taskId = searchParams.get('task')
+  const isViewMode = taskId && searchParams.get('mode') === 'view'
+  const isEditMode = Boolean(taskId) && !isViewMode
   const { clients, clientsLoading, clientsError } = useClientOptions()
+  const { cases, casesLoading, casesError } = useCaseOptions()
   const [openSection, setOpenSection] = useState('task-basic')
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [savingError, setSavingError] = useState('')
   const [taskForm, setTaskForm] = useState(initialTaskForm)
+  const [users, setUsers] = useState([])
+  const [recordLoading, setRecordLoading] = useState(Boolean(taskId))
+
+  useEffect(() => {
+    fetchTaskUsers()
+      .then(setUsers)
+      .catch((error) => setSavingError(error.message || 'Unable to load task options.'))
+  }, [])
+
+  useEffect(() => {
+    if (!taskId) return
+    fetchTask(taskId)
+      .then((task) => setTaskForm({
+        title: task.title || '', taskType: task.task_type || '', priority: task.priority || 'Medium', notes: task.description || '',
+        client: task.client_id ? String(task.client_id) : '', case: task.case_id ? String(task.case_id) : '', courtForum: '', caseNo: '',
+        dueDate: task.due_date || '', dueTime: task.due_time ? String(task.due_time).slice(0, 5) : '', reminder: task.reminder || '1 day before',
+        repeat: task.repeat || 'No repeat', assignedLawyer: task.assigned ? String(task.assigned) : '', supportStaff: task.support ? String(task.support) : '',
+        status: task.status || 'Pending', notify: task.notify || 'Lawyer only', internalNote: task.internal_note || '',
+      }))
+      .catch((error) => setSavingError(error.message || 'Unable to load task.'))
+      .finally(() => setRecordLoading(false))
+  }, [taskId])
 
   const updateTaskInput = (event) => {
     const { name, value } = event.target
@@ -155,7 +183,8 @@ function AddTask() {
   const handleConfirm = async () => {
     setFlow('saving')
     try {
-      await createTask(getTaskPayload())
+      if (isEditMode) await updateTask(taskId, getTaskPayload())
+      else await createTask(getTaskPayload())
       setFlow('success')
     } catch (error) {
       setSavingError(error.message || 'Unable to save task.')
@@ -175,6 +204,7 @@ function AddTask() {
   }
 
   const requestLeave = (event, target) => {
+    if (isViewMode) return
     if (!hasUnsavedChanges()) return
     event.preventDefault()
     setLeaveTarget(target)
@@ -183,7 +213,8 @@ function AddTask() {
 
   const saveAndLeave = () => {
     setFlow('saving')
-    createTask(getTaskPayload())
+    const saveRequest = isEditMode ? updateTask(taskId, getTaskPayload()) : createTask(getTaskPayload())
+    saveRequest
       .then(() => window.setTimeout(() => navigate(leaveTarget ?? '/calendar'), 650))
       .catch((error) => {
         setSavingError(error.message || 'Unable to save task.')
@@ -200,8 +231,8 @@ function AddTask() {
       <header className="add-case-header">
         <div>
           <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, '/calendar')} to="/calendar"><ArrowLeft size={14} />Back to Tasks</Link>
-          <h1>Add Task</h1>
-          <p>Create a task, reminder, hearing preparation, or filing deadline.</p>
+          <h1>{isViewMode ? 'Task Details' : isEditMode ? 'Edit Task' : 'Add Task'}</h1>
+          <p>{isViewMode ? 'Review the complete task record.' : isEditMode ? 'Update task details, schedule, and assignment.' : 'Create a task, reminder, hearing preparation, or filing deadline.'}</p>
         </div>
         <div className="add-case-header-actions">
           <WatchGuide moduleKey="AddTask" />
@@ -219,7 +250,9 @@ function AddTask() {
       </nav>
 
       <section className="case-create-shell">
-        <form aria-label="Add task form" className="case-create-form client-short-form" id="add-task-form" ref={formRef} onSubmit={handleSubmit}>
+        {recordLoading && <p className="cases-table-placeholder">Loading task...</p>}
+        <form aria-label="Task form" className="case-create-form client-short-form" id="add-task-form" ref={formRef} onSubmit={handleSubmit}>
+          <fieldset disabled={Boolean(isViewMode) || recordLoading} style={{ border: 0, margin: 0, padding: 0 }}>
           {sections.map(([id, title, Icon, status], index) => (
             <SectionCard
               icon={Icon}
@@ -243,7 +276,7 @@ function AddTask() {
               {id === 'task-matter' && (
                 <div className="form-grid case-form-grid">
                   <label><span>Client *</span><select disabled={clientsLoading} name="client" onChange={updateTaskInput} required value={taskForm.client}><option value="" disabled>{clientsLoading ? 'Loading clients...' : 'Select client'}</option>{clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name || client.display_name || `Client ${client.id}`}</option>)}</select>{clientsError && <small role="alert">{clientsError}</small>}</label>
-                  <label><span>Case *</span><select name="case" onChange={updateTaskInput} required value={taskForm.case}><option value="" disabled>Select case</option><option>Khan v Federation</option><option>Apex Textiles Advisory</option><option>Estate of Rahman</option><option>John Doe v Police</option></select></label>
+                  <label><span>Case *</span><select disabled={casesLoading} name="case" onChange={updateTaskInput} required value={taskForm.case}><option value="" disabled>{casesLoading ? 'Loading cases...' : 'Select case'}</option>{cases.map((item) => <option key={item.id} value={String(item.id)}>{item.name || item.case_no || `Case ${item.id}`}</option>)}</select>{casesError && <small role="alert">{casesError}</small>}</label>
                   <label><span>Court / Forum</span><input name="courtForum" onChange={updateTaskInput} placeholder="High Court, Sessions Court..." value={taskForm.courtForum} /></label>
                   <label><span>Case No.</span><input name="caseNo" onChange={updateTaskInput} placeholder="CP-148/2026" value={taskForm.caseNo} /></label>
                 </div>
@@ -260,8 +293,8 @@ function AddTask() {
 
               {id === 'task-assign' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Assigned Lawyer *</span><select name="assignedLawyer" onChange={updateTaskInput} required value={taskForm.assignedLawyer}><option value="" disabled>Select lawyer</option><option>Adv. Ahmad Khan</option><option>Sara Malik</option><option>Omar Raza</option><option>Hina Shah</option></select></label>
-                  <label><span>Support Staff</span><select name="supportStaff" onChange={updateTaskInput} value={taskForm.supportStaff}><option value="" disabled>Select staff</option><option>Paralegal</option><option>Clerk</option><option>Accounts</option></select></label>
+                  <label><span>Assigned Lawyer *</span><select name="assignedLawyer" onChange={updateTaskInput} required value={taskForm.assignedLawyer}><option value="" disabled>Select lawyer</option>{users.map((user) => <option key={user.id} value={String(user.id)}>{user.name || user.full_name || user.email}</option>)}</select></label>
+                  <label><span>Support Staff</span><select name="supportStaff" onChange={updateTaskInput} value={taskForm.supportStaff}><option value="">Select staff</option>{users.map((user) => <option key={user.id} value={String(user.id)}>{user.name || user.full_name || user.email}</option>)}</select></label>
                   <label><span>Status</span><select name="status" onChange={updateTaskInput} value={taskForm.status}><option>Pending</option><option>Scheduled</option><option>In Progress</option></select></label>
                   <label><span>Notify</span><select name="notify" onChange={updateTaskInput} value={taskForm.notify}><option>Lawyer only</option><option>Team</option><option>Client also</option></select></label>
                 </div>
@@ -282,6 +315,7 @@ function AddTask() {
               )}
             </SectionCard>
           ))}
+          </fieldset>
         </form>
       </section>
 
@@ -289,8 +323,8 @@ function AddTask() {
         <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/calendar')} to="/calendar"><ArrowLeft size={15} />Back</Link>
         <span>
           <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/calendar')} to="/calendar">Cancel</Link>
-          <button className="secondary-button" type="button"><Save size={16} />Save Draft</button>
-          <button className="primary-button local-action-flow" form="add-task-form" type="submit">Create Task <ArrowRight size={16} /></button>
+          {!isViewMode && <button className="secondary-button" type="button"><Save size={16} />Save Draft</button>}
+          {isViewMode ? <Link className="primary-button local-action-flow" to={`/calendar/new?task=${taskId}&mode=edit`}>Edit Task <ArrowRight size={16} /></Link> : <button className="primary-button local-action-flow" form="add-task-form" type="submit">{isEditMode ? 'Save Changes' : 'Create Task'} <ArrowRight size={16} /></button>}
         </span>
       </footer>
 
@@ -302,13 +336,13 @@ function AddTask() {
                 <div className="action-modal-heading">
                   <span className="action-modal-icon"><CircleHelp size={21} /></span>
                   <div>
-                    <strong>Create Task?</strong>
-                    <p>Please confirm the task information before creating this task.</p>
+                    <strong>{isEditMode ? 'Save Task Changes?' : 'Create Task?'}</strong>
+                    <p>Please confirm the task information before {isEditMode ? 'saving these changes' : 'creating this task'}.</p>
                   </div>
                 </div>
                 <div className="action-modal-actions">
                   <button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button>
-                  <button className="primary-button local-action-flow" onClick={handleConfirm} type="button">Create Task</button>
+                  <button className="primary-button local-action-flow" onClick={handleConfirm} type="button">{isEditMode ? 'Save Changes' : 'Create Task'}</button>
                 </div>
               </>
             )}
@@ -316,8 +350,8 @@ function AddTask() {
               <div className="action-modal-heading">
                 <span className="action-modal-icon is-loading"><Loader2 size={21} /></span>
                 <div>
-                  <strong>Creating Task...</strong>
-                  <p>Please wait while Legal World creates the task.</p>
+                  <strong>{isEditMode ? 'Saving Task...' : 'Creating Task...'}</strong>
+                  <p>Please wait while Legal World {isEditMode ? 'updates' : 'creates'} the task.</p>
                 </div>
                 <div className="action-loading-bar"><span /></div>
               </div>
@@ -327,13 +361,13 @@ function AddTask() {
                 <div className="action-modal-heading">
                   <span className="action-modal-icon is-success"><CheckCircle2 size={21} /></span>
                   <div>
-                    <strong>Task Created Successfully</strong>
-                    <p>The task has been created and assigned successfully.</p>
+                    <strong>Task {isEditMode ? 'Updated' : 'Created'} Successfully</strong>
+                    <p>The task has been {isEditMode ? 'updated' : 'created and assigned'} successfully.</p>
                   </div>
                 </div>
                 <div className="action-modal-actions">
                   <Link className="secondary-button local-action-flow" to="/calendar">Open Task</Link>
-                  <button className="secondary-button local-action-flow" onClick={resetFlow} type="button">Add Another Task</button>
+                  {!isEditMode && <button className="secondary-button local-action-flow" onClick={resetFlow} type="button">Add Another Task</button>}
                   <Link className="primary-button local-action-flow" to="/calendar">Go to Tasks List</Link>
                 </div>
               </>
