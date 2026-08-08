@@ -1,15 +1,13 @@
-import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, ChevronDown, CircleHelp, KeyRound, Loader2, Save, ShieldCheck, UserPlus } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, ChevronDown, CircleHelp, Loader2, Save, ShieldCheck, UserPlus } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
 import { createLawFirmTeamMember, fetchLawFirmRoles, fetchLawFirmTeamMember, fetchLawFirmTeamMembers, updateLawFirmTeamMember } from '../../services/lawFirmService'
-
-const permissions = ['Cases', 'Clients', 'Documents', 'Billing', 'Hearings', 'Tasks', 'Ask Lex AI', 'Firm Reports']
+import { normalizeRolePermissions } from './teamPermissionOptions'
 
 const sections = [
   ['member-details', 'Member Details', UserPlus, 'In progress'],
   ['member-role', 'Role', ShieldCheck, 'Not started'],
-  ['member-permissions', 'Permissions', KeyRound, 'Not started'],
   ['member-review', 'Review', CheckCircle2, 'Not started'],
 ]
 
@@ -21,7 +19,7 @@ const initialMemberForm = {
   cnic: '',
   designation: '',
   status: 'Active',
-  role: '',
+  role_id: '',
   department: '',
   reporting_manager_id: '',
   office: 'Karachi',
@@ -57,11 +55,11 @@ function AddMember() {
   const [roles, setRoles] = useState([])
   const [teamMembers, setTeamMembers] = useState([])
   const [editMember, setEditMember] = useState(null)
-  const [loadingLookups, setLoadingLookups] = useState(false)
+  const [loadingLookups, setLoadingLookups] = useState(true)
   const [submitError, setSubmitError] = useState('')
   const [memberForm, setMemberForm] = useState(initialMemberForm)
-  const [memberPermissions, setMemberPermissions] = useState(() => permissions.slice(0, 5))
   const isEditMode = Boolean(memberId)
+  const selectedRole = roles.find((role) => String(role.id) === String(memberForm.role_id))
 
   const getMemberFormFromRecord = (member) => ({
     ...initialMemberForm,
@@ -71,27 +69,29 @@ function AddMember() {
     cnic: member?.cnic || '',
     designation: member?.designation || '',
     status: getMemberStatus(member),
-    role: member?.role_name || '',
+    role_id: member?.role_id || '',
     department: member?.department || '',
     reporting_manager_id: member?.reporting_manager_id || '',
   })
+
   const updateMemberInput = (event) => {
     const { name, value } = event.target
     setMemberForm((current) => ({ ...current, [name]: value }))
   }
-  const toggleMemberPermission = (permission) => {
-    setMemberPermissions((current) => current.includes(permission) ? current.filter((item) => item !== permission) : [...current, permission])
-  }
+
   const toggleSection = (section) => setOpenSection((current) => (current === section ? '' : section))
+
   const jumpToSection = (section) => {
     setOpenSection(section)
     window.requestAnimationFrame(() => document.getElementById(section)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
   }
+
   const getMissingRequiredSection = () => {
     if (!memberForm.name || !memberForm.email || !memberForm.phone || (!isEditMode && !memberForm.password)) return 'member-details'
-    if (!memberForm.role) return 'member-role'
+    if (!memberForm.role_id) return 'member-role'
     return ''
   }
+
   const handleSubmit = (event) => {
     event.preventDefault()
     const missingSection = getMissingRequiredSection()
@@ -106,10 +106,12 @@ function AddMember() {
     }
     setFlow('confirm')
   }
+
   const hasUnsavedChanges = () => {
     const initialForm = isEditMode ? getMemberFormFromRecord(editMember) : initialMemberForm
-    return Object.entries(initialForm).some(([key, value]) => String(memberForm[key] || '') !== String(value || '')) || memberPermissions.join('|') !== permissions.slice(0, 5).join('|')
+    return Object.entries(initialForm).some(([key, value]) => String(memberForm[key] || '') !== String(value || ''))
   }
+
   const requestLeave = (event, target) => {
     if (!hasUnsavedChanges()) return
     event.preventDefault()
@@ -119,7 +121,6 @@ function AddMember() {
 
   useEffect(() => {
     let mounted = true
-    setLoadingLookups(true)
     Promise.all([
       fetchLawFirmRoles(),
       fetchLawFirmTeamMembers(),
@@ -131,7 +132,6 @@ function AddMember() {
         setTeamMembers(Array.isArray(teamData) ? teamData : [])
         setEditMember(memberData)
         setMemberForm(getMemberFormFromRecord(memberData))
-        setMemberPermissions(permissions.slice(0, 5))
       })
       .catch((error) => {
         if (mounted) {
@@ -161,13 +161,10 @@ function AddMember() {
         designation: memberForm.designation,
         department: memberForm.department,
         status: memberForm.status,
+        role_id: memberForm.role_id,
       }
       if (memberForm.password) {
         payload.password = memberForm.password
-      }
-      const role = roles.find((item) => item.name === memberForm.role)
-      if (role) {
-        payload.role_id = role.id
       }
       if (memberForm.reporting_manager_id) {
         payload.reporting_manager_id = memberForm.reporting_manager_id
@@ -183,6 +180,7 @@ function AddMember() {
       setFlow('confirm')
     }
   }
+
   const saveAndLeave = () => {
     setFlow('saving')
     window.setTimeout(() => navigate(leaveTarget ?? '/team'), 650)
@@ -194,7 +192,7 @@ function AddMember() {
         <div>
           <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, '/team')} to="/team"><ArrowLeft size={14} />Back to Team</Link>
           <h1>{isEditMode ? 'Edit Member' : 'Add Member'}</h1>
-          <p>{isEditMode ? 'Update member details, role, and access.' : 'Create a lawyer or staff account with role, access, and first assignments.'}</p>
+          <p>{isEditMode ? 'Update member details and assigned role.' : 'Create a lawyer account and assign a role from Permissions.'}</p>
         </div>
         <div className="add-case-header-actions">
           <WatchGuide moduleKey="AddMember" />
@@ -229,7 +227,8 @@ function AddMember() {
               )}
               {id === 'member-role' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Role</span><select name="role" onChange={updateMemberInput} required value={memberForm.role}><option value="" disabled>{roles.length ? 'Select role' : 'No roles available'}</option>{roles.map((role) => <option key={role.id} value={role.name}>{role.name}</option>)}</select></label>
+                  <label><span>Role *</span><select name="role_id" onChange={updateMemberInput} required value={memberForm.role_id}><option value="" disabled>{roles.length ? 'Select role' : 'No roles available'}</option>{roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}</select></label>
+                  <label><span>Role Type</span><input disabled readOnly value="Lawyer" /></label>
                   <label><span>Department</span><select name="department" onChange={updateMemberInput} value={memberForm.department}><option value="" disabled>Select department</option><option>Litigation</option><option>Corporate</option><option>Family</option><option>Criminal</option><option>Labor</option><option>Finance</option></select></label>
                   <label><span>Reporting Partner</span><select name="reporting_manager_id" onChange={updateMemberInput} value={memberForm.reporting_manager_id}><option value="" disabled>Select partner</option><option value="">None</option>{teamMembers.filter((member) => String(member.id) !== String(memberId)).map((member) => (
                     <option key={member.id} value={member.id}>{member.name || member.email}</option>
@@ -237,18 +236,11 @@ function AddMember() {
                   <label><span>Office</span><select name="office" onChange={updateMemberInput} value={memberForm.office}><option>Karachi</option><option>Lahore</option><option>Islamabad</option><option>Remote</option></select></label>
                 </div>
               )}
-              {id === 'member-permissions' && (
-                <div className="permission-grid team-permission-grid">
-                  {permissions.map((permission, index) => (
-                    <label key={permission}><input checked={memberPermissions.includes(permission)} onChange={() => toggleMemberPermission(permission)} type="checkbox" />{permission}</label>
-                  ))}
-                </div>
-              )}
               {id === 'member-review' && (
                 <div className="briefcase-simple-review">
                   <div><strong>Member</strong><span>{memberForm.name || (isEditMode ? 'Loading' : 'Not added')}</span></div>
-                  <div><strong>Role</strong><span>{memberForm.role || 'Not selected'}</span></div>
-                  <div><strong>Access</strong><span>{memberPermissions.length} modules</span></div>
+                  <div><strong>Role</strong><span>{selectedRole?.name || 'Not selected'}</span></div>
+                  <div><strong>Access</strong><span>{normalizeRolePermissions(selectedRole).length} modules</span></div>
                   <div><strong>Invite</strong><span>Email ready</span></div>
                 </div>
               )}
@@ -271,7 +263,7 @@ function AddMember() {
         <div className="action-modal-backdrop" role="presentation"><section className="action-modal" aria-label="Add member action status" aria-modal="true" role="dialog">
           {flow === 'confirm' && <><div className="action-modal-heading"><span className="action-modal-icon"><CircleHelp size={21} /></span><div><strong>{isEditMode ? 'Update Member?' : 'Add Member?'}</strong><p>Please confirm the member information before saving.</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button><button className="primary-button local-action-flow" onClick={processAction} type="button">{isEditMode ? 'Update Member' : 'Add Member'}</button></div></>}
           {flow === 'saving' && <div className="action-modal-heading"><span className="action-modal-icon is-loading"><Loader2 size={21} /></span><div><strong>{isEditMode ? 'Updating Member...' : 'Adding Member...'}</strong><p>Please wait while Legal World saves the member.</p></div><div className="action-loading-bar"><span /></div></div>}
-          {flow === 'success' && <><div className="action-modal-heading"><span className="action-modal-icon is-success"><CheckCircle2 size={21} /></span><div><strong>{isEditMode ? 'Member Updated Successfully' : 'Member Added Successfully'}</strong><p>The member details have been saved.</p></div></div><div className="action-modal-actions"><Link className="secondary-button local-action-flow" to="/team">Open Member</Link>{!isEditMode && <button className="secondary-button local-action-flow" onClick={() => { formRef.current?.reset(); setMemberForm(initialMemberForm); setMemberPermissions(permissions.slice(0, 5)); setOpenSection('member-details'); setFlow('idle') }} type="button">Add Another Member</button>}<Link className="primary-button local-action-flow" to="/team">Go to Team</Link></div></>}
+          {flow === 'success' && <><div className="action-modal-heading"><span className="action-modal-icon is-success"><CheckCircle2 size={21} /></span><div><strong>{isEditMode ? 'Member Updated Successfully' : 'Member Added Successfully'}</strong><p>The member details have been saved.</p></div></div><div className="action-modal-actions"><Link className="secondary-button local-action-flow" to="/team">Open Member</Link>{!isEditMode && <button className="secondary-button local-action-flow" onClick={() => { formRef.current?.reset(); setMemberForm(initialMemberForm); setOpenSection('member-details'); setFlow('idle') }} type="button">Add Another Member</button>}<Link className="primary-button local-action-flow" to="/team">Go to Team</Link></div></>}
           {flow === 'leave' && <><div className="action-modal-heading"><span className="action-modal-icon is-warning"><AlertTriangle size={21} /></span><div><strong>Unsaved Member Information</strong><p>You have unsaved member details.</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button><button className="secondary-button local-action-flow" onClick={() => navigate(leaveTarget ?? '/team')} type="button">Leave Without Saving</button><button className="primary-button local-action-flow" onClick={saveAndLeave} type="button">Save & Leave</button></div></>}
         </section></div>
       )}
