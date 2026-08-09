@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
 import { ActionMenu, Badge, Tabs, Toolbar, ViewToggle } from '../../components/UI'
-import { completeTask, fetchTaskDashboard, fetchTasks } from '../../services/taskReminderService'
+import { completeTask, deleteTask, fetchTaskDashboard, fetchTasks } from '../../services/taskReminderService'
 
 const priorityTone = { High: 'danger', Medium: 'warning', Low: 'success' }
 const statusTone = { 'In Progress': 'info', Scheduled: 'purple', Pending: 'neutral', Completed: 'success', Overdue: 'danger' }
@@ -37,6 +37,7 @@ function Tasks() {
   const selectedPriority = filterValues.Priority
   const selectedStatus = filterValues.Status
   const selectedLawyer = filterValues.Lawyer
+  const selectedPeriod = filterValues.Period
 
   const loadSummary = useCallback(async () => {
     setLoadingSummary(true)
@@ -67,6 +68,7 @@ function Tasks() {
         priority: selectedPriority || undefined,
         status: selectedStatus || undefined,
         lawyer: selectedLawyer || undefined,
+        period: tabFilters[activeTab]?.period || selectedPeriod || undefined,
       })
       setTasks(Array.isArray(taskData) ? taskData : [])
     } catch (err) {
@@ -75,7 +77,7 @@ function Tasks() {
     } finally {
       setLoading(false)
     }
-  }, [activeTab, searchValue, selectedPriority, selectedStatus, selectedLawyer])
+  }, [activeTab, searchValue, selectedPriority, selectedStatus, selectedLawyer, selectedPeriod])
 
   useEffect(() => {
     const timeoutId = window.setTimeout(loadSummary, 0)
@@ -101,6 +103,21 @@ function Tasks() {
       } catch (err) {
         setError(err.message || 'Unable to complete task.')
       }
+      return
+    }
+    if (action === 'Delete') {
+      if (!window.confirm('Delete this task permanently?')) return
+      try {
+        await deleteTask(id)
+        refreshNotice('Task deleted successfully.')
+        await Promise.all([loadData(), loadSummary()])
+      } catch (err) {
+        setError(err.message || 'Unable to delete task.')
+      }
+      return
+    }
+    if (action === 'Reassign') {
+      window.location.assign(`/calendar/new?task=${id}&mode=edit`)
       return
     }
     refreshNotice(`Action "${action}" triggered for task ${id}.`)
@@ -157,7 +174,20 @@ function Tasks() {
           actions={<ViewToggle onChange={setViewMode} value={viewMode} />}
         />
         <div className="pipeline" aria-label="Task stages">
-          {['All', 'High', 'Today', 'This Week', 'Overdue', 'Completed'].map((stage) => <span key={stage}>{stage}</span>)}
+          {['All', 'High', 'Today', 'This Week', 'Overdue', 'Completed'].map((stage) => (
+            <button
+              key={stage}
+              onClick={() => {
+                if (stage === 'All') { setActiveTab(0); setFilterValues({}) }
+                if (stage === 'High') setFilterValues((current) => ({ ...current, Priority: 'High' }))
+                if (stage === 'Today') setActiveTab(1)
+                if (stage === 'This Week') { setActiveTab(0); setFilterValues((current) => ({ ...current, Period: 'this_week' })) }
+                if (stage === 'Overdue') setActiveTab(2)
+                if (stage === 'Completed') setFilterValues((current) => ({ ...current, Status: 'Completed' }))
+              }}
+              type="button"
+            >{stage}</button>
+          ))}
         </div>
         {viewMode === 'list' ? (
           <div className="data-table tasks-table" aria-label="Task list table">

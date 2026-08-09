@@ -139,7 +139,7 @@ function AddTask() {
     title: taskForm.title.trim() || 'Task',
     task_type: taskForm.taskType || 'Document review',
     description: taskForm.notes.trim(),
-    client: toNullableId(taskForm.client),
+    client_id: toNullableId(taskForm.client),
     case_id: toNullableId(taskForm.case),
     due_date: taskForm.dueDate.trim(),
     due_time: taskForm.dueTime.trim() || null,
@@ -323,7 +323,7 @@ function AddTask() {
         <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/calendar')} to="/calendar"><ArrowLeft size={15} />Back</Link>
         <span>
           <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/calendar')} to="/calendar">Cancel</Link>
-          {!isViewMode && <button className="secondary-button" type="button"><Save size={16} />Save Draft</button>}
+          {!isViewMode && <button className="secondary-button" form="add-task-form" type="submit"><Save size={16} />Save Task</button>}
           {isViewMode ? <Link className="primary-button local-action-flow" to={`/calendar/new?task=${taskId}&mode=edit`}>Edit Task <ArrowRight size={16} /></Link> : <button className="primary-button local-action-flow" form="add-task-form" type="submit">{isEditMode ? 'Save Changes' : 'Create Task'} <ArrowRight size={16} /></button>}
         </span>
       </footer>

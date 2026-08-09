@@ -3156,7 +3156,9 @@ a.secondary-button {
 .dropzone span { color: var(--muted); font-size: 13px; }
 .empty-state { justify-content: center; text-align: center; flex-direction: column; border-style: solid; box-shadow: none; }
 .pipeline { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
-.pipeline span { padding: 8px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--soft); background: #0d1219; font-size: 12px; font-weight: 900; }
+.pipeline span, .pipeline button { padding: 8px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--soft); background: #0d1219; font-size: 12px; font-weight: 900; }
+.pipeline button { cursor: pointer; font-family: inherit; }
+.pipeline button:hover { border-color: var(--primary); color: var(--text); }
 
 .cases-page .page-header {
   align-items: flex-start;
@@ -4910,7 +4912,7 @@ a.secondary-button {
 
 .tasks-page .tab,
 .tasks-page .segmented-control button,
-.tasks-page .pipeline span {
+.tasks-page .pipeline span, .tasks-page .pipeline button {
   min-height: 40px;
   padding: 0 16px;
   font-size: 13px;
