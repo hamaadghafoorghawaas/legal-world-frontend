@@ -861,9 +861,8 @@ function AuthFlow({ mode = '/login' }) {
     event.preventDefault()
     setSignupLoading(true)
     setAuthNotice('')
-
     const formData = new FormData(event.currentTarget)
-    const payload = {
+    const disabledSignupPayload = {
       ...createWorkspacePayload(selectedWorkspace, selectedPlan, billingCycle),
       full_name: String(formData.get('full_name') || '').trim(),
       email: normalizeEmail(formData.get('email')),
@@ -873,6 +872,7 @@ function AuthFlow({ mode = '/login' }) {
       law_firm_name: String(formData.get('law_firm_name') || '').trim(),
       designation: String(formData.get('designation') || '').trim(),
     }
+    void disabledSignupPayload
 
     trackEvent('sign_up_click', {
       account_type: selectedWorkspace === 'lawFirm' ? 'law_firm' : 'individual',
@@ -880,24 +880,9 @@ function AuthFlow({ mode = '/login' }) {
       source: 'signup_form_submit',
     })
 
-    try {
-      const response = await fetch(`${baseUrl}/account/signup/`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      })
-      const data = await response.json().catch(() => ({}))
-
-      if (!response.ok) {
-        throw new Error(getErrorMessage(data, 'Unable to create your account. Please check the form and try again.'))
-      }
-
-      const workspaceKey = getWorkspaceKeyFromAuth(data, selectedPlan.accountType)
-      setPendingOtpAndEnter(workspaceKey, '/verify-otp?next=/dashboard&flow=signup', data)
-    } catch (error) {
-      showTemporaryNotice(error.message || 'Unable to create your account. Please try again.')
-      setSignupLoading(false)
-    }
+    // TEMPORARY: customer self-signup for lawyer and law firm accounts is disabled for now, so do not call the signup API.
+    setSignupLoading(false)
+    showTemporaryNotice('Signup is temporarily unavailable right now. Please contact Legal World support.')
   }
   const submitSignIn = async (event, { source, target = '/dashboard', workspace = selectedWorkspace } = {}) => {
     event.preventDefault()
