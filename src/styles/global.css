@@ -19551,6 +19551,12 @@ canvas {
     max-width: 100% !important;
   }
 
+  .website-page .website-main {
+    box-sizing: border-box;
+    padding-left: 16px !important;
+    padding-right: 16px !important;
+  }
+
   .website-page .website-nav {
     padding-inline: 10px !important;
     overflow: hidden !important;
