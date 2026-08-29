@@ -1,0 +1,323 @@
+/* Final compact responsive layer.
+   Loaded after the legacy stylesheet so the 80%-zoom design density becomes
+   the natural desktop presentation at 100% browser zoom. */
+:root {
+  --sidebar-width: 236px;
+  --type-logo: clamp(18px, 1.25vw, 24px);
+  --type-hero: clamp(32px, 4.2vw, 60px);
+  --type-page-title: clamp(24px, 2.4vw, 34px);
+  --type-section-title: clamp(23px, 2.2vw, 34px);
+  --type-subsection-title: clamp(17px, 1.2vw, 20px);
+  --type-card-title: 17px;
+  --type-body: 14px;
+  --type-small: 12px;
+  --type-help: 12px;
+  --type-label: 13px;
+  --type-button: 13px;
+  --type-table-header: 12px;
+  --ui-body: 14px;
+  --ui-h1: clamp(32px, 3.6vw, 52px);
+  --ui-h2: clamp(24px, 2.4vw, 34px);
+  --ui-compact: 13px;
+  --ui-small: 12px;
+  --ui-card-title: 17px;
+  --ui-title: clamp(24px, 2.4vw, 34px);
+  --ui-control-height: 38px;
+  --ui-card-padding: clamp(14px, 1.1vw, 18px);
+  --ui-card-pad: clamp(14px, 1.1vw, 18px);
+  --ui-section-gap: clamp(12px, 1.2vw, 18px);
+  --space-page: clamp(14px, 1.4vw, 20px);
+  --space-card: clamp(14px, 1.1vw, 18px);
+  --layout-page-pad: clamp(14px, 1.4vw, 20px);
+  --layout-section-gap: clamp(12px, 1.2vw, 18px);
+  --layout-card-pad: clamp(14px, 1.1vw, 18px);
+}
+
+body,
+button,
+input,
+select,
+textarea {
+  font-size: var(--type-body);
+}
+
+.app-panel,
+.public-entry-content,
+.website-page,
+.website-main,
+.pricing-page,
+.pricing-main,
+.main-content > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.main-content {
+  width: min(100%, 1600px);
+  padding: var(--layout-page-pad);
+}
+
+.sidebar {
+  flex-basis: var(--sidebar-width);
+  width: var(--sidebar-width);
+  max-width: var(--sidebar-width);
+  padding: 10px 8px;
+}
+
+.sidebar .brand {
+  grid-template-columns: 48px minmax(0, 1fr);
+  min-height: 58px;
+  gap: 8px;
+}
+
+.sidebar .brand .brand-mark {
+  width: 48px;
+  height: 48px;
+  border-radius: 15px;
+}
+
+.sidebar .brand .brand-mark img {
+  width: 42px;
+  height: 42px;
+}
+
+.sidebar .brand-name {
+  font-size: clamp(15px, 1.1vw, 19px);
+}
+
+.nav-item {
+  min-height: 32px;
+  gap: 8px;
+  padding-inline: 8px;
+  font-size: 12px;
+}
+
+.sidebar-card {
+  padding: 9px;
+}
+
+.sidebar-profile {
+  min-height: 48px;
+  padding: 8px;
+}
+
+.topbar {
+  min-height: 64px;
+  padding: 10px clamp(14px, 1.5vw, 22px);
+}
+
+.search-box,
+.topbar-ai-button,
+.topbar-profile,
+.primary-button,
+.secondary-button,
+.website-primary-button,
+.website-secondary-button,
+.website-pricing-button,
+.pricing-select-button,
+.pricing-outline-button {
+  min-height: 38px;
+  font-size: 13px;
+}
+
+.page-header,
+.add-case-header,
+.card-header,
+.toolbar,
+.page-header-actions,
+.add-case-header-actions,
+.toolbar-actions,
+.tabs,
+.segmented-control,
+.pagination {
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.page-header h2,
+.add-case-header h1 {
+  font-size: var(--type-page-title);
+}
+
+.content-card,
+.document-card,
+.template-card,
+.case-card,
+.client-accordion,
+.add-case-ref-accordion,
+.settings-page .content-card,
+.dashboard-page .content-card {
+  padding: var(--layout-card-pad);
+}
+
+.stats-grid,
+.cases-stat-grid,
+.dashboard-main-grid,
+.dashboard-module-grid,
+.dashboard-action-list,
+.settings-grid,
+.form-grid,
+.case-form-grid,
+.settings-form-grid,
+.control-grid,
+.permission-grid,
+.quick-actions,
+.billing-flow,
+.detail-grid {
+  gap: var(--layout-section-gap);
+}
+
+.data-table,
+.table-wrap,
+.pricing-table-wrap,
+.website-comparison-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+
+.data-head,
+.data-row {
+  min-height: 46px;
+  padding: 8px 10px;
+  gap: 10px;
+}
+
+input,
+select,
+textarea,
+.field,
+.select-field {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.action-modal,
+.theme-settings-modal,
+.payment-lock-modal {
+  width: min(500px, calc(100vw - 28px));
+  max-width: calc(100vw - 28px);
+  max-height: calc(100dvh - 28px);
+  overflow-y: auto;
+  padding: clamp(16px, 2vw, 22px);
+}
+
+.empty-state {
+  min-height: clamp(150px, 24vh, 240px);
+  padding: clamp(18px, 3vw, 30px);
+}
+
+.website-main,
+.website-nav,
+.website-footer,
+.website-footer-bottom {
+  width: min(calc(100% - clamp(24px, 4vw, 48px)), 1460px);
+  margin-inline: auto;
+}
+
+.website-section,
+.website-page-hero,
+.website-hero,
+.website-split-page,
+.website-contact-page,
+.website-pricing-full {
+  padding-block: clamp(32px, 4vw, 54px);
+}
+
+.website-hero h1,
+.website-page-hero h1,
+.website-resource-hero h1,
+.website-resource-detail > h1 {
+  font-size: clamp(32px, 3.6vw, 52px);
+}
+
+.website-hero-visual {
+  min-height: clamp(390px, 46vw, 620px);
+}
+
+.website-pricing-head {
+  margin-bottom: clamp(18px, 2vw, 26px);
+}
+
+.website-pricing-head h2 {
+  font-size: clamp(28px, 3.1vw, 44px);
+}
+
+.website-pricing-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)) !important;
+  align-items: stretch;
+  gap: clamp(12px, 1.2vw, 16px);
+}
+
+.website-pricing-card {
+  width: 100%;
+  min-width: 0;
+  min-height: 520px;
+  padding: 22px 20px;
+  border-radius: 18px;
+  font-size: 14px;
+}
+
+.website-pricing-card h3 {
+  font-size: clamp(20px, 1.6vw, 26px);
+}
+
+.website-pricing-card > strong {
+  font-size: clamp(20px, 1.55vw, 25px);
+}
+
+.website-pricing-card ul {
+  gap: 8px;
+  margin-block: 16px;
+}
+
+.website-pricing-card li {
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+@media (max-width: 1180px) {
+  :root { --sidebar-width: 216px; }
+
+  .website-pricing-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)) !important;
+  }
+}
+
+@media (max-width: 900px) {
+  .sidebar {
+    position: fixed;
+    width: min(260px, calc(100vw - 48px));
+    max-width: calc(100vw - 48px);
+  }
+
+  .website-pricing-card { min-height: 480px; }
+}
+
+@media (max-width: 560px) {
+  :root {
+    --type-body: 13px;
+    --ui-body: 13px;
+    --layout-page-pad: 12px;
+    --layout-card-pad: 13px;
+  }
+
+  .main-content { padding: 12px 12px 76px; }
+
+  .website-main,
+  .website-nav,
+  .website-footer,
+  .website-footer-bottom {
+    width: calc(100% - 24px);
+  }
+
+  .website-pricing-grid { grid-template-columns: minmax(0, 1fr) !important; }
+
+  .website-pricing-card {
+    width: min(100%, 380px);
+    min-height: 0;
+    margin-inline: auto;
+  }
+}

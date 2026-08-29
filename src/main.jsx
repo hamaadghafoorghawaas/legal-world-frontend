@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom'
 import App from './App.jsx'
 import './styles/global.css'
 import './styles/mobile-menu.css'
+import './styles/compact-responsive.css'
 
 const savedTheme = window.localStorage.getItem('legal-world-theme')
 document.documentElement.dataset.theme = savedTheme === 'light' ? 'light' : 'dark'
