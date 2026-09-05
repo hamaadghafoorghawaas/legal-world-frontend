@@ -44,6 +44,28 @@ const getFileAuthHeaders = () => ({
   Authorization: `Bearer ${isLoggedIn()}`,
 })
 
+const audioExtensionByType = {
+  'audio/mp4': 'm4a',
+  'audio/mpeg': 'mp3',
+  'audio/ogg': 'ogg',
+  'audio/wav': 'wav',
+  'audio/webm': 'webm',
+}
+
+const getSupportedAudioMimeType = () => {
+  if (!window.MediaRecorder?.isTypeSupported) return ''
+  return ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus']
+    .find((type) => window.MediaRecorder.isTypeSupported(type)) || ''
+}
+
+const getErrorMessage = (payload, fallback) => {
+  if (typeof payload?.detail === 'string') return payload.detail
+  if (Array.isArray(payload?.detail)) return payload.detail.join(' ')
+  if (typeof payload?.message === 'string') return payload.message
+  const firstError = Object.values(payload || {}).flat().find(Boolean)
+  return typeof firstError === 'string' ? firstError : fallback
+}
+
 const normalizeList = (payload) => {
   if (Array.isArray(payload)) return payload
   if (Array.isArray(payload?.results)) return payload.results
@@ -231,14 +253,16 @@ function AskLexAI() {
     setUploading(true)
     try {
       const payload = new FormData()
-      payload.append('voice_file', new File([blob], 'voice_recording.wav', { type: 'audio/wav' }))
+      const mimeType = blob.type || 'audio/webm'
+      const extension = audioExtensionByType[mimeType.split(';')[0]] || 'webm'
+      payload.append('voice_file', new File([blob], `voice_recording.${extension}`, { type: mimeType }))
       const response = await fetch(`${baseUrl}/lexai/voice-to-text/`, {
         body: payload,
         headers: getFileAuthHeaders(),
         method: 'POST',
       })
       const data = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(data.detail || data.message || 'Voice transcription failed.')
+      if (!response.ok) throw new Error(getErrorMessage(data, 'Voice transcription failed.'))
       setPrompt((current) => `${current}${current ? ' ' : ''}${data.transcript || ''}`.trimStart())
     } catch (error) {
       showNotice(error.message)
@@ -255,13 +279,14 @@ function AskLexAI() {
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      const recorder = new MediaRecorder(stream)
+      const mimeType = getSupportedAudioMimeType()
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined)
       const chunks = []
       recorder.ondataavailable = (event) => {
         if (event.data.size > 0) chunks.push(event.data)
       }
       recorder.onstop = () => {
-        if (chunks.length) uploadAudio(new Blob(chunks, { type: 'audio/wav' }))
+        if (chunks.length) uploadAudio(new Blob(chunks, { type: recorder.mimeType || mimeType || 'audio/webm' }))
         stream.getTracks().forEach((track) => track.stop())
       }
       recorder.start()
