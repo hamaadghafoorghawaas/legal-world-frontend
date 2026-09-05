@@ -101,6 +101,8 @@ function AskLexAI() {
   const [prompt, setPrompt] = useState('')
   const [recordingTime, setRecordingTime] = useState(0)
   const [searchQuery, setSearchQuery] = useState('')
+  const [selectedCaseId, setSelectedCaseId] = useState('')
+  const [savingMessageId, setSavingMessageId] = useState('')
   const [streaming, setStreaming] = useState(false)
   const [uploading, setUploading] = useState(false)
 
@@ -407,6 +409,34 @@ function AskLexAI() {
     window.setTimeout(() => setCopiedId(null), 1500)
   }
 
+  const saveMessageToCase = async (message) => {
+    const targetCaseId = selectedCaseId || cases[0]?.id
+    if (!targetCaseId) {
+      showNotice('Please create a case first before saving AI output.')
+      return
+    }
+    setSavingMessageId(message.id)
+    try {
+      await apiRequest('/lexai/save-to-case/', {
+        method: 'POST',
+        body: JSON.stringify({
+          case_id: targetCaseId,
+          title: `Lex AI - ${new Date().toLocaleDateString('en-PK')}`,
+          content: message.token || message.data || '',
+          draft_type: 'Lex AI Saved Output',
+          source_chat_id: activeChatId,
+          source_message_id: message.id,
+          prompt: prompt,
+        }),
+      })
+      showNotice('AI output saved to case successfully.')
+    } catch (error) {
+      showNotice(error.message)
+    } finally {
+      setSavingMessageId('')
+    }
+  }
+
   useEffect(() => {
     refreshHistory()
   }, [])
@@ -523,6 +553,7 @@ function AskLexAI() {
                         <button aria-label="Copy response" onClick={() => copyMessage(message)} type="button">{copiedId === message.id ? <Check size={15} /> : <Copy size={15} />}</button>
                         <button aria-label="Like response" className={message.react === 'Like' ? 'is-active' : ''} onClick={() => reactToMessage(message, 'Like')} type="button"><ThumbsUp size={15} /></button>
                         <button aria-label="Dislike response" className={message.react === 'Dislike' ? 'is-active' : ''} onClick={() => reactToMessage(message, 'Dislike')} type="button"><ThumbsDown size={15} /></button>
+                        <button aria-label="Save to case" disabled={savingMessageId === message.id} onClick={() => saveMessageToCase(message)} type="button">{savingMessageId === message.id ? <Square size={15} /> : <FolderPlus size={15} />}</button>
                       </div>
                     )}
                   </div>
@@ -595,6 +626,13 @@ function AskLexAI() {
 
         <section>
           <h2>Cases</h2>
+          <label className="lex-sidebar-search">
+            <BriefcaseBusiness size={16} />
+            <select onChange={(event) => setSelectedCaseId(event.target.value)} value={selectedCaseId}>
+              <option value="">Select case for saved AI output</option>
+              {cases.map((item) => <option key={item.id} value={item.id}>{item.name || item.case_number || `Case ${item.id}`}</option>)}
+            </select>
+          </label>
           <Link className="lex-side-card" to="/cases/new"><FolderPlus size={22} /><span><strong>New Case</strong><small>Create a new legal matter</small></span></Link>
           <Link className="lex-side-card" to="/cases"><BriefcaseBusiness size={22} /><span><strong>Recent Cases</strong><small>{cases.length ? `${cases.length} AI cases loaded` : 'View active matters'}</small></span></Link>
         </section>
