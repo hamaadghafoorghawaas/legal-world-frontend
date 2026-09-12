@@ -21,7 +21,7 @@ import { baseUrl } from '../@utils/constants'
 import { ACCOUNT_TYPES, saveSubscriptionPayload, setCurrentWorkspace } from '../data/workspaceAccess'
 import { trackEvent } from '../utils/analytics'
 const trustFaces = ['AK', 'SM', 'OR', 'HN', 'BK']
-const authSeoBaseUrl = 'https://legalworld.ai'
+const authSeoBaseUrl = 'https://admin.pakistanilaws.com'
 const authSeoLogoUrl = `${authSeoBaseUrl}/legal-world-logo.jpg`
 const PENDING_OTP_KEY = 'legal-world-pending-otp'
 

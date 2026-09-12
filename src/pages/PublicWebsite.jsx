@@ -328,7 +328,7 @@ const socialMeta = {
 }
 
 const whatsappNumber = '923019775260'
-const seoBaseUrl = 'https://legalworld.ai'
+const seoBaseUrl = 'https://admin.pakistanilaws.com'
 const seoLogoUrl = `${seoBaseUrl}/legal-world-logo.jpg`
 const seoKeywords = 'AI Legal Software Pakistan, Legal Operating System, Legal Technology Platform, AI Lawyer Assistant, Case Management Software, Legal Document Automation, Legal CRM, Law Firm Management Software, Legal Research Platform, Pakistan Legal Database, Legal AI Pakistan, Legal World'
 const seoSocialProfiles = Object.values(socialMeta).map((item) => item.href)
