@@ -31,13 +31,13 @@ const teamRoles = [
 ]
 
 const sections = [
-  ['case-conflict', 'Client & Conflict Check', 'Search and select client and check for conflicts of interest.', Users, 'In progress'],
-  ['case-info', 'Case Information', 'Matter title, dates, team, and description.', Landmark, 'Not started'],
-  ['case-court', 'Court, Police & Filing', 'Court, forum, city, and case reference fields.', Users, 'Not started'],
-  ['case-parties', 'Parties & Team', 'Opposing parties and internal case team.', Users, 'Not started'],
-  ['case-hearing', 'Hearings & Tasks', 'Initial hearing and task assignment.', CalendarClock, 'Not started'],
-  ['case-documents', 'Documents & Files', 'Upload case files and supporting documents.', Upload, 'Not started'],
-  ['case-billing', 'Billing & Approval', 'Fee setup and matter status.', Save, 'Not started'],
+  ['case-conflict', 'Client & Conflict Check', 'Search and select client and check for conflicts of interest.', Users],
+  ['case-info', 'Case Information', 'Matter title, dates, team, and description.', Landmark],
+  ['case-court', 'Court, Police & Filing', 'Court, forum, city, and case reference fields.', Users],
+  ['case-parties', 'Parties & Team', 'Opposing parties and internal case team.', Users],
+  ['case-hearing', 'Hearings & Tasks', 'Initial hearing and task assignment.', CalendarClock],
+  ['case-documents', 'Documents & Files', 'Upload case files and supporting documents.', Upload],
+  ['case-billing', 'Billing & Approval', 'Fee setup and matter status.', Save],
 ]
 
 const emptyTask = () => ({ fId: Date.now(), description: '', assigned: '', file: null })
@@ -62,7 +62,11 @@ const initialValues = {
   judge_bench_officer: '',
   police_station: '',
   opposing_counsel: '',
-  party_team: {},
+  responsible_lawyer: '',
+  partner: '',
+  associate: '',
+  paralegal: '',
+  clerk: '',
   start_date: '',
   tasks: [emptyTask()],
   documents: [emptyDocument()],
@@ -95,6 +99,79 @@ const normalizeDate = (value) => {
   return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10)
 }
 
+const hasValue = (value) => {
+  if (typeof value === 'boolean') return true
+  if (value === null || value === undefined) return false
+  if (typeof value === 'string') return value.trim().length > 0
+  return true
+}
+
+const statusFromFields = (fields) => {
+  if (fields.length > 0 && fields.every(hasValue)) return 'Completed'
+  if (fields.some(hasValue)) return 'In progress'
+  return 'Not started'
+}
+
+const getSectionProgress = (sectionId, values) => {
+  if (sectionId === 'case-conflict') {
+    return statusFromFields([values.client, values.opposing_party])
+  }
+
+  if (sectionId === 'case-info') {
+    return statusFromFields([
+      values.name,
+      values.case_type,
+      values.priority,
+      values.start_date,
+      values.end_date,
+      values.assigned,
+      values.description,
+    ])
+  }
+
+  if (sectionId === 'case-court') {
+    return statusFromFields([
+      values.court,
+      values.city,
+      values.case_number,
+      values.fir_diary,
+      values.judge_bench_officer,
+      values.police_station,
+    ])
+  }
+
+  if (sectionId === 'case-parties') {
+    return statusFromFields([
+      values.opposing_party,
+      values.opposing_counsel,
+      ...teamRoles.map(([role]) => values[role]),
+    ])
+  }
+
+  if (sectionId === 'case-hearing') {
+    return statusFromFields(
+      (values.tasks || []).flatMap((task) => [task.description, task.assigned, task.file]),
+    )
+  }
+
+  if (sectionId === 'case-documents') {
+    return statusFromFields(
+      (values.documents || []).flatMap((documentItem) => [documentItem.description, documentItem.file]),
+    )
+  }
+
+  if (sectionId === 'case-billing') {
+    return statusFromFields([
+      values.fee_arrangement,
+      values.advance_retainer,
+      values.approval_required,
+      values.matter_status,
+    ])
+  }
+
+  return 'Not started'
+}
+
 function SectionCard({ id, index, title, description, status, icon: Icon, isOpen, onToggle, children }) {
   return (
     <section className={`case-card client-accordion add-case-ref-accordion ${isOpen ? 'is-open' : ''}`} id={id}>
@@ -104,7 +181,7 @@ function SectionCard({ id, index, title, description, status, icon: Icon, isOpen
           <div><h2>{index}. {title}</h2><p>{description}</p></div>
         </span>
         <span className="add-case-section-actions">
-          <small className={status === 'In progress' ? 'is-active' : ''}>{status}</small>
+          <small className={status === 'In progress' ? 'is-active' : status === 'Completed' ? 'is-complete' : ''}>{status}</small>
           <ChevronDown size={18} />
         </span>
       </button>
@@ -122,12 +199,15 @@ function AddCase() {
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [loading, setLoading] = useState(false)
   const [notice, setNotice] = useState('')
-  const [openSections, setOpenSections] = useState(['case-conflict', 'case-info', 'case-documents'])
+  const [openSections, setOpenSections] = useState(['case-conflict'])
   const [teamsList, setTeamsList] = useState([])
   const [teamUsers, setTeamUsers] = useState([])
   const [values, setValues] = useState(initialValues)
 
   const selectedClient = useMemo(() => clients.find((client) => String(client.id) === String(values.client)), [clients, values.client])
+  const sectionStatuses = useMemo(() => Object.fromEntries(
+    sections.map(([sectionId]) => [sectionId, getSectionProgress(sectionId, values)]),
+  ), [values])
 
   const showNotice = (text) => {
     setNotice(text)
@@ -154,17 +234,11 @@ function AddCase() {
   }
 
   const setPartyTeamMember = (role, memberId) => {
-    setValues((current) => ({
-      ...current,
-      party_team: {
-        ...current.party_team,
-        [role]: memberId,
-      },
-    }))
+    setField(role, memberId)
   }
 
   const toggleSection = (section) => {
-    setOpenSections((current) => current.includes(section) ? current.filter((item) => item !== section) : [...current.slice(-1), section])
+    setOpenSections((current) => current.includes(section) ? [] : [section])
   }
 
   const loadLookups = async () => {
@@ -201,6 +275,7 @@ function AddCase() {
         judge_bench_officer: data.judge_bench_officer || '',
         police_station: data.police_station || '',
         opposing_counsel: data.opposing_counsel || '',
+        ...Object.fromEntries(teamRoles.map(([role]) => [role, data[role]?.id || data[role] || ''])),
         documents: data.documents?.length ? data.documents.map((item) => ({ ...item, fId: item.id || Date.now(), file: item.file ? { path: item.file, full_url: item.file } : null })) : [emptyDocument()],
         end_date: normalizeDate(data.end_date),
         start_date: normalizeDate(data.start_date),
@@ -294,6 +369,7 @@ function AddCase() {
     client_email: values.client_email,
     opposing_counsel: values.opposing_counsel,
     opposing_party: values.opposing_party,
+    ...Object.fromEntries(teamRoles.map(([role]) => [role, values[role] || null])),
     priority: values.priority,
     status: values.status,
     client_name: values.client_name,
@@ -360,7 +436,7 @@ function AddCase() {
 
   const resetFlow = () => {
     setValues(initialValues)
-    setOpenSections(['case-conflict', 'case-info', 'case-documents'])
+    setOpenSections(['case-conflict'])
     setFlow('idle')
   }
 
@@ -382,18 +458,18 @@ function AddCase() {
 
       <nav className="add-case-progress" aria-label="Add case progress">
         {sections.map((section, index) => (
-          <button className={openSections.includes(section[0]) ? 'is-active' : ''} key={section[0]} onClick={() => toggleSection(section[0])} type="button">
-            <span>{index + 1}</span>
+          <button className={`${openSections.includes(section[0]) ? 'is-active' : ''} ${sectionStatuses[section[0]] === 'Completed' ? 'is-complete' : ''}`.trim()} key={section[0]} onClick={() => toggleSection(section[0])} type="button">
+            <span>{sectionStatuses[section[0]] === 'Completed' ? <CheckCircle2 size={14} /> : index + 1}</span>
             <strong>{section[1]}</strong>
-            <small>{section[4]}</small>
+            <small>{sectionStatuses[section[0]]}</small>
           </button>
         ))}
       </nav>
 
       <section className="case-create-shell">
         <form aria-label="Add case form" className="case-create-form client-short-form" id="add-case-form" ref={formRef} onSubmit={handleSubmit}>
-          {sections.map(([sectionId, title, description, Icon, status], index) => (
-            <SectionCard description={description} icon={Icon} id={sectionId} index={index + 1} isOpen={openSections.includes(sectionId)} key={sectionId} onToggle={() => toggleSection(sectionId)} status={status} title={title}>
+          {sections.map(([sectionId, title, description, Icon], index) => (
+            <SectionCard description={description} icon={Icon} id={sectionId} index={index + 1} isOpen={openSections.includes(sectionId)} key={sectionId} onToggle={() => toggleSection(sectionId)} status={sectionStatuses[sectionId]} title={title}>
               {sectionId === 'case-conflict' && (
                 <div className="form-grid case-form-grid">
                   <label className="case-client-select"><span>Select Client</span>
@@ -436,7 +512,7 @@ function AddCase() {
                 <div className="form-grid case-parties-grid">
                   <label><span>Opposing Party</span><input onChange={(event) => setField('opposing_party', event.target.value)} placeholder="Name / company / department" value={values.opposing_party || ''} /></label>
                   <label><span>Opposing Counsel</span><input onChange={(event) => setField('opposing_counsel', event.target.value)} placeholder="Advocate name" value={values.opposing_counsel || ''} /></label>
-                  {teamRoles.map(([role, label]) => <label key={role}><span>{label}</span><select onChange={(event) => setPartyTeamMember(role, event.target.value)} value={values.party_team?.[role] || ''}><option value="">Select team member</option>{teamUsers.map((member) => <option key={member.id} value={member.id}>{member.full_name || member.name || `Team ${member.id}`}</option>)}</select></label>)}
+                  {teamRoles.map(([role, label]) => <label key={role}><span>{label}</span><select onChange={(event) => setPartyTeamMember(role, event.target.value)} value={values[role] || ''}><option value="">Select team member</option>{teamUsers.map((member) => <option key={member.id} value={member.id}>{member.full_name || member.name || `Team ${member.id}`}</option>)}</select></label>)}
                 </div>
               )}
 

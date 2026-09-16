@@ -1,4 +1,4 @@
-import { authHeaders, baseUrl } from '../@utils/constants'
+import { authHeaders, baseUrl, isLoggedIn } from '../@utils/constants'
 
 function getErrorMessage(data, fallback) {
   if (!data || typeof data !== 'object') return fallback
@@ -94,6 +94,25 @@ export async function updateClient(clientId, payload) {
     method: 'PATCH',
     body: JSON.stringify(payload),
   })
+}
+
+export async function uploadClientKycDocument(file) {
+  const payload = new FormData()
+  payload.append('folder', 'ClientKycDocument')
+  payload.append('file', file)
+
+  const response = await fetch(`${baseUrl}/account/uploadfile/`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${isLoggedIn()}`,
+    },
+    body: payload,
+  })
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    throw new Error(getErrorMessage(data, 'Unable to upload KYC document.'))
+  }
+  return data
 }
 
 export async function archiveClient(clientId) {

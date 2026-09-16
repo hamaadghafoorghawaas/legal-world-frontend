@@ -4178,7 +4178,7 @@ a.secondary-button {
 
 .client-file-item {
   display: grid;
-  grid-template-columns: minmax(180px, 1fr) minmax(120px, .8fr) 34px;
+  grid-template-columns: minmax(180px, 1fr) minmax(120px, .8fr) auto;
   align-items: center;
   gap: 10px;
   padding: 10px;
@@ -4194,7 +4194,13 @@ a.secondary-button {
   font-size: 12px;
 }
 
-.client-file-item button {
+.client-file-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.client-file-item button,
+.client-file-item a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -4204,6 +4210,12 @@ a.secondary-button {
   border-radius: 8px;
   background: rgba(15, 23, 42, .74);
   color: var(--muted);
+  text-decoration: none;
+}
+
+.client-file-item a:hover {
+  border-color: rgba(124, 58, 237, .72);
+  color: #c4b5fd;
 }
 
 .client-progress {
@@ -4307,6 +4319,16 @@ a.secondary-button {
   box-shadow: 0 0 0 4px rgba(124, 58, 237, .16);
 }
 
+.add-case-progress button.is-complete > span {
+  border-color: #22c55e;
+  background: rgba(34, 197, 94, .16);
+  color: #86efac;
+}
+
+.add-case-progress button.is-complete small {
+  color: #86efac;
+}
+
 .add-case-progress strong {
   color: var(--ink);
   font-size: 13px;
@@ -4389,6 +4411,20 @@ a.secondary-button {
   margin-right: 8px;
   border-radius: 50%;
   background: #8b5cf6;
+}
+
+.add-case-section-actions small.is-complete {
+  color: #86efac;
+}
+
+.add-case-section-actions small.is-complete::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: #22c55e;
 }
 
 .add-case-ref-accordion .client-accordion-body {
@@ -11097,6 +11133,17 @@ small,
   border-color: #7c3aed;
   background: #7c3aed;
   color: #FFFFFF;
+}
+
+:root[data-theme='light'] .add-case-progress button.is-complete > span {
+  border-color: #16a34a;
+  background: #dcfce7;
+  color: #166534;
+}
+
+:root[data-theme='light'] .add-case-progress button.is-complete small,
+:root[data-theme='light'] .add-case-section-actions small.is-complete {
+  color: #15803d;
 }
 
 :root[data-theme='light'] .case-create-side,

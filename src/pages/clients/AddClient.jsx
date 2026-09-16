@@ -5,6 +5,7 @@ import {
   Building2,
   CheckCircle2,
   CircleHelp,
+  Eye,
   FileCheck2,
   FileSignature,
   Loader2,
@@ -19,22 +20,43 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { baseUrlNoApi } from '../../@utils/constants'
 import WatchGuide from '../../components/WatchGuide'
 import {
   createClient,
   fetchClient,
   fetchResponsibleLawyers,
+  uploadClientKycDocument,
   updateClient,
 } from '../../services/clientService'
 
 const sections = [
-  ['identity', 'Identity & KYC', FileCheck2, 'In progress'],
-  ['contact', 'Contact Information', Phone, 'Not started'],
-  ['conflict', 'Conflict Check', ScanSearch, 'Not started'],
-  ['profile', 'Legal Profile', ShieldCheck, 'Not started'],
-  ['billing', 'Billing Setup', FileSignature, 'Not started'],
-  ['portal', 'Portal Access', Mail, 'Not started'],
+  ['identity', 'Identity & KYC', FileCheck2],
+  ['contact', 'Contact Information', Phone],
+  ['conflict', 'Conflict Check', ScanSearch],
+  ['profile', 'Legal Profile', ShieldCheck],
+  ['billing', 'Billing Setup', FileSignature],
+  ['portal', 'Portal Access', Mail],
 ]
+
+const hasValue = (value) => {
+  if (Array.isArray(value)) return value.length > 0
+  if (value === null || value === undefined) return false
+  return String(value).trim().length > 0
+}
+
+const statusFromFields = (fields) => {
+  const filledFields = fields.filter(hasValue).length
+  if (filledFields === fields.length) return 'Completed'
+  if (filledFields > 0) return 'In progress'
+  return 'Not started'
+}
+
+const getDocumentUrl = (documentItem) => {
+  const path = documentItem.full_url || documentItem.file || documentItem.path || documentItem.url || ''
+  if (!path || /^https?:\/\//i.test(path)) return path
+  return `${baseUrlNoApi.replace(/\/$/, '')}/${path.replace(/^\//, '')}`
+}
 
 const initialForm = {
   clientType: 'individual',
@@ -69,7 +91,7 @@ const initialForm = {
   portal_internal_notes: '',
 }
 
-function normalizePayload(values) {
+function normalizePayload(values, kycDocuments = []) {
   return {
     client_type: values.clientType === 'company' ? 'Company' : 'Individual',
     client_category: values.client_category,
@@ -82,6 +104,10 @@ function normalizePayload(values) {
     registration_number: values.registration_number,
     kyc_status: values.kyc_status,
     kyc_notes: values.kyc_notes,
+    kyc_documents: kycDocuments.map((documentItem) => ({
+      name: documentItem.name,
+      file: documentItem.file || documentItem.path || documentItem.full_url || documentItem.url,
+    })),
     phone: values.phone,
     whatsapp: values.whatsapp,
     email: values.email,
@@ -114,7 +140,7 @@ function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, c
           <div><h2>{index}. {title}</h2><p>{status}</p></div>
         </span>
         <span className="add-case-section-actions">
-          <small className={status === 'In progress' ? 'is-active' : ''}>{status}</small>
+          <small className={status === 'Completed' ? 'is-complete' : status === 'In progress' ? 'is-active' : ''}>{status}</small>
           <ArrowRight size={18} />
         </span>
       </button>
@@ -154,18 +180,64 @@ function AddClient() {
   const [flow, setFlow] = useState('idle')
   const [clientType, setClientType] = useState(initialForm.clientType)
   const [openSection, setOpenSection] = useState('identity')
-  const [uploadedFiles, setUploadedFiles] = useState([
-    { name: 'CNIC-front.jpg', size: '420 KB', progress: 100 },
-    { name: 'Authority-letter.pdf', size: '1.2 MB', progress: 70 },
-  ])
+  const [uploadedFiles, setUploadedFiles] = useState([])
+  const [initialUploadedFiles, setInitialUploadedFiles] = useState([])
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [loading, setLoading] = useState(false)
+  const [uploadingKyc, setUploadingKyc] = useState(false)
   const [lawyersLoading, setLawyersLoading] = useState(true)
   const [lawyersError, setLawyersError] = useState('')
   const [lawyers, setLawyers] = useState([])
   const [error, setError] = useState('')
   const [initialValues, setInitialValues] = useState(initialForm)
   const [formData, setFormData] = useState(initialForm)
+
+  const sectionStatuses = useMemo(() => ({
+    information: statusFromFields([
+      clientType,
+      formData.name,
+      formData.display_name,
+      formData.client_category,
+      formData.source,
+    ]),
+    identity: statusFromFields([
+      ...(clientType === 'company'
+        ? [formData.ntn_number, formData.registration_number]
+        : [formData.cnic_number, formData.passport_number]),
+      formData.kyc_status,
+      formData.kyc_notes,
+      uploadedFiles,
+    ]),
+    contact: statusFromFields([
+      formData.phone,
+      formData.whatsapp,
+      formData.email,
+      formData.city,
+      formData.country,
+      formData.address,
+    ]),
+    conflict: statusFromFields([
+      formData.related_parties,
+      formData.related_companies,
+      formData.previous_counsel_or_referral,
+      formData.conflict_status,
+    ]),
+    profile: statusFromFields([
+      formData.practice_area,
+      formData.risk_level,
+      formData.responsible_lawyer,
+    ]),
+    billing: statusFromFields([
+      formData.billing_type,
+      formData.opening_retainer,
+      formData.tax_or_withholding,
+    ]),
+    portal: statusFromFields([
+      formData.portal_invite_status,
+      formData.preferred_update_channel,
+      formData.portal_internal_notes,
+    ]),
+  }), [clientType, formData, uploadedFiles])
 
   const title = isEdit ? (readonly ? 'Client Profile' : 'Edit Client') : 'Add New Client'
 
@@ -234,6 +306,13 @@ function AddClient() {
         setFormData(next)
         setInitialValues(next)
         setClientType(next.clientType)
+        const kycDocuments = (data.kyc_documents || []).map((documentItem) => ({
+          ...documentItem,
+          size: 'Uploaded document',
+          progress: 100,
+        }))
+        setUploadedFiles(kycDocuments)
+        setInitialUploadedFiles(kycDocuments)
         setOpenSection('identity')
       } catch (errorValue) {
         if (!active) return
@@ -269,21 +348,42 @@ function AddClient() {
     })
   }
 
-  const handleFiles = (event) => {
-    const nextFiles = Array.from(event.target.files ?? []).map((file) => ({
-      name: file.name,
-      size: `${Math.max(file.size / 1024, 1).toFixed(0)} KB`,
-      progress: 100,
-    }))
+  const handleFiles = async (event) => {
+    const selectedFiles = Array.from(event.target.files ?? [])
+    if (!selectedFiles.length) return
 
-    setUploadedFiles((current) => [...current, ...nextFiles])
+    setUploadingKyc(true)
+    setError('')
+    try {
+      const nextFiles = await Promise.all(selectedFiles.map(async (file) => {
+        const uploaded = await uploadClientKycDocument(file)
+        return {
+          name: file.name,
+          size: `${Math.max(file.size / 1024, 1).toFixed(0)} KB`,
+          file: uploaded.storage_path || uploaded.path || uploaded.full_url || uploaded.url,
+          path: uploaded.path || uploaded.full_url || uploaded.url,
+          full_url: uploaded.full_url,
+          progress: 100,
+        }
+      }))
+      setUploadedFiles((current) => [...current, ...nextFiles])
+    } catch (errorValue) {
+      setError(errorValue.message || 'Unable to upload KYC document.')
+    } finally {
+      setUploadingKyc(false)
+      event.target.value = ''
+    }
   }
 
   const removeFile = (fileName) => {
     setUploadedFiles((current) => current.filter((file) => file.name !== fileName))
   }
 
-  const hasUnsavedChanges = useMemo(() => Object.keys(formData).some((field) => formData[field] !== initialValues[field]), [formData, initialValues])
+  const hasUnsavedChanges = useMemo(
+    () => Object.keys(formData).some((field) => formData[field] !== initialValues[field])
+      || JSON.stringify(uploadedFiles) !== JSON.stringify(initialUploadedFiles),
+    [formData, initialUploadedFiles, initialValues, uploadedFiles],
+  )
 
   const scrollToFirstError = () => {
     const firstInvalid = formRef.current?.querySelector(':invalid')
@@ -317,7 +417,7 @@ function AddClient() {
     setFlow('saving')
     setError('')
     try {
-      const payload = normalizePayload(formData)
+      const payload = normalizePayload(formData, uploadedFiles)
       if (isEdit && clientId) {
         await updateClient(clientId, payload)
       } else {
@@ -346,6 +446,8 @@ function AddClient() {
   const resetFlow = () => {
     setFormData(initialForm)
     setClientType('individual')
+    setUploadedFiles([])
+    setInitialUploadedFiles([])
     setOpenSection('identity')
     setFlow('idle')
   }
@@ -365,10 +467,18 @@ function AddClient() {
 
       <nav className="add-case-progress add-client-progress" aria-label="Add client progress">
         {[
-          ['client-information', 'Client Type', 'In progress'],
-          ...sections.map(([id, title, , status]) => [`client-${id}`, title, status]),
+          ['client-information', 'Client Type', sectionStatuses.information],
+          ...sections.map(([id, title]) => [`client-${id}`, title, sectionStatuses[id]]),
         ].map(([target, title, status], index) => (
-          <button className={index === 0 || target === `client-${openSection}` ? 'is-active' : ''} key={target} onClick={() => jumpToSection(target)} type="button">
+          <button
+            className={[
+              index === 0 || target === `client-${openSection}` ? 'is-active' : '',
+              status === 'Completed' ? 'is-complete' : '',
+            ].filter(Boolean).join(' ')}
+            key={target}
+            onClick={() => jumpToSection(target)}
+            type="button"
+          >
             <span>{status === 'Completed' ? <CheckCircle2 size={14} /> : index + 1}</span>
             <strong>{title}</strong>
             <small>{status}</small>
@@ -394,11 +504,11 @@ function AddClient() {
             <div className="case-card-title"><span><UserRound size={18} /></span><div><h2>1. Client Type</h2><p>Select client type and basic information.</p></div></div>
             <div className="client-type-grid">
               <label>
-                <input checked={clientType === 'individual'} disabled={readonly} name="clientType" onChange={() => setClientType('individual')} type="radio" />
+                <input checked={clientType === 'individual'} disabled={readonly} name="clientType" onChange={() => { setClientType('individual'); setField('clientType', 'individual') }} type="radio" />
                 <span><UserRound size={18} /><strong>Individual</strong><small>Person, family member, complainant, accused, employee</small></span>
               </label>
               <label>
-                <input checked={clientType === 'company'} disabled={readonly} name="clientType" onChange={() => setClientType('company')} type="radio" />
+                <input checked={clientType === 'company'} disabled={readonly} name="clientType" onChange={() => { setClientType('company'); setField('clientType', 'company') }} type="radio" />
                 <span><Building2 size={18} /><strong>Company / Firm</strong><small>Private company, partnership, NGO, government body</small></span>
               </label>
             </div>
@@ -446,7 +556,7 @@ function AddClient() {
             </div>
           </section>
 
-          {sections.map(([id, title, Icon, status], index) => (
+          {sections.map(([id, title, Icon], index) => (
             <SectionCard
               icon={Icon}
               id={id}
@@ -454,7 +564,7 @@ function AddClient() {
               isOpen={openSection === id}
               key={id}
               onToggle={() => toggleSection(id)}
-              status={status}
+              status={sectionStatuses[id]}
               title={title}
             >
               {id === 'identity' && (
@@ -507,8 +617,8 @@ function AddClient() {
                       <Upload size={22} />
                       <strong>Drag & drop upload</strong>
                       <span>PDF, JPG, PNG, DOCX supported. Multiple files allowed.</span>
-                      <input accept=".pdf,.jpg,.jpeg,.png,.docx" disabled={readonly} multiple onChange={handleFiles} type="file" />
-                      <em>Click to upload</em>
+                      <input accept=".pdf,.jpg,.jpeg,.png,.docx" disabled={readonly || uploadingKyc} multiple onChange={handleFiles} type="file" />
+                      <em>{uploadingKyc ? 'Uploading...' : 'Click to upload'}</em>
                     </label>
                     {clientType === 'company' && (
                       <div className="client-company-upload-hints">
@@ -518,10 +628,13 @@ function AddClient() {
                     )}
                     <div className="client-file-list">
                       {uploadedFiles.map((file) => (
-                        <div className="client-file-item" key={file.name}>
+                        <div className="client-file-item" key={file.id || file.file || file.path || file.name}>
                           <span><strong>{file.name}</strong><small>{file.size}</small></span>
                           <div className="client-progress"><i style={{ width: `${file.progress}%` }} /></div>
-                          {!readonly && <button aria-label={`Remove ${file.name}`} onClick={() => removeFile(file.name)} type="button"><Trash2 size={15} /></button>}
+                          <div className="client-file-actions">
+                            <a aria-label={`View ${file.name}`} href={getDocumentUrl(file)} rel="noreferrer" target="_blank" title="View document"><Eye size={15} /></a>
+                            {!readonly && <button aria-label={`Remove ${file.name}`} onClick={() => removeFile(file.name)} title="Remove document" type="button"><Trash2 size={15} /></button>}
+                          </div>
                         </div>
                       ))}
                     </div>
