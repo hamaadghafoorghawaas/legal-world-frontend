@@ -57,6 +57,44 @@ const stats = [
   ['Outstanding', 'PKR 8.1M', 'Billing follow-up', '7%', 'orange', BadgeDollarSign],
 ]
 
+const DASHBOARD_CACHE_MS = 30000
+let dashboardRequest = null
+let dashboardCache = null
+let dashboardCacheExpiresAt = 0
+
+const safeDashboardFetch = async (getter) => {
+  try {
+    return await getter()
+  } catch {
+    return null
+  }
+}
+
+const fetchDashboardResources = () => {
+  if (dashboardCache && Date.now() < dashboardCacheExpiresAt) {
+    return Promise.resolve(dashboardCache)
+  }
+  if (dashboardRequest) return dashboardRequest
+
+  dashboardRequest = Promise.all([
+    safeDashboardFetch(() => fetchInvoiceSummary()),
+    safeDashboardFetch(() => fetchClients({ page_size: 1 })),
+    safeDashboardFetch(() => fetchBriefcaseSummary()),
+    safeDashboardFetch(() => fetchTaskDashboard()),
+    safeDashboardFetch(() => fetchHearingDashboard()),
+    safeDashboardFetch(() => fetchConflictDashboard()),
+    safeDashboardFetch(() => fetchSupportDashboard()),
+  ]).then((result) => {
+    dashboardCache = result
+    dashboardCacheExpiresAt = Date.now() + DASHBOARD_CACHE_MS
+    return result
+  }).finally(() => {
+    dashboardRequest = null
+  })
+
+  return dashboardRequest
+}
+
 const modules = [
   ['Case Management', 'Cases, hearings, parties', '/cases', BriefcaseBusiness],
   ['Clients', 'Client records and KYC', '/clients', UsersRound],
@@ -170,26 +208,11 @@ function Dashboard() {
 
   useEffect(() => {
     let alive = true
-    const safeFetch = async (getter) => {
-      try {
-        return await getter()
-      } catch {
-        return null
-      }
-    }
 
     const loadDashboardData = async () => {
       setBillingStatus('loading')
 
-      const [invoiceData, clientData, briefcaseData, taskData, hearingData, conflictData, supportData] = await Promise.all([
-        safeFetch(() => fetchInvoiceSummary()),
-        safeFetch(() => fetchClients({ page_size: 1 })),
-        safeFetch(() => fetchBriefcaseSummary()),
-        safeFetch(() => fetchTaskDashboard()),
-        safeFetch(() => fetchHearingDashboard()),
-        safeFetch(() => fetchConflictDashboard()),
-        safeFetch(() => fetchSupportDashboard()),
-      ])
+      const [invoiceData, clientData, briefcaseData, taskData, hearingData, conflictData, supportData] = await fetchDashboardResources()
 
       if (!alive) return
 

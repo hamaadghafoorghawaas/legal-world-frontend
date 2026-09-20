@@ -1,14 +1,18 @@
-import { useEffect } from 'react'
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { ShieldAlert } from 'lucide-react'
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import MainLayout from './layouts/MainLayout'
 import { appRoutes } from './routes/appRoutes'
 import { canAccessRoute } from './data/workspaceAccess'
 import PublicWebsite from './pages/PublicWebsite'
 import NotFound from './pages/NotFound'
 import { initializeAnalytics, subscribeAnalyticsSettings, trackPageView } from './utils/analytics'
+import { SESSION_EXPIRED_EVENT } from './utils/authSession'
 
 function App() {
   const location = useLocation()
+  const navigate = useNavigate()
+  const [sessionExpiredMessage, setSessionExpiredMessage] = useState('')
 
   useEffect(() => {
     initializeAnalytics()
@@ -19,20 +23,47 @@ function App() {
     trackPageView(`${location.pathname}${location.search}`)
   }, [location.pathname, location.search])
 
+  useEffect(() => {
+    const handleSessionExpired = (event) => {
+      const loginPath = window.location.pathname.startsWith('/super-admin')
+        ? '/super-admin/login'
+        : '/login'
+      setSessionExpiredMessage(event.detail?.message || 'Your session has expired. Please sign in again.')
+      navigate(loginPath, { replace: true })
+    }
+    window.addEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired)
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired)
+  }, [navigate])
+
   return (
-    <Routes>
-      <Route element={<MainLayout />}>
-        <Route index element={<PublicWebsite page="home" />} />
-        {appRoutes.map(({ path, element }) => (
-          <Route
-            key={path}
-            path={path}
-            element={canAccessRoute(path) ? element : <Navigate to="/dashboard" replace />}
-          />
-        ))}
-        <Route path="*" element={<NotFound />} />
-      </Route>
-    </Routes>
+    <>
+      <Routes>
+        <Route element={<MainLayout />}>
+          <Route index element={<PublicWebsite page="home" />} />
+          {appRoutes.map(({ path, element }) => (
+            <Route
+              key={path}
+              path={path}
+              element={canAccessRoute(path) ? element : <Navigate to="/dashboard" replace />}
+            />
+          ))}
+          <Route path="*" element={<NotFound />} />
+        </Route>
+      </Routes>
+      {sessionExpiredMessage && (
+        <div className="action-modal-backdrop session-expired-backdrop" role="presentation">
+          <section aria-modal="true" className="action-modal session-expired-modal" role="dialog">
+            <div className="action-modal-heading">
+              <span className="action-modal-icon is-warning"><ShieldAlert size={21} /></span>
+              <div><strong>Session Expired</strong><p>{sessionExpiredMessage}</p></div>
+            </div>
+            <div className="action-modal-actions">
+              <button autoFocus className="primary-button" onClick={() => setSessionExpiredMessage('')} type="button">Sign In Again</button>
+            </div>
+          </section>
+        </div>
+      )}
+    </>
   )
 }
 

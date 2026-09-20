@@ -1,5 +1,13 @@
-import { baseUrl, authHeaders } from '../@utils/constants'
+import { baseUrl, authHeaders, isLoggedIn } from '../@utils/constants'
 import { generateInvoicePdf } from '../pages/billing/invoicePdf'
+
+const BILLING_CACHE_MS = 30000
+const billingRequests = new Map()
+const billingCache = new Map()
+
+function clearBillingCache() {
+  billingCache.clear()
+}
 
 function getErrorMessage(data, fallback) {
   if (!data || typeof data !== 'object') return fallback
@@ -29,6 +37,23 @@ async function request(path, options = {}) {
   }
 
   return data
+}
+
+function cachedRequest(path) {
+  const cacheKey = `${isLoggedIn()}|${path}`
+  const cached = billingCache.get(cacheKey)
+  if (cached && Date.now() < cached.expiresAt) return Promise.resolve(cached.data)
+  if (billingRequests.has(cacheKey)) return billingRequests.get(cacheKey)
+
+  const pending = request(path)
+    .then((data) => {
+      billingCache.set(cacheKey, { data, expiresAt: Date.now() + BILLING_CACHE_MS })
+      return data
+    })
+    .finally(() => billingRequests.delete(cacheKey))
+
+  billingRequests.set(cacheKey, pending)
+  return pending
 }
 
 function toQuery(params = {}) {
@@ -121,53 +146,63 @@ function normalizeList(payload) {
 }
 
 export async function fetchInvoiceSummary() {
-  return request('/billing-invoice/invoices/summary/')
+  return cachedRequest('/billing-invoice/invoices/summary/')
 }
 
 export async function fetchInvoices(params = {}) {
-  return normalizeList(await request(`/billing-invoice/invoices/${toQuery(params)}`))
+  return normalizeList(await cachedRequest(`/billing-invoice/invoices/${toQuery(params)}`))
 }
 
 export async function fetchInvoice(invoiceId) {
-  return request(`/billing-invoice/invoices/${invoiceId}/`)
+  return cachedRequest(`/billing-invoice/invoices/${invoiceId}/`)
 }
 
 export async function createInvoice(values) {
-  return request('/billing-invoice/invoices/', {
+  const result = await request('/billing-invoice/invoices/', {
     method: 'POST',
     body: JSON.stringify(formatPayload(values)),
   })
+  clearBillingCache()
+  return result
 }
 
 export async function updateInvoice(invoiceId, values) {
-  return request(`/billing-invoice/invoices/${invoiceId}/`, {
+  const result = await request(`/billing-invoice/invoices/${invoiceId}/`, {
     method: 'PATCH',
     body: JSON.stringify(formatPayload(values)),
   })
+  clearBillingCache()
+  return result
 }
 
 export async function deleteInvoice(invoiceId) {
-  return request(`/billing-invoice/invoices/${invoiceId}/`, {
+  const result = await request(`/billing-invoice/invoices/${invoiceId}/`, {
     method: 'DELETE',
   })
+  clearBillingCache()
+  return result
 }
 
 export async function fetchInvoicePreview(invoiceId) {
-  return request(`/billing-invoice/invoices/${invoiceId}/preview/`)
+  return cachedRequest(`/billing-invoice/invoices/${invoiceId}/preview/`)
 }
 
 export async function recordInvoicePayment(invoiceId, payload) {
-  return request(`/billing-invoice/invoices/${invoiceId}/payment/`, {
+  const result = await request(`/billing-invoice/invoices/${invoiceId}/payment/`, {
     method: 'POST',
     body: JSON.stringify(payload),
   })
+  clearBillingCache()
+  return result
 }
 
 export async function sendInvoiceReminder(invoiceId, payload) {
-  return request(`/billing-invoice/invoices/${invoiceId}/reminder/`, {
+  const result = await request(`/billing-invoice/invoices/${invoiceId}/reminder/`, {
     method: 'POST',
     body: JSON.stringify(payload),
   })
+  clearBillingCache()
+  return result
 }
 
 export async function downloadInvoice(invoiceId, filename = 'invoice.txt') {

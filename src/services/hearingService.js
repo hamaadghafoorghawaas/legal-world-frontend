@@ -1,4 +1,12 @@
-import { authHeaders, baseUrl } from '../@utils/constants'
+import { authHeaders, baseUrl, isLoggedIn } from '../@utils/constants'
+
+const HEARING_CACHE_MS = 30000
+const hearingRequests = new Map()
+const hearingCache = new Map()
+
+function clearHearingCache() {
+  hearingCache.clear()
+}
 
 function getErrorMessage(data, fallback) {
   if (!data || typeof data !== 'object') return fallback
@@ -26,6 +34,23 @@ async function request(path, options = {}) {
   return data
 }
 
+function cachedRequest(path) {
+  const cacheKey = `${isLoggedIn()}|${path}`
+  const cached = hearingCache.get(cacheKey)
+  if (cached && Date.now() < cached.expiresAt) return Promise.resolve(cached.data)
+  if (hearingRequests.has(cacheKey)) return hearingRequests.get(cacheKey)
+
+  const pending = request(path)
+    .then((data) => {
+      hearingCache.set(cacheKey, { data, expiresAt: Date.now() + HEARING_CACHE_MS })
+      return data
+    })
+    .finally(() => hearingRequests.delete(cacheKey))
+
+  hearingRequests.set(cacheKey, pending)
+  return pending
+}
+
 function toQuery(params = {}) {
   const query = new URLSearchParams()
   Object.entries(params).forEach(([key, value]) => {
@@ -47,87 +72,101 @@ const normalize = (payload) => {
 }
 
 export async function fetchHearingDashboard() {
-  return request('/hearing/dashboard/')
+  return cachedRequest('/hearing/dashboard/')
 }
 
 export async function fetchHearings(params = {}) {
-  return request(`/hearing/hearings/${toQuery(params)}`).then(normalize)
+  return cachedRequest(`/hearing/hearings/${toQuery(params)}`).then(normalize)
 }
 
 export async function fetchHearing(id) {
-  return request(`/hearing/hearings/${id}/`)
+  return cachedRequest(`/hearing/hearings/${id}/`)
 }
 
 export async function fetchHearingCases(params = {}) {
-  return request(`/case-management/cases/${toQuery(params)}`).then(normalize)
+  return cachedRequest(`/case-management/cases/${toQuery(params)}`).then(normalize)
 }
 
 export async function fetchHearingLawyers(params = {}) {
-  return request(`/account/admin/lawyers/${toQuery(params)}`).then(normalize)
+  return cachedRequest(`/account/admin/lawyers/${toQuery(params)}`).then(normalize)
 }
 
 export async function fetchHearingStaff(params = {}) {
-  return request(`/case-management/users/${toQuery(params)}`).then(normalize)
+  return cachedRequest(`/case-management/users/${toQuery(params)}`).then(normalize)
 }
 
 export async function createHearing(payload) {
-  return request('/hearing/hearings/', {
+  const result = await request('/hearing/hearings/', {
     method: 'POST',
     body: JSON.stringify(payload),
   })
+  clearHearingCache()
+  return result
 }
 
 export async function updateHearing(id, payload) {
-  return request(`/hearing/hearings/${id}/`, {
+  const result = await request(`/hearing/hearings/${id}/`, {
     method: 'PATCH',
     body: JSON.stringify(payload),
   })
+  clearHearingCache()
+  return result
 }
 
 export async function deleteHearing(id) {
-  return request(`/hearing/hearings/${id}/`, {
+  const result = await request(`/hearing/hearings/${id}/`, {
     method: 'DELETE',
   })
+  clearHearingCache()
+  return result
 }
 
 export async function fetchHearingDeadlines(params = {}) {
-  return request(`/hearing/deadlines/${toQuery(params)}`).then(normalize)
+  return cachedRequest(`/hearing/deadlines/${toQuery(params)}`).then(normalize)
 }
 
 export async function fetchHearingDeadline(id) {
-  return request(`/hearing/deadlines/${id}/`)
+  return cachedRequest(`/hearing/deadlines/${id}/`)
 }
 
 export async function createHearingDeadline(payload) {
-  return request('/hearing/deadlines/', {
+  const result = await request('/hearing/deadlines/', {
     method: 'POST',
     body: JSON.stringify(payload),
   })
+  clearHearingCache()
+  return result
 }
 
 export async function markDeadlineFiled(id) {
-  return request(`/hearing/deadlines/${id}/filed/`, {
+  const result = await request(`/hearing/deadlines/${id}/filed/`, {
     method: 'POST',
   })
+  clearHearingCache()
+  return result
 }
 
 export async function fetchFilingChecklists(params = {}) {
-  return request(`/hearing/checklists/${toQuery(params)}`).then(normalize)
+  return cachedRequest(`/hearing/checklists/${toQuery(params)}`).then(normalize)
 }
 
 export async function fetchFilingChecklist(id) {
-  return request(`/hearing/checklists/${id}/`)
+  return cachedRequest(`/hearing/checklists/${id}/`)
 }
 
 export async function createFilingChecklist(payload) {
-  return request('/hearing/checklists/', {
+  const result = await request('/hearing/checklists/', {
     method: 'POST',
     body: JSON.stringify(payload),
   })
+  clearHearingCache()
+  return result
 }
 
 export async function markChecklistReady(id) {
-  return request(`/hearing/checklists/${id}/ready/`, {
+  const result = await request(`/hearing/checklists/${id}/ready/`, {
     method: 'POST',
   })
+  clearHearingCache()
+  return result
 }

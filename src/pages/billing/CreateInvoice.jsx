@@ -20,12 +20,22 @@ import { fetchClients } from '../../services/clientService'
 import { createInvoice, fetchInvoice, updateInvoice } from '../../services/billingService'
 
 const sections = [
-  ['invoice-details', 'Invoice Details', FilePlus2, 'In progress'],
-  ['invoice-services', 'Services', ReceiptText, 'Not started'],
-  ['invoice-summary', 'Summary', ReceiptText, 'Not started'],
-  ['invoice-payment', 'Payment Instructions', Send, 'Not started'],
-  ['invoice-preview', 'Preview', ReceiptText, 'Not started'],
+  ['invoice-details', 'Invoice Details', FilePlus2],
+  ['invoice-services', 'Services', ReceiptText],
+  ['invoice-summary', 'Summary', ReceiptText],
+  ['invoice-payment', 'Payment Instructions', Send],
+  ['invoice-preview', 'Preview', ReceiptText],
 ]
+
+const hasValue = (value) => value !== null && value !== undefined && String(value).trim().length > 0
+
+const statusFromFields = (fields) => {
+  if (!fields.length) return 'Not started'
+  const filledFields = fields.filter(hasValue).length
+  if (filledFields === fields.length) return 'Completed'
+  if (filledFields > 0) return 'In progress'
+  return 'Not started'
+}
 
 const initialValues = {
   client: '',
@@ -59,7 +69,7 @@ function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, c
     <section className={`case-card client-accordion add-case-ref-accordion ${isOpen ? 'is-open' : ''}`} id={id}>
       <button aria-expanded={isOpen} className="client-accordion-head" onClick={onToggle} type="button">
         <span className="case-card-title"><span><Icon size={18} /></span><div><h2>{index}. {title}</h2><p>{status}</p></div></span>
-        <span className="add-case-section-actions"><small className={status === 'In progress' ? 'is-active' : ''}>{status}</small><ChevronDown size={18} /></span>
+        <span className="add-case-section-actions"><small className={status === 'Completed' ? 'is-complete' : status === 'In progress' ? 'is-active' : ''}>{status}</small><ChevronDown size={18} /></span>
       </button>
       {isOpen && <div className="client-accordion-body">{children}</div>}
     </section>
@@ -201,6 +211,39 @@ function CreateInvoice() {
     const totalAmount = Math.max(subtotal - discountAmount + taxAmount, 0)
     return { subtotal, discountAmount, taxAmount, totalAmount }
   }, [formData.items, formData.discountAmount, formData.taxRate])
+
+  const sectionStatuses = useMemo(() => {
+    const statuses = {
+      'invoice-details': statusFromFields([
+        formData.client,
+        formData.invoiceDate,
+        formData.dueDate,
+        formData.caseReference,
+        formData.status,
+        formData.feeType,
+        formData.currency,
+        formData.amountPaid,
+      ]),
+      'invoice-services': statusFromFields(
+        formData.items.flatMap((item) => [item.description, item.quantity, item.amount]),
+      ),
+      'invoice-summary': statusFromFields([formData.taxRate, formData.discountAmount]),
+      'invoice-payment': statusFromFields([
+        formData.paymentMethod,
+        formData.accountIban,
+        formData.instructions,
+        formData.notes,
+        formData.terms,
+      ]),
+    }
+    const previewStatuses = Object.values(statuses)
+    statuses['invoice-preview'] = previewStatuses.every((status) => status === 'Completed')
+      ? 'Completed'
+      : previewStatuses.some((status) => status !== 'Not started')
+        ? 'In progress'
+        : 'Not started'
+    return statuses
+  }, [formData])
 
   const hasUnsavedChanges = useMemo(() => JSON.stringify(formData) !== JSON.stringify(initialValuesState), [formData, initialValuesState])
 
@@ -350,13 +393,14 @@ function CreateInvoice() {
       </header>
 
       <nav className="add-case-progress invoice-small-progress" aria-label="Invoice progress">
-        {sections.map(([id, title, , status], index) => (
-          <button className={openSection === id ? 'is-active' : ''} key={id} onClick={() => jumpToSection(id)} type="button">
+        {sections.map(([id, title], index) => {
+          const status = sectionStatuses[id]
+          return <button className={[openSection === id ? 'is-active' : '', status === 'Completed' ? 'is-complete' : ''].filter(Boolean).join(' ')} key={id} onClick={() => jumpToSection(id)} type="button">
             <span>{status === 'Completed' ? <CheckCircle2 size={14} /> : index + 1}</span>
             <strong>{title}</strong>
             <small>{status}</small>
           </button>
-        ))}
+        })}
       </nav>
 
       <section className="case-create-shell">
@@ -373,7 +417,7 @@ function CreateInvoice() {
         ) : null}
 
         <form aria-label="Invoice form" className="case-create-form client-short-form" id="create-invoice-form" ref={formRef} onSubmit={handleSubmit}>
-          <SectionCard icon={FilePlus2} id="invoice-details" index={1} isOpen={openSection === 'invoice-details'} onToggle={() => toggleSection('invoice-details')} status="In progress" title="Invoice Details">
+          <SectionCard icon={FilePlus2} id="invoice-details" index={1} isOpen={openSection === 'invoice-details'} onToggle={() => toggleSection('invoice-details')} status={sectionStatuses['invoice-details']} title="Invoice Details">
             <div className="form-grid case-form-grid">
               <label><span>Client *</span>
                 <select disabled={readonly || loadingInvoice} onChange={(event) => setField('client', event.target.value)} required value={formData.client}>
@@ -405,7 +449,7 @@ function CreateInvoice() {
             </div>
           </SectionCard>
 
-          <SectionCard icon={ReceiptText} id="invoice-services" index={2} isOpen={openSection === 'invoice-services'} onToggle={() => toggleSection('invoice-services')} status="Not started" title="Services">
+          <SectionCard icon={ReceiptText} id="invoice-services" index={2} isOpen={openSection === 'invoice-services'} onToggle={() => toggleSection('invoice-services')} status={sectionStatuses['invoice-services']} title="Services">
             <div className="form-grid case-form-grid">
               {formData.items.map((item) => (
                 <div className="form-grid case-form-grid" key={item.id} style={{ borderBottom: '1px solid rgba(15, 23, 42, 0.08)', paddingBottom: '0.8rem', marginBottom: '0.8rem' }}>
@@ -422,7 +466,7 @@ function CreateInvoice() {
             </div>
           </SectionCard>
 
-          <SectionCard icon={ReceiptText} id="invoice-summary" index={3} isOpen={openSection === 'invoice-summary'} onToggle={() => toggleSection('invoice-summary')} status="Not started" title="Summary">
+          <SectionCard icon={ReceiptText} id="invoice-summary" index={3} isOpen={openSection === 'invoice-summary'} onToggle={() => toggleSection('invoice-summary')} status={sectionStatuses['invoice-summary']} title="Summary">
             <div className="briefcase-simple-review filing-review">
               <div><strong>Subtotal</strong><span>{moneyFormat(totals.subtotal, formData.currency)}</span></div>
               <div><strong>Discount</strong><span>{moneyFormat(totals.discountAmount, formData.currency)}</span></div>
@@ -436,7 +480,7 @@ function CreateInvoice() {
             </div>
           </SectionCard>
 
-          <SectionCard icon={Send} id="invoice-payment" index={4} isOpen={openSection === 'invoice-payment'} onToggle={() => toggleSection('invoice-payment')} status="Not started" title="Payment Instructions">
+          <SectionCard icon={Send} id="invoice-payment" index={4} isOpen={openSection === 'invoice-payment'} onToggle={() => toggleSection('invoice-payment')} status={sectionStatuses['invoice-payment']} title="Payment Instructions">
             <div className="form-grid case-form-grid">
               <label><span>Payment Method</span>
                 <select disabled={readonly || loadingInvoice} onChange={(event) => setField('paymentMethod', event.target.value)} value={formData.paymentMethod}>
@@ -453,7 +497,7 @@ function CreateInvoice() {
             </div>
           </SectionCard>
 
-          <SectionCard icon={ReceiptText} id="invoice-preview" index={5} isOpen={openSection === 'invoice-preview'} onToggle={() => toggleSection('invoice-preview')} status="Not started" title="Preview">
+          <SectionCard icon={ReceiptText} id="invoice-preview" index={5} isOpen={openSection === 'invoice-preview'} onToggle={() => toggleSection('invoice-preview')} status={sectionStatuses['invoice-preview']} title="Preview">
             <div className="briefcase-simple-review filing-review">
               <div><strong>Client</strong><span>{clients.find((client) => String(client.id) === String(formData.client))?.name || '--'}</span></div>
               <div><strong>Case</strong><span>{formData.caseReference || '--'}</span></div>

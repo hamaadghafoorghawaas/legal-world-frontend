@@ -16,18 +16,27 @@ import { fetchClients } from '../../services/clientService'
 import { fetchInvoice, fetchInvoices, recordInvoicePayment } from '../../services/billingService'
 
 const sections = [
-  ['payment-details', 'Payment', WalletCards, 'In progress'],
-  ['payment-review', 'Review', CheckCircle2, 'Not started'],
+  ['payment-details', 'Payment', WalletCards],
+  ['payment-review', 'Review', CheckCircle2],
 ]
+
+const hasValue = (value) => value !== null && value !== undefined && value !== false && String(value).trim().length > 0
+
+const statusFromFields = (fields) => {
+  const filledFields = fields.filter(hasValue).length
+  if (filledFields === fields.length) return 'Completed'
+  if (filledFields > 0) return 'In progress'
+  return 'Not started'
+}
 
 function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, children }) {
   return (
     <section className={`case-card client-accordion add-case-ref-accordion ${isOpen ? 'is-open' : ''}`} id={id}>
       <button aria-expanded={isOpen} className="client-accordion-head" onClick={onToggle} type="button">
         <span className="case-card-title"><span><Icon size={18} /></span><div><h2>{index}. {title}</h2><p>{status}</p></div></span>
-        <span className="add-case-section-actions"><small className={status === 'In progress' ? 'is-active' : ''}>{status}</small><ChevronDown size={18} /></span>
+        <span className="add-case-section-actions"><small className={status === 'Completed' ? 'is-complete' : status === 'In progress' ? 'is-active' : ''}>{status}</small><ChevronDown size={18} /></span>
       </button>
-      {isOpen && <div className="client-accordion-body">{children}</div>}
+      <div className="client-accordion-body" hidden={!isOpen}>{children}</div>
     </section>
   )
 }
@@ -63,6 +72,25 @@ function RecordPayment() {
   })
 
   const selectedInvoice = useMemo(() => invoices.find((invoice) => String(invoice.id) === String(formData.invoiceId)) || null, [invoices, formData.invoiceId])
+
+  const sectionStatuses = useMemo(() => ({
+    'payment-details': statusFromFields([
+      formData.clientId,
+      formData.invoiceId,
+      formData.amountPaid,
+      formData.paymentDate,
+      formData.paymentMethod,
+      formData.referenceNumber,
+    ]),
+    'payment-review': statusFromFields([
+      selectedInvoice?.id,
+      selectedInvoice?.client_name || selectedInvoice?.client,
+      formData.amountPaid,
+      selectedInvoice?.balance_amount,
+      formData.paymentDate,
+      formData.remarks,
+    ]),
+  }), [formData, selectedInvoice])
 
   const loadClients = async () => {
     setLoadingClients(true)
@@ -218,13 +246,14 @@ function RecordPayment() {
       </header>
 
       <nav className="add-case-progress invoice-small-progress" aria-label="Record payment progress">
-        {sections.map(([id, title, , status], index) => (
-          <button className={openSection === id ? 'is-active' : ''} key={id} onClick={() => jumpToSection(id)} type="button">
+        {sections.map(([id, title], index) => {
+          const status = sectionStatuses[id]
+          return <button className={[openSection === id ? 'is-active' : '', status === 'Completed' ? 'is-complete' : ''].filter(Boolean).join(' ')} key={id} onClick={() => jumpToSection(id)} type="button">
             <span>{status === 'Completed' ? <CheckCircle2 size={14} /> : index + 1}</span>
             <strong>{title}</strong>
             <small>{status}</small>
           </button>
-        ))}
+        })}
       </nav>
 
       <section className="case-create-shell">
@@ -237,7 +266,7 @@ function RecordPayment() {
         )}
 
         <form aria-label="Record payment form" className="case-create-form client-short-form" id="record-payment-form" ref={formRef} onSubmit={handleSubmit}>
-          {sections.map(([id, title, Icon, status], index) => (
+          {sections.map(([id, title, Icon], index) => (
             <SectionCard
               icon={Icon}
               id={id}
@@ -245,7 +274,7 @@ function RecordPayment() {
               isOpen={openSection === id}
               key={id}
               onToggle={() => toggleSection(id)}
-              status={status}
+              status={sectionStatuses[id]}
               title={title}
             >
               {id === 'payment-details' && (
@@ -288,7 +317,7 @@ function RecordPayment() {
                     <div><strong>Balance</strong><span>{selectedInvoice ? moneyFormat(selectedInvoice.balance_amount || 0) : 'Pending'}</span></div>
                     <div><strong>Date</strong><span>{formData.paymentDate || 'Not selected'}</span></div>
                   </div>
-                  <label className="case-wide"><span>Receipt Note</span><textarea onChange={(event) => setField('remarks', event.target.value)} placeholder="Optional note for receipt..." value={formData.remarks} /></label>
+                  <label className="case-wide case-final-notes"><span>Receipt Note</span><textarea onChange={(event) => setField('remarks', event.target.value)} placeholder="Optional note for receipt..." value={formData.remarks} /></label>
                 </>
               )}
             </SectionCard>

@@ -1,4 +1,12 @@
-import { baseUrl, getAuthHeaders } from '../@utils/constants'
+import { baseUrl, getAuthHeaders, isLoggedIn } from '../@utils/constants'
+
+const BRIEFCASE_CACHE_MS = 30000
+const briefcaseRequests = new Map()
+const briefcaseCache = new Map()
+
+function clearBriefcaseCache() {
+  briefcaseCache.clear()
+}
 
 function getErrorMessage(data, fallback) {
   if (!data || typeof data !== 'object') return fallback
@@ -24,6 +32,23 @@ async function request(path, options = {}) {
   return data
 }
 
+function cachedRequest(path) {
+  const cacheKey = `${isLoggedIn()}|${path}`
+  const cached = briefcaseCache.get(cacheKey)
+  if (cached && Date.now() < cached.expiresAt) return Promise.resolve(cached.data)
+  if (briefcaseRequests.has(cacheKey)) return briefcaseRequests.get(cacheKey)
+
+  const pending = request(path)
+    .then((data) => {
+      briefcaseCache.set(cacheKey, { data, expiresAt: Date.now() + BRIEFCASE_CACHE_MS })
+      return data
+    })
+    .finally(() => briefcaseRequests.delete(cacheKey))
+
+  briefcaseRequests.set(cacheKey, pending)
+  return pending
+}
+
 function toQuery(params = {}) {
   const query = new URLSearchParams()
   Object.entries(params).forEach(([key, value]) => {
@@ -34,51 +59,61 @@ function toQuery(params = {}) {
 }
 
 export function fetchBriefcaseSummary() {
-  return request('/briefcase/summary/')
+  return cachedRequest('/briefcase/summary/')
 }
 
 export function fetchBriefcaseFolders(params) {
-  return request(`/briefcase/folders/${toQuery(params)}`)
+  return cachedRequest(`/briefcase/folders/${toQuery(params)}`)
 }
 
 export function fetchBriefcaseFolder(folderId) {
-  return request(`/briefcase/folders/${folderId}/`)
+  return cachedRequest(`/briefcase/folders/${folderId}/`)
 }
 
 export function fetchBriefcaseFiles(params) {
-  return request(`/briefcase/files/${toQuery(params)}`)
+  return cachedRequest(`/briefcase/files/${toQuery(params)}`)
 }
 
-export function createBriefcaseFolder(payload) {
-  return request('/briefcase/folders/', {
+export async function createBriefcaseFolder(payload) {
+  const result = await request('/briefcase/folders/', {
     method: 'POST',
     body: JSON.stringify(payload),
   })
+  clearBriefcaseCache()
+  return result
 }
 
-export function renameBriefcaseFolder(folderId, name) {
-  return request(`/briefcase/folders/${folderId}/rename/`, {
+export async function renameBriefcaseFolder(folderId, name) {
+  const result = await request(`/briefcase/folders/${folderId}/rename/`, {
     method: 'PATCH',
     body: JSON.stringify({ name }),
   })
+  clearBriefcaseCache()
+  return result
 }
 
-export function moveBriefcaseFolder(folderId, payload) {
-  return request(`/briefcase/folders/${folderId}/move/`, {
+export async function moveBriefcaseFolder(folderId, payload) {
+  const result = await request(`/briefcase/folders/${folderId}/move/`, {
     method: 'PATCH',
     body: JSON.stringify(payload),
   })
+  clearBriefcaseCache()
+  return result
 }
 
-export function deleteBriefcaseFolder(folderId) {
-  return request(`/briefcase/folders/${folderId}/`, { method: 'DELETE' })
+export async function deleteBriefcaseFolder(folderId) {
+  const result = await request(`/briefcase/folders/${folderId}/`, { method: 'DELETE' })
+  clearBriefcaseCache()
+  return result
 }
 
-export function uploadBriefcaseFiles(payload) {
-  return request('/briefcase/files/', {
+export async function uploadBriefcaseFiles(payload) {
+  const result = await request('/briefcase/files/', {
     method: 'POST',
     body: payload,
   })
+  clearBriefcaseCache()
+  return result
 }
 
 export async function downloadBriefcaseFolder(folderId, filename = 'briefcase-folder.zip') {

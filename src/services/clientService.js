@@ -1,5 +1,13 @@
 import { authHeaders, baseUrl, isLoggedIn } from '../@utils/constants'
 
+const CLIENT_LIST_CACHE_MS = 30000
+const clientListRequests = new Map()
+const clientListCache = new Map()
+
+function clearClientListCache() {
+  clientListCache.clear()
+}
+
 function getErrorMessage(data, fallback) {
   if (!data || typeof data !== 'object') return fallback
   if (data.detail || data.message || data.error) return data.detail || data.message || data.error
@@ -68,8 +76,23 @@ export function normalizeListPayload(payload) {
 }
 
 export async function fetchClients(params = {}) {
-  const data = await request(`/billing-invoice/clients/${toQuery(params)}`)
-  return normalizeListPayload(data)
+  const query = toQuery(params)
+  const cacheKey = `${isLoggedIn()}|${query}`
+  const cached = clientListCache.get(cacheKey)
+
+  if (cached && Date.now() < cached.expiresAt) return cached.data
+  if (clientListRequests.has(cacheKey)) return clientListRequests.get(cacheKey)
+
+  const pending = request(`/billing-invoice/clients/${query}`)
+    .then((data) => {
+      const normalized = normalizeListPayload(data)
+      clientListCache.set(cacheKey, { data: normalized, expiresAt: Date.now() + CLIENT_LIST_CACHE_MS })
+      return normalized
+    })
+    .finally(() => clientListRequests.delete(cacheKey))
+
+  clientListRequests.set(cacheKey, pending)
+  return pending
 }
 
 export async function fetchClient(clientId) {
@@ -83,17 +106,21 @@ export async function fetchResponsibleLawyers() {
 }
 
 export async function createClient(payload) {
-  return request('/billing-invoice/clients/', {
+  const result = await request('/billing-invoice/clients/', {
     method: 'POST',
     body: JSON.stringify(payload),
   })
+  clearClientListCache()
+  return result
 }
 
 export async function updateClient(clientId, payload) {
-  return request(`/billing-invoice/clients/${clientId}/`, {
+  const result = await request(`/billing-invoice/clients/${clientId}/`, {
     method: 'PATCH',
     body: JSON.stringify(payload),
   })
+  clearClientListCache()
+  return result
 }
 
 export async function uploadClientKycDocument(file) {
@@ -116,16 +143,20 @@ export async function uploadClientKycDocument(file) {
 }
 
 export async function archiveClient(clientId) {
-  return request(`/billing-invoice/clients/${clientId}/`, {
+  const result = await request(`/billing-invoice/clients/${clientId}/`, {
     method: 'DELETE',
   })
+  clearClientListCache()
+  return result
 }
 
 export async function updateClientStatus(clientId, status) {
-  return request(`/billing-invoice/clients/${clientId}/status/`, {
+  const result = await request(`/billing-invoice/clients/${clientId}/status/`, {
     method: 'POST',
     body: JSON.stringify({ status }),
   })
+  clearClientListCache()
+  return result
 }
 
 export async function fetchPortalClients(params = {}) {

@@ -1,4 +1,12 @@
-import { authHeaders, baseUrl } from '../@utils/constants'
+import { authHeaders, baseUrl, isLoggedIn } from '../@utils/constants'
+
+const CONFLICT_CACHE_MS = 30000
+const conflictRequests = new Map()
+const conflictCache = new Map()
+
+function clearConflictCache() {
+  conflictCache.clear()
+}
 
 function getErrorMessage(data, fallback) {
   if (!data || typeof data !== 'object') return fallback
@@ -23,6 +31,23 @@ async function request(path, options = {}) {
   return data
 }
 
+function cachedRequest(path) {
+  const cacheKey = `${isLoggedIn()}|${path}`
+  const cached = conflictCache.get(cacheKey)
+  if (cached && Date.now() < cached.expiresAt) return Promise.resolve(cached.data)
+  if (conflictRequests.has(cacheKey)) return conflictRequests.get(cacheKey)
+
+  const pending = request(path)
+    .then((data) => {
+      conflictCache.set(cacheKey, { data, expiresAt: Date.now() + CONFLICT_CACHE_MS })
+      return data
+    })
+    .finally(() => conflictRequests.delete(cacheKey))
+
+  conflictRequests.set(cacheKey, pending)
+  return pending
+}
+
 function toQuery(params = {}) {
   const query = new URLSearchParams()
   Object.entries(params).forEach(([key, value]) => {
@@ -39,33 +64,45 @@ function normalize(payload) {
 }
 
 export async function fetchConflictDashboard() {
-  return request('/conflict-check/dashboard/')
+  return cachedRequest('/conflict-check/dashboard/')
 }
 
 export async function fetchConflictChecks(params = {}) {
-  return request(`/conflict-check/checks/${toQuery(params)}`).then(normalize)
+  return cachedRequest(`/conflict-check/checks/${toQuery(params)}`).then(normalize)
 }
 
 export async function fetchConflictCheck(id) {
-  return request(`/conflict-check/checks/${id}/`)
+  return cachedRequest(`/conflict-check/checks/${id}/`)
 }
 
 export async function createConflictCheck(payload) {
-  return request('/conflict-check/checks/', { method: 'POST', body: JSON.stringify(payload) })
+  const result = await request('/conflict-check/checks/', { method: 'POST', body: JSON.stringify(payload) })
+  clearConflictCache()
+  return result
 }
 
 export async function updateConflictCheck(id, payload) {
-  return request(`/conflict-check/checks/${id}/`, { method: 'PATCH', body: JSON.stringify(payload) })
+  const result = await request(`/conflict-check/checks/${id}/`, { method: 'PATCH', body: JSON.stringify(payload) })
+  clearConflictCache()
+  return result
 }
 
 export async function deleteConflictCheck(id) {
-  return request(`/conflict-check/checks/${id}/`, { method: 'DELETE' })
+  const result = await request(`/conflict-check/checks/${id}/`, { method: 'DELETE' })
+  clearConflictCache()
+  return result
 }
 
 export async function finalizeConflictDecision(id, payload) {
-  return request(`/conflict-check/checks/${id}/decision/`, { method: 'POST', body: JSON.stringify(payload) })
+  const result = await request(`/conflict-check/checks/${id}/decision/`, { method: 'POST', body: JSON.stringify(payload) })
+  clearConflictCache()
+  return result
 }
 
 export async function fetchConflictReviewers() {
-  return request('/case-management/users/?role_key=lawyer').then(normalize)
+  return cachedRequest('/case-management/users/?role_key=lawyer').then(normalize)
+}
+
+export async function fetchConflictLawyers(params = {}) {
+  return cachedRequest(`/account/admin/lawyers/${toQuery(params)}`).then(normalize)
 }

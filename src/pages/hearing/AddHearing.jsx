@@ -25,11 +25,20 @@ import {
 } from '../../services/hearingService'
 
 const sections = [
-  ['hearing-court', 'Court & Case', Gavel, 'In progress'],
-  ['hearing-date', 'Date & Purpose', CalendarDays, 'Not started'],
-  ['hearing-team', 'Team & Reminder', UserRound, 'Not started'],
-  ['hearing-review', 'Review', CheckCircle2, 'Not started'],
+  ['hearing-court', 'Court & Case', Gavel],
+  ['hearing-date', 'Date & Purpose', CalendarDays],
+  ['hearing-team', 'Team & Reminder', UserRound],
+  ['hearing-review', 'Review', CheckCircle2],
 ]
+
+const hasValue = (value) => value !== null && value !== undefined && String(value).trim().length > 0
+
+const statusFromFields = (fields) => {
+  const filledFields = fields.filter(hasValue).length
+  if (filledFields === fields.length) return 'Completed'
+  if (filledFields > 0) return 'In progress'
+  return 'Not started'
+}
 
 const courts = [
   'Supreme Court of Pakistan',
@@ -73,7 +82,7 @@ function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, c
           <div><h2>{index}. {title}</h2><p>{status}</p></div>
         </span>
         <span className="add-case-section-actions">
-          <small className={status === 'In progress' ? 'is-active' : ''}>{status}</small>
+          <small className={status === 'Completed' ? 'is-complete' : status === 'In progress' ? 'is-active' : ''}>{status}</small>
           <ChevronDown size={18} />
         </span>
       </button>
@@ -134,6 +143,39 @@ function AddHearing() {
   const [staffLoading, setStaffLoading] = useState(false)
   const [staffLoaded, setStaffLoaded] = useState(false)
   const [staffError, setStaffError] = useState('')
+
+  const sectionStatuses = useMemo(() => {
+    const statuses = {
+      'hearing-court': statusFromFields([
+        hearingForm.client,
+        hearingForm.caseId,
+        hearingForm.court,
+        hearingForm.city,
+        hearingForm.caseNo,
+        hearingForm.judgeBench,
+      ]),
+      'hearing-date': statusFromFields([
+        hearingForm.hearingDate,
+        hearingForm.hearingTime,
+        hearingForm.purpose,
+        hearingForm.causeListNo,
+        hearingForm.hearingNotes,
+      ]),
+      'hearing-team': statusFromFields([
+        hearingForm.appearingLawyer,
+        hearingForm.supportStaff,
+        hearingForm.reminder,
+        hearingForm.preparationStatus,
+      ]),
+    }
+    const reviewStatuses = Object.values(statuses)
+    statuses['hearing-review'] = reviewStatuses.every((status) => status === 'Completed')
+      ? 'Completed'
+      : reviewStatuses.some((status) => status !== 'Not started')
+        ? 'In progress'
+        : 'Not started'
+    return statuses
+  }, [hearingForm])
 
   const selectedCase = useMemo(
     () => caseOptions.find((item) => String(item.id) === String(hearingForm.caseId)),
@@ -427,18 +469,19 @@ function AddHearing() {
       </header>
 
       <nav className="add-case-progress hearing-form-progress" aria-label="Add hearing progress">
-        {sections.map(([sectionId, title, , status], index) => (
-          <button className={openSection === sectionId ? 'is-active' : ''} key={sectionId} onClick={() => jumpToSection(sectionId)} type="button">
+        {sections.map(([sectionId, title], index) => {
+          const status = sectionStatuses[sectionId]
+          return <button className={[openSection === sectionId ? 'is-active' : '', status === 'Completed' ? 'is-complete' : ''].filter(Boolean).join(' ')} key={sectionId} onClick={() => jumpToSection(sectionId)} type="button">
             <span>{status === 'Completed' ? <CheckCircle2 size={14} /> : index + 1}</span>
             <strong>{title}</strong>
             <small>{status}</small>
           </button>
-        ))}
+        })}
       </nav>
 
       <section className="case-create-shell">
         <form aria-label="Add hearing form" className="case-create-form client-short-form" id="add-hearing-form" ref={formRef} onSubmit={handleSubmit}>
-          {sections.map(([sectionId, title, Icon, status], index) => (
+          {sections.map(([sectionId, title, Icon], index) => (
             <SectionCard
               icon={Icon}
               id={sectionId}
@@ -446,7 +489,7 @@ function AddHearing() {
               isOpen={openSection === sectionId}
               key={sectionId}
               onToggle={() => toggleSection(sectionId)}
-              status={status}
+              status={sectionStatuses[sectionId]}
               title={title}
             >
               {sectionId === 'hearing-court' && (

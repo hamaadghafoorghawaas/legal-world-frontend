@@ -12,7 +12,7 @@ import {
   Save,
   UserRound,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
 import useCaseOptions from '../../hooks/useCaseOptions'
@@ -20,19 +20,28 @@ import useClientOptions from '../../hooks/useClientOptions'
 import { createTask, fetchTask, fetchTaskUsers, updateTask } from '../../services/taskReminderService'
 
 const sections = [
-  ['task-basic', 'Task Details', FileText, 'In progress'],
-  ['task-matter', 'Client & Case', Gavel, 'Not started'],
-  ['task-schedule', 'Date & Reminder', AlarmClock, 'Not started'],
-  ['task-assign', 'Assign', UserRound, 'Not started'],
-  ['task-review', 'Final Review', CheckCircle2, 'Not started'],
+  ['task-basic', 'Task Details', FileText],
+  ['task-matter', 'Client & Case', Gavel],
+  ['task-schedule', 'Date & Reminder', AlarmClock],
+  ['task-assign', 'Assign', UserRound],
+  ['task-review', 'Final Review', CheckCircle2],
 ]
 
 const reviewItems = [
-  ['Task Details', 'Not completed', FileText],
-  ['Matter Link', 'Not selected', Gavel],
-  ['Reminder', 'Not set', AlarmClock],
-  ['Assignee', 'Not assigned', UserRound],
+  ['Task Details', 'task-basic', FileText],
+  ['Matter Link', 'task-matter', Gavel],
+  ['Reminder', 'task-schedule', AlarmClock],
+  ['Assignee', 'task-assign', UserRound],
 ]
+
+const hasValue = (value) => value !== null && value !== undefined && String(value).trim().length > 0
+
+const statusFromFields = (fields) => {
+  const filledFields = fields.filter(hasValue).length
+  if (filledFields === fields.length) return 'Completed'
+  if (filledFields > 0) return 'In progress'
+  return 'Not started'
+}
 
 const initialTaskForm = {
   title: '',
@@ -63,7 +72,7 @@ function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, c
           <div><h2>{index}. {title}</h2><p>{status}</p></div>
         </span>
         <span className="add-case-section-actions">
-          <small className={status === 'In progress' ? 'is-active' : ''}>{status}</small>
+          <small className={status === 'Completed' ? 'is-complete' : status === 'In progress' ? 'is-active' : ''}>{status}</small>
           <ChevronDown size={18} />
         </span>
       </button>
@@ -94,6 +103,22 @@ function AddTask() {
   const [users, setUsers] = useState([])
   const [recordLoading, setRecordLoading] = useState(Boolean(taskId))
 
+  const sectionStatuses = useMemo(() => {
+    const statuses = {
+      'task-basic': statusFromFields([taskForm.title, taskForm.taskType, taskForm.priority, taskForm.notes]),
+      'task-matter': statusFromFields([taskForm.client, taskForm.case, taskForm.courtForum, taskForm.caseNo]),
+      'task-schedule': statusFromFields([taskForm.dueDate, taskForm.dueTime, taskForm.reminder, taskForm.repeat]),
+      'task-assign': statusFromFields([taskForm.assignedLawyer, taskForm.supportStaff, taskForm.status, taskForm.notify]),
+    }
+    const reviewStatuses = Object.values(statuses)
+    statuses['task-review'] = reviewStatuses.every((status) => status === 'Completed')
+      ? 'Completed'
+      : reviewStatuses.some((status) => status !== 'Not started')
+        ? 'In progress'
+        : 'Not started'
+    return statuses
+  }, [taskForm])
+
   useEffect(() => {
     fetchTaskUsers()
       .then(setUsers)
@@ -105,9 +130,9 @@ function AddTask() {
     fetchTask(taskId)
       .then((task) => setTaskForm({
         title: task.title || '', taskType: task.task_type || '', priority: task.priority || 'Medium', notes: task.description || '',
-        client: task.client_id ? String(task.client_id) : '', case: task.case_id ? String(task.case_id) : '', courtForum: '', caseNo: '',
+        client: task.client_id ? String(task.client_id) : '', case: task.case_id ? String(task.case_id) : '', courtForum: task.court_forum || '', caseNo: task.case_number || '',
         dueDate: task.due_date || '', dueTime: task.due_time ? String(task.due_time).slice(0, 5) : '', reminder: task.reminder || '1 day before',
-        repeat: task.repeat || 'No repeat', assignedLawyer: task.assigned ? String(task.assigned) : '', supportStaff: task.support ? String(task.support) : '',
+        repeat: task.repeat || 'No repeat', assignedLawyer: task.assigned?.id || task.assigned_lawyer?.id || task.assigned_id || task.assigned ? String(task.assigned?.id || task.assigned_lawyer?.id || task.assigned_id || task.assigned) : '', supportStaff: task.support?.id || task.support_staff?.id || task.support_id || task.support ? String(task.support?.id || task.support_staff?.id || task.support_id || task.support) : '',
         status: task.status || 'Pending', notify: task.notify || 'Lawyer only', internalNote: task.internal_note || '',
       }))
       .catch((error) => setSavingError(error.message || 'Unable to load task.'))
@@ -116,6 +141,16 @@ function AddTask() {
 
   const updateTaskInput = (event) => {
     const { name, value } = event.target
+    if (name === 'case') {
+      const selectedCase = cases.find((caseItem) => String(caseItem.id) === String(value))
+      setTaskForm((current) => ({
+        ...current,
+        case: value,
+        courtForum: selectedCase?.court || current.courtForum,
+        caseNo: selectedCase?.case_number || selectedCase?.case_no || current.caseNo,
+      }))
+      return
+    }
     setTaskForm((current) => ({ ...current, [name]: value }))
   }
 
@@ -141,6 +176,8 @@ function AddTask() {
     description: taskForm.notes.trim(),
     client_id: toNullableId(taskForm.client),
     case_id: toNullableId(taskForm.case),
+    court_forum: taskForm.courtForum.trim(),
+    case_number: taskForm.caseNo.trim(),
     due_date: taskForm.dueDate.trim(),
     due_time: taskForm.dueTime.trim() || null,
     reminder: taskForm.reminder || '1 day before',
@@ -240,20 +277,21 @@ function AddTask() {
       </header>
 
       <nav className="add-case-progress add-task-progress" aria-label="Add task progress">
-        {sections.map(([id, title, , status], index) => (
-          <button className={openSection === id ? 'is-active' : ''} key={id} onClick={() => jumpToSection(id)} type="button">
+        {sections.map(([id, title], index) => {
+          const status = sectionStatuses[id]
+          return <button className={[openSection === id ? 'is-active' : '', status === 'Completed' ? 'is-complete' : ''].filter(Boolean).join(' ')} key={id} onClick={() => jumpToSection(id)} type="button">
             <span>{status === 'Completed' ? <CheckCircle2 size={14} /> : index + 1}</span>
             <strong>{title}</strong>
             <small>{status}</small>
           </button>
-        ))}
+        })}
       </nav>
 
       <section className="case-create-shell">
         {recordLoading && <p className="cases-table-placeholder">Loading task...</p>}
         <form aria-label="Task form" className="case-create-form client-short-form" id="add-task-form" ref={formRef} onSubmit={handleSubmit}>
           <fieldset disabled={Boolean(isViewMode) || recordLoading} style={{ border: 0, margin: 0, padding: 0 }}>
-          {sections.map(([id, title, Icon, status], index) => (
+          {sections.map(([id, title, Icon], index) => (
             <SectionCard
               icon={Icon}
               id={id}
@@ -261,7 +299,7 @@ function AddTask() {
               isOpen={openSection === id}
               key={id}
               onToggle={() => toggleSection(id)}
-              status={status}
+              status={sectionStatuses[id]}
               title={title}
             >
               {id === 'task-basic' && (
@@ -303,8 +341,8 @@ function AddTask() {
               {id === 'task-review' && (
                 <>
                   <div className="case-final-checks task-final-checks">
-                    {reviewItems.map(([label, statusText, ReviewIcon]) => (
-                      <div key={label}><span><ReviewIcon size={16} /></span><strong>{label}</strong><small>{statusText}</small></div>
+                    {reviewItems.map(([label, sectionId, ReviewIcon]) => (
+                      <div key={label}><span><ReviewIcon size={16} /></span><strong>{label}</strong><small>{sectionStatuses[sectionId]}</small></div>
                     ))}
                   </div>
                   <label className="case-final-notes">

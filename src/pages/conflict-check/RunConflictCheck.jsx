@@ -12,18 +12,27 @@ import {
   UserRound,
   Users,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
-import { createConflictCheck, fetchConflictReviewers, finalizeConflictDecision } from '../../services/conflictCheckService'
+import { createConflictCheck, fetchConflictLawyers, fetchConflictReviewers, finalizeConflictDecision } from '../../services/conflictCheckService'
 
 const sections = [
-  ['conflict-matter', 'Matter Details', FileText, 'In progress'],
-  ['conflict-parties', 'Parties', Users, 'Not started'],
-  ['conflict-identity', 'Identity Details', UserRound, 'Not started'],
-  ['conflict-scope', 'Search Scope', ScanSearch, 'Not started'],
-  ['conflict-result', 'Result & Decision', ShieldAlert, 'Not started'],
+  ['conflict-matter', 'Matter Details', FileText],
+  ['conflict-parties', 'Parties', Users],
+  ['conflict-identity', 'Identity Details', UserRound],
+  ['conflict-scope', 'Search Scope', ScanSearch],
+  ['conflict-result', 'Result & Decision', ShieldAlert],
 ]
+
+const hasValue = (value) => value !== null && value !== undefined && value !== false && String(value).trim().length > 0
+
+const statusFromFields = (fields) => {
+  const filledFields = fields.filter(hasValue).length
+  if (filledFields === fields.length) return 'Completed'
+  if (filledFields > 0) return 'In progress'
+  return 'Not started'
+}
 
 function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, children }) {
   return (
@@ -34,11 +43,11 @@ function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, c
           <div><h2>{index}. {title}</h2><p>{status}</p></div>
         </span>
         <span className="add-case-section-actions">
-          <small className={status === 'In progress' ? 'is-active' : ''}>{status}</small>
+          <small className={status === 'Completed' ? 'is-complete' : status === 'In progress' ? 'is-active' : ''}>{status}</small>
           <ChevronDown size={18} />
         </span>
       </button>
-      {isOpen && <div className="client-accordion-body">{children}</div>}
+      <div className="client-accordion-body" hidden={!isOpen}>{children}</div>
     </section>
   )
 }
@@ -52,9 +61,68 @@ function RunConflictCheck() {
   const [savingError, setSavingError] = useState('')
   const [result, setResult] = useState(null)
   const [reviewers, setReviewers] = useState([])
+  const [lawyers, setLawyers] = useState([])
+  const [lawyersLoading, setLawyersLoading] = useState(true)
+  const [lawyersError, setLawyersError] = useState('')
+  const [formVersion, setFormVersion] = useState(0)
+
+  const sectionStatuses = useMemo(() => {
+    const fieldValue = (name) => {
+      const field = formRef.current?.elements.namedItem(name)
+      if (!field) return ''
+      if (field.type === 'checkbox') return field.checked
+      return field.value
+    }
+
+    return {
+      'conflict-matter': statusFromFields([
+        fieldValue('clientName'),
+        fieldValue('clientType'),
+        fieldValue('matterType'),
+        fieldValue('responsibleLawyer'),
+        fieldValue('summary'),
+      ]),
+      'conflict-parties': statusFromFields([
+        fieldValue('opposingParty'),
+        fieldValue('relatedPersons'),
+        fieldValue('relatedCompaniesList'),
+        fieldValue('referral'),
+      ]),
+      'conflict-identity': statusFromFields([
+        fieldValue('clientCnic'),
+        fieldValue('opposingCnic'),
+        fieldValue('ntn'),
+        fieldValue('registration'),
+        fieldValue('city'),
+        fieldValue('policeStation'),
+      ]),
+      'conflict-scope': statusFromFields([
+        fieldValue('existingClients'),
+        fieldValue('opposingParties'),
+        fieldValue('closedMatters'),
+        fieldValue('relatedCompanies'),
+        fieldValue('restrictedContacts'),
+        fieldValue('portalRecords'),
+      ]),
+      'conflict-result': statusFromFields([
+        result,
+        fieldValue('decision'),
+        fieldValue('reviewer'),
+        fieldValue('notes'),
+      ]),
+    }
+  }, [formVersion, result])
 
   useEffect(() => {
     fetchConflictReviewers().then(setReviewers).catch(() => setReviewers([]))
+    fetchConflictLawyers({ page_size: 200 })
+      .then(setLawyers)
+      .catch((error) => {
+        setLawyers([])
+        setLawyersError(error.message || 'Unable to load lawyers.')
+      })
+      .finally(() => setLawyersLoading(false))
+    setFormVersion((current) => current + 1)
   }, [])
 
   const toggleSection = (section) => setOpenSection((current) => (current === section ? '' : section))
@@ -171,25 +239,26 @@ function RunConflictCheck() {
       </header>
 
       <nav className="add-case-progress conflict-run-progress" aria-label="Run conflict check progress">
-        {sections.map(([id, title, , status], index) => (
-          <button className={openSection === id ? 'is-active' : ''} key={id} onClick={() => jumpToSection(id)} type="button">
+        {sections.map(([id, title], index) => {
+          const status = sectionStatuses[id]
+          return <button className={[openSection === id ? 'is-active' : '', status === 'Completed' ? 'is-complete' : ''].filter(Boolean).join(' ')} key={id} onClick={() => jumpToSection(id)} type="button">
             <span>{status === 'Completed' ? <CheckCircle2 size={14} /> : index + 1}</span>
             <strong>{title}</strong>
             <small>{status}</small>
           </button>
-        ))}
+        })}
       </nav>
 
       <section className="case-create-shell">
-        <form aria-label="Run conflict check form" className="case-create-form client-short-form" id="run-conflict-form" ref={formRef} onSubmit={handleSubmit}>
-          {sections.map(([id, title, Icon, status], index) => (
-            <SectionCard icon={Icon} id={id} index={index + 1} isOpen={openSection === id} key={id} onToggle={() => toggleSection(id)} status={status} title={title}>
+        <form aria-label="Run conflict check form" className="case-create-form client-short-form" id="run-conflict-form" onChange={() => setFormVersion((current) => current + 1)} ref={formRef} onSubmit={handleSubmit}>
+          {sections.map(([id, title, Icon], index) => (
+            <SectionCard icon={Icon} id={id} index={index + 1} isOpen={openSection === id} key={id} onToggle={() => toggleSection(id)} status={sectionStatuses[id]} title={title}>
               {id === 'conflict-matter' && (
                 <div className="form-grid case-form-grid">
                   <label><span>Prospective Client *</span><input name="clientName" placeholder="Client name" required /></label>
                   <label><span>Client Type</span><select defaultValue="Individual" name="clientType"><option>Individual</option><option>Company</option><option>Government body</option><option>Law firm referral</option></select></label>
                   <label><span>Matter Type *</span><select defaultValue="" name="matterType" required><option value="" disabled>Select matter</option><option>Civil</option><option>Criminal</option><option>Family</option><option>Property</option><option>Corporate</option><option>Tax</option><option>Service</option></select></label>
-                  <label><span>Responsible Lawyer</span><select defaultValue=""><option value="">Select lawyer</option>{reviewers.map((lawyer) => <option key={lawyer.id} value={lawyer.id}>{lawyer.name || lawyer.full_name || lawyer.email}</option>)}</select></label>
+                  <label><span>Responsible Lawyer</span><select defaultValue="" disabled={lawyersLoading} name="responsibleLawyer"><option value="">{lawyersLoading ? 'Loading lawyers...' : 'Select lawyer'}</option>{lawyers.map((lawyer) => <option key={lawyer.id} value={lawyer.id}>{lawyer.name || lawyer.full_name || lawyer.email}</option>)}</select>{lawyersError && <small role="alert">{lawyersError}</small>}</label>
                   <label className="case-wide"><span>Short Summary</span><textarea name="summary" placeholder="Brief facts and relief requested..." /></label>
                 </div>
               )}
@@ -272,7 +341,7 @@ function RunConflictCheck() {
             {flow === 'success' && (
               <>
                 <div className="action-modal-heading"><span className="action-modal-icon is-success"><CheckCircle2 size={21} /></span><div><strong>Conflict Check Completed</strong><p>{result ? `${result.risk}: ${result.matches?.length || 0} possible match${result.matches?.length === 1 ? '' : 'es'} found.` : 'The conflict report has been prepared for review.'}</p></div></div>
-                <div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Review Result</button><button className="secondary-button local-action-flow" onClick={() => { formRef.current?.reset(); setResult(null); setOpenSection('conflict-matter'); setFlow('idle') }} type="button">Run Another Check</button><Link className="primary-button local-action-flow" to="/conflict-check">Go to Register</Link></div>
+                <div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Review Result</button><button className="secondary-button local-action-flow" onClick={() => { formRef.current?.reset(); setResult(null); setFormVersion((current) => current + 1); setOpenSection('conflict-matter'); setFlow('idle') }} type="button">Run Another Check</button><Link className="primary-button local-action-flow" to="/conflict-check">Go to Register</Link></div>
               </>
             )}
             {flow === 'leave' && (

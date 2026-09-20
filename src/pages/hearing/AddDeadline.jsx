@@ -11,25 +11,34 @@ import {
   Save,
   UserRound,
 } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
+import useCaseOptions from '../../hooks/useCaseOptions'
 import useClientOptions from '../../hooks/useClientOptions'
-import { createHearingDeadline } from '../../services/hearingService'
+import { createHearingDeadline, fetchHearingLawyers, fetchHearingStaff } from '../../services/hearingService'
 
 const sections = [
-  ['deadline-details', 'Deadline Details', AlarmClock, 'In progress'],
-  ['deadline-case', 'Case Link', FileText, 'Not started'],
-  ['deadline-assign', 'Assign', UserRound, 'Not started'],
-  ['deadline-review', 'Review', CheckCircle2, 'Not started'],
+  ['deadline-details', 'Deadline Details', AlarmClock],
+  ['deadline-case', 'Case Link', FileText],
+  ['deadline-assign', 'Assign', UserRound],
+  ['deadline-review', 'Review', CheckCircle2],
 ]
 
 const reviewItems = [
-  ['Deadline', 'Not added', AlarmClock],
-  ['Case', 'Not linked', FileText],
-  ['Reminder', 'Not set', AlarmClock],
-  ['Task', 'Optional', CheckCircle2],
+  ['Deadline', 'deadline-details', AlarmClock],
+  ['Case', 'deadline-case', FileText],
+  ['Assignment', 'deadline-assign', UserRound],
 ]
+
+const hasValue = (value) => value !== null && value !== undefined && String(value).trim().length > 0
+
+const statusFromFields = (fields) => {
+  const filledFields = fields.filter(hasValue).length
+  if (filledFields === fields.length) return 'Completed'
+  if (filledFields > 0) return 'In progress'
+  return 'Not started'
+}
 
 function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, children }) {
   return (
@@ -40,11 +49,11 @@ function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, c
           <div><h2>{index}. {title}</h2><p>{status}</p></div>
         </span>
         <span className="add-case-section-actions">
-          <small className={status === 'In progress' ? 'is-active' : ''}>{status}</small>
+          <small className={status === 'Completed' ? 'is-complete' : status === 'In progress' ? 'is-active' : ''}>{status}</small>
           <ChevronDown size={18} />
         </span>
       </button>
-      {isOpen && <div className="client-accordion-body">{children}</div>}
+      <div className="client-accordion-body" hidden={!isOpen}>{children}</div>
     </section>
   )
 }
@@ -53,10 +62,99 @@ function AddDeadline() {
   const formRef = useRef(null)
   const navigate = useNavigate()
   const { clients, clientsLoading, clientsError } = useClientOptions()
+  const { cases, casesLoading, casesError } = useCaseOptions()
   const [openSection, setOpenSection] = useState('deadline-details')
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [savingError, setSavingError] = useState('')
+  const [formVersion, setFormVersion] = useState(0)
+  const [selectedClientId, setSelectedClientId] = useState('')
+  const [selectedCaseId, setSelectedCaseId] = useState('')
+  const [courtForum, setCourtForum] = useState('')
+  const [caseNumber, setCaseNumber] = useState('')
+  const [responsibleLawyerId, setResponsibleLawyerId] = useState('')
+  const [supportStaffId, setSupportStaffId] = useState('')
+  const [lawyers, setLawyers] = useState([])
+  const [staff, setStaff] = useState([])
+  const [teamLoading, setTeamLoading] = useState(true)
+  const [teamError, setTeamError] = useState('')
+
+  const availableCases = useMemo(() => cases.filter((caseItem) => (
+    !selectedClientId
+    || String(caseItem.client?.id || caseItem.client || caseItem.client_id || '') === String(selectedClientId)
+  )), [cases, selectedClientId])
+
+  const sectionStatuses = useMemo(() => {
+    const fieldValue = (name) => formRef.current?.elements.namedItem(name)?.value || ''
+    const statuses = {
+      'deadline-details': statusFromFields([
+        fieldValue('deadlineTitle'),
+        fieldValue('deadlineType'),
+        fieldValue('risk'),
+        fieldValue('deadlineDate'),
+        fieldValue('reminder'),
+      ]),
+      'deadline-case': statusFromFields([
+        fieldValue('client'),
+        fieldValue('caseTitle'),
+        fieldValue('court'),
+        fieldValue('caseNo'),
+        fieldValue('basisNotes'),
+      ]),
+      'deadline-assign': statusFromFields([
+        fieldValue('responsibleLawyer'),
+        fieldValue('supportStaff'),
+        fieldValue('createTask'),
+        fieldValue('notify'),
+      ]),
+    }
+    const reviewStatuses = Object.values(statuses)
+    statuses['deadline-review'] = reviewStatuses.every((status) => status === 'Completed')
+      ? 'Completed'
+      : reviewStatuses.some((status) => status !== 'Not started')
+        ? 'In progress'
+        : 'Not started'
+    return statuses
+  }, [formVersion])
+
+  useEffect(() => {
+    setFormVersion((current) => current + 1)
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    Promise.all([
+      fetchHearingLawyers({ page_size: 200 }),
+      fetchHearingStaff({ page_size: 200 }),
+    ])
+      .then(([lawyerRows, staffRows]) => {
+        if (!active) return
+        setLawyers(Array.isArray(lawyerRows) ? lawyerRows : [])
+        setStaff(Array.isArray(staffRows) ? staffRows : [])
+      })
+      .catch((error) => {
+        if (active) setTeamError(error.message || 'Unable to load team members.')
+      })
+      .finally(() => {
+        if (active) setTeamLoading(false)
+      })
+    return () => { active = false }
+  }, [])
+
+  const handleClientChange = (event) => {
+    setSelectedClientId(event.target.value)
+    setSelectedCaseId('')
+    setFormVersion((current) => current + 1)
+  }
+
+  const handleCaseChange = (event) => {
+    const caseId = event.target.value
+    const selectedCase = cases.find((caseItem) => String(caseItem.id) === String(caseId))
+    setSelectedCaseId(caseId)
+    setCourtForum(selectedCase?.court || selectedCase?.court_forum || selectedCase?.forum || '')
+    setCaseNumber(selectedCase?.case_number || selectedCase?.case_no || '')
+    setFormVersion((current) => current + 1)
+  }
 
   const toggleSection = (section) => {
     setOpenSection((current) => (current === section ? '' : section))
@@ -78,15 +176,18 @@ function AddDeadline() {
     const values = new FormData(formRef.current)
 
     return {
-      client: Number(values.get('client')),
+      client_id: selectedClientId ? Number(selectedClientId) : null,
+      case_id: selectedCaseId ? Number(selectedCaseId) : null,
       title: String(values.get('deadlineTitle') || '').trim(),
       deadline_type: String(values.get('deadlineType') || 'Reply filing'),
       risk: String(values.get('risk') || 'Medium'),
       deadline_date: String(values.get('deadlineDate') || '').trim(),
       reminder: String(values.get('reminder') || '7 days before'),
-      court_forum: String(values.get('court') || '').trim(),
-      case_number: String(values.get('caseNo') || '').trim(),
+      court_forum: courtForum.trim(),
+      case_number: caseNumber.trim(),
       basis_notes: String(values.get('basisNotes') || '').trim(),
+      responsible_lawyer: responsibleLawyerId ? Number(responsibleLawyerId) : null,
+      support_staff: supportStaffId ? Number(supportStaffId) : null,
       create_task: values.get('createTask') === 'Yes',
       notify_team: values.get('notify') === 'Team' || values.get('notify') === 'Partner also',
       partner_notify: values.get('notify') === 'Partner also',
@@ -120,6 +221,13 @@ function AddDeadline() {
 
   const resetFlow = () => {
     formRef.current?.reset()
+    setSelectedClientId('')
+    setSelectedCaseId('')
+    setCourtForum('')
+    setCaseNumber('')
+    setResponsibleLawyerId('')
+    setSupportStaffId('')
+    setFormVersion((current) => current + 1)
     setOpenSection('deadline-details')
     setFlow('idle')
   }
@@ -172,18 +280,19 @@ function AddDeadline() {
       </header>
 
       <nav className="add-case-progress hearing-form-progress" aria-label="Add deadline progress">
-        {sections.map(([id, title, , status], index) => (
-          <button className={openSection === id ? 'is-active' : ''} key={id} onClick={() => jumpToSection(id)} type="button">
+        {sections.map(([id, title], index) => {
+          const status = sectionStatuses[id]
+          return <button className={[openSection === id ? 'is-active' : '', status === 'Completed' ? 'is-complete' : ''].filter(Boolean).join(' ')} key={id} onClick={() => jumpToSection(id)} type="button">
             <span>{status === 'Completed' ? <CheckCircle2 size={14} /> : index + 1}</span>
             <strong>{title}</strong>
             <small>{status}</small>
           </button>
-        ))}
+        })}
       </nav>
 
       <section className="case-create-shell">
-        <form aria-label="Add deadline form" className="case-create-form client-short-form" id="add-deadline-form" ref={formRef} onSubmit={handleSubmit}>
-          {sections.map(([id, title, Icon, status], index) => (
+        <form aria-label="Add deadline form" className="case-create-form client-short-form" id="add-deadline-form" onChange={() => setFormVersion((current) => current + 1)} ref={formRef} onSubmit={handleSubmit}>
+          {sections.map(([id, title, Icon], index) => (
             <SectionCard
               icon={Icon}
               id={id}
@@ -191,7 +300,7 @@ function AddDeadline() {
               isOpen={openSection === id}
               key={id}
               onToggle={() => toggleSection(id)}
-              status={status}
+              status={sectionStatuses[id]}
               title={title}
             >
               {id === 'deadline-details' && (
@@ -214,26 +323,24 @@ function AddDeadline() {
 
               {id === 'deadline-case' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Client *</span><select defaultValue="" disabled={clientsLoading} name="client" required>
+                  <label><span>Client *</span><select disabled={clientsLoading} name="client" onChange={handleClientChange} required value={selectedClientId}>
                     <option value="" disabled>{clientsLoading ? 'Loading clients...' : 'Select client'}</option>
                     {clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name || client.display_name || `Client ${client.id}`}</option>)}
                   </select>{clientsError && <small role="alert">{clientsError}</small>}</label>
-                  <label><span>Case *</span><select defaultValue="" name="caseTitle" required>
-                    <option value="" disabled>Select case</option>
-                    <option>Khan v Federation</option>
-                    <option>Apex Textiles Advisory</option>
-                    <option>Estate of Rahman</option>
-                  </select></label>
-                  <label><span>Court / Forum</span><input name="court" placeholder="High Court, Tribunal, District Court..." /></label>
-                  <label><span>Case No.</span><input name="caseNo" placeholder="CP-148/2026" /></label>
+                  <label><span>Case *</span><select disabled={casesLoading || !selectedClientId} name="caseTitle" onChange={handleCaseChange} required value={selectedCaseId}>
+                    <option value="" disabled>{casesLoading ? 'Loading cases...' : selectedClientId ? 'Select case' : 'Select client first'}</option>
+                    {availableCases.map((caseItem) => <option key={caseItem.id} value={String(caseItem.id)}>{caseItem.name || caseItem.case_title || caseItem.case_number || `Case ${caseItem.id}`}</option>)}
+                  </select>{casesError && <small role="alert">{casesError}</small>}</label>
+                  <label><span>Court / Forum</span><input name="court" onChange={(event) => setCourtForum(event.target.value)} placeholder="High Court, Tribunal, District Court..." value={courtForum} /></label>
+                  <label><span>Case No.</span><input name="caseNo" onChange={(event) => setCaseNumber(event.target.value)} placeholder="CP-148/2026" value={caseNumber} /></label>
                   <label className="case-wide"><span>Basis / Notes</span><textarea name="basisNotes" placeholder="How this deadline was calculated or what must be filed..." /></label>
                 </div>
               )}
 
               {id === 'deadline-assign' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Responsible Lawyer *</span><select defaultValue="" name="responsibleLawyer" required><option value="" disabled>Select lawyer</option><option>Adv. Ahmad Khan</option><option>Sara Malik</option><option>Omar Raza</option></select></label>
-                  <label><span>Support Staff</span><select defaultValue=""><option value="" disabled>Select staff</option><option>Clerk</option><option>Paralegal</option><option>Accounts</option></select></label>
+                  <label><span>Responsible Lawyer *</span><select disabled={teamLoading} name="responsibleLawyer" onChange={(event) => setResponsibleLawyerId(event.target.value)} required value={responsibleLawyerId}><option value="" disabled>{teamLoading ? 'Loading lawyers...' : 'Select lawyer'}</option>{lawyers.map((member) => <option key={member.id} value={String(member.id)}>{member.name || member.full_name || member.email || `Lawyer ${member.id}`}</option>)}</select>{teamError && <small role="alert">{teamError}</small>}</label>
+                  <label><span>Support Staff</span><select disabled={teamLoading} name="supportStaff" onChange={(event) => setSupportStaffId(event.target.value)} value={supportStaffId}><option value="">{teamLoading ? 'Loading staff...' : 'Select staff'}</option>{staff.map((member) => <option key={member.id} value={String(member.id)}>{member.name || member.full_name || member.email || `Team member ${member.id}`}</option>)}</select></label>
                   <label><span>Create Task</span><select defaultValue="Yes" name="createTask"><option>Yes</option><option>No</option></select></label>
                   <label><span>Notify</span><select defaultValue="Team" name="notify"><option>Lawyer only</option><option>Team</option><option>Partner also</option></select></label>
                 </div>
@@ -241,8 +348,8 @@ function AddDeadline() {
 
               {id === 'deadline-review' && (
                 <div className="case-final-checks task-final-checks">
-                  {reviewItems.map(([label, statusText, ReviewIcon]) => (
-                    <div key={label}><span><ReviewIcon size={16} /></span><strong>{label}</strong><small>{statusText}</small></div>
+                  {reviewItems.map(([label, sectionId, ReviewIcon]) => (
+                    <div key={label}><span><ReviewIcon size={16} /></span><strong>{label}</strong><small>{sectionStatuses[sectionId]}</small></div>
                   ))}
                 </div>
               )}

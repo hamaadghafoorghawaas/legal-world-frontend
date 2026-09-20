@@ -43,6 +43,38 @@ const formatDate = (value) => {
 
 const getCaseValue = (item, key, fallback = '--') => item?.[key] || fallback
 
+const CASE_LIST_CACHE_MS = 30000
+const caseListRequests = new Map()
+const caseListCache = new Map()
+
+const loadCaseList = (query, force = false) => {
+  const queryString = query.toString()
+  const cacheKey = queryString || 'all'
+  const cached = caseListCache.get(cacheKey)
+
+  if (!force && cached && Date.now() < cached.expiresAt) {
+    return Promise.resolve(cached.data)
+  }
+  if (!force && caseListRequests.has(cacheKey)) {
+    return caseListRequests.get(cacheKey)
+  }
+
+  const request = fetch(`${baseUrl}/case-management/cases/?${queryString}`, {
+    headers: getAuthHeaders(),
+  })
+    .then(async (response) => {
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(data.detail || data.message || 'Unable to load cases.')
+      const normalized = normalizeList(data)
+      caseListCache.set(cacheKey, { data: normalized, expiresAt: Date.now() + CASE_LIST_CACHE_MS })
+      return normalized
+    })
+    .finally(() => caseListRequests.delete(cacheKey))
+
+  caseListRequests.set(cacheKey, request)
+  return request
+}
+
 function Cases() {
   const [caseList, setCaseList] = useState([])
   const [filterValues, setFilterValues] = useState({})
@@ -56,7 +88,7 @@ function Cases() {
     window.setTimeout(() => setNotice(''), 2400)
   }
 
-  const fetchCases = async () => {
+  const fetchCases = async (force = false) => {
     if (!isLoggedIn()) {
       setCaseList([])
       return
@@ -70,12 +102,7 @@ function Cases() {
       if (filterValues.Court) query.set('court', filterValues.Court)
       if (searchValue) query.set('search', searchValue)
 
-      const response = await fetch(`${baseUrl}/case-management/cases/?${query.toString()}`, {
-        headers: getAuthHeaders(),
-      })
-      const data = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(data.detail || data.message || 'Unable to load cases.')
-      setCaseList(normalizeList(data))
+      setCaseList(await loadCaseList(query, force))
     } catch (error) {
       showNotice(error.message)
     } finally {
@@ -129,7 +156,8 @@ function Cases() {
       })
       if (!response.ok) throw new Error('Unable to delete case.')
       showNotice('Case deleted successfully.')
-      fetchCases()
+      caseListCache.clear()
+      fetchCases(true)
     } catch (error) {
       showNotice(error.message)
     } finally {

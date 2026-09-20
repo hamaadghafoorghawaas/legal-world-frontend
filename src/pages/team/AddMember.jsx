@@ -1,15 +1,24 @@
 import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, ChevronDown, CircleHelp, Loader2, Save, ShieldCheck, UserPlus } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
 import { createLawFirmTeamMember, fetchLawFirmRoles, fetchLawFirmTeamMember, fetchLawFirmTeamMembers, updateLawFirmTeamMember } from '../../services/lawFirmService'
 import { normalizeRolePermissions } from './teamPermissionOptions'
 
 const sections = [
-  ['member-details', 'Member Details', UserPlus, 'In progress'],
-  ['member-role', 'Role', ShieldCheck, 'Not started'],
-  ['member-review', 'Review', CheckCircle2, 'Not started'],
+  ['member-details', 'Member Details', UserPlus],
+  ['member-role', 'Role', ShieldCheck],
+  ['member-review', 'Review', CheckCircle2],
 ]
+
+const hasValue = (value) => value !== null && value !== undefined && String(value).trim().length > 0
+
+const statusFromFields = (fields) => {
+  const filledFields = fields.filter(hasValue).length
+  if (filledFields === fields.length) return 'Completed'
+  if (filledFields > 0) return 'In progress'
+  return 'Not started'
+}
 
 const initialMemberForm = {
   name: '',
@@ -37,7 +46,7 @@ function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, c
     <section className={`case-card client-accordion add-case-ref-accordion ${isOpen ? 'is-open' : ''}`} id={id}>
       <button aria-expanded={isOpen} className="client-accordion-head" onClick={onToggle} type="button">
         <span className="case-card-title"><span><Icon size={18} /></span><div><h2>{index}. {title}</h2><p>{status}</p></div></span>
-        <span className="add-case-section-actions"><small className={status === 'In progress' ? 'is-active' : ''}>{status}</small><ChevronDown size={18} /></span>
+        <span className="add-case-section-actions"><small className={status === 'Completed' ? 'is-complete' : status === 'In progress' ? 'is-active' : ''}>{status}</small><ChevronDown size={18} /></span>
       </button>
       {isOpen && <div className="client-accordion-body">{children}</div>}
     </section>
@@ -60,6 +69,34 @@ function AddMember() {
   const [memberForm, setMemberForm] = useState(initialMemberForm)
   const isEditMode = Boolean(memberId)
   const selectedRole = roles.find((role) => String(role.id) === String(memberForm.role_id))
+
+  const sectionStatuses = useMemo(() => {
+    const statuses = {
+      'member-details': statusFromFields([
+        memberForm.name,
+        memberForm.email,
+        memberForm.phone,
+        memberForm.password,
+        memberForm.cnic,
+        memberForm.designation,
+        memberForm.status,
+      ]),
+      'member-role': statusFromFields([
+        memberForm.role_id,
+        'Lawyer',
+        memberForm.department,
+        memberForm.reporting_manager_id,
+        memberForm.office,
+      ]),
+    }
+    const reviewStatuses = Object.values(statuses)
+    statuses['member-review'] = reviewStatuses.every((status) => status === 'Completed')
+      ? 'Completed'
+      : reviewStatuses.some((status) => status !== 'Not started')
+        ? 'In progress'
+        : 'Not started'
+    return statuses
+  }, [memberForm])
 
   const getMemberFormFromRecord = (member) => ({
     ...initialMemberForm,
@@ -200,20 +237,21 @@ function AddMember() {
       </header>
 
       <nav className="add-case-progress team-form-progress" aria-label="Add member progress">
-        {sections.map(([id, title, , status], index) => (
-          <button className={openSection === id ? 'is-active' : ''} key={id} onClick={() => jumpToSection(id)} type="button">
+        {sections.map(([id, title], index) => {
+          const status = sectionStatuses[id]
+          return <button className={[openSection === id ? 'is-active' : '', status === 'Completed' ? 'is-complete' : ''].filter(Boolean).join(' ')} key={id} onClick={() => jumpToSection(id)} type="button">
             <span>{status === 'Completed' ? <CheckCircle2 size={14} /> : index + 1}</span>
             <strong>{title}</strong>
             <small>{status}</small>
           </button>
-        ))}
+        })}
       </nav>
 
       <section className="case-create-shell">
         {loadingLookups && <div className="form-alert">Loading member details...</div>}
         <form aria-label="Add member form" className="case-create-form client-short-form" id="add-member-form" key={editMember?.id || 'new-member'} ref={formRef} onSubmit={handleSubmit}>
-          {sections.map(([id, title, Icon, status], index) => (
-            <SectionCard icon={Icon} id={id} index={index + 1} isOpen={openSection === id} key={id} onToggle={() => toggleSection(id)} status={status} title={title}>
+          {sections.map(([id, title, Icon], index) => (
+            <SectionCard icon={Icon} id={id} index={index + 1} isOpen={openSection === id} key={id} onToggle={() => toggleSection(id)} status={sectionStatuses[id]} title={title}>
               {id === 'member-details' && (
                 <div className="form-grid case-form-grid">
                   <label><span>Full Name *</span><input name="name" onChange={updateMemberInput} placeholder="Adv. Ahmad Khan" required value={memberForm.name} /></label>

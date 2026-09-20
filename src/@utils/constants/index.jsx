@@ -21,16 +21,22 @@ const getStoredJson = (key, fallback = '') => {
 
 const isLoggedIn = () => safeLocalStorage()?.getItem('access_token') || ''
 
-const getAuthHeaders = (contentType = 'application/json') => ({
-  headers: {
-    'Content-Type': contentType,
-    Authorization: `Bearer ${isLoggedIn()}`,
-  },
-})
+const getAuthHeaders = (contentType = 'application/json') => {
+  const headers = {}
+  const token = isLoggedIn()
+  if (contentType) headers['Content-Type'] = contentType
+  if (token) headers.Authorization = `Bearer ${token}`
+
+  Object.defineProperty(headers, 'headers', {
+    enumerable: false,
+    value: headers,
+  })
+  return headers
+}
 
 const userData = getStoredJson('user_data')
-const authHeaders = getAuthHeaders()
-const authHeadersMulti = getAuthHeaders('multipart/form-data')
+const authHeaders = { get headers() { return getAuthHeaders() } }
+const authHeadersMulti = { get headers() { return getAuthHeaders('multipart/form-data') } }
 const authMultiHeaders = authHeadersMulti
 
 export {

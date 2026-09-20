@@ -1,4 +1,12 @@
-import { authHeaders, baseUrl } from '../@utils/constants'
+import { authHeaders, baseUrl, isLoggedIn } from '../@utils/constants'
+
+const LAW_FIRM_CACHE_MS = 30000
+const lawFirmRequests = new Map()
+const lawFirmCache = new Map()
+
+function clearLawFirmCache() {
+  lawFirmCache.clear()
+}
 
 function getErrorMessage(data, fallback) {
   if (!data || typeof data !== 'object') return fallback
@@ -28,6 +36,23 @@ async function request(path, options = {}) {
   return data
 }
 
+function cachedRequest(path) {
+  const cacheKey = `${isLoggedIn()}|${path}`
+  const cached = lawFirmCache.get(cacheKey)
+  if (cached && Date.now() < cached.expiresAt) return Promise.resolve(cached.data)
+  if (lawFirmRequests.has(cacheKey)) return lawFirmRequests.get(cacheKey)
+
+  const pending = request(path)
+    .then((data) => {
+      lawFirmCache.set(cacheKey, { data, expiresAt: Date.now() + LAW_FIRM_CACHE_MS })
+      return data
+    })
+    .finally(() => lawFirmRequests.delete(cacheKey))
+
+  lawFirmRequests.set(cacheKey, pending)
+  return pending
+}
+
 function unwrapResult(data) {
   if (Array.isArray(data)) return data
   if (Array.isArray(data?.results)) return data.results
@@ -35,54 +60,64 @@ function unwrapResult(data) {
 }
 
 export async function fetchLawFirmTeamMembers() {
-  const data = await request('/account/law-firm/team-members/')
+  const data = await cachedRequest('/account/law-firm/team-members/')
   return unwrapResult(data)
 }
 
 export async function fetchLawFirmTeamMember(memberId) {
-  return request(`/account/law-firm/team-members/${memberId}/`)
+  return cachedRequest(`/account/law-firm/team-members/${memberId}/`)
 }
 
 export async function createLawFirmTeamMember(payload) {
-  return request('/account/law-firm/team-members/', {
+  const result = await request('/account/law-firm/team-members/', {
     method: 'POST',
     body: JSON.stringify(payload),
   })
+  clearLawFirmCache()
+  return result
 }
 
 export async function updateLawFirmTeamMember(memberId, payload) {
-  return request(`/account/law-firm/team-members/${memberId}/`, {
+  const result = await request(`/account/law-firm/team-members/${memberId}/`, {
     method: 'PATCH',
     body: JSON.stringify(payload),
   })
+  clearLawFirmCache()
+  return result
 }
 
 export async function deactivateLawFirmTeamMember(memberId) {
-  return request(`/account/law-firm/team-members/${memberId}/`, {
+  const result = await request(`/account/law-firm/team-members/${memberId}/`, {
     method: 'DELETE',
   })
+  clearLawFirmCache()
+  return result
 }
 
 export async function fetchLawFirmRoles() {
-  const data = await request('/account/law-firm/roles/')
+  const data = await cachedRequest('/account/law-firm/roles/')
   return unwrapResult(data)
 }
 
 export async function createLawFirmRole(payload) {
-  return request('/account/law-firm/roles/', {
+  const result = await request('/account/law-firm/roles/', {
     method: 'POST',
     body: JSON.stringify(payload),
   })
+  clearLawFirmCache()
+  return result
 }
 
 export async function updateLawFirmRole(roleId, payload) {
-  return request(`/account/law-firm/roles/${roleId}/`, {
+  const result = await request(`/account/law-firm/roles/${roleId}/`, {
     method: 'PATCH',
     body: JSON.stringify(payload),
   })
+  clearLawFirmCache()
+  return result
 }
 
 export async function fetchLawFirmPermissions() {
-  const data = await request('/account/law-firm/permissions/')
+  const data = await cachedRequest('/account/law-firm/permissions/')
   return unwrapResult(data)
 }

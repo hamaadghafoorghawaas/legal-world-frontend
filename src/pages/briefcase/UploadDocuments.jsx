@@ -10,17 +10,27 @@ import {
   Save,
   UploadCloud,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
+import useCaseOptions from '../../hooks/useCaseOptions'
 import useClientOptions from '../../hooks/useClientOptions'
 import { fetchBriefcaseFolders, uploadBriefcaseFiles } from '../../services/briefcaseService'
 
 const sections = [
-  ['upload-files', 'Select Files', UploadCloud, 'In progress'],
-  ['upload-details', 'File Details', FileText, 'Not started'],
-  ['upload-processing', 'Processing', CheckCircle2, 'Not started'],
+  ['upload-files', 'Select Files', UploadCloud],
+  ['upload-details', 'File Details', FileText],
+  ['upload-processing', 'Processing', CheckCircle2],
 ]
+
+const hasValue = (value) => value !== null && value !== undefined && value !== false && String(value).trim().length > 0
+
+const statusFromFields = (fields) => {
+  const filledFields = fields.filter(hasValue).length
+  if (filledFields === fields.length) return 'Completed'
+  if (filledFields > 0) return 'In progress'
+  return 'Not started'
+}
 
 function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, children }) {
   return (
@@ -31,7 +41,7 @@ function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, c
           <div><h2>{index}. {title}</h2><p>{status}</p></div>
         </span>
         <span className="add-case-section-actions">
-          <small className={status === 'In progress' ? 'is-active' : ''}>{status}</small>
+          <small className={status === 'Completed' ? 'is-complete' : status === 'In progress' ? 'is-active' : ''}>{status}</small>
           <ChevronDown size={18} />
         </span>
       </button>
@@ -46,20 +56,76 @@ function UploadDocuments() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const initialFolderId = searchParams.get('folder') || ''
+  const isFolderUpload = Boolean(initialFolderId)
   const { clients, clientsLoading, clientsError } = useClientOptions()
+  const { cases, casesLoading, casesError } = useCaseOptions()
   const [openSection, setOpenSection] = useState('upload-files')
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [selectedFiles, setSelectedFiles] = useState([])
   const [extractedText, setExtractedText] = useState('')
   const [folders, setFolders] = useState([])
+  const [selectedClientId, setSelectedClientId] = useState('')
+  const [selectedCaseId, setSelectedCaseId] = useState('')
   const [selectedFolderId, setSelectedFolderId] = useState(initialFolderId)
   const [error, setError] = useState('')
+  const [formVersion, setFormVersion] = useState(0)
+
+  const availableCases = useMemo(() => {
+    if (!selectedClientId) return cases
+    return cases.filter((caseItem) => String(caseItem.client?.id || caseItem.client || caseItem.client_id || '') === String(selectedClientId))
+  }, [cases, selectedClientId])
+
+  const selectedCase = cases.find((caseItem) => String(caseItem.id) === String(selectedCaseId))
+
+  const availableFolders = useMemo(() => folders.filter((folder) => {
+    const clientMatches = !selectedClientId || String(folder.client?.id || folder.client || '') === String(selectedClientId)
+    const folderCaseId = folder.case?.id || folder.case || ''
+    const caseMatches = !selectedCaseId
+      || String(folderCaseId) === String(selectedCaseId)
+      || (!folderCaseId && selectedCase && String(folder.case_name || '').toLowerCase() === String(selectedCase.name || '').toLowerCase())
+    return clientMatches && caseMatches
+  }), [folders, selectedCase, selectedCaseId, selectedClientId])
+
+  const sectionStatuses = useMemo(() => {
+    const fieldValue = (name) => {
+      const field = formRef.current?.elements.namedItem(name)
+      if (!field) return ''
+      if (field.type === 'checkbox') return field.checked
+      return field.value
+    }
+
+    return {
+      'upload-files': statusFromFields([selectedFiles.length ? selectedFiles : '', extractedText]),
+      'upload-details': statusFromFields([
+        selectedClientId,
+        selectedCaseId,
+        selectedFolderId,
+        fieldValue('document_type'),
+        fieldValue('tags'),
+      ]),
+      'upload-processing': statusFromFields([
+        fieldValue('run_ocr'),
+        fieldValue('create_ai_summary'),
+        fieldValue('extract_dates_and_parties'),
+        fieldValue('share_with_client_portal'),
+      ]),
+    }
+  }, [extractedText, formVersion, selectedCaseId, selectedClientId, selectedFiles, selectedFolderId])
 
   useEffect(() => {
     fetchBriefcaseFolders()
-      .then((data) => setFolders(Array.isArray(data?.results) ? data.results : Array.isArray(data) ? data : []))
+      .then((data) => {
+        const items = Array.isArray(data?.results) ? data.results : Array.isArray(data) ? data : []
+        setFolders(items)
+        const initialFolder = items.find((folder) => String(folder.id) === String(initialFolderId))
+        if (initialFolder) {
+          setSelectedClientId(String(initialFolder.client?.id || initialFolder.client || ''))
+          setSelectedCaseId(String(initialFolder.case?.id || initialFolder.case || ''))
+        }
+      })
       .catch((err) => setError(err.message || 'Unable to load folders.'))
+    setFormVersion((current) => current + 1)
   }, [])
 
   const toggleSection = (section) => {
@@ -81,6 +147,7 @@ function UploadDocuments() {
   const handleSubmit = (event) => {
     event.preventDefault()
     setError('')
+    setFormVersion((current) => current + 1)
 
     if (!selectedFiles.length) {
       setOpenSection('upload-files')
@@ -102,7 +169,8 @@ function UploadDocuments() {
     selectedFiles.forEach((file) => formData.append('files', file))
     formData.set('folder', selectedFolderId)
     formData.set('ai_text_preview', extractedText)
-    formData.delete('case_name')
+    formData.delete('client')
+    formData.delete('case')
     ;['run_ocr', 'create_ai_summary', 'extract_dates_and_parties', 'share_with_client_portal'].forEach((key) => {
       formData.set(key, formData.has(key) ? 'true' : 'false')
     })
@@ -119,9 +187,13 @@ function UploadDocuments() {
     formRef.current?.reset()
     if (fileInputRef.current) fileInputRef.current.value = ''
     setSelectedFiles([])
+    const initialFolder = folders.find((folder) => String(folder.id) === String(initialFolderId))
+    setSelectedClientId(String(initialFolder?.client?.id || initialFolder?.client || ''))
+    setSelectedCaseId(String(initialFolder?.case?.id || initialFolder?.case || ''))
     setSelectedFolderId(initialFolderId)
     setExtractedText('')
     setError('')
+    setFormVersion((current) => current + 1)
     setOpenSection('upload-files')
     setFlow('idle')
   }
@@ -176,18 +248,19 @@ function UploadDocuments() {
       </header>
 
       <nav className="add-case-progress briefcase-form-progress upload-documents-progress" aria-label="Upload documents progress">
-        {sections.map(([id, title, , status], index) => (
-          <button className={openSection === id ? 'is-active' : ''} key={id} onClick={() => jumpToSection(id)} type="button">
+        {sections.map(([id, title], index) => {
+          const status = sectionStatuses[id]
+          return <button className={[openSection === id ? 'is-active' : '', status === 'Completed' ? 'is-complete' : ''].filter(Boolean).join(' ')} key={id} onClick={() => jumpToSection(id)} type="button">
             <span>{status === 'Completed' ? <CheckCircle2 size={14} /> : index + 1}</span>
             <strong>{title}</strong>
             <small>{status}</small>
           </button>
-        ))}
+        })}
       </nav>
 
       <section className="case-create-shell">
-        <form aria-label="Upload documents form" className="case-create-form client-short-form" id="upload-documents-form" ref={formRef} onSubmit={handleSubmit}>
-          {sections.map(([id, title, Icon, status], index) => (
+        <form aria-label="Upload documents form" className="case-create-form client-short-form" id="upload-documents-form" onChange={() => setFormVersion((current) => current + 1)} ref={formRef} onSubmit={handleSubmit}>
+          {sections.map(([id, title, Icon], index) => (
             <SectionCard
               icon={Icon}
               id={id}
@@ -195,7 +268,7 @@ function UploadDocuments() {
               isOpen={openSection === id}
               key={id}
               onToggle={() => toggleSection(id)}
-              status={status}
+              status={sectionStatuses[id]}
               title={title}
             >
               {id === 'upload-files' && (
@@ -229,9 +302,11 @@ function UploadDocuments() {
 
               {id === 'upload-details' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Client *</span><select defaultValue="" disabled={clientsLoading} name="client" required><option value="" disabled>{clientsLoading ? 'Loading clients...' : 'Select client'}</option>{clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name || client.display_name || `Client ${client.id}`}</option>)}</select>{clientsError && <small role="alert">{clientsError}</small>}</label>
-                  <label><span>Case *</span><select defaultValue="" name="case_name" required><option value="" disabled>Select case</option><option>Khan v Federation</option><option>Corporate Advisory</option><option>Estate of Rahman</option></select></label>
-                  <label><span>Folder *</span><select name="folder" onChange={(event) => setSelectedFolderId(event.target.value)} required value={selectedFolderId}><option value="" disabled>Select folder</option>{folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}</select></label>
+                  <label><span>Client *</span><select disabled={clientsLoading} name="client" onChange={(event) => { setSelectedClientId(event.target.value); setSelectedCaseId(''); if (!isFolderUpload) setSelectedFolderId('') }} required value={selectedClientId}><option value="" disabled>{clientsLoading ? 'Loading clients...' : 'Select client'}</option>{clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name || client.display_name || `Client ${client.id}`}</option>)}</select>{clientsError && <small role="alert">{clientsError}</small>}</label>
+                  <label><span>Case *</span><select disabled={casesLoading || !selectedClientId} name="case" onChange={(event) => { setSelectedCaseId(event.target.value); if (!isFolderUpload) setSelectedFolderId('') }} required value={selectedCaseId}><option value="" disabled>{casesLoading ? 'Loading cases...' : selectedClientId ? 'Select case' : 'Select client first'}</option>{availableCases.map((caseItem) => <option key={caseItem.id} value={String(caseItem.id)}>{caseItem.name || caseItem.case_no || `Case ${caseItem.id}`}</option>)}</select>{casesError && <small role="alert">{casesError}</small>}</label>
+                  {isFolderUpload
+                    ? <input name="folder" readOnly type="hidden" value={initialFolderId} />
+                    : <label><span>Folder *</span><select disabled={!selectedCaseId} name="folder" onChange={(event) => setSelectedFolderId(event.target.value)} required value={selectedFolderId}><option value="" disabled>{selectedCaseId ? 'Select folder' : 'Select case first'}</option>{availableFolders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}</select></label>}
                   <label><span>Document Type</span><select defaultValue="" name="document_type"><option value="" disabled>Select type</option><option>Pleading</option><option>Evidence</option><option>Court Order</option><option>CNIC / KYC</option><option>Contract</option></select></label>
                   <label className="case-wide"><span>Tags</span><input name="tags" placeholder="urgent, affidavit, exhibit A, hearing" /></label>
                 </div>
