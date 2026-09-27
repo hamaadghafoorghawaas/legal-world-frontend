@@ -17,7 +17,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
 import { fetchClients } from '../../services/clientService'
-import { createInvoice, fetchInvoice, updateInvoice } from '../../services/billingService'
+import { createInvoice, fetchInvoice, fetchInvoiceSettings, updateInvoice } from '../../services/billingService'
 
 const sections = [
   ['invoice-details', 'Invoice Details', FilePlus2],
@@ -266,6 +266,23 @@ function CreateInvoice() {
       active = false
     }
   }, [])
+
+  useEffect(() => {
+    let active = true
+    if (isEdit) return
+    fetchInvoiceSettings().then((settings) => {
+      if (!active) return
+      setFormData((current) => ({
+        ...current,
+        currency: settings.currency || current.currency,
+        taxRate: settings.default_tax ?? current.taxRate,
+        dueDate: settings.payment_due_days ? (() => { const date = new Date(); date.setDate(date.getDate() + Number(settings.payment_due_days)); return date.toISOString().slice(0, 10) })() : current.dueDate,
+        accountIban: settings.iban_number || settings.account_number || current.accountIban,
+        instructions: settings.payment_note || current.instructions,
+      }))
+    }).catch(() => {})
+    return () => { active = false }
+  }, [isEdit])
 
   useEffect(() => {
     let active = true

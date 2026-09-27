@@ -3,24 +3,24 @@ import { AlertTriangle, ArrowLeft, BadgeCheck, BellRing, Bot, BriefcaseBusiness,
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import ContentCard from '../components/ContentCard'
 import PageHeader from '../components/PageHeader'
-import { baseUrl, isLoggedIn } from '../@utils/constants'
+import { baseUrl, baseUrlNoApi, isLoggedIn } from '../@utils/constants'
 import { firmOnlyRoutes, getCurrentWorkspace, getSubscriptionDetails, getUsageLimitRows, isFirmWorkspace } from '../data/workspaceAccess'
 
 const profileFields = [
-  ['full_name', 'Full Name', 'Hamaad'],
-  ['designation', 'Designation', 'Lawyer'],
-  ['area_of_expertise', 'Area of Expertise', 'Constitutional, Civil, Corporate'],
-  ['cnic', 'CNIC', '42101-1234567-1'],
-  ['province', 'Province', 'ICT'],
-  ['city', 'City', 'Islamabad'],
-  ['phone', 'Phone', '03000564161'],
+  ['full_name', 'Full Name', ''],
+  ['designation', 'Designation', ''],
+  ['area_of_expertise', 'Area of Expertise', ''],
+  ['cnic', 'CNIC', ''],
+  ['province', 'Province', ''],
+  ['city', 'City', ''],
+  ['phone', 'Phone', ''],
 ]
 
 const bankFields = [
-  ['bank_name', 'Bank Name', 'HBL'],
-  ['account_holder_name', 'Account Holder Name', 'Hamaad Ghafoor Ghawas'],
-  ['iban_number', 'IBAN Number', 'HABBIN 123456897'],
-  ['account_number', 'Account Number', 'HAB01893645'],
+  ['bank_name', 'Bank Name', ''],
+  ['account_holder_name', 'Account Holder Name', ''],
+  ['iban_number', 'IBAN Number', ''],
+  ['account_number', 'Account Number', ''],
 ]
 
 const moduleDefaults = [
@@ -45,6 +45,15 @@ const accountSettingsInitialValues = {
   mfa_enabled: false,
 }
 
+function resolveInvoiceFileUrl(value) {
+  if (!value) return ''
+  try {
+    return new URL(value, baseUrlNoApi).toString()
+  } catch {
+    return String(value)
+  }
+}
+
 function getErrorMessage(data, fallback) {
   if (!data || typeof data !== 'object') return fallback
   if (data.detail || data.message || data.error) return data.detail || data.message || data.error
@@ -58,7 +67,7 @@ async function accountRequest(path, options = {}) {
   const response = await fetch(`${baseUrl}${path}`, {
     ...options,
     headers: {
-      'Content-Type': 'application/json',
+      ...(options.isMultipart ? {} : { 'Content-Type': 'application/json' }),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...options.headers,
     },
@@ -83,7 +92,10 @@ function SettingsPage() {
   const [flowError, setFlowError] = useState('')
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [profileValues, setProfileValues] = useState(profileInitialValues)
+  const [profileHeader, setProfileHeader] = useState({ full_name: '', designation: '' })
   const [accountSettingsValues, setAccountSettingsValues] = useState(accountSettingsInitialValues)
+  const [invoiceValues, setInvoiceValues] = useState(Object.fromEntries([...bankFields.map(([name]) => [name, '']), ['chamber_name', ''], ['chamber_email', ''], ['chamber_phone', ''], ['chamber_address', ''], ['invoice_prefix', ''], ['currency', ''], ['default_tax', ''], ['payment_due_days', ''], ['invoice_access', ''], ['payment_note', ''], ['auto_apply_signature', false]]))
+  const [invoiceFiles, setInvoiceFiles] = useState({ chamber_logo: null, e_signature: null })
   const [passwordValues, setPasswordValues] = useState({ current_password: '', new_password: '', confirm_password: '' })
   const currentWorkspace = getCurrentWorkspace()
   const subscriptionDetails = getSubscriptionDetails(currentWorkspace)
@@ -122,17 +134,32 @@ function SettingsPage() {
     setLeaveTarget(target)
     setFlow('leave')
   }
-  const handleSave = (event) => {
+  const handleSave = (event, scope = 'active') => {
     event?.preventDefault()
     setFlowError('')
-    setFlow('confirm')
+    setFlow(scope === 'all' ? 'confirm-all' : 'confirm')
   }
-  const processAction = async () => {
+  const processAction = async (scope = 'active') => {
     setFlow('saving')
     setFlowError('')
 
     try {
-      if (activeSettingsTab === 'profile') {
+      if (scope === 'all') {
+        const userData = await accountRequest('/account/me/', { method: 'PATCH', body: JSON.stringify(profileValues) })
+        window.localStorage.setItem('user_data', JSON.stringify({ ...JSON.parse(window.localStorage.getItem('user_data') || '{}'), user: userData }))
+        setProfileHeader({ full_name: userData.full_name ?? userData.name ?? '', designation: userData.designation ?? '' })
+        if (passwordValues.new_password.trim()) {
+          await accountRequest('/account/password/change/', { method: 'POST', body: JSON.stringify(passwordValues) })
+          setPasswordValues({ current_password: '', new_password: '', confirm_password: '' })
+        }
+        await accountRequest('/account/settings/', { method: 'PATCH', body: JSON.stringify(accountSettingsValues) })
+        const allInvoiceData = new FormData()
+        Object.entries(invoiceValues).forEach(([name, value]) => { if (!['chamber_logo', 'e_signature'].includes(name)) allInvoiceData.append(name, value ?? '') })
+        Object.entries(invoiceFiles).forEach(([name, file]) => { if (file) allInvoiceData.append(name, file) })
+        const savedInvoiceSettings = await accountRequest('/billing-invoice/invoice-settings/', { method: 'PATCH', body: allInvoiceData, isMultipart: true })
+        setInvoiceValues((current) => ({ ...current, ...savedInvoiceSettings }))
+        setInvoiceFiles({ chamber_logo: null, e_signature: null })
+      } else if (activeSettingsTab === 'profile') {
         const userData = await accountRequest('/account/me/', {
           method: 'PATCH',
           body: JSON.stringify(profileValues),
@@ -141,15 +168,23 @@ function SettingsPage() {
           ...JSON.parse(window.localStorage.getItem('user_data') || '{}'),
           user: userData,
         }))
+        setProfileHeader({ full_name: userData.full_name ?? userData.name ?? '', designation: userData.designation ?? '' })
 
-        if (passwordValues.current_password || passwordValues.new_password || passwordValues.confirm_password) {
+        if (passwordValues.new_password.trim()) {
           await accountRequest('/account/password/change/', {
             method: 'POST',
             body: JSON.stringify(passwordValues),
           })
           setPasswordValues({ current_password: '', new_password: '', confirm_password: '' })
         }
-      } else if (activeSettingsTab === 'system') {
+      } else if (scope === 'all' || activeSettingsTab === 'invoice') {
+        const formData = new FormData()
+        Object.entries(invoiceValues).forEach(([name, value]) => { if (!['chamber_logo', 'e_signature'].includes(name)) formData.append(name, value ?? '') })
+        Object.entries(invoiceFiles).forEach(([name, file]) => { if (file) formData.append(name, file) })
+        const savedInvoiceSettings = await accountRequest('/billing-invoice/invoice-settings/', { method: 'PATCH', body: formData, isMultipart: true })
+        setInvoiceValues((current) => ({ ...current, ...savedInvoiceSettings }))
+        setInvoiceFiles({ chamber_logo: null, e_signature: null })
+      } else if (scope === 'all' || activeSettingsTab === 'system') {
         await accountRequest('/account/settings/', {
           method: 'PATCH',
           body: JSON.stringify(accountSettingsValues),
@@ -189,14 +224,15 @@ function SettingsPage() {
       .then((data) => {
         setProfileValues((current) => ({
           ...current,
-          full_name: data.full_name || data.name || current.full_name,
-          designation: data.designation || current.designation,
-          area_of_expertise: data.area_of_expertise || current.area_of_expertise,
-          cnic: data.cnic || current.cnic,
-          province: data.province || current.province,
-          city: data.city || current.city,
-          phone: data.phone || current.phone,
+          full_name: data.full_name ?? data.name ?? '',
+          designation: data.designation ?? '',
+          area_of_expertise: data.area_of_expertise ?? '',
+          cnic: data.cnic ?? '',
+          province: data.province ?? '',
+          city: data.city ?? '',
+          phone: data.phone ?? '',
         }))
+        setProfileHeader({ full_name: data.full_name ?? data.name ?? '', designation: data.designation ?? '' })
       })
       .catch(() => {})
 
@@ -204,6 +240,10 @@ function SettingsPage() {
       .then((data) => {
         setAccountSettingsValues((current) => ({ ...current, ...data }))
       })
+      .catch(() => {})
+
+    accountRequest('/billing-invoice/invoice-settings/')
+      .then((data) => setInvoiceValues((current) => ({ ...current, ...data })))
       .catch(() => {})
   }, [])
 
@@ -215,14 +255,14 @@ function SettingsPage() {
         eyebrow="Settings"
         title="Settings"
         description="Manage profile, invoices, and shared defaults used across Legal World."
-        action={<button className="primary-button local-action-flow" onClick={handleSave} type="button"><Save size={17} />Save Changes</button>}
+        action={<button className="primary-button local-action-flow" onClick={(event) => handleSave(event, 'all')} type="button"><Save size={17} />Save Changes</button>}
       />
 
       <div className="settings-profile-strip">
         <div className="settings-avatar"><UserRound size={28} /></div>
         <div>
-          <strong>Hamaad</strong>
-          <span>Lawyer</span>
+          <strong>{profileHeader.full_name}</strong>
+          <span>{profileHeader.designation}</span>
         </div>
       </div>
 
@@ -241,7 +281,7 @@ function SettingsPage() {
               {profileFields.map(([name, label, value]) => (
                 <label key={name}>
                   <span>{label}</span>
-                  <input name={name} onChange={updateProfileValue(name)} value={profileValues[name] ?? value} />
+                  <input name={name} onChange={updateProfileValue(name)} value={profileValues[name] ?? ''} />
                 </label>
               ))}
             </div>
@@ -270,16 +310,32 @@ function SettingsPage() {
                   <Upload size={24} />
                   <strong>Upload law firm logo</strong>
                   <span>JPG, PNG. Max size 2MB.</span>
-                  <input name="chamber_logo" type="file" />
+                  <input name="chamber_logo" onChange={(event) => { const file = event.target.files?.[0] ?? null; setInvoiceFiles((current) => ({ ...current, chamber_logo: file })) }} type="file" />
+                  {(invoiceFiles.chamber_logo || invoiceValues.chamber_logo) && (
+                    <div className="settings-uploaded-file-details">
+                      <span className="settings-upload-file">{invoiceFiles.chamber_logo?.name || 'Uploaded logo'}</span>
+                      {invoiceValues.chamber_logo && (
+                        <a className="settings-upload-view" href={resolveInvoiceFileUrl(invoiceValues.chamber_logo)} target="_blank" rel="noreferrer">View uploaded logo</a>
+                      )}
+                    </div>
+                  )}
                 </label>
               <label className="settings-upload signature-upload">
                 <Upload size={24} />
                 <strong>Upload e-signature</strong>
                 <span>PNG recommended. Transparent background.</span>
-                <input name="e_signature" type="file" />
+                <input name="e_signature" onChange={(event) => { const file = event.target.files?.[0] ?? null; setInvoiceFiles((current) => ({ ...current, e_signature: file })) }} type="file" />
+                {(invoiceFiles.e_signature || invoiceValues.e_signature) && (
+                  <div className="settings-uploaded-file-details">
+                    <span className="settings-upload-file">{invoiceFiles.e_signature?.name || 'Uploaded signature'}</span>
+                    {invoiceValues.e_signature && (
+                      <a className="settings-upload-view" href={resolveInvoiceFileUrl(invoiceValues.e_signature)} target="_blank" rel="noreferrer">View uploaded signature</a>
+                    )}
+                  </div>
+                )}
               </label>
               </div>
-              <label className="settings-toggle"><input name="auto_apply_signature" type="checkbox" defaultChecked />Auto-apply signature to invoice</label>
+              <label className="settings-toggle"><input checked={Boolean(invoiceValues.auto_apply_signature)} name="auto_apply_signature" onChange={(event) => setInvoiceValues((current) => ({ ...current, auto_apply_signature: event.target.checked }))} type="checkbox" />Auto-apply signature to invoice</label>
             </ContentCard>
           </div>
 
@@ -289,7 +345,7 @@ function SettingsPage() {
                 {bankFields.map(([name, label, value]) => (
                   <label key={name}>
                     <span>{label}</span>
-                    <input name={name} defaultValue={value} />
+                    <input name={name} onChange={(event) => setInvoiceValues((current) => ({ ...current, [name]: event.target.value }))} value={invoiceValues[name] ?? ""} />
                   </label>
                 ))}
               </div>
@@ -298,21 +354,21 @@ function SettingsPage() {
 
           <ContentCard title="Law Firm Information" description="Firm details shown on invoice header.">
             <div className="settings-form-grid">
-              <label><span>Law Firm Name</span><input name="chamber_name" defaultValue="Qalam Learning" /></label>
-              <label><span>Law Firm Email</span><input name="chamber_email" defaultValue="info@qalamlearning.com" /></label>
-              <label><span>Law Firm Phone</span><input name="chamber_phone" defaultValue="03000564161" /></label>
-              <label className="settings-wide"><span>Law Firm Address</span><textarea name="chamber_address" defaultValue="IK Tower E-11/3 Markaz, Islamabad" /></label>
+              <label><span>Law Firm Name</span><input name="chamber_name" onChange={(event) => setInvoiceValues((current) => ({ ...current, chamber_name: event.target.value }))} value={invoiceValues.chamber_name ?? ""} /></label>
+              <label><span>Law Firm Email</span><input name="chamber_email" onChange={(event) => setInvoiceValues((current) => ({ ...current, chamber_email: event.target.value }))} value={invoiceValues.chamber_email ?? ""} /></label>
+              <label><span>Law Firm Phone</span><input name="chamber_phone" onChange={(event) => setInvoiceValues((current) => ({ ...current, chamber_phone: event.target.value }))} value={invoiceValues.chamber_phone ?? ""} /></label>
+              <label className="settings-wide"><span>Law Firm Address</span><textarea name="chamber_address" onChange={(event) => setInvoiceValues((current) => ({ ...current, chamber_address: event.target.value }))} value={invoiceValues.chamber_address ?? ""} /></label>
             </div>
           </ContentCard>
 
           <ContentCard title="Invoice Defaults" description="Default values for new invoices.">
             <div className="settings-form-grid compact">
-              <label><span>Invoice Prefix</span><input name="invoice_prefix" defaultValue="LW" /></label>
-              <label><span>Currency</span><input name="currency" defaultValue="PKR" /></label>
-              <label><span>Default Tax</span><input name="default_tax" defaultValue="Optional" /></label>
-              <label><span>Payment Due Days</span><input name="payment_due_days" defaultValue="15" /></label>
-              <label><span>Invoice Access</span><input name="invoice_access" defaultValue="Owner only" /></label>
-              <label><span>Payment Note</span><input name="payment_note" defaultValue="Mention invoice number in payment reference." /></label>
+              <label><span>Invoice Prefix</span><input name="invoice_prefix" onChange={(event) => setInvoiceValues((current) => ({ ...current, invoice_prefix: event.target.value }))} value={invoiceValues.invoice_prefix ?? ""} /></label>
+              <label><span>Currency</span><input name="currency" onChange={(event) => setInvoiceValues((current) => ({ ...current, currency: event.target.value }))} value={invoiceValues.currency ?? ""} /></label>
+              <label><span>Default Tax</span><input name="default_tax" onChange={(event) => setInvoiceValues((current) => ({ ...current, default_tax: event.target.value }))} value={invoiceValues.default_tax ?? ""} /></label>
+              <label><span>Payment Due Days</span><input name="payment_due_days" onChange={(event) => setInvoiceValues((current) => ({ ...current, payment_due_days: event.target.value }))} value={invoiceValues.payment_due_days ?? ""} /></label>
+              <label><span>Invoice Access</span><input name="invoice_access" onChange={(event) => setInvoiceValues((current) => ({ ...current, invoice_access: event.target.value }))} value={invoiceValues.invoice_access ?? ""} /></label>
+              <label><span>Payment Note</span><input name="payment_note" onChange={(event) => setInvoiceValues((current) => ({ ...current, payment_note: event.target.value }))} value={invoiceValues.payment_note ?? ""} /></label>
             </div>
           </ContentCard>
 
@@ -331,7 +387,7 @@ function SettingsPage() {
                   <Icon size={18} />
                   <span>{module}</span>
                   <strong>{label}</strong>
-                  <input name={name} onChange={updateAccountSettingValue(name)} value={accountSettingsValues[name] ?? value} />
+                  <input name={name} onChange={updateAccountSettingValue(name)} value={accountSettingsValues[name] ?? ''} />
                 </label>
               ))}
             </div>
@@ -342,7 +398,7 @@ function SettingsPage() {
               {securityDefaults.map(([name, label, value]) => (
                 <label key={name}>
                   <span>{label}</span>
-                  <input name={name} onChange={updateAccountSettingValue(name)} value={accountSettingsValues[name] ?? value} />
+                  <input name={name} onChange={updateAccountSettingValue(name)} value={accountSettingsValues[name] ?? ''} />
                 </label>
               ))}
             </div>
@@ -483,12 +539,12 @@ function SettingsPage() {
       <footer className="client-sticky-footer">
         <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/dashboard')} to="/dashboard"><ArrowLeft size={15} />Back</Link>
         <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/dashboard')} to="/dashboard">Cancel</Link>
-        <button className="primary-button local-action-flow" onClick={handleSave} type="button"><Save size={16} />Save Changes</button>
+        <button className="primary-button local-action-flow" onClick={(event) => handleSave(event, 'all')} type="button"><Save size={16} />Save Changes</button>
       </footer>
 
       {flow !== 'idle' && (
         <div className="action-modal-backdrop" role="presentation"><section className="action-modal" aria-label="Settings action status" aria-modal="true" role="dialog">
-          {flow === 'confirm' && <><div className="action-modal-heading"><span className="action-modal-icon"><CircleHelp size={21} /></span><div><strong>Save Changes?</strong><p>Please confirm the settings information before saving changes.</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button><button className="primary-button local-action-flow" onClick={processAction} type="button">Save Changes</button></div></>}
+          {(flow === 'confirm' || flow === 'confirm-all') && <><div className="action-modal-heading"><span className="action-modal-icon"><CircleHelp size={21} /></span><div><strong>Save Changes?</strong><p>Please confirm the settings information before saving changes.</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button><button className="primary-button local-action-flow" onClick={() => processAction(flow === 'confirm-all' ? 'all' : 'active')} type="button">Save Changes</button></div></>}
           {flow === 'saving' && <div className="action-modal-heading"><span className="action-modal-icon is-loading"><Loader2 size={21} /></span><div><strong>Saving Changes...</strong><p>Please wait while Legal World saves the settings.</p></div><div className="action-loading-bar"><span /></div></div>}
           {flow === 'success' && <><div className="action-modal-heading"><span className="action-modal-icon is-success"><CheckCircle2 size={21} /></span><div><strong>Settings Saved Successfully</strong><p>Your Legal World settings have been updated.</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button><Link className="primary-button local-action-flow" to="/dashboard">Go to Dashboard</Link></div></>}
           {flow === 'error' && <><div className="action-modal-heading"><span className="action-modal-icon is-warning"><AlertTriangle size={21} /></span><div><strong>Settings Not Saved</strong><p>{flowError}</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button><button className="primary-button local-action-flow" onClick={processAction} type="button">Try Again</button></div></>}
