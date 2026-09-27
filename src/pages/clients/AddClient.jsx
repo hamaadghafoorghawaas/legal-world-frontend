@@ -734,7 +734,7 @@ function AddClient() {
                     </select>
                   </ClientInput>
                   <ClientInput label="Opening Retainer" name="opening_retainer" value={formData.opening_retainer}>
-                    <input disabled={readonly} placeholder="PKR amount" value={formData.opening_retainer} onChange={(event) => setField('opening_retainer', event.target.value)} />
+                    <input type='number' disabled={readonly} placeholder="PKR amount" value={formData.opening_retainer} onChange={(event) => setField('opening_retainer', event.target.value)} />
                   </ClientInput>
                   <ClientInput label="Tax / Withholding" name="tax_or_withholding" value={formData.tax_or_withholding}>
                     <select disabled={readonly} onChange={(event) => setField('tax_or_withholding', event.target.value)} value={formData.tax_or_withholding}>

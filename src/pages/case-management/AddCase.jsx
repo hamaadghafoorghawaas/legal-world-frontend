@@ -280,7 +280,7 @@ function AddCase() {
         end_date: normalizeDate(data.end_date),
         start_date: normalizeDate(data.start_date),
         fee_arrangement: data.fee_arrangement || '',
-        advance_retainer: data.advance_retainer || '',
+        advance_retainer: data.advance_retainer ? Number(data.advance_retainer) : 0,
         approval_required: Boolean(data.approval_required),
         matter_status: data.matter_status || 'Open matter',
         status: data.status || 'New',
@@ -376,7 +376,7 @@ function AddCase() {
     client_phone: values.client_phone,
     description: values.description,
     fee_arrangement: values.fee_arrangement || undefined,
-    advance_retainer: values.advance_retainer || undefined,
+    advance_retainer: values?.advance_retainer ? Number(values.advance_retainer) : 0,
     approval_required: values.approval_required,
     matter_status: values.matter_status || undefined,
     documents: values.documents
@@ -548,7 +548,7 @@ function AddCase() {
               {sectionId === 'case-billing' && (
                 <div className="form-grid case-form-grid">
                   <label><span>Fee Arrangement</span><select onChange={(event) => setField('fee_arrangement', event.target.value)} value={values.fee_arrangement || ''}><option value="">Select fee type</option><option>Fixed fee</option><option>Hourly</option><option>Retainer</option><option>Stage-based</option><option>Pro bono</option></select></label>
-                  <label><span>Advance / Retainer</span><input onChange={(event) => setField('advance_retainer', event.target.value)} placeholder="PKR amount" value={values.advance_retainer || ''} /></label>
+                  <label><span>Advance / Retainer</span><input type="number" onChange={(event) => setField('advance_retainer', event.target.value)} placeholder="PKR amount" value={values.advance_retainer || ''} /></label>
                   <label><span>Approval Required?</span><select onChange={(event) => setField('approval_required', event.target.value === 'Yes')} value={values.approval_required ? 'Yes' : 'No'}><option>Yes</option><option>No</option></select></label>
                   <label><span>Matter Status</span><select onChange={(event) => setField('matter_status', event.target.value)} value={values.matter_status || ''}><option>Draft</option><option>Ready for approval</option><option>Open matter</option></select></label>
                 </div>
