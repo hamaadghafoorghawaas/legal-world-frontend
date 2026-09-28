@@ -117,6 +117,15 @@ export async function updateLawFirmRole(roleId, payload) {
   return result
 }
 
+export async function fetchAssignWorkOptions(type) {
+  const paths = { Task: '/task-reminder/tasks/', Hearing: '/hearing/hearings/', Case: '/case-management/cases/' }
+  return unwrapResult(await cachedRequest(paths[type]))
+}
+
+export async function assignWork(payload) {
+  return request('/account/law-firm/assign-work/', { method: 'POST', body: JSON.stringify(payload) })
+}
+
 export async function fetchLawFirmPermissions() {
   const data = await cachedRequest('/account/law-firm/permissions/')
   return unwrapResult(data)

@@ -347,59 +347,6 @@ const planAliasMap = {
   super_admin: ACCOUNT_TYPES.superAdmin,
 }
 
-const demoUsageByPlan = {
-  [ACCOUNT_TYPES.individualBasic]: {
-    storageGb: 1.8,
-    aiTokens: 42000,
-    seats: 1,
-    activeCases: 18,
-    clients: 31,
-    documents: 214,
-    hearings: 4,
-    tasks: 12,
-  },
-  [ACCOUNT_TYPES.individualPro]: {
-    storageGb: 7.4,
-    aiTokens: 184000,
-    seats: 1,
-    activeCases: 62,
-    clients: 94,
-    documents: 728,
-    hearings: 7,
-    tasks: 21,
-  },
-  [ACCOUNT_TYPES.lawFirmBasic]: {
-    storageGb: 28.6,
-    aiTokens: 184000,
-    seats: 4,
-    activeCases: 148,
-    clients: 276,
-    documents: 1284,
-    hearings: 11,
-    tasks: 37,
-  },
-  [ACCOUNT_TYPES.lawFirmPro]: {
-    storageGb: 126.4,
-    aiTokens: 1420000,
-    seats: 12,
-    activeCases: 438,
-    clients: 812,
-    documents: 6840,
-    hearings: 27,
-    tasks: 96,
-  },
-  [ACCOUNT_TYPES.enterprise]: {
-    storageGb: 820,
-    aiTokens: 3400000,
-    seats: 42,
-    activeCases: 1250,
-    clients: 2400,
-    documents: 21400,
-    hearings: 84,
-    tasks: 310,
-  },
-}
-
 const roleLabels = {
   [ROLES.owner]: 'Owner',
   [ROLES.admin]: 'Administrator',
@@ -714,55 +661,18 @@ export function getSubscriptionDetails(workspace = getCurrentWorkspace()) {
   }
 }
 
-export function getWorkspaceUsage(workspace = getCurrentWorkspace()) {
-  return demoUsageByPlan[workspace.subscriptionType] ?? demoUsageByPlan[ACCOUNT_TYPES.lawFirmBasic]
+export function getWorkspaceUsage() {
+  // Usage must come from a live backend usage endpoint. Do not display demo values.
+  return null
 }
 
-export function getUsageLimitRows(workspace = getCurrentWorkspace()) {
-  const plan = getPlanConfig(workspace)
-  const usage = getWorkspaceUsage(workspace)
-  const storagePercent = typeof plan.storageGb === 'number' ? Math.min(Math.round((usage.storageGb / plan.storageGb) * 100), 100) : 'Custom'
-  const tokenPercent = typeof plan.aiTokens === 'number' ? Math.min(Math.round((usage.aiTokens / plan.aiTokens) * 100), 100) : 'Custom'
-  const seatPercent = typeof plan.seats === 'number' ? Math.min(Math.round((usage.seats / plan.seats) * 100), 100) : 'Custom'
-  const casePercent = typeof plan.activeCases === 'number' ? Math.min(Math.round((usage.activeCases / plan.activeCases) * 100), 100) : 'OK'
-
+export function getUsageLimitRows() {
+  // Preserve the dashboard card layout without displaying fabricated usage values.
   return [
-    {
-      key: 'storage',
-      label: 'Storage',
-      used: `${formatStorage(usage.storageGb)} used`,
-      limit: typeof plan.storageGb === 'number' ? `${formatStorage(plan.storageGb)} limit` : 'Custom Storage',
-      percent: typeof storagePercent === 'number' ? `${storagePercent}%` : storagePercent,
-      usedValue: usage.storageGb,
-      limitValue: plan.storageGb,
-    },
-    {
-      key: 'aiTokens',
-      label: 'AI Tokens',
-      used: `${formatTokens(usage.aiTokens)} used`,
-      limit: typeof plan.aiTokens === 'number' ? `${formatTokens(plan.aiTokens)} monthly limit` : 'Custom AI Tokens',
-      percent: typeof tokenPercent === 'number' ? `${tokenPercent}%` : tokenPercent,
-      usedValue: usage.aiTokens,
-      limitValue: plan.aiTokens,
-    },
-    {
-      key: 'users',
-      label: 'Users',
-      used: `${formatNumber(usage.seats)} active users`,
-      limit: typeof plan.seats === 'number' ? `${formatNumber(plan.seats)} seat limit` : 'Custom Users',
-      percent: typeof seatPercent === 'number' ? `${seatPercent}%` : seatPercent,
-      usedValue: usage.seats,
-      limitValue: plan.seats,
-    },
-    {
-      key: 'cases',
-      label: 'Cases',
-      used: `${formatNumber(usage.activeCases)} matters`,
-      limit: typeof plan.activeCases === 'number' ? `${formatNumber(plan.activeCases)} active case limit` : 'Unlimited',
-      percent: typeof casePercent === 'number' ? `${casePercent}%` : casePercent,
-      usedValue: usage.activeCases,
-      limitValue: plan.activeCases,
-    },
+    { key: 'storage', label: 'Storage', used: '', limit: '', percent: '', usedValue: null, limitValue: null },
+    { key: 'aiTokens', label: 'AI Tokens', used: '', limit: '', percent: '', usedValue: null, limitValue: null },
+    { key: 'users', label: 'Users', used: '', limit: '', percent: '', usedValue: null, limitValue: null },
+    { key: 'cases', label: 'Cases', used: '', limit: '', percent: '', usedValue: null, limitValue: null },
   ]
 }
 
