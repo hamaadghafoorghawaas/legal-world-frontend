@@ -6230,6 +6230,31 @@ a.secondary-button {
   font-size: 12px;
 }
 
+.settings-uploaded-file-details {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  margin-top: 4px;
+}
+
+.settings-upload-view {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 5px 10px;
+  border: 1px solid rgba(124,58,237,.5);
+  border-radius: 7px;
+  color: var(--ink);
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.settings-upload-view:hover {
+  border-color: rgba(124,58,237,.9);
+  background: rgba(124,58,237,.14);
+}
+
 .settings-side-stack {
   display: grid;
   gap: 14px;

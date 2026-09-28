@@ -131,9 +131,9 @@ function Dashboard() {
   const usageRows = getUsageLimitRows(currentWorkspace)
   const workspaceUsage = getWorkspaceUsage(currentWorkspace)
   const aiTokenLimit = subscriptionDetails.limits.aiTokens
-  const aiTokenUsed = workspaceUsage.aiTokens
-  const aiTokenRemaining = typeof aiTokenLimit === 'number' ? Math.max(aiTokenLimit - aiTokenUsed, 0) : 'Custom'
-  const aiTokenPercent = typeof aiTokenLimit === 'number' ? Math.min(Math.round((aiTokenUsed / aiTokenLimit) * 100), 100) : 0
+  const aiTokenUsed = workspaceUsage?.aiTokens
+  const aiTokenRemaining = typeof aiTokenLimit === 'number' && typeof aiTokenUsed === 'number' ? Math.max(aiTokenLimit - aiTokenUsed, 0) : null
+  const aiTokenPercent = typeof aiTokenLimit === 'number' && typeof aiTokenUsed === 'number' ? Math.min(Math.round((aiTokenUsed / aiTokenLimit) * 100), 100) : 0
   const usageIconMap = {
     aiTokens: Bot,
     cases: BriefcaseBusiness,
@@ -348,14 +348,12 @@ function Dashboard() {
           <div className="dashboard-ai-usage" aria-label="AI Usage">
             <div className="dashboard-ai-usage-head">
               <span>AI Tokens</span>
-              <strong>{typeof aiTokenRemaining === 'number' ? formatNumber(aiTokenRemaining) : aiTokenRemaining} remaining</strong>
+              <strong>{typeof aiTokenRemaining === 'number' ? `${formatNumber(aiTokenRemaining)} remaining` : '—'}</strong>
             </div>
-            <div className="dashboard-ai-meter" aria-hidden="true">
-              <i style={{ width: `${aiTokenPercent}%` }} />
-            </div>
+            <div className="dashboard-ai-meter" aria-hidden="true"><i style={{ width: `${aiTokenPercent}%` }} /></div>
             <div className="dashboard-ai-usage-values">
-              <span>Total {typeof aiTokenLimit === 'number' ? formatNumber(aiTokenLimit) : aiTokenLimit}</span>
-              <span>Used {typeof aiTokenLimit === 'number' ? `${aiTokenPercent}%` : formatTokens(aiTokenUsed)}</span>
+              <span>Total {typeof aiTokenLimit === 'number' ? formatNumber(aiTokenLimit) : '—'}</span>
+              <span>{typeof aiTokenUsed === 'number' ? `Used ${aiTokenPercent}%` : '—'}</span>
             </div>
           </div>
           {billingStatus === 'loading' && <p className="premium-usage-remaining">Loading billing dashboard data...</p>}
@@ -372,7 +370,7 @@ function Dashboard() {
             <h2>Usage Limits</h2>
             <p>Included limits from the selected package.</p>
           </div>
-          <span className="premium-plan-pill"><Crown size={24} />{planPillLabel}</span>
+          <span className="premium-plan-pill"><Crown size={24} />{workspaceUsage ? planPillLabel : '—'}</span>
         </div>
 
         <div className="premium-usage-grid">
@@ -380,7 +378,8 @@ function Dashboard() {
               const Icon = usageIconMap[key] ?? Bot
               const meta = usageMetaMap[key] ?? usageMetaMap.storage
               const normalizedPercent = Number.parseInt(percent, 10)
-              const isUnlimited = typeof limitValue !== 'number' || key === 'cases'
+              const hasUsageValue = typeof usedValue === 'number' || typeof limitValue === 'number'
+              const isUnlimited = hasUsageValue && (typeof limitValue !== 'number' || key === 'cases')
 
               return (
                 <article className="premium-usage-card" key={key}>
@@ -390,27 +389,27 @@ function Dashboard() {
                   </div>
                   <div className="premium-usage-values">
                     <div>
-                      <strong>{formatUsageValue(usedValue, key)}</strong>
+                      <strong>{hasUsageValue ? formatUsageValue(usedValue, key) : '—'}</strong>
                       <span>{meta.usedLabel}</span>
                     </div>
                     <i aria-hidden="true" />
                     <div>
-                      <strong>{isUnlimited ? 'Unlimited' : formatUsageValue(limitValue, key)}</strong>
+                      <strong>{isUnlimited ? 'Unlimited' : hasUsageValue ? formatUsageValue(limitValue, key) : '—'}</strong>
                       <span>{meta.limitLabel}</span>
                     </div>
                   </div>
                   {isUnlimited ? (
                     <div className="premium-usage-unlimited">
                       <b><CheckCircle2 size={18} />Active</b>
-                      <span>{meta.remainingLabel}</span>
+                      <span>{hasUsageValue ? meta.remainingLabel : '—'}</span>
                     </div>
                   ) : (
                     <>
                       <div className="premium-usage-progress" aria-label={`${label} ${percent}`}>
-                        <span style={{ width: `${Math.max(0, Math.min(normalizedPercent || 0, 100))}%` }} />
-                        <b>{percent}</b>
+                        <span style={{ width: `${Math.max(0, Math.min(normalizedPercent || 0, 0))}%` }} />
+                        <b>{percent || '—'}</b>
                       </div>
-                      <p className="premium-usage-remaining">{getUsageRemaining({ key, limitValue, usedValue })}</p>
+                      <p className="premium-usage-remaining">{hasUsageValue ? getUsageRemaining({ key, limitValue, usedValue }) : 'Live usage data not available yet.'}</p>
                     </>
                   )}
                 </article>
@@ -420,7 +419,7 @@ function Dashboard() {
 
         <div className="premium-usage-footer">
           <span><Info size={18} />Limits refresh automatically as you use the system.</span>
-          <time>Last updated: Today, 10:30 AM</time>
+          <time>Last updated: {workspaceUsage?.updatedAt || '—'}</time>
         </div>
       </section>
     </section>

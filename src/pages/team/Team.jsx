@@ -6,13 +6,6 @@ import PageHeader from '../../components/PageHeader'
 import { ActionMenu, Badge, Tabs, Toolbar, ViewToggle } from '../../components/UI'
 import { deactivateLawFirmTeamMember, fetchLawFirmTeamMembers } from '../../services/lawFirmService'
 
-const stats = [
-  ['Members', '24', 'Across firm', '8%', 'blue', Users],
-  ['Active', '21', '3 limited', '5%', 'teal', ShieldCheck],
-  ['Assigned Cases', '68', 'Open workload', '12%', 'purple', BriefcaseBusiness],
-  ['Pending Tasks', '37', 'Across team', '7%', 'orange', ListTodo],
-]
-
 function Team() {
   const navigate = useNavigate()
   const [viewMode, setViewMode] = useState('list')
@@ -20,6 +13,17 @@ function Team() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const memberCount = members.length
+  const activeMemberCount = members.filter((member) => member.is_active === true).length
+  const limitedMemberCount = 0
+  const assignedCaseCount = members.reduce((total, member) => total + (typeof member.cases === 'number' ? member.cases : 0), 0)
+  const pendingTaskCount = members.reduce((total, member) => total + (typeof member.tasks === 'number' ? member.tasks : 0), 0)
+  const stats = [
+    ['Members', memberCount, 'Across firm', '—', 'blue', Users],
+    ['Active', activeMemberCount, '0 limited', '—', 'teal', ShieldCheck],
+    ['Assigned Cases', assignedCaseCount, 'Open workload', '—', 'purple', BriefcaseBusiness],
+    ['Pending Tasks', pendingTaskCount, 'Across team', '—', 'orange', ListTodo],
+  ]
 
   useEffect(() => {
     let mounted = true
@@ -44,6 +48,10 @@ function Team() {
   const handleMemberAction = async (action, member) => {
     if (action === 'View Profile' || action === 'Edit Member') {
       navigate(`/team/new?member=${member.id}`)
+      return
+    }
+    if (action === 'Assign Work') {
+      navigate(`/team/assign-work?member=${encodeURIComponent(member.id)}`)
       return
     }
     if (action !== 'Deactivate') return
@@ -111,11 +119,11 @@ function Team() {
               <div className="data-row"><span>No team members found.</span></div>
             ) : (
               members.map((member) => {
-                const name = member.name || member.email || 'Team member'
-                const role = member.role_name || 'Member'
-                const department = member.department || '-'
-                const cases = member.cases || '0'
-                const tasks = member.tasks || '0'
+                const name = member.name ?? member.email ?? '—'
+                const role = member.role_name ?? '—'
+                const department = member.department ?? '—'
+                const cases = member.cases ?? '—'
+                const tasks = member.tasks ?? '—'
                 const access = role
                 const status = member.is_active ? 'Active' : 'Inactive'
                 return (
@@ -124,7 +132,7 @@ function Team() {
                     <span>{role}</span><span>{department}</span><span>{cases}</span><span>{tasks}</span>
                     <Badge tone={access === 'Full Access' ? 'success' : access === 'Billing Only' ? 'warning' : 'info'}>{access}</Badge>
                     <Badge tone={status === 'Active' ? 'success' : 'warning'}>{status}</Badge>
-                    <ActionMenu itemRoutes={{ 'View Profile': `/team/new?member=${member.id}`, 'Edit Member': `/team/new?member=${member.id}` }} items={['View Profile', 'Edit Member', 'Assign Work', 'Permissions', 'Deactivate']} onAction={(action) => handleMemberAction(action, member)} />
+                    <ActionMenu itemRoutes={{ 'View Profile': `/team/new?member=${member.id}`, 'Edit Member': `/team/new?member=${member.id}`, 'Assign Work': '/team/assign-work' }} items={['View Profile', 'Edit Member', 'Assign Work', 'Permissions', 'Deactivate']} onAction={(action) => handleMemberAction(action, member)} />
                   </div>
                 )
               })
@@ -140,11 +148,11 @@ function Team() {
               <div className="data-table"><div className="data-row"><span>No team members found.</span></div></div>
             ) : (
               members.map((member) => {
-                const name = member.name || member.email || 'Team member'
-                const role = member.role_name || 'Member'
-                const department = member.department || '-'
-                const cases = member.cases || '0'
-                const tasks = member.tasks || '0'
+                const name = member.name ?? member.email ?? '—'
+                const role = member.role_name ?? '—'
+                const department = member.department ?? '—'
+                const cases = member.cases ?? '—'
+                const tasks = member.tasks ?? '—'
                 const access = role
                 const status = member.is_active ? 'Active' : 'Inactive'
                 return (
@@ -173,9 +181,11 @@ function Team() {
         </ContentCard>
         <ContentCard title="Workload" description="Quick view before assigning.">
           <div className="team-mini-list">
-            <div><span>Sara Malik</span><strong>18 cases / 6 tasks</strong></div>
-            <div><span>Omar Raza</span><strong>12 cases / 9 tasks</strong></div>
-            <div><span>Hina Shah</span><strong>8 cases / 7 tasks</strong></div>
+            {!members.length ? (
+              <div><span>No workload data yet.</span></div>
+            ) : members.map((member) => (
+              <div key={member.id}><span>{member.name ?? member.email ?? '—'}</span><strong>{member.cases ?? '—'} cases / {member.tasks ?? '—'} tasks</strong></div>
+            ))}
           </div>
         </ContentCard>
       </section>

@@ -145,6 +145,10 @@ function normalizeList(payload) {
   return { count: 0, items: [], next: null, previous: null, total_pages: 1, page: 1, page_size: 0 }
 }
 
+export async function fetchInvoiceSettings() {
+  return cachedRequest('/billing-invoice/invoice-settings/')
+}
+
 export async function fetchInvoiceSummary() {
   return cachedRequest('/billing-invoice/invoices/summary/')
 }

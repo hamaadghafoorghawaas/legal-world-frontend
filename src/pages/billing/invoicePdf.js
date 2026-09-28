@@ -58,16 +58,18 @@ function formatDate(value) {
 
 function normalizeInvoicePayload(payload = {}) {
   const downloadPayload = payload.download_payload || {}
+  const settings = payload.invoice_settings || downloadPayload.invoice_settings || {}
   return {
     invoiceNumber: downloadPayload.invoice_number || payload.invoice_number || `Invoice-${payload.id || ''}`,
+    settings,
     clientName: downloadPayload.client_name || payload.client_name || 'Client',
     caseReference: downloadPayload.case_reference || payload.case_reference || '',
     invoiceDate: downloadPayload.invoice_date || payload.invoice_date || '',
     dueDate: downloadPayload.due_date || payload.due_date || '',
-    currency: downloadPayload.currency || payload.currency || 'PKR',
+    currency: downloadPayload.currency || payload.currency || settings.currency || 'PKR',
     subtotal: downloadPayload.subtotal || payload.subtotal || 0,
     discountAmount: downloadPayload.discount_amount || payload.discount_amount || 0,
-    taxRate: downloadPayload.tax_rate || payload.tax_rate || 0,
+    taxRate: downloadPayload.tax_rate ?? payload.tax_rate ?? settings.default_tax ?? 0,
     taxAmount: downloadPayload.tax_amount || payload.tax_amount || 0,
     totalAmount: downloadPayload.total_amount || payload.total_amount || 0,
     paidAmount: downloadPayload.paid_amount || payload.paid_amount || 0,
@@ -114,11 +116,75 @@ function statusTone(status) {
   return 'default'
 }
 
+async function loadImageData(url, imageName, workspaceId) {
+  if (!url || typeof fetch !== 'function') return null
+  try {
+    console.info(`[Invoice PDF] Loading ${imageName} for workspace ${workspaceId}: ${url}`)
+    const response = await fetch(url)
+    const contentType = (response.headers.get('content-type') || '').toLowerCase()
+    if (!response.ok || !contentType.startsWith('image/')) {
+      console.error(`[Invoice PDF] Unable to load ${imageName} for workspace ${workspaceId}: HTTP ${response.status}, content-type ${contentType || 'unknown'}`)
+      return null
+    }
+    const blob = await response.blob()
+    console.info(`[Invoice PDF] Loaded ${imageName} for workspace ${workspaceId}: ${blob.size} bytes, ${contentType}`)
+    const sourceData = await new Promise((resolve) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(reader.result)
+      reader.onerror = () => resolve(null)
+      reader.readAsDataURL(blob)
+    })
+    if (!sourceData) {
+      console.error(`[Invoice PDF] Unable to read ${imageName} for workspace ${workspaceId}: empty image data`)
+      return null
+    }
+
+    // Downsample large uploads before passing them to jsPDF's image decoder.
+    const resizedData = await new Promise((resolve) => {
+      const image = new Image()
+      image.onload = () => {
+        const maxDimension = 1200
+        const scale = Math.min(1, maxDimension / Math.max(image.naturalWidth, image.naturalHeight))
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
+        canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height)
+        resolve(canvas.toDataURL('image/png'))
+      }
+      image.onerror = () => resolve(null)
+      image.src = sourceData
+    })
+    if (!resizedData) {
+      console.error(`[Invoice PDF] Unable to decode ${imageName} for workspace ${workspaceId}`)
+      return null
+    }
+    console.info(`[Invoice PDF] Prepared ${imageName} for workspace ${workspaceId} for PDF rendering`)
+    return { data: resizedData, format: 'PNG' }
+  } catch (error) {
+    console.error(`[Invoice PDF] Failed to fetch/read ${imageName} for workspace ${workspaceId}:`, error)
+    return null
+  }
+}
+
+function addImageSafely(doc, image, imageName, workspaceId, ...args) {
+  if (!image) return false
+  try {
+    doc.addImage(image.data, image.format, ...args)
+    return true
+  } catch (error) {
+    console.error(`[Invoice PDF] Failed to render ${imageName} for workspace ${workspaceId}:`, error)
+    return false
+  }
+}
+
 export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pdf') {
   const jsPDF = await loadJsPdf()
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
   const workspace = getCurrentWorkspace()
   const invoice = normalizeInvoicePayload(invoiceResponse)
+  const workspaceId = workspace.workspaceId || workspace.tenantId || 'unknown'
+  const logoData = await loadImageData(invoice.settings.chamber_logo, 'law firm logo', workspaceId)
+  let signatureData = invoice.settings.auto_apply_signature ? await loadImageData(invoice.settings.e_signature, 'e-signature', workspaceId) : null
   const pageWidth = doc.internal.pageSize.getWidth()
   const pageHeight = doc.internal.pageSize.getHeight()
   const outerX = 1
@@ -145,15 +211,19 @@ export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pd
 
   drawRoundedPanel(doc, outerX, outerY, outerW, outerH, colors.card, colors.border, 6)
 
+  const firmName = invoice.settings.law_firm_name || workspace.workspaceName || 'Legalworld Lawfirm'
+  const logoRendered = addImageSafely(doc, logoData, 'law firm logo', workspaceId, contentX, y - 8, 22, 16)
+  const firmX = logoRendered ? contentX + 27 : contentX
   doc.setFont('times', 'bold')
   doc.setFontSize(16)
   doc.setTextColor(...colors.text)
-  doc.text(workspace.workspaceName || 'Legalworld Lawfirm', contentX, y)
+  doc.text(firmName, firmX, y)
 
   doc.setFont('helvetica', 'normal')
-  doc.setFontSize(9)
+  doc.setFontSize(8)
   doc.setTextColor(...colors.muted)
-  doc.text('Generated from Legal World', contentX, y + 7)
+  const firmContact = [invoice.settings.law_firm_email, invoice.settings.law_firm_phone, invoice.settings.law_firm_address].filter(Boolean).join(' · ')
+  doc.text(firmContact || 'Generated from Legal World', firmX, y + 7)
 
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(8)
@@ -323,19 +393,42 @@ export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pd
     doc.text(line, contentX + 4, notesBoxY + 12 + (index * 5))
   })
 
-  const termsLines = splitParagraph(doc, invoice.terms || 'No payment terms provided.', boxWidth - 8)
+  const bankLines = [
+    invoice.settings.bank_name && `Bank Name: ${invoice.settings.bank_name}`,
+    invoice.settings.account_holder_name && `Account Holder: ${invoice.settings.account_holder_name}`,
+    invoice.settings.iban_number && `IBAN: ${invoice.settings.iban_number}`,
+    invoice.settings.account_number && `Account Number: ${invoice.settings.account_number}`,
+    invoice.settings.payment_note,
+    invoice.settings.invoice_access && `Invoice Access: ${invoice.settings.invoice_access}`,
+    invoice.terms,
+  ].filter(Boolean).join('\n')
+  const termsLines = splitParagraph(doc, bankLines || 'No payment terms provided.', boxWidth - 8)
   termsLines.slice(0, 5).forEach((line, index) => {
-    const isLead = index < 2 && line.includes(':')
+    const isLead = line.includes(':')
     doc.setFont('helvetica', isLead ? 'bold' : 'normal')
     doc.text(line, contentX + boxWidth + boxGap + 4, notesBoxY + 12 + (index * 5))
   })
+  if (signatureData) {
+    const signatureBlockY = notesBoxY + 4 + boxHeight + 10
+    const signatureX = pageWidth - contentX - 42
+    const signatureRendered = addImageSafely(doc, signatureData, 'e-signature', workspaceId, signatureX, signatureBlockY, 42, 22)
+    if (signatureRendered) {
+      doc.setDrawColor(...colors.divider)
+      doc.setLineWidth(0.35)
+      doc.line(signatureX, signatureBlockY + 25, signatureX + 42, signatureBlockY + 25)
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(8)
+      doc.setTextColor(...colors.muted)
+      doc.text('AUTHORIZED SIGNATURE', signatureX + 21, signatureBlockY + 31, { align: 'center' })
+    }
+  }
 
   doc.setFillColor(...colors.cardSoft)
   doc.rect(outerX, pageHeight - 16, outerW, 15, 'F')
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(8.5)
   doc.setTextColor(...colors.muted)
-  doc.text(`${workspace.workspaceName || 'Legalworld Lawfirm'} · Generated from Legal World`, contentX, pageHeight - 7)
+  doc.text(`${firmName} · Generated from Legal World`, contentX, pageHeight - 7)
   doc.setFont('courier', 'normal')
   doc.text(`Downloaded on ${formatDate(new Date().toISOString())}`, pageWidth - 12, pageHeight - 7, { align: 'right' })
 
