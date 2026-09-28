@@ -36,6 +36,7 @@ import {
   getUsageLimitRows,
   getWorkspaceHeaderLabel,
   getWorkspaceUsage,
+  isSuperAdminWorkspace,
 } from '../../data/workspaceAccess'
 
 const formatMoney = (value) => {
@@ -57,7 +58,7 @@ const stats = [
   ['Outstanding', 'PKR 8.1M', 'Billing follow-up', '7%', 'orange', BadgeDollarSign],
 ]
 
-const DASHBOARD_CACHE_MS = 30000
+const DASHBOARD_CACHE_MS = 0
 let dashboardRequest = null
 let dashboardCache = null
 let dashboardCacheExpiresAt = 0
@@ -70,7 +71,7 @@ const safeDashboardFetch = async (getter) => {
   }
 }
 
-const fetchDashboardResources = () => {
+const fetchDashboardResources = (includeSupportDashboard = false) => {
   if (dashboardCache && Date.now() < dashboardCacheExpiresAt) {
     return Promise.resolve(dashboardCache)
   }
@@ -83,7 +84,7 @@ const fetchDashboardResources = () => {
     safeDashboardFetch(() => fetchTaskDashboard()),
     safeDashboardFetch(() => fetchHearingDashboard()),
     safeDashboardFetch(() => fetchConflictDashboard()),
-    safeDashboardFetch(() => fetchSupportDashboard()),
+    includeSupportDashboard ? safeDashboardFetch(() => fetchSupportDashboard()) : Promise.resolve(null),
   ]).then((result) => {
     dashboardCache = result
     dashboardCacheExpiresAt = Date.now() + DASHBOARD_CACHE_MS
@@ -191,6 +192,7 @@ function Dashboard() {
     return [
       ['Hearings Today', formatCount(dashboardSummary.hearingsToday), 'Across courts', '12%', 'blue', Gavel],
       ['Active Cases', resolvedCaseCount != null ? formatCount(resolvedCaseCount) : formatCount(dashboardSummary.activeCases), 'Currently moving', '8%', 'teal', BriefcaseBusiness],
+      ['Clients', formatCount(dashboardSummary.clientCount), 'Active client records', 'Live', 'blue', UsersRound],
       ['Pending Tasks', formatCount(dashboardSummary.pendingTasks), 'Assigned to team', '5%', 'purple', CheckCircle2],
       ['Outstanding', resolvedOutstanding ?? dashboardSummary.outstanding, 'Billing follow-up', '7%', 'orange', BadgeDollarSign],
     ]
@@ -212,7 +214,9 @@ function Dashboard() {
     const loadDashboardData = async () => {
       setBillingStatus('loading')
 
-      const [invoiceData, clientData, briefcaseData, taskData, hearingData, conflictData, supportData] = await fetchDashboardResources()
+      const [invoiceData, clientData, briefcaseData, taskData, hearingData, conflictData, supportData] = await fetchDashboardResources(
+        isSuperAdminWorkspace(currentWorkspace),
+      )
 
       if (!alive) return
 
