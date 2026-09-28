@@ -135,7 +135,7 @@ const getSectionProgress = (sectionId, values) => {
       values.priority,
       values.start_date,
       values.end_date,
-      values.assigned,
+      values.responsible_lawyer,
       values.description,
     ])
   }
@@ -211,7 +211,6 @@ function AddCase() {
   const [loading, setLoading] = useState(false)
   const [notice, setNotice] = useState('')
   const [openSections, setOpenSections] = useState(['case-conflict'])
-  const [teamsList, setTeamsList] = useState([])
   const [teamUsers, setTeamUsers] = useState([])
   const isLawFirmWorkspace = isFirmWorkspace()
   const [values, setValues] = useState(initialValues)
@@ -256,13 +255,11 @@ function AddCase() {
   const loadLookups = async () => {
     if (!isLoggedIn()) return
     try {
-      const [clientData, teamData, userData] = await Promise.all([
+      const [clientData, userData] = await Promise.all([
         apiRequest('/billing-invoice/clients/').catch(() => []),
-        apiRequest('/case-management/teams/').catch(() => []),
         apiRequest('/case-management/users/').catch(() => []),
       ])
       setClients(normalizeList(clientData))
-      setTeamsList(normalizeList(teamData))
       const workspaceUsers = normalizeList(userData)
       setTeamUsers(workspaceUsers)
       if (!isLawFirmWorkspace && workspaceUsers[0]) {
@@ -511,7 +508,17 @@ function AddCase() {
                   <label><span>Priority</span><select onChange={(event) => setField('priority', event.target.value)} value={values.priority || 'Normal'}><option>Urgent</option><option>High</option><option>Normal</option><option>Low</option></select></label>
                   <label><span>Opening Date *</span><input onChange={(event) => setField('start_date', event.target.value)} required type="date" value={values.start_date || ''} /></label>
                   <label><span>End Date</span><input onChange={(event) => setField('end_date', event.target.value)} type="date" value={values.end_date || ''} /></label>
-                  <label><span>Assigned Team</span><select onChange={(event) => setField('assigned', event.target.value)} value={values.assigned || ''}><option value="">Select team</option>{teamsList.map((team) => <option key={team.id} value={team.id}>{team.name || team.title || `Team ${team.id}`}</option>)}</select></label>
+                  {isLawFirmWorkspace && (
+                    <label>
+                      <span>Assigned Team</span>
+                      <select onChange={(event) => setField('responsible_lawyer', event.target.value)} value={values.responsible_lawyer || ''}>
+                        <option value="">Select lawyer</option>
+                        {teamUsers
+                          .filter((member) => partyRoleKeys.responsible_lawyer.has(getMemberRoleKey(member)))
+                          .map((member) => <option key={member.id} value={member.id}>{member.full_name || member.name || `Lawyer ${member.id}`}</option>)}
+                      </select>
+                    </label>
+                  )}
                   <label className="case-wide"><span>Summary *</span><textarea onChange={(event) => setField('description', event.target.value)} placeholder="Brief facts, relief required, urgent risks, and client instructions..." required value={values.description || ''} /></label>
                 </div>
               )}
