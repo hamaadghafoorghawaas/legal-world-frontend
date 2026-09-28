@@ -104,5 +104,5 @@ export async function fetchConflictReviewers() {
 }
 
 export async function fetchConflictLawyers(params = {}) {
-  return cachedRequest(`/account/admin/lawyers/${toQuery(params)}`).then(normalize)
+  return cachedRequest(`/case-management/users/${toQuery({ ...params, role_key: 'lawyer' })}`).then(normalize)
 }

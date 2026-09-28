@@ -88,11 +88,11 @@ export async function fetchHearingCases(params = {}) {
 }
 
 export async function fetchHearingLawyers(params = {}) {
-  return cachedRequest(`/account/admin/lawyers/${toQuery(params)}`).then(normalize)
+  return cachedRequest(`/case-management/users/${toQuery({ ...params, role_key: 'lawyer' })}`).then(normalize)
 }
 
 export async function fetchHearingStaff(params = {}) {
-  return cachedRequest(`/case-management/users/${toQuery(params)}`).then(normalize)
+  return cachedRequest(`/case-management/users/${toQuery({ ...params, role_key: 'staff' })}`).then(normalize)
 }
 
 export async function createHearing(payload) {

@@ -19,6 +19,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { baseUrl, isLoggedIn } from '../../@utils/constants'
 import WatchGuide from '../../components/WatchGuide'
+import { isFirmWorkspace } from '../../data/workspaceAccess'
 
 const caseTypes = ['Civil', 'Criminal', 'Family', 'Property', 'Constitutional', 'Corporate', 'Banking', 'Tax', 'Labor', 'Service', 'Rent', 'Consumer', 'Customs', 'NAB/FIA', 'Other']
 const courts = ['Supreme Court of Pakistan', 'High Court', 'District & Sessions Court', 'Civil Court', 'Family Court', 'Banking Court', 'Anti-Terrorism Court', 'Labor Court', 'Consumer Court', 'SECP Tribunal', 'FBR/Tax Tribunal', 'NAB Court', 'Other Tribunal']
@@ -29,6 +30,16 @@ const teamRoles = [
   ['paralegal', 'Paralegal'],
   ['clerk', 'Clerk'],
 ]
+
+const partyRoleKeys = {
+  responsible_lawyer: new Set(['admin', 'partner', 'lawyer', 'associate']),
+  partner: new Set(['partner']),
+  associate: new Set(['associate', 'lawyer']),
+  paralegal: new Set(['paralegal']),
+  clerk: new Set(['clerk']),
+}
+
+const getMemberRoleKey = (member) => String(member?.role_key || '').trim().toLowerCase()
 
 const sections = [
   ['case-conflict', 'Client & Conflict Check', 'Search and select client and check for conflicts of interest.', Users],
@@ -202,6 +213,7 @@ function AddCase() {
   const [openSections, setOpenSections] = useState(['case-conflict'])
   const [teamsList, setTeamsList] = useState([])
   const [teamUsers, setTeamUsers] = useState([])
+  const isLawFirmWorkspace = isFirmWorkspace()
   const [values, setValues] = useState(initialValues)
 
   const selectedClient = useMemo(() => clients.find((client) => String(client.id) === String(values.client)), [clients, values.client])
@@ -251,7 +263,14 @@ function AddCase() {
       ])
       setClients(normalizeList(clientData))
       setTeamsList(normalizeList(teamData))
-      setTeamUsers(normalizeList(userData))
+      const workspaceUsers = normalizeList(userData)
+      setTeamUsers(workspaceUsers)
+      if (!isLawFirmWorkspace && workspaceUsers[0]) {
+        setValues((current) => ({
+          ...current,
+          responsible_lawyer: current.responsible_lawyer || String(workspaceUsers[0].id),
+        }))
+      }
     } catch (error) {
       showNotice(error.message)
     }
@@ -512,7 +531,24 @@ function AddCase() {
                 <div className="form-grid case-parties-grid">
                   <label><span>Opposing Party</span><input onChange={(event) => setField('opposing_party', event.target.value)} placeholder="Name / company / department" value={values.opposing_party || ''} /></label>
                   <label><span>Opposing Counsel</span><input onChange={(event) => setField('opposing_counsel', event.target.value)} placeholder="Advocate name" value={values.opposing_counsel || ''} /></label>
-                  {teamRoles.map(([role, label]) => <label key={role}><span>{label}</span><select onChange={(event) => setPartyTeamMember(role, event.target.value)} value={values[role] || ''}><option value="">Select team member</option>{teamUsers.map((member) => <option key={member.id} value={member.id}>{member.full_name || member.name || `Team ${member.id}`}</option>)}</select></label>)}
+                  {teamRoles
+                    .filter(([role]) => isLawFirmWorkspace || role === 'responsible_lawyer')
+                    .map(([role, label]) => {
+                      const eligibleMembers = isLawFirmWorkspace
+                        ? teamUsers.filter((member) => partyRoleKeys[role].has(getMemberRoleKey(member)))
+                        : teamUsers
+                      const isSoloResponsibleLawyer = !isLawFirmWorkspace && role === 'responsible_lawyer'
+
+                      return (
+                        <label key={role}>
+                          <span>{label}</span>
+                          <select disabled={isSoloResponsibleLawyer} onChange={(event) => setPartyTeamMember(role, event.target.value)} value={values[role] || ''}>
+                            <option value="">{isSoloResponsibleLawyer ? 'Signed-in lawyer' : 'Select team member'}</option>
+                            {eligibleMembers.map((member) => <option key={member.id} value={member.id}>{member.full_name || member.name || `Team ${member.id}`}</option>)}
+                          </select>
+                        </label>
+                      )
+                    })}
                 </div>
               )}
 
