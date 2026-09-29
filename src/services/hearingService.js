@@ -1,4 +1,5 @@
 import { authHeaders, baseUrl, isLoggedIn } from '../@utils/constants'
+import { fetchLawFirmTeamMembers } from './lawFirmService'
 
 const HEARING_CACHE_MS = 30000
 const hearingRequests = new Map()
@@ -87,8 +88,22 @@ export async function fetchHearingCases(params = {}) {
   return cachedRequest(`/case-management/cases/${toQuery(params)}`).then(normalize)
 }
 
+function isLawyerTeamMember(member) {
+  const roleKey = String(member?.role_key || '').toLowerCase()
+  const roleName = String(member?.role_name || '').toLowerCase()
+  if (['lawyer', 'admin', 'owner', 'partner'].includes(roleKey)) return true
+  return /lawyer|associate|partner|counsel|advocate/.test(roleName)
+}
+
 export async function fetchHearingLawyers(params = {}) {
-  return cachedRequest(`/account/admin/lawyers/${toQuery(params)}`).then(normalize)
+  try {
+    const members = await fetchLawFirmTeamMembers()
+    const active = Array.isArray(members) ? members.filter((row) => row?.is_active !== false) : []
+    const lawyers = active.filter(isLawyerTeamMember)
+    return lawyers.length ? lawyers : active
+  } catch {
+    return cachedRequest(`/case-management/users/${toQuery(params)}`).then(normalize)
+  }
 }
 
 export async function fetchHearingStaff(params = {}) {

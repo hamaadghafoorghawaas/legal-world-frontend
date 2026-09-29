@@ -1,9 +1,10 @@
 import { AlarmClock, CalendarDays, CheckCircle2, Gavel, Plus, TrendingUp } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
 import { ActionMenu, Badge, Tabs, Toolbar, ViewToggle } from '../../components/UI'
+import useTeamMemberOptions from '../../hooks/useTeamMemberOptions'
 import { completeTask, deleteTask, fetchTaskDashboard, fetchTasks } from '../../services/taskReminderService'
 
 const priorityTone = { High: 'danger', Medium: 'warning', Low: 'success' }
@@ -33,11 +34,23 @@ function Tasks() {
   const [filterValues, setFilterValues] = useState({})
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
+  const { lawyerNames, showLawyerFilter } = useTeamMemberOptions({ lawyersOnly: true })
 
   const selectedPriority = filterValues.Priority
   const selectedStatus = filterValues.Status
-  const selectedLawyer = filterValues.Lawyer
+  const selectedLawyer = showLawyerFilter ? filterValues.Lawyer : undefined
   const selectedPeriod = filterValues.Period
+
+  const listFilters = useMemo(() => {
+    const filters = [
+      { label: 'Priority', options: ['High', 'Medium', 'Low'] },
+      { label: 'Status', options: ['Pending', 'Scheduled', 'In Progress', 'Completed', 'Overdue'] },
+    ]
+    if (showLawyerFilter) {
+      filters.push({ label: 'Lawyer', options: lawyerNames })
+    }
+    return filters
+  }, [lawyerNames, showLawyerFilter])
 
   const loadSummary = useCallback(async () => {
     setLoadingSummary(true)
@@ -162,11 +175,7 @@ function Tasks() {
         <Tabs tabs={['All', 'Today', 'Overdue', 'Hearings', 'Deadlines']} active={activeTab} onChange={setActiveTab} />
         <Toolbar
           placeholder="Search task, case, client, lawyer..."
-          filters={[
-            { label: 'Priority', options: ['High', 'Medium', 'Low'] },
-            { label: 'Status', options: ['Pending', 'Scheduled', 'In Progress', 'Completed', 'Overdue'] },
-            { label: 'Lawyer', options: ['Sara Malik', 'Omar Raza', 'Hina Shah'] },
-          ]}
+          filters={listFilters}
           searchValue={searchValue}
           onSearchChange={setSearchValue}
           filterValues={filterValues}

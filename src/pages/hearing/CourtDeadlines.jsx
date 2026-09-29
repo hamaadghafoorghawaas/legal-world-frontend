@@ -1,9 +1,11 @@
 import { AlarmClock, CalendarDays, ClipboardCheck, Gavel, Plus, TrendingUp } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
 import { ActionMenu, Badge, Tabs, Toolbar, ViewToggle } from '../../components/UI'
+import { COURT_OPTIONS } from '../../data/courtOptions'
+import useTeamMemberOptions from '../../hooks/useTeamMemberOptions'
 import {
   fetchHearingDashboard,
   fetchHearingDeadlines,
@@ -12,7 +14,6 @@ import {
   markDeadlineFiled,
 } from '../../services/hearingService'
 
-const defaultChecklist = ['Petition / application', 'Vakalatnama', 'Affidavit', 'Annexures', 'Court fee', 'Copies set']
 const statFallback = [
   ['Hearings Today', '7', 'Across 4 courts', 'Live', 'blue', Gavel],
   ['Limitation Risks', '3', 'Due soon', 'Live', 'teal', AlarmClock],
@@ -41,12 +42,24 @@ function CourtDeadlines() {
   const [filterValues, setFilterValues] = useState({})
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const { lawyerNames, showLawyerFilter } = useTeamMemberOptions({ lawyersOnly: true })
+
+  const causeListFilters = useMemo(() => {
+    const filters = [
+      { label: 'Court', options: COURT_OPTIONS },
+      { label: 'Status', options: ['Awaiting call', 'Ready', 'Pending', 'Listed'] },
+    ]
+    if (showLawyerFilter) {
+      filters.splice(1, 0, { label: 'Lawyer', options: lawyerNames })
+    }
+    return filters
+  }, [lawyerNames, showLawyerFilter])
 
   const getHearingQuery = () => {
     const payload = {
       search: searchValue || undefined,
       court: filterValues.Court || undefined,
-      lawyer: filterValues.Lawyer || undefined,
+      lawyer: showLawyerFilter ? (filterValues.Lawyer || undefined) : undefined,
       status: filterValues.Status || undefined,
     }
 
@@ -123,7 +136,7 @@ function CourtDeadlines() {
 
   useEffect(() => {
     loadData()
-  }, [activeTab, searchValue, filterValues.Court, filterValues.Lawyer, filterValues.Status])
+  }, [activeTab, searchValue, filterValues.Court, filterValues.Lawyer, filterValues.Status, showLawyerFilter])
 
   const clearNotice = () => {
     window.setTimeout(() => setNotice(''), 2200)
@@ -172,7 +185,7 @@ function CourtDeadlines() {
     court: item.court_forum || '--',
     matter: item.case_title || '--',
     purpose: item.purpose || '--',
-    lawyer: item.lawyer || item.appearing_lawyer?.name || '--',
+    lawyer: item.appearing_lawyer?.name || item.lawyer || '--',
     status: item.status || '--',
   }))
 
@@ -185,24 +198,22 @@ function CourtDeadlines() {
     risk: item.risk || 'Medium',
   }))
 
-  const checklistPreview = () => {
-    const source = new Set()
+  const checklistRows = checklists.slice(0, 6).map((item) => {
+    const items = Array.isArray(item.checklist_items) ? item.checklist_items : []
+    const checkedCount = typeof item.checked_count === 'number'
+      ? item.checked_count
+      : items.filter((row) => row?.checked).length
+    const totalCount = items.length
+    const progress = totalCount ? `${checkedCount}/${totalCount}` : item.status || 'Preparing'
 
-    checklists.forEach((item) => {
-      const entries = item.checklist_items || []
-      if (!Array.isArray(entries)) return
-      entries.forEach((row) => {
-        if (!row) return
-        if (typeof row === 'string') return source.add(row.trim())
-        if (typeof row.label === 'string' && row.label.trim()) source.add(row.label.trim())
-      })
-    })
-
-    return Array.from(source).slice(0, 6)
-  }
+    return {
+      id: item.id,
+      label: item.case_title || item.document_type || `Checklist ${item.id}`,
+      meta: [item.document_type, item.court_forum, progress].filter(Boolean).join(' · '),
+    }
+  })
 
   const tabs = ['Today', 'This Week', 'Court Wise', 'Lawyer Wise', 'Outcomes']
-  const checklistItems = checklistPreview()
 
   return (
     <section className="hearings-page" aria-label="Hearings and Calendar workspace">
@@ -238,11 +249,7 @@ function CourtDeadlines() {
         <Tabs tabs={tabs} onChange={setActiveTab} />
         <Toolbar
           placeholder="Search court, judge, case, lawyer..."
-          filters={[
-            { label: 'Court', options: ['High Court', 'District Court', 'Sessions Court', 'Family Court', 'Banking Court'] },
-            { label: 'Lawyer', options: ['Sara Malik', 'Hina Shah', 'Bilal Noor', 'Omar Raza'] },
-            { label: 'Status', options: ['Awaiting call', 'Ready', 'Pending', 'Listed'] },
-          ]}
+          filters={causeListFilters}
           searchValue={searchValue}
           onSearchChange={setSearchValue}
           filterValues={filterValues}
@@ -310,10 +317,12 @@ function CourtDeadlines() {
           </div>
         </ContentCard>
 
-        <ContentCard title="Filing Checklist" description="Common Pakistan court filing items.">
+        <ContentCard title="Filing Checklist" description="Recent checklists from your workspace.">
           <div className="hearing-checklist-preview">
-            {(checklistItems.length ? checklistItems : defaultChecklist).map((item) => (
-              <span key={item}>{item}</span>
+            {loading && <span>Loading checklists...</span>}
+            {!loading && checklistRows.length === 0 && <span>No filing checklists yet. Create one to track court filing items.</span>}
+            {!loading && checklistRows.map((item) => (
+              <span key={item.id} title={item.meta}>{item.label}{item.meta ? ` · ${item.meta}` : ''}</span>
             ))}
           </div>
           <Link className="primary-button" to="/court-deadlines/checklist">Open Checklist</Link>

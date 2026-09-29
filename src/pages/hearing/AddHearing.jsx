@@ -15,6 +15,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
 import useClientOptions from '../../hooks/useClientOptions'
+import { COURT_OPTIONS } from '../../data/courtOptions'
 import {
   createHearing,
   fetchHearing,
@@ -40,15 +41,7 @@ const statusFromFields = (fields) => {
   return 'Not started'
 }
 
-const courts = [
-  'Supreme Court of Pakistan',
-  'Sindh High Court',
-  'Lahore High Court',
-  'District & Sessions Court',
-  'Family Court',
-  'Banking Court',
-  'Labor Court',
-]
+const courts = COURT_OPTIONS
 
 const purposes = ['Notice', 'Arguments', 'Evidence', 'Order', 'Bail', 'Reconciliation', 'Adjournment']
 const reminders = ['Same day', '1 day before', '3 days before', '7 days before']
