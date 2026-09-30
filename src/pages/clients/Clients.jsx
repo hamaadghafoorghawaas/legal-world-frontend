@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
-import { fetchClients, archiveClient } from '../../services/clientService'
+import { fetchClients, archiveClient, updateClientStatus } from '../../services/clientService'
 import { ActionMenu, Badge, Tabs, Toolbar, ViewToggle } from '../../components/UI'
 
 const statusTone = {
@@ -169,8 +169,23 @@ function Clients() {
     }
   }
 
-  const renderClientRow = (client) => (
-    <div className="data-row" key={client.id}>
+  const handleRestore = async (clientId) => {
+    try {
+      setLoading(true)
+      await updateClientStatus(clientId, 'Active')
+      setClients((current) => current.filter((client) => client.id !== clientId))
+      setTotalCount((current) => Math.max(0, current - 1))
+    } catch (errorValue) {
+      window.alert(errorValue.message || 'Unable to restore client.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const renderClientRow = (client) => {
+    const isArchived = client.is_archived || client.status === 'Archived'
+
+    return <div className="data-row" key={client.id}>
       <strong className="client-cell"><span className="avatar">{safeName(client.name)}</span>{client.name}<Badge>{client.practice_area || client.practice_tag || client.client_category || 'Client'}</Badge></strong>
       <span>{client.email || '--'}</span>
       <span>{client.phone || '--'}</span>
@@ -186,16 +201,21 @@ function Clients() {
           Invoice: '/billing/new',
           Archive: '/clients',
         }}
-        items={['Open', 'Edit', 'Invoice', 'Archive']}
+        items={isArchived ? ['Open', 'Edit', 'Invoice', 'Restore'] : ['Open', 'Edit', 'Invoice', 'Archive']}
+        placement="left"
         onAction={(item) => {
           if (item === 'Archive') {
             if (!window.confirm(`Archive ${client.name}?`)) return
             handleArchive(client.id)
           }
+          if (item === 'Restore') {
+            if (!window.confirm(`Restore ${client.name} as an active client?`)) return
+            handleRestore(client.id)
+          }
         }}
       />
     </div>
-  )
+  }
 
   const renderClientCard = (client) => (
     <article className="client-grid-card" key={client.id}>

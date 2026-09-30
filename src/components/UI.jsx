@@ -66,7 +66,7 @@ export function Badge({ children, tone = 'neutral' }) {
   return <span className={`badge badge-${tone}`}>{children}</span>
 }
 
-export function ActionMenu({ items, onAction, itemRoutes = {} }) {
+export function ActionMenu({ items, onAction, itemRoutes = {}, placement = 'left' }) {
   const location = useLocation()
   const actionRoutes = {
     Open: location.pathname,
@@ -132,7 +132,7 @@ export function ActionMenu({ items, onAction, itemRoutes = {} }) {
   }
 
   return (
-    <div className="action-menu">
+    <div className={`action-menu action-menu--${placement}`}>
       <button className="icon-button action-trigger" aria-label="Open actions" type="button">
         <MoreHorizontal size={17} />
       </button>

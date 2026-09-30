@@ -3174,6 +3174,10 @@ a.secondary-button {
   background: #0d1219;
   box-shadow: var(--shadow);
 }
+.action-menu--left .action-popover {
+  top: 0;
+  right: calc(100% + 8px);
+}
 .action-menu:hover .action-popover, .action-menu:focus-within .action-popover { display: grid; gap: 4px; }
 .action-popover button,
 .action-popover a {

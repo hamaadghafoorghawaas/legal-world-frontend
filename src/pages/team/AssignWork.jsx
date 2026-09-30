@@ -1,14 +1,25 @@
 import { AlertTriangle, ArrowLeft, ArrowRight, BriefcaseBusiness, CalendarDays, CheckCircle2, ChevronDown, CircleHelp, ListTodo, Loader2, UserRound } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
 import { assignWork, fetchAssignWorkOptions, fetchLawFirmTeamMembers } from '../../services/lawFirmService'
 
 const sections = [
-  ['assign-member', 'Member', UserRound, 'In progress'],
-  ['assign-work', 'Work', BriefcaseBusiness, 'Not started'],
-  ['assign-review', 'Review', CheckCircle2, 'Not started'],
+  ['assign-member', 'Member', UserRound],
+  ['assign-work', 'Work', BriefcaseBusiness],
+  ['assign-review', 'Review', CheckCircle2],
 ]
+
+const initialAssignWorkValues = {
+  member: '', priority: 'Normal', type: '', work: '', dueDate: '', reminder: '1 day before', instructions: '',
+}
+
+const statusFromFields = (fields) => {
+  const filledFields = fields.filter((value) => String(value ?? '').trim()).length
+  if (filledFields === fields.length) return 'Completed'
+  if (filledFields > 0) return 'In progress'
+  return 'Not started'
+}
 
 function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, children }) {
   return (
@@ -28,7 +39,7 @@ function AssignWork() {
   const [searchParams] = useSearchParams()
   const requestedMember = searchParams.get('member') || ''
   const [members, setMembers] = useState([])
-  const [values, setValues] = useState({ member: '', priority: 'Normal', type: '', work: '', dueDate: '', reminder: '1 day before', instructions: '' })
+  const [values, setValues] = useState(initialAssignWorkValues)
   const [previousType, setPreviousType] = useState('')
   const { member, priority, type, work, dueDate, reminder, instructions } = values
   const [options, setOptions] = useState([])
@@ -37,6 +48,25 @@ function AssignWork() {
   const [flow, setFlow] = useState('idle')
   const [error, setError] = useState('')
   const [leaveTarget, setLeaveTarget] = useState(null)
+  const sectionStatuses = useMemo(() => {
+    const requiresWorkSelection = ['Task', 'Hearing', 'Case'].includes(type)
+    const statuses = {
+      'assign-member': statusFromFields([member]),
+      'assign-work': statusFromFields([
+        type,
+        ...(requiresWorkSelection ? [work] : []),
+        dueDate,
+        instructions,
+      ]),
+    }
+    const assignmentStatuses = Object.values(statuses)
+    statuses['assign-review'] = assignmentStatuses.every((status) => status === 'Completed')
+      ? 'Completed'
+      : assignmentStatuses.some((status) => status !== 'Not started')
+        ? 'In progress'
+        : 'Not started'
+    return statuses
+  }, [member, type, work, dueDate, instructions])
   useEffect(() => {
     let active = true
     fetchLawFirmTeamMembers().then((data) => { if (!active) return; const loaded = Array.isArray(data) ? data : []; setMembers(loaded); setValues((current) => ({ ...current, member: current.member || (loaded.some((item) => String(item.id) === String(requestedMember)) ? String(requestedMember) : '') })) }).catch(() => { if (active) setMembers([]) })
@@ -104,18 +134,19 @@ function AssignWork() {
         </div>
       </header>
       <nav className="add-case-progress team-small-progress" aria-label="Assign work progress">
-        {sections.map(([id, title, , status], index) => (
-          <button className={openSection === id ? 'is-active' : ''} key={id} onClick={() => jumpToSection(id)} type="button">
+        {sections.map(([id, title], index) => {
+          const status = sectionStatuses[id]
+          return <button className={[openSection === id ? 'is-active' : '', status === 'Completed' ? 'is-complete' : ''].filter(Boolean).join(' ')} key={id} onClick={() => jumpToSection(id)} type="button">
             <span>{status === 'Completed' ? <CheckCircle2 size={14} /> : index + 1}</span>
             <strong>{title}</strong>
             <small>{status}</small>
           </button>
-        ))}
+        })}
       </nav>
       <section className="case-create-shell">
         <form aria-label="Assign work form" className="case-create-form client-short-form" id="assign-work-form" ref={formRef} onSubmit={handleSubmit}>
-          {sections.map(([id, title, Icon, status], index) => (
-            <SectionCard icon={Icon} id={id} index={index + 1} isOpen={openSection === id} key={id} onToggle={() => toggleSection(id)} status={status} title={title}>
+          {sections.map(([id, title, Icon], index) => (
+            <SectionCard icon={Icon} id={id} index={index + 1} isOpen={openSection === id} key={id} onToggle={() => toggleSection(id)} status={sectionStatuses[id]} title={title}>
               {id === 'assign-member' && (
                 <div className="form-grid case-form-grid">
                   <label><span>Member *</span><select name="member" onChange={(event) => updateField('member', event.target.value)} required value={member}><option value="" disabled>Select member</option>{members.map((item) => <option key={item.id} value={item.id}>{item.name ?? item.email}</option>)}</select></label>
@@ -133,10 +164,10 @@ function AssignWork() {
               )}
               {id === 'assign-review' && (
                 <div className="briefcase-simple-review">
-                  <div><strong><ListTodo size={16} />Work</strong><span>Not selected</span></div>
-                  <div><strong><UserRound size={16} />Member</strong><span>Not assigned</span></div>
-                  <div><strong><CalendarDays size={16} />Due</strong><span>Not set</span></div>
-                  <div><strong>Status</strong><span>Ready to assign</span></div>
+                  <div><strong><ListTodo size={16} />Work</strong><span>{type ? (options.find((item) => String(item.id) === String(work))?.name ?? options.find((item) => String(item.id) === String(work))?.title ?? type) : 'Not selected'}</span></div>
+                  <div><strong><UserRound size={16} />Member</strong><span>{members.find((item) => String(item.id) === String(member))?.name ?? members.find((item) => String(item.id) === String(member))?.email ?? 'Not assigned'}</span></div>
+                  <div><strong><CalendarDays size={16} />Due</strong><span>{dueDate || 'Not set'}</span></div>
+                  <div><strong>Status</strong><span>{sectionStatuses['assign-work'] === 'Completed' ? 'Ready to assign' : 'Complete work details'}</span></div>
                 </div>
               )}
             </SectionCard>
@@ -154,7 +185,7 @@ function AssignWork() {
         <div className="action-modal-backdrop" role="presentation"><section className="action-modal" aria-label="Assign work action status" aria-modal="true" role="dialog">
           {flow === 'confirm' && <><div className="action-modal-heading"><span className="action-modal-icon"><CircleHelp size={21} /></span><div><strong>Assign Work?</strong><p>{error || 'Please confirm the work information before assigning this work.'}</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button><button className="primary-button local-action-flow" onClick={processAction} type="button">Assign Work</button></div></>}
           {flow === 'saving' && <div className="action-modal-heading"><span className="action-modal-icon is-loading"><Loader2 size={21} /></span><div><strong>Assigning Work...</strong><p>Please wait while Legal World assigns the work.</p></div><div className="action-loading-bar"><span /></div></div>}
-          {flow === 'success' && <><div className="action-modal-heading"><span className="action-modal-icon is-success"><CheckCircle2 size={21} /></span><div><strong>Work Assigned Successfully</strong><p>The work has been assigned to the selected team member.</p></div></div><div className="action-modal-actions"><Link className="secondary-button local-action-flow" to="/team">Open Assignment</Link><button className="secondary-button local-action-flow" onClick={() => { formRef.current?.reset(); setOpenSection('assign-member'); setFlow('idle') }} type="button">Assign More Work</button><Link className="primary-button local-action-flow" to="/team">Go to Team</Link></div></>}
+          {flow === 'success' && <><div className="action-modal-heading"><span className="action-modal-icon is-success"><CheckCircle2 size={21} /></span><div><strong>Work Assigned Successfully</strong><p>The work has been assigned to the selected team member.</p></div></div><div className="action-modal-actions"><Link className="secondary-button local-action-flow" to="/team">Open Assignment</Link><button className="secondary-button local-action-flow" onClick={() => { setValues(initialAssignWorkValues); setOpenSection('assign-member'); setFlow('idle') }} type="button">Assign More Work</button><Link className="primary-button local-action-flow" to="/team">Go to Team</Link></div></>}
           {flow === 'leave' && <><div className="action-modal-heading"><span className="action-modal-icon is-warning"><AlertTriangle size={21} /></span><div><strong>Unsaved Work Assignment</strong><p>You have unsaved work assignment details.</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button><button className="secondary-button local-action-flow" onClick={() => navigate(leaveTarget ?? '/team')} type="button">Leave Without Saving</button><button className="primary-button local-action-flow" onClick={saveAndLeave} type="button">Save & Leave</button></div></>}
         </section></div>
       )}
