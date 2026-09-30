@@ -16,6 +16,7 @@ import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
 import useClientOptions from '../../hooks/useClientOptions'
+import { COURT_OPTIONS } from '../../data/courtOptions'
 import { createFilingChecklist } from '../../services/hearingService'
 
 const initialChecklistItems = [
@@ -226,13 +227,7 @@ function FilingChecklist() {
                   </select></label>
                   <label><span>Court / Forum *</span><select defaultValue="" name="courtForum" required>
                     <option value="" disabled>Select court</option>
-                    <option>Supreme Court of Pakistan</option>
-                    <option>Sindh High Court</option>
-                    <option>Lahore High Court</option>
-                    <option>Islamabad High Court</option>
-                    <option>District Court</option>
-                    <option>Sessions Court</option>
-                    <option>Tribunal</option>
+                    {COURT_OPTIONS.map((court) => <option key={court}>{court}</option>)}
                   </select></label>
                   <label><span>City</span><input name="city" placeholder="Karachi, Lahore, Islamabad..." /></label>
                 </div>
