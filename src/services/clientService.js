@@ -100,7 +100,7 @@ export async function fetchClient(clientId) {
 }
 
 export async function fetchResponsibleLawyers() {
-  const data = await request('/case-management/users/')
+  const data = await request('/case-management/users/?role_key=lawyer')
   if (Array.isArray(data)) return data
   return data?.results || data?.items || []
 }

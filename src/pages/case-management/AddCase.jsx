@@ -19,6 +19,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { baseUrl, isLoggedIn } from '../../@utils/constants'
 import WatchGuide from '../../components/WatchGuide'
+import { isFirmWorkspace } from '../../data/workspaceAccess'
 
 const caseTypes = ['Civil', 'Criminal', 'Family', 'Property', 'Constitutional', 'Corporate', 'Banking', 'Tax', 'Labor', 'Service', 'Rent', 'Consumer', 'Customs', 'NAB/FIA', 'Other']
 const courts = ['Supreme Court of Pakistan', 'High Court', 'District & Sessions Court', 'Civil Court', 'Family Court', 'Banking Court', 'Anti-Terrorism Court', 'Labor Court', 'Consumer Court', 'SECP Tribunal', 'FBR/Tax Tribunal', 'NAB Court', 'Other Tribunal']
@@ -29,6 +30,16 @@ const teamRoles = [
   ['paralegal', 'Paralegal'],
   ['clerk', 'Clerk'],
 ]
+
+const partyRoleKeys = {
+  responsible_lawyer: new Set(['admin', 'partner', 'lawyer', 'associate']),
+  partner: new Set(['partner']),
+  associate: new Set(['associate', 'lawyer']),
+  paralegal: new Set(['paralegal']),
+  clerk: new Set(['clerk']),
+}
+
+const getMemberRoleKey = (member) => String(member?.role_key || '').trim().toLowerCase()
 
 const sections = [
   ['case-conflict', 'Client & Conflict Check', 'Search and select client and check for conflicts of interest.', Users],
@@ -124,7 +135,7 @@ const getSectionProgress = (sectionId, values) => {
       values.priority,
       values.start_date,
       values.end_date,
-      values.assigned,
+      values.responsible_lawyer,
       values.description,
     ])
   }
@@ -200,8 +211,8 @@ function AddCase() {
   const [loading, setLoading] = useState(false)
   const [notice, setNotice] = useState('')
   const [openSections, setOpenSections] = useState(['case-conflict'])
-  const [teamsList, setTeamsList] = useState([])
   const [teamUsers, setTeamUsers] = useState([])
+  const isLawFirmWorkspace = isFirmWorkspace()
   const [values, setValues] = useState(initialValues)
 
   const selectedClient = useMemo(() => clients.find((client) => String(client.id) === String(values.client)), [clients, values.client])
@@ -244,14 +255,19 @@ function AddCase() {
   const loadLookups = async () => {
     if (!isLoggedIn()) return
     try {
-      const [clientData, teamData, userData] = await Promise.all([
+      const [clientData, userData] = await Promise.all([
         apiRequest('/billing-invoice/clients/').catch(() => []),
-        apiRequest('/case-management/teams/').catch(() => []),
         apiRequest('/case-management/users/').catch(() => []),
       ])
       setClients(normalizeList(clientData))
-      setTeamsList(normalizeList(teamData))
-      setTeamUsers(normalizeList(userData))
+      const workspaceUsers = normalizeList(userData)
+      setTeamUsers(workspaceUsers)
+      if (!isLawFirmWorkspace && workspaceUsers[0]) {
+        setValues((current) => ({
+          ...current,
+          responsible_lawyer: current.responsible_lawyer || String(workspaceUsers[0].id),
+        }))
+      }
     } catch (error) {
       showNotice(error.message)
     }
@@ -492,7 +508,17 @@ function AddCase() {
                   <label><span>Priority</span><select onChange={(event) => setField('priority', event.target.value)} value={values.priority || 'Normal'}><option>Urgent</option><option>High</option><option>Normal</option><option>Low</option></select></label>
                   <label><span>Opening Date *</span><input onChange={(event) => setField('start_date', event.target.value)} required type="date" value={values.start_date || ''} /></label>
                   <label><span>End Date</span><input onChange={(event) => setField('end_date', event.target.value)} type="date" value={values.end_date || ''} /></label>
-                  <label><span>Assigned Team</span><select onChange={(event) => setField('assigned', event.target.value)} value={values.assigned || ''}><option value="">Select team</option>{teamsList.map((team) => <option key={team.id} value={team.id}>{team.name || team.title || `Team ${team.id}`}</option>)}</select></label>
+                  {isLawFirmWorkspace && (
+                    <label>
+                      <span>Assigned Team</span>
+                      <select onChange={(event) => setField('responsible_lawyer', event.target.value)} value={values.responsible_lawyer || ''}>
+                        <option value="">Select lawyer</option>
+                        {teamUsers
+                          .filter((member) => partyRoleKeys.responsible_lawyer.has(getMemberRoleKey(member)))
+                          .map((member) => <option key={member.id} value={member.id}>{member.full_name || member.name || `Lawyer ${member.id}`}</option>)}
+                      </select>
+                    </label>
+                  )}
                   <label className="case-wide"><span>Summary *</span><textarea onChange={(event) => setField('description', event.target.value)} placeholder="Brief facts, relief required, urgent risks, and client instructions..." required value={values.description || ''} /></label>
                 </div>
               )}
@@ -512,7 +538,24 @@ function AddCase() {
                 <div className="form-grid case-parties-grid">
                   <label><span>Opposing Party</span><input onChange={(event) => setField('opposing_party', event.target.value)} placeholder="Name / company / department" value={values.opposing_party || ''} /></label>
                   <label><span>Opposing Counsel</span><input onChange={(event) => setField('opposing_counsel', event.target.value)} placeholder="Advocate name" value={values.opposing_counsel || ''} /></label>
-                  {teamRoles.map(([role, label]) => <label key={role}><span>{label}</span><select onChange={(event) => setPartyTeamMember(role, event.target.value)} value={values[role] || ''}><option value="">Select team member</option>{teamUsers.map((member) => <option key={member.id} value={member.id}>{member.full_name || member.name || `Team ${member.id}`}</option>)}</select></label>)}
+                  {teamRoles
+                    .filter(([role]) => isLawFirmWorkspace || role === 'responsible_lawyer')
+                    .map(([role, label]) => {
+                      const eligibleMembers = isLawFirmWorkspace
+                        ? teamUsers.filter((member) => partyRoleKeys[role].has(getMemberRoleKey(member)))
+                        : teamUsers
+                      const isSoloResponsibleLawyer = !isLawFirmWorkspace && role === 'responsible_lawyer'
+
+                      return (
+                        <label key={role}>
+                          <span>{label}</span>
+                          <select disabled={isSoloResponsibleLawyer} onChange={(event) => setPartyTeamMember(role, event.target.value)} value={values[role] || ''}>
+                            <option value="">{isSoloResponsibleLawyer ? 'Signed-in lawyer' : 'Select team member'}</option>
+                            {eligibleMembers.map((member) => <option key={member.id} value={member.id}>{member.full_name || member.name || `Team ${member.id}`}</option>)}
+                          </select>
+                        </label>
+                      )
+                    })}
                 </div>
               )}
 

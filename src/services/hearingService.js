@@ -98,16 +98,21 @@ function isLawyerTeamMember(member) {
 export async function fetchHearingLawyers(params = {}) {
   try {
     const members = await fetchLawFirmTeamMembers()
-    const active = Array.isArray(members) ? members.filter((row) => row?.is_active !== false) : []
+    const active = Array.isArray(members)
+      ? members.filter((row) => row?.is_active !== false)
+      : []
+
     const lawyers = active.filter(isLawyerTeamMember)
     return lawyers.length ? lawyers : active
   } catch {
-    return cachedRequest(`/case-management/users/${toQuery(params)}`).then(normalize)
+    return cachedRequest(
+      `/case-management/users/${toQuery({ ...params, role_key: 'lawyer' })}`
+    ).then(normalize)
   }
 }
 
 export async function fetchHearingStaff(params = {}) {
-  return cachedRequest(`/case-management/users/${toQuery(params)}`).then(normalize)
+  return cachedRequest(`/case-management/users/${toQuery({ ...params, role_key: 'staff' })}`).then(normalize)
 }
 
 export async function createHearing(payload) {
