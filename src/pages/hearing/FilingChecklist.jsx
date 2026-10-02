@@ -12,17 +12,19 @@ import {
   Save,
   Stamp,
 } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
 import useClientOptions from '../../hooks/useClientOptions'
+import useCaseOptions from '../../hooks/useCaseOptions'
+import useTeamMemberOptions, { getTeamMemberLabel } from '../../hooks/useTeamMemberOptions'
 import { COURT_OPTIONS } from '../../data/courtOptions'
 import { createFilingChecklist } from '../../services/hearingService'
 
 const initialChecklistItems = [
-  { label: 'Petition / application', checked: true },
-  { label: 'Vakalatnama', checked: true },
-  { label: 'Affidavit', checked: true },
+  { label: 'Petition / application', checked: false },
+  { label: 'Vakalatnama', checked: false },
+  { label: 'Affidavit', checked: false },
   { label: 'CNIC / authority letter', checked: false },
   { label: 'Annexures indexed', checked: false },
   { label: 'Court fee', checked: false },
@@ -31,19 +33,21 @@ const initialChecklistItems = [
 ]
 
 const sections = [
-  ['filing-matter', 'Matter', ClipboardCheck, 'In progress'],
-  ['filing-type', 'Filing Type', FileText, 'Not started'],
-  ['filing-checklist', 'Checklist', FileCheck2, 'Not started'],
-  ['filing-copies', 'Copies & Fee', Stamp, 'Not started'],
-  ['filing-review', 'Review', CheckCircle2, 'Not started'],
+  ['filing-matter', 'Matter', ClipboardCheck],
+  ['filing-type', 'Filing Type', FileText],
+  ['filing-checklist', 'Checklist', FileCheck2],
+  ['filing-copies', 'Copies & Fee', Stamp],
+  ['filing-review', 'Review', CheckCircle2],
 ]
 
-const reviewItems = [
-  ['Matter', 'Not selected', ClipboardCheck],
-  ['Filing', 'Not selected', FileText],
-  ['Checklist', '3 of 8 checked', FileCheck2],
-  ['Status', 'Preparing', Stamp],
-]
+const hasValue = (value) => value !== null && value !== undefined && value !== false && String(value).trim().length > 0
+
+const statusFromFields = (fields) => {
+  const filledFields = fields.filter(hasValue).length
+  if (filledFields === fields.length) return 'Completed'
+  if (filledFields > 0) return 'In progress'
+  return 'Not started'
+}
 
 function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, children }) {
   return (
@@ -54,7 +58,7 @@ function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, c
           <div><h2>{index}. {title}</h2><p>{status}</p></div>
         </span>
         <span className="add-case-section-actions">
-          <small className={status === 'In progress' ? 'is-active' : ''}>{status}</small>
+          <small className={status === 'Completed' ? 'is-complete' : status === 'In progress' ? 'is-active' : ''}>{status}</small>
           <ChevronDown size={18} />
         </span>
       </button>
@@ -67,11 +71,41 @@ function FilingChecklist() {
   const formRef = useRef(null)
   const navigate = useNavigate()
   const { clients, clientsLoading, clientsError } = useClientOptions()
+  const { cases, casesLoading, casesError } = useCaseOptions()
+  const { allMembers: teamMembers, loading: teamLoading, error: teamError } = useTeamMemberOptions({ lawyersOnly: false })
   const [openSection, setOpenSection] = useState('filing-matter')
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [checklistItems, setChecklistItems] = useState(initialChecklistItems)
   const [savingError, setSavingError] = useState('')
+  const [selectedClientId, setSelectedClientId] = useState('')
+  const [selectedCaseId, setSelectedCaseId] = useState('')
+  const [formValues, setFormValues] = useState({})
+
+  const availableCases = useMemo(() => cases.filter((caseItem) => (
+    !selectedClientId || String(caseItem.client?.id || caseItem.client || caseItem.client_id || '') === selectedClientId
+  )), [cases, selectedClientId])
+
+  const selectedCase = useMemo(() => cases.find((caseItem) => String(caseItem.id) === selectedCaseId), [cases, selectedCaseId])
+
+  const sectionStatuses = useMemo(() => {
+    const completedChecklistItems = checklistItems.filter((item) => item.checked).length
+    const statuses = {
+      'filing-matter': statusFromFields([selectedClientId, selectedCaseId, formValues.courtForum, formValues.city]),
+      'filing-type': statusFromFields([formValues.documentType, formValues.filingMode, formValues.expectedFilingDate, formValues.diaryFilingNo, formValues.shortNote]),
+      'filing-checklist': completedChecklistItems === checklistItems.length ? 'Completed' : completedChecklistItems ? 'In progress' : 'Not started',
+      'filing-copies': statusFromFields([formValues.setsRequired, formValues.courtFee, formValues.preparedBy, formValues.status]),
+    }
+    statuses['filing-review'] = statusFromFields(Object.values(statuses).map((status) => status === 'Completed'))
+    return statuses
+  }, [checklistItems, formValues, selectedCaseId, selectedClientId])
+
+  const reviewItems = [
+    ['Matter', sectionStatuses['filing-matter'], ClipboardCheck],
+    ['Filing', sectionStatuses['filing-type'], FileText],
+    ['Checklist', `${checklistItems.filter((item) => item.checked).length} of ${checklistItems.length} checked`, FileCheck2],
+    ['Copies & Fee', sectionStatuses['filing-copies'], Stamp],
+  ]
 
   const toggleSection = (section) => {
     setOpenSection((current) => (current === section ? '' : section))
@@ -93,17 +127,21 @@ function FilingChecklist() {
     const values = new FormData(formRef.current)
 
     return {
-      client: Number(values.get('client')),
-      case_title: String(values.get('caseTitle') || '').trim(),
+      client_id: Number(selectedClientId),
+      case_id: Number(selectedCaseId),
+      case_title: String(selectedCase?.name || selectedCase?.case_title || selectedCase?.case_no || '').trim(),
       court_forum: String(values.get('courtForum') || '').trim(),
       city: String(values.get('city') || '').trim(),
       document_type: String(values.get('documentType') || 'Civil suit'),
       filing_mode: String(values.get('filingMode') || 'Physical'),
       expected_filing_date: String(values.get('expectedFilingDate') || '').trim() || null,
+      diary_filing_no: String(values.get('diaryFilingNo') || '').trim(),
       short_note: String(values.get('shortNote') || '').trim(),
       checklist_items: checklistItems,
       sets_required: Number(values.get('setsRequired') || 0),
       court_fee: String(values.get('courtFee') || '').trim(),
+      prepared_by: Number(values.get('preparedBy')) || null,
+      status: String(values.get('status') || 'Preparing'),
     }
   }
 
@@ -135,6 +173,9 @@ function FilingChecklist() {
   const resetFlow = () => {
     formRef.current?.reset()
     setChecklistItems(initialChecklistItems)
+    setSelectedClientId('')
+    setSelectedCaseId('')
+    setFormValues({})
     setOpenSection('filing-matter')
     setFlow('idle')
   }
@@ -177,6 +218,22 @@ function FilingChecklist() {
     setChecklistItems((items) => items.map((entry, current) => (current === index ? { ...entry, checked: !entry.checked } : entry)))
   }
 
+  const updateClient = (event) => {
+    const clientId = String(event.target.value || '')
+    setSelectedClientId(clientId)
+    setSelectedCaseId('')
+  }
+
+  const updateCase = (event) => {
+    setSelectedCaseId(String(event.target.value || ''))
+  }
+
+  const updateFormValue = (event) => {
+    const { name, value } = event.target
+    if (name === 'client' || name === 'case') return
+    if (name) setFormValues((current) => ({ ...current, [name]: value }))
+  }
+
   return (
     <section className="add-case-page add-case-page--clean add-case-entry-page add-case-reference-page hearing-form-page" aria-label="Filing checklist workspace">
       <header className="add-case-header">
@@ -191,18 +248,18 @@ function FilingChecklist() {
       </header>
 
       <nav className="add-case-progress filing-form-progress" aria-label="Filing checklist progress">
-        {sections.map(([id, title, , status], index) => (
+        {sections.map(([id, title], index) => (
           <button className={openSection === id ? 'is-active' : ''} key={id} onClick={() => jumpToSection(id)} type="button">
-            <span>{status === 'Completed' ? <CheckCircle2 size={14} /> : index + 1}</span>
+            <span>{sectionStatuses[id] === 'Completed' ? <CheckCircle2 size={14} /> : index + 1}</span>
             <strong>{title}</strong>
-            <small>{status}</small>
+            <small>{sectionStatuses[id]}</small>
           </button>
         ))}
       </nav>
 
       <section className="case-create-shell">
-        <form aria-label="Filing checklist form" className="case-create-form client-short-form" id="filing-checklist-form" ref={formRef} onSubmit={handleSubmit}>
-          {sections.map(([id, title, Icon, status], index) => (
+        <form aria-label="Filing checklist form" className="case-create-form client-short-form" id="filing-checklist-form" onInput={updateFormValue} ref={formRef} onSubmit={handleSubmit}>
+          {sections.map(([id, title, Icon], index) => (
             <SectionCard
               icon={Icon}
               id={id}
@@ -210,21 +267,19 @@ function FilingChecklist() {
               isOpen={openSection === id}
               key={id}
               onToggle={() => toggleSection(id)}
-              status={status}
+              status={sectionStatuses[id]}
               title={title}
             >
               {id === 'filing-matter' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Client *</span><select defaultValue="" disabled={clientsLoading} name="client" required>
+                  <label><span>Client *</span><select disabled={clientsLoading} name="client" onChange={updateClient} required value={selectedClientId}>
                     <option value="" disabled>{clientsLoading ? 'Loading clients...' : 'Select client'}</option>
                     {clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name || client.display_name || `Client ${client.id}`}</option>)}
                   </select>{clientsError && <small role="alert">{clientsError}</small>}</label>
-                  <label><span>Case *</span><select defaultValue="" name="caseTitle" required>
-                    <option value="" disabled>Select case</option>
-                    <option>Khan v Federation</option>
-                    <option>Apex Textiles Advisory</option>
-                    <option>Estate of Rahman</option>
-                  </select></label>
+                  <label><span>Case *</span><select disabled={casesLoading || !selectedClientId} name="case" onChange={updateCase} required value={selectedCaseId}>
+                    <option value="" disabled>{casesLoading ? 'Loading cases...' : !selectedClientId ? 'Select client first' : availableCases.length ? 'Select case' : 'No cases found for this client'}</option>
+                    {availableCases.map((caseItem) => <option key={caseItem.id} value={String(caseItem.id)}>{caseItem.name || caseItem.case_title || caseItem.case_no || `Case ${caseItem.id}`}</option>)}
+                  </select>{casesError && <small role="alert">{casesError}</small>}</label>
                   <label><span>Court / Forum *</span><select defaultValue="" name="courtForum" required>
                     <option value="" disabled>Select court</option>
                     {COURT_OPTIONS.map((court) => <option key={court}>{court}</option>)}
@@ -267,7 +322,7 @@ function FilingChecklist() {
                 <div className="form-grid case-form-grid">
                   <label><span>Sets Required</span><input name="setsRequired" min="1" placeholder="4" type="number" /></label>
                   <label><span>Court Fee</span><input name="courtFee" placeholder="PKR amount / exempt" /></label>
-                  <label><span>Prepared By</span><select defaultValue=""><option value="" disabled>Select person</option><option>Adv. Ahmad Khan</option><option>Clerk</option><option>Paralegal</option></select></label>
+                  <label><span>Prepared By</span><select disabled={teamLoading} defaultValue="" name="preparedBy"><option value="" disabled>{teamLoading ? 'Loading team...' : 'Select person'}</option>{teamMembers.map((member) => <option key={member.id} value={String(member.id)}>{getTeamMemberLabel(member)}</option>)}</select>{teamError && <small role="alert">{teamError}</small>}</label>
                   <label><span>Status</span><select defaultValue="Preparing" name="status"><option>Preparing</option><option>Ready for filing</option><option>Filed</option><option>Defect raised</option></select></label>
                 </div>
               )}

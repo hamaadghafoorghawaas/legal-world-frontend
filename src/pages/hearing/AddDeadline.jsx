@@ -67,7 +67,7 @@ function AddDeadline() {
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [savingError, setSavingError] = useState('')
-  const [formVersion, setFormVersion] = useState(0)
+  const [formValues, setFormValues] = useState({})
   const [selectedClientId, setSelectedClientId] = useState('')
   const [selectedCaseId, setSelectedCaseId] = useState('')
   const [courtForum, setCourtForum] = useState('')
@@ -85,27 +85,26 @@ function AddDeadline() {
   )), [cases, selectedClientId])
 
   const sectionStatuses = useMemo(() => {
-    const fieldValue = (name) => formRef.current?.elements.namedItem(name)?.value || ''
     const statuses = {
       'deadline-details': statusFromFields([
-        fieldValue('deadlineTitle'),
-        fieldValue('deadlineType'),
-        fieldValue('risk'),
-        fieldValue('deadlineDate'),
-        fieldValue('reminder'),
+        formValues.deadlineTitle,
+        formValues.deadlineType,
+        formValues.risk,
+        formValues.deadlineDate,
+        formValues.reminder,
       ]),
       'deadline-case': statusFromFields([
-        fieldValue('client'),
-        fieldValue('caseTitle'),
-        fieldValue('court'),
-        fieldValue('caseNo'),
-        fieldValue('basisNotes'),
+        selectedClientId,
+        selectedCaseId,
+        courtForum,
+        caseNumber,
+        formValues.basisNotes,
       ]),
       'deadline-assign': statusFromFields([
-        fieldValue('responsibleLawyer'),
-        fieldValue('supportStaff'),
-        fieldValue('createTask'),
-        fieldValue('notify'),
+        responsibleLawyerId,
+        supportStaffId,
+        formValues.createTask,
+        formValues.notify,
       ]),
     }
     const reviewStatuses = Object.values(statuses)
@@ -115,11 +114,7 @@ function AddDeadline() {
         ? 'In progress'
         : 'Not started'
     return statuses
-  }, [formVersion])
-
-  useEffect(() => {
-    setFormVersion((current) => current + 1)
-  }, [])
+  }, [caseNumber, courtForum, formValues, responsibleLawyerId, selectedCaseId, selectedClientId, supportStaffId])
 
   useEffect(() => {
     let active = true
@@ -142,18 +137,19 @@ function AddDeadline() {
   }, [])
 
   const handleClientChange = (event) => {
-    setSelectedClientId(event.target.value)
+    const clientId = String(event.target.value || '')
+    setSelectedClientId(clientId)
     setSelectedCaseId('')
-    setFormVersion((current) => current + 1)
+    setCourtForum('')
+    setCaseNumber('')
   }
 
   const handleCaseChange = (event) => {
-    const caseId = event.target.value
-    const selectedCase = cases.find((caseItem) => String(caseItem.id) === String(caseId))
-    setSelectedCaseId(caseId)
+    const normalizedCaseId = String(event.target.value || '')
+    const selectedCase = cases.find((caseItem) => String(caseItem.id) === normalizedCaseId)
+    setSelectedCaseId(normalizedCaseId)
     setCourtForum(selectedCase?.court || selectedCase?.court_forum || selectedCase?.forum || '')
     setCaseNumber(selectedCase?.case_number || selectedCase?.case_no || '')
-    setFormVersion((current) => current + 1)
   }
 
   const toggleSection = (section) => {
@@ -227,7 +223,7 @@ function AddDeadline() {
     setCaseNumber('')
     setResponsibleLawyerId('')
     setSupportStaffId('')
-    setFormVersion((current) => current + 1)
+    setFormValues({})
     setOpenSection('deadline-details')
     setFlow('idle')
   }
@@ -266,6 +262,12 @@ function AddDeadline() {
     navigate(leaveTarget ?? '/court-deadlines')
   }
 
+  const updateFormValue = (event) => {
+    const { name, value } = event.target
+    if (name === 'client' || name === 'case') return
+    if (name) setFormValues((current) => ({ ...current, [name]: value }))
+  }
+
   return (
     <section className="add-case-page add-case-page--clean add-case-entry-page add-case-reference-page hearing-form-page" aria-label="Add deadline workspace">
       <header className="add-case-header">
@@ -291,7 +293,7 @@ function AddDeadline() {
       </nav>
 
       <section className="case-create-shell">
-        <form aria-label="Add deadline form" className="case-create-form client-short-form" id="add-deadline-form" onChange={() => setFormVersion((current) => current + 1)} ref={formRef} onSubmit={handleSubmit}>
+        <form aria-label="Add deadline form" className="case-create-form client-short-form" id="add-deadline-form" onInput={updateFormValue} ref={formRef} onSubmit={handleSubmit}>
           {sections.map(([id, title, Icon], index) => (
             <SectionCard
               icon={Icon}
@@ -327,8 +329,8 @@ function AddDeadline() {
                     <option value="" disabled>{clientsLoading ? 'Loading clients...' : 'Select client'}</option>
                     {clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name || client.display_name || `Client ${client.id}`}</option>)}
                   </select>{clientsError && <small role="alert">{clientsError}</small>}</label>
-                  <label><span>Case *</span><select disabled={casesLoading || !selectedClientId} name="caseTitle" onChange={handleCaseChange} required value={selectedCaseId}>
-                    <option value="" disabled>{casesLoading ? 'Loading cases...' : selectedClientId ? 'Select case' : 'Select client first'}</option>
+                  <label><span>Case *</span><select disabled={casesLoading || !selectedClientId} name="case" onChange={handleCaseChange} required value={selectedCaseId}>
+                    <option value="" disabled>{casesLoading ? 'Loading cases...' : !selectedClientId ? 'Select client first' : availableCases.length ? 'Select case' : 'No cases found for this client'}</option>
                     {availableCases.map((caseItem) => <option key={caseItem.id} value={String(caseItem.id)}>{caseItem.name || caseItem.case_title || caseItem.case_number || `Case ${caseItem.id}`}</option>)}
                   </select>{casesError && <small role="alert">{casesError}</small>}</label>
                   <label><span>Court / Forum</span><input name="court" onChange={(event) => setCourtForum(event.target.value)} placeholder="High Court, Tribunal, District Court..." value={courtForum} /></label>
