@@ -12,11 +12,11 @@ import {
   UserRound,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
 import useCaseOptions from '../../hooks/useCaseOptions'
 import useClientOptions from '../../hooks/useClientOptions'
-import { createHearingDeadline, fetchHearingLawyers, fetchHearingStaff } from '../../services/hearingService'
+import { createHearingDeadline, fetchHearingDeadline, fetchHearingLawyers, fetchHearingStaff, updateHearingDeadline } from '../../services/hearingService'
 
 const sections = [
   ['deadline-details', 'Deadline Details', AlarmClock],
@@ -30,6 +30,17 @@ const reviewItems = [
   ['Case', 'deadline-case', FileText],
   ['Assignment', 'deadline-assign', UserRound],
 ]
+
+const initialFormValues = {
+  deadlineTitle: '',
+  deadlineType: '',
+  risk: 'Medium',
+  deadlineDate: '',
+  reminder: '7 days before',
+  basisNotes: '',
+  createTask: 'Yes',
+  notify: 'Team',
+}
 
 const hasValue = (value) => value !== null && value !== undefined && String(value).trim().length > 0
 
@@ -61,13 +72,16 @@ function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, c
 function AddDeadline() {
   const formRef = useRef(null)
   const navigate = useNavigate()
+  const { id } = useParams()
+  const isEditMode = Boolean(id)
   const { clients, clientsLoading, clientsError } = useClientOptions()
   const { cases, casesLoading, casesError } = useCaseOptions()
   const [openSection, setOpenSection] = useState('deadline-details')
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [savingError, setSavingError] = useState('')
-  const [formValues, setFormValues] = useState({})
+  const [detailLoading, setDetailLoading] = useState(Boolean(id))
+  const [formValues, setFormValues] = useState(initialFormValues)
   const [selectedClientId, setSelectedClientId] = useState('')
   const [selectedCaseId, setSelectedCaseId] = useState('')
   const [courtForum, setCourtForum] = useState('')
@@ -136,6 +150,41 @@ function AddDeadline() {
     return () => { active = false }
   }, [])
 
+  useEffect(() => {
+    if (!id) return undefined
+
+    let active = true
+
+    fetchHearingDeadline(id)
+      .then((data) => {
+        if (!active) return
+        setFormValues({
+          deadlineTitle: data.title || '',
+          deadlineType: data.deadline_type || '',
+          risk: data.risk || 'Medium',
+          deadlineDate: String(data.deadline_date || '').slice(0, 10),
+          reminder: data.reminder || '7 days before',
+          basisNotes: data.basis_notes || '',
+          createTask: data.create_task ? 'Yes' : 'No',
+          notify: data.partner_notify ? 'Partner also' : data.notify_team ? 'Team' : 'Lawyer only',
+        })
+        setSelectedClientId(data.client_id ? String(data.client_id) : '')
+        setSelectedCaseId(data.case_id ? String(data.case_id) : '')
+        setCourtForum(data.court_forum || '')
+        setCaseNumber(data.case_number || '')
+        setResponsibleLawyerId(String(data.responsible_lawyer?.id || data.responsible_lawyer || ''))
+        setSupportStaffId(String(data.support_staff?.id || data.support_staff || ''))
+      })
+      .catch((error) => {
+        if (active) setSavingError(error.message || 'Unable to load deadline.')
+      })
+      .finally(() => {
+        if (active) setDetailLoading(false)
+      })
+
+    return () => { active = false }
+  }, [id])
+
   const handleClientChange = (event) => {
     const clientId = String(event.target.value || '')
     setSelectedClientId(clientId)
@@ -150,6 +199,14 @@ function AddDeadline() {
     setSelectedCaseId(normalizedCaseId)
     setCourtForum(selectedCase?.court || selectedCase?.court_forum || selectedCase?.forum || '')
     setCaseNumber(selectedCase?.case_number || selectedCase?.case_no || '')
+  }
+
+  const handleResponsibleLawyerChange = (event) => {
+    setResponsibleLawyerId(String(event.target.value || ''))
+  }
+
+  const handleSupportStaffChange = (event) => {
+    setSupportStaffId(String(event.target.value || ''))
   }
 
   const toggleSection = (section) => {
@@ -169,24 +226,22 @@ function AddDeadline() {
   }
 
   const toPayload = () => {
-    const values = new FormData(formRef.current)
-
     return {
       client_id: selectedClientId ? Number(selectedClientId) : null,
       case_id: selectedCaseId ? Number(selectedCaseId) : null,
-      title: String(values.get('deadlineTitle') || '').trim(),
-      deadline_type: String(values.get('deadlineType') || 'Reply filing'),
-      risk: String(values.get('risk') || 'Medium'),
-      deadline_date: String(values.get('deadlineDate') || '').trim(),
-      reminder: String(values.get('reminder') || '7 days before'),
+      title: formValues.deadlineTitle.trim(),
+      deadline_type: formValues.deadlineType || 'Reply filing',
+      risk: formValues.risk || 'Medium',
+      deadline_date: formValues.deadlineDate,
+      reminder: formValues.reminder || '7 days before',
       court_forum: courtForum.trim(),
       case_number: caseNumber.trim(),
-      basis_notes: String(values.get('basisNotes') || '').trim(),
+      basis_notes: formValues.basisNotes.trim(),
       responsible_lawyer: responsibleLawyerId ? Number(responsibleLawyerId) : null,
       support_staff: supportStaffId ? Number(supportStaffId) : null,
-      create_task: values.get('createTask') === 'Yes',
-      notify_team: values.get('notify') === 'Team' || values.get('notify') === 'Partner also',
-      partner_notify: values.get('notify') === 'Partner also',
+      create_task: formValues.createTask === 'Yes',
+      notify_team: formValues.notify === 'Team' || formValues.notify === 'Partner also',
+      partner_notify: formValues.notify === 'Partner also',
     }
   }
 
@@ -207,7 +262,8 @@ function AddDeadline() {
 
     setFlow('saving')
     try {
-      await createHearingDeadline(toPayload())
+      if (isEditMode) await updateHearingDeadline(id, toPayload())
+      else await createHearingDeadline(toPayload())
       setFlow('success')
     } catch (error) {
       setSavingError(error.message || 'Unable to save deadline.')
@@ -223,7 +279,7 @@ function AddDeadline() {
     setCaseNumber('')
     setResponsibleLawyerId('')
     setSupportStaffId('')
-    setFormValues({})
+    setFormValues(initialFormValues)
     setOpenSection('deadline-details')
     setFlow('idle')
   }
@@ -250,7 +306,8 @@ function AddDeadline() {
   const saveAndLeave = async () => {
     setFlow('saving')
     try {
-      await createHearingDeadline(toPayload())
+      if (isEditMode) await updateHearingDeadline(id, toPayload())
+      else await createHearingDeadline(toPayload())
       window.setTimeout(() => navigate(leaveTarget ?? '/court-deadlines'), 650)
     } catch (error) {
       setSavingError(error.message || 'Unable to save deadline.')
@@ -264,7 +321,7 @@ function AddDeadline() {
 
   const updateFormValue = (event) => {
     const { name, value } = event.target
-    if (name === 'client' || name === 'case') return
+    if (['client', 'case', 'responsibleLawyer', 'supportStaff'].includes(name)) return
     if (name) setFormValues((current) => ({ ...current, [name]: value }))
   }
 
@@ -273,8 +330,8 @@ function AddDeadline() {
       <header className="add-case-header">
         <div>
           <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, '/court-deadlines')} to="/court-deadlines"><ArrowLeft size={14} />Back to Hearings</Link>
-          <h1>Add Deadline</h1>
-          <p>Track limitation, replies, evidence, certified copies, and filing dates.</p>
+          <h1>{isEditMode ? 'Edit Deadline' : 'Add Deadline'}</h1>
+          <p>{isEditMode ? 'Review and update this court deadline.' : 'Track limitation, replies, evidence, certified copies, and filing dates.'}</p>
         </div>
         <div className="add-case-header-actions">
           <WatchGuide moduleKey="AddDeadline" />
@@ -293,7 +350,7 @@ function AddDeadline() {
       </nav>
 
       <section className="case-create-shell">
-        <form aria-label="Add deadline form" className="case-create-form client-short-form" id="add-deadline-form" onInput={updateFormValue} ref={formRef} onSubmit={handleSubmit}>
+        <form aria-label={isEditMode ? 'Edit deadline form' : 'Add deadline form'} className="case-create-form client-short-form" id="add-deadline-form" ref={formRef} onSubmit={handleSubmit}>
           {sections.map(([id, title, Icon], index) => (
             <SectionCard
               icon={Icon}
@@ -307,8 +364,8 @@ function AddDeadline() {
             >
               {id === 'deadline-details' && (
                 <div className="form-grid case-form-grid">
-                  <label className="case-wide"><span>Deadline Title *</span><input name="deadlineTitle" placeholder="Appeal limitation / reply filing / evidence submission" required /></label>
-                  <label><span>Deadline Type *</span><select defaultValue="" name="deadlineType" required>
+                  <label className="case-wide"><span>Deadline Title *</span><input disabled={detailLoading} name="deadlineTitle" onChange={updateFormValue} placeholder="Appeal limitation / reply filing / evidence submission" required value={formValues.deadlineTitle} /></label>
+                  <label><span>Deadline Type *</span><select disabled={detailLoading} name="deadlineType" onChange={updateFormValue} required value={formValues.deadlineType}>
                     <option value="" disabled>Select type</option>
                     <option>Appeal limitation</option>
                     <option>Reply filing</option>
@@ -317,34 +374,34 @@ function AddDeadline() {
                     <option>Court fee</option>
                     <option>Notice period</option>
                   </select></label>
-                  <label><span>Risk</span><select defaultValue="Medium" name="risk"><option>High</option><option>Medium</option><option>Low</option></select></label>
-                  <label><span>Deadline Date *</span><input name="deadlineDate" required type="date" /></label>
-                  <label><span>Reminder</span><select defaultValue="7 days before" name="reminder"><option>1 day before</option><option>3 days before</option><option>7 days before</option><option>14 days before</option></select></label>
+                  <label><span>Risk</span><select disabled={detailLoading} name="risk" onChange={updateFormValue} value={formValues.risk}><option>High</option><option>Medium</option><option>Low</option></select></label>
+                  <label><span>Deadline Date *</span><input disabled={detailLoading} name="deadlineDate" onChange={updateFormValue} required type="date" value={formValues.deadlineDate} /></label>
+                  <label><span>Reminder</span><select disabled={detailLoading} name="reminder" onChange={updateFormValue} value={formValues.reminder}><option>1 day before</option><option>3 days before</option><option>7 days before</option><option>14 days before</option></select></label>
                 </div>
               )}
 
               {id === 'deadline-case' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Client *</span><select disabled={clientsLoading} name="client" onChange={handleClientChange} required value={selectedClientId}>
+                  <label><span>Client *</span><select disabled={clientsLoading || detailLoading} name="client" onChange={handleClientChange} required value={selectedClientId}>
                     <option value="" disabled>{clientsLoading ? 'Loading clients...' : 'Select client'}</option>
                     {clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name || client.display_name || `Client ${client.id}`}</option>)}
                   </select>{clientsError && <small role="alert">{clientsError}</small>}</label>
-                  <label><span>Case *</span><select disabled={casesLoading || !selectedClientId} name="case" onChange={handleCaseChange} required value={selectedCaseId}>
+                  <label><span>Case *</span><select disabled={casesLoading || detailLoading || !selectedClientId} name="case" onChange={handleCaseChange} required value={selectedCaseId}>
                     <option value="" disabled>{casesLoading ? 'Loading cases...' : !selectedClientId ? 'Select client first' : availableCases.length ? 'Select case' : 'No cases found for this client'}</option>
                     {availableCases.map((caseItem) => <option key={caseItem.id} value={String(caseItem.id)}>{caseItem.name || caseItem.case_title || caseItem.case_number || `Case ${caseItem.id}`}</option>)}
                   </select>{casesError && <small role="alert">{casesError}</small>}</label>
-                  <label><span>Court / Forum</span><input name="court" onChange={(event) => setCourtForum(event.target.value)} placeholder="High Court, Tribunal, District Court..." value={courtForum} /></label>
-                  <label><span>Case No.</span><input name="caseNo" onChange={(event) => setCaseNumber(event.target.value)} placeholder="CP-148/2026" value={caseNumber} /></label>
-                  <label className="case-wide"><span>Basis / Notes</span><textarea name="basisNotes" placeholder="How this deadline was calculated or what must be filed..." /></label>
+                  <label><span>Court / Forum</span><input disabled={detailLoading} name="court" onChange={(event) => setCourtForum(event.target.value)} placeholder="High Court, Tribunal, District Court..." value={courtForum} /></label>
+                  <label><span>Case No.</span><input disabled={detailLoading} name="caseNo" onChange={(event) => setCaseNumber(event.target.value)} placeholder="CP-148/2026" value={caseNumber} /></label>
+                  <label className="case-wide"><span>Basis / Notes</span><textarea disabled={detailLoading} name="basisNotes" onChange={updateFormValue} placeholder="How this deadline was calculated or what must be filed..." value={formValues.basisNotes} /></label>
                 </div>
               )}
 
               {id === 'deadline-assign' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Responsible Lawyer *</span><select disabled={teamLoading} name="responsibleLawyer" onChange={(event) => setResponsibleLawyerId(event.target.value)} required value={responsibleLawyerId}><option value="" disabled>{teamLoading ? 'Loading lawyers...' : 'Select lawyer'}</option>{lawyers.map((member) => <option key={member.id} value={String(member.id)}>{member.name || member.full_name || member.email || `Lawyer ${member.id}`}</option>)}</select>{teamError && <small role="alert">{teamError}</small>}</label>
-                  <label><span>Support Staff</span><select disabled={teamLoading} name="supportStaff" onChange={(event) => setSupportStaffId(event.target.value)} value={supportStaffId}><option value="">{teamLoading ? 'Loading staff...' : 'Select staff'}</option>{staff.map((member) => <option key={member.id} value={String(member.id)}>{member.name || member.full_name || member.email || `Team member ${member.id}`}</option>)}</select></label>
-                  <label><span>Create Task</span><select defaultValue="Yes" name="createTask"><option>Yes</option><option>No</option></select></label>
-                  <label><span>Notify</span><select defaultValue="Team" name="notify"><option>Lawyer only</option><option>Team</option><option>Partner also</option></select></label>
+                  <label><span>Responsible Lawyer *</span><select disabled={teamLoading || detailLoading} name="responsibleLawyer" onChange={handleResponsibleLawyerChange} required value={responsibleLawyerId}><option value="" disabled>{teamLoading ? 'Loading lawyers...' : 'Select lawyer'}</option>{lawyers.map((member) => <option key={member.id} value={String(member.id)}>{member.name || member.full_name || member.email || `Lawyer ${member.id}`}</option>)}</select>{teamError && <small role="alert">{teamError}</small>}</label>
+                  <label><span>Support Staff</span><select disabled={teamLoading || detailLoading} name="supportStaff" onChange={handleSupportStaffChange} value={supportStaffId}><option value="">{teamLoading ? 'Loading staff...' : 'Select staff'}</option>{staff.map((member) => <option key={member.id} value={String(member.id)}>{member.name || member.full_name || member.email || `Team member ${member.id}`}</option>)}</select></label>
+                  <label><span>Create Task</span><select disabled={detailLoading} name="createTask" onChange={updateFormValue} value={formValues.createTask}><option>Yes</option><option>No</option></select></label>
+                  <label><span>Notify</span><select disabled={detailLoading} name="notify" onChange={updateFormValue} value={formValues.notify}><option>Lawyer only</option><option>Team</option><option>Partner also</option></select></label>
                 </div>
               )}
 
@@ -365,7 +422,7 @@ function AddDeadline() {
         <span>
           <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/court-deadlines')} to="/court-deadlines">Cancel</Link>
           <button className="secondary-button" type="button"><Save size={16} />Save Draft</button>
-          <button className="primary-button local-action-flow" form="add-deadline-form" type="submit">Save Deadline <ArrowRight size={16} /></button>
+          <button className="primary-button local-action-flow" disabled={detailLoading} form="add-deadline-form" type="submit">{isEditMode ? 'Update Deadline' : 'Save Deadline'} <ArrowRight size={16} /></button>
         </span>
       </footer>
 
@@ -378,18 +435,18 @@ function AddDeadline() {
               <>
                 <div className="action-modal-heading">
                   <span className="action-modal-icon"><CircleHelp size={21} /></span>
-                  <div><strong>Save Deadline?</strong><p>Please confirm the deadline information before saving this deadline.</p></div>
+                  <div><strong>{isEditMode ? 'Update Deadline?' : 'Save Deadline?'}</strong><p>Please confirm the deadline information before {isEditMode ? 'updating' : 'saving'} this deadline.</p></div>
                 </div>
                 <div className="action-modal-actions">
                   <button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button>
-                  <button className="primary-button local-action-flow" onClick={handleConfirm} type="button">Save Deadline</button>
+                  <button className="primary-button local-action-flow" onClick={handleConfirm} type="button">{isEditMode ? 'Update Deadline' : 'Save Deadline'}</button>
                 </div>
               </>
             )}
             {flow === 'saving' && (
               <div className="action-modal-heading">
                 <span className="action-modal-icon is-loading"><Loader2 size={21} /></span>
-                <div><strong>Saving Deadline...</strong><p>Please wait while Legal World saves the deadline.</p></div>
+                <div><strong>{isEditMode ? 'Updating' : 'Saving'} Deadline...</strong><p>Please wait while Legal World {isEditMode ? 'updates' : 'saves'} the deadline.</p></div>
                 <div className="action-loading-bar"><span /></div>
               </div>
             )}
@@ -397,11 +454,11 @@ function AddDeadline() {
               <>
                 <div className="action-modal-heading">
                   <span className="action-modal-icon is-success"><CheckCircle2 size={21} /></span>
-                  <div><strong>Deadline Saved Successfully</strong><p>The deadline has been added to the calendar and task workflow.</p></div>
+                  <div><strong>Deadline {isEditMode ? 'Updated' : 'Saved'} Successfully</strong><p>The deadline has been {isEditMode ? 'updated' : 'added to the calendar and task workflow'}.</p></div>
                 </div>
                 <div className="action-modal-actions">
                   <Link className="secondary-button local-action-flow" to="/court-deadlines">Open Deadline</Link>
-                  <button className="secondary-button local-action-flow" onClick={resetFlow} type="button">Add Another Deadline</button>
+                  {!isEditMode && <button className="secondary-button local-action-flow" onClick={resetFlow} type="button">Add Another Deadline</button>}
                   <Link className="primary-button local-action-flow" to="/court-deadlines">Go to Deadlines List</Link>
                 </div>
               </>

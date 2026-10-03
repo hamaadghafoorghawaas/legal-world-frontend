@@ -40,14 +40,15 @@ function AssignWork() {
   const requestedMember = searchParams.get('member') || ''
   const [members, setMembers] = useState([])
   const [values, setValues] = useState(initialAssignWorkValues)
-  const [previousType, setPreviousType] = useState('')
   const { member, priority, type, work, dueDate, reminder, instructions } = values
-  const [options, setOptions] = useState([])
-  const [optionsLoading, setOptionsLoading] = useState(false)
+  const [optionsByType, setOptionsByType] = useState({})
+  const [loadingOptionsType, setLoadingOptionsType] = useState('')
   const [openSection, setOpenSection] = useState('assign-member')
   const [flow, setFlow] = useState('idle')
   const [error, setError] = useState('')
   const [leaveTarget, setLeaveTarget] = useState(null)
+  const options = optionsByType[type] || []
+  const optionsLoading = loadingOptionsType === type
   const sectionStatuses = useMemo(() => {
     const requiresWorkSelection = ['Task', 'Hearing', 'Case'].includes(type)
     const statuses = {
@@ -73,16 +74,21 @@ function AssignWork() {
     return () => { active = false }
   }, [requestedMember])
   useEffect(() => {
-    let active = true; setOptions([])
-    if (previousType && previousType !== type) setValues((current) => ({ ...current, work: '' }))
-    setPreviousType(type)
-    if (!['Task', 'Hearing', 'Case'].includes(type)) { setOptionsLoading(false); return () => { active = false } }
-    setOptionsLoading(true); fetchAssignWorkOptions(type).then((data) => { if (active) setOptions(data) }).catch(() => { if (active) setOptions([]) }).finally(() => { if (active) setOptionsLoading(false) })
+    let active = true
+    if (!['Task', 'Hearing', 'Case'].includes(type)) return () => { active = false }
+    fetchAssignWorkOptions(type)
+      .then((data) => { if (active) setOptionsByType((current) => ({ ...current, [type]: data })) })
+      .catch(() => { if (active) setOptionsByType((current) => ({ ...current, [type]: [] })) })
+      .finally(() => { if (active) setLoadingOptionsType((current) => current === type ? '' : current) })
     return () => { active = false }
   }, [type])
-  const updateField = (field, value) => { setValues((current) => ({ ...current, [field]: value })); setError('') }
-  const dependentLabel = type === 'Task' ? 'Task' : type === 'Hearing' ? 'Hearing' : type === 'Case' ? 'Case' : 'Case / Client'
-  const dependentPlaceholder = type === 'Task' ? 'Select task' : type === 'Hearing' ? 'Select hearing' : type === 'Case' ? 'Select case' : 'Select matter'
+  const updateField = (field, value) => {
+    setValues((current) => ({ ...current, [field]: value, ...(field === 'type' ? { work: '' } : {}) }))
+    if (field === 'type') setLoadingOptionsType(['Task', 'Hearing', 'Case'].includes(value) ? value : '')
+    setError('')
+  }
+  const dependentLabel = type === 'Task' ? 'Existing task / reminder' : type === 'Hearing' ? 'Existing hearing' : type === 'Case' ? 'Existing case' : 'Existing case / client'
+  const dependentPlaceholder = type === 'Task' ? 'Select existing task / reminder' : type === 'Hearing' ? 'Select existing hearing' : type === 'Case' ? 'Select existing case' : 'Select existing matter'
 
   const toggleSection = (section) => setOpenSection((current) => (current === section ? '' : section))
   const jumpToSection = (section) => {
@@ -127,7 +133,7 @@ function AssignWork() {
         <div>
           <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, '/team')} to="/team"><ArrowLeft size={14} />Back to Team</Link>
           <h1>Assign Work</h1>
-          <p>Assign cases, tasks, hearings, or document work to a team member.</p>
+          <p>Assign an existing case, task/reminder, or hearing to a team member. This updates the selected record; it does not create another task.</p>
         </div>
         <div className="add-case-header-actions">
           <WatchGuide moduleKey="AssignWork" />
@@ -155,8 +161,8 @@ function AssignWork() {
               )}
               {id === 'assign-work' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Type *</span><select name="type" onChange={(event) => updateField('type', event.target.value)} required value={type}><option value="" disabled>Select type</option><option>Case</option><option>Task</option><option>Hearing</option><option>Document review</option><option>Billing follow-up</option></select></label>
-                  <label><span>{dependentLabel}</span><select name="work" disabled={!['Task', 'Hearing', 'Case'].includes(type)} onChange={(event) => updateField('work', event.target.value)} value={work}><option value="" disabled>{optionsLoading ? 'Loading…' : options.length ? dependentPlaceholder : type ? 'No items found' : dependentPlaceholder}</option>{options.map((item) => <option key={item.id} value={item.id}>{item.name ?? item.title ?? item.case_title ?? item.matter}</option>)}</select></label>
+                  <label><span>Existing work type *</span><select name="type" onChange={(event) => updateField('type', event.target.value)} required value={type}><option value="" disabled>Select work type</option><option>Case</option><option>Task</option><option>Hearing</option><option>Document review</option><option>Billing follow-up</option></select></label>
+                  <label><span>{dependentLabel}{['Task', 'Hearing', 'Case'].includes(type) ? ' *' : ''}</span><select name="work" disabled={!['Task', 'Hearing', 'Case'].includes(type)} onChange={(event) => updateField('work', event.target.value)} required={['Task', 'Hearing', 'Case'].includes(type)} value={work}><option value="" disabled>{optionsLoading ? 'Loading…' : options.length ? dependentPlaceholder : type ? 'No existing items found' : dependentPlaceholder}</option>{options.map((item) => <option key={item.id} value={item.id}>{item.name ?? item.title ?? item.case_title ?? item.matter}</option>)}</select></label>
                   <label><span>Due Date</span><input type="date" value={dueDate} onChange={(event) => updateField('dueDate', event.target.value)} /></label>
                   <label><span>Reminder</span><select value={reminder} onChange={(event) => updateField('reminder', event.target.value)}><option>Same day</option><option>1 day before</option><option>3 days before</option></select></label>
                   <label className="case-wide"><span>Instructions</span><textarea placeholder="Short instructions for the team member..." value={instructions} onChange={(event) => updateField('instructions', event.target.value)} /></label>
@@ -183,9 +189,9 @@ function AssignWork() {
       </footer>
       {flow !== 'idle' && (
         <div className="action-modal-backdrop" role="presentation"><section className="action-modal" aria-label="Assign work action status" aria-modal="true" role="dialog">
-          {flow === 'confirm' && <><div className="action-modal-heading"><span className="action-modal-icon"><CircleHelp size={21} /></span><div><strong>Assign Work?</strong><p>{error || 'Please confirm the work information before assigning this work.'}</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button><button className="primary-button local-action-flow" onClick={processAction} type="button">Assign Work</button></div></>}
+          {flow === 'confirm' && <><div className="action-modal-heading"><span className="action-modal-icon"><CircleHelp size={21} /></span><div><strong>Update Existing Work?</strong><p>{error || 'This assigns the selected existing record to the member. For tasks, the due date, reminder, priority, and instructions you entered will update that task; no duplicate task will be created.'}</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button><button className="primary-button local-action-flow" onClick={processAction} type="button">Assign Existing Work</button></div></>}
           {flow === 'saving' && <div className="action-modal-heading"><span className="action-modal-icon is-loading"><Loader2 size={21} /></span><div><strong>Assigning Work...</strong><p>Please wait while Legal World assigns the work.</p></div><div className="action-loading-bar"><span /></div></div>}
-          {flow === 'success' && <><div className="action-modal-heading"><span className="action-modal-icon is-success"><CheckCircle2 size={21} /></span><div><strong>Work Assigned Successfully</strong><p>The work has been assigned to the selected team member.</p></div></div><div className="action-modal-actions"><Link className="secondary-button local-action-flow" to="/team">Open Assignment</Link><button className="secondary-button local-action-flow" onClick={() => { setValues(initialAssignWorkValues); setOpenSection('assign-member'); setFlow('idle') }} type="button">Assign More Work</button><Link className="primary-button local-action-flow" to="/team">Go to Team</Link></div></>}
+          {flow === 'success' && <><div className="action-modal-heading"><span className="action-modal-icon is-success"><CheckCircle2 size={21} /></span><div><strong>Existing Work Assigned</strong><p>The selected record was updated for {members.find((item) => String(item.id) === String(member))?.name || members.find((item) => String(item.id) === String(member))?.email || 'the selected team member'}.</p></div></div><div className="action-modal-actions">{type === 'Task' && work && <Link className="primary-button local-action-flow" to={`/calendar/new?task=${encodeURIComponent(work)}&mode=view`}>View Task / Reminder</Link>}<Link className="secondary-button local-action-flow" to="/calendar">Open Tasks & Reminders</Link><button className="secondary-button local-action-flow" onClick={() => { setValues(initialAssignWorkValues); setOpenSection('assign-member'); setFlow('idle') }} type="button">Assign More Work</button></div></>}
           {flow === 'leave' && <><div className="action-modal-heading"><span className="action-modal-icon is-warning"><AlertTriangle size={21} /></span><div><strong>Unsaved Work Assignment</strong><p>You have unsaved work assignment details.</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button><button className="secondary-button local-action-flow" onClick={() => navigate(leaveTarget ?? '/team')} type="button">Leave Without Saving</button><button className="primary-button local-action-flow" onClick={saveAndLeave} type="button">Save & Leave</button></div></>}
         </section></div>
       )}

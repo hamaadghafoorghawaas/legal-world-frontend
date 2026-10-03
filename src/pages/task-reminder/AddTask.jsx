@@ -63,6 +63,18 @@ const initialTaskForm = {
   internalNote: '',
 }
 
+const taskFormFromParams = (searchParams) => ({
+  ...initialTaskForm,
+  title: searchParams.get('title') || '',
+  taskType: searchParams.get('taskType') || '',
+  client: searchParams.get('client') || '',
+  case: searchParams.get('case') || '',
+  courtForum: searchParams.get('courtForum') || '',
+  caseNo: searchParams.get('caseNo') || '',
+  dueDate: searchParams.get('dueDate') || '',
+  assignedLawyer: searchParams.get('assignedLawyer') || '',
+})
+
 function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, children }) {
   return (
     <section className={`case-card client-accordion add-case-ref-accordion ${isOpen ? 'is-open' : ''}`} id={id}>
@@ -99,7 +111,7 @@ function AddTask() {
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [savingError, setSavingError] = useState('')
-  const [taskForm, setTaskForm] = useState(initialTaskForm)
+  const [taskForm, setTaskForm] = useState(() => taskFormFromParams(searchParams))
   const [users, setUsers] = useState([])
   const [recordLoading, setRecordLoading] = useState(Boolean(taskId))
 
@@ -231,7 +243,7 @@ function AddTask() {
 
   const resetFlow = () => {
     formRef.current?.reset()
-    setTaskForm(initialTaskForm)
+    setTaskForm(taskFormFromParams(searchParams))
     setOpenSection('task-basic')
     setFlow('idle')
   }

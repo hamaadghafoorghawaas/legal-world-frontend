@@ -1,6 +1,6 @@
 import { AlarmClock, CalendarDays, ClipboardCheck, Gavel, Plus, TrendingUp } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
 import { ActionMenu, Badge, Tabs, Toolbar, ViewToggle } from '../../components/UI'
@@ -8,10 +8,17 @@ import { COURT_OPTIONS } from '../../data/courtOptions'
 import useTeamMemberOptions from '../../hooks/useTeamMemberOptions'
 import {
   fetchHearingDashboard,
+  fetchHearing,
+  fetchHearingActivity,
+  fetchHearingDeadline,
+  fetchHearingDeadlineActivity,
   fetchHearingDeadlines,
   fetchHearings,
   fetchFilingChecklists,
   markDeadlineFiled,
+  saveHearingOutcome,
+  updateHearing,
+  updateHearingDeadline,
 } from '../../services/hearingService'
 
 const statFallback = [
@@ -28,8 +35,23 @@ function toDisplayDate(value) {
   return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
 }
 
+function toDisplayDateTime(value) {
+  if (!value) return '--'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return date.toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
+
+function todayInputValue() {
+  const today = new Date()
+  const month = String(today.getMonth() + 1).padStart(2, '0')
+  const day = String(today.getDate()).padStart(2, '0')
+  return `${today.getFullYear()}-${month}-${day}`
+}
+
 function CourtDeadlines() {
   const navigate = useNavigate()
+  const location = useLocation()
   const [viewMode, setViewMode] = useState('list')
   const [activeTab, setActiveTab] = useState(0)
   const [hearings, setHearings] = useState([])
@@ -42,6 +64,11 @@ function CourtDeadlines() {
   const [filterValues, setFilterValues] = useState({})
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [actionDialog, setActionDialog] = useState(null)
+  const [actionValues, setActionValues] = useState({})
+  const [actionSaving, setActionSaving] = useState(false)
+  const [recordDialog, setRecordDialog] = useState(null)
+  const [recordLoading, setRecordLoading] = useState(false)
   const { lawyerNames, showLawyerFilter } = useTeamMemberOptions({ lawyersOnly: true })
 
   const causeListFilters = useMemo(() => {
@@ -60,12 +87,13 @@ function CourtDeadlines() {
       search: searchValue || undefined,
       court: filterValues.Court || undefined,
       lawyer: showLawyerFilter ? (filterValues.Lawyer || undefined) : undefined,
-      status: filterValues.Status || undefined,
+      status: activeTab === 4 ? undefined : filterValues.Status || undefined,
     }
 
     const tab = ['today', 'this_week', 'court_wise', 'lawyer_wise', 'outcomes'][activeTab] || 'today'
     if (tab === 'today') payload.tab = 'today'
     if (tab === 'this_week') payload.tab = 'this_week'
+    if (tab === 'outcomes') payload.tab = 'outcomes'
 
     return payload
   }
@@ -142,60 +170,213 @@ function CourtDeadlines() {
     window.setTimeout(() => setNotice(''), 2200)
   }
 
+  const handleTabChange = (index) => {
+    setActiveTab(index)
+    if (index === 4) {
+      setFilterValues((current) => ({ ...current, Status: '' }))
+    }
+  }
+
   const actionItemRoutes = {
-    Open: '/court-deadlines',
-    'Add Outcome': '/court-deadlines',
-    'Set Next Date': '/court-deadlines',
-    'Upload Order': '/court-deadlines',
-    'Create Task': '/calendar/new',
-    'Add Reminder': '/calendar/new',
-    'Assign Task': '/calendar/new',
-    'Mark Filed': '/court-deadlines',
+    Open: location.pathname,
+    Edit: location.pathname,
+    'Add Outcome': location.pathname,
+    'Set Next Date': location.pathname,
+    'Upload Order': location.pathname,
+    'Create Task': location.pathname,
+    'Add Reminder': location.pathname,
+    'Assign Task': location.pathname,
+    'Mark Filed': location.pathname,
+    'Review Filing': location.pathname,
+  }
+
+  const openActionDialog = (type, item, values = {}) => {
+    setActionDialog({ type, item })
+    setActionValues(values)
+    setError('')
+  }
+
+  const taskUrl = (item, title, taskType) => {
+    const query = new URLSearchParams({
+      title,
+      taskType,
+      client: String(item.clientId || ''),
+      case: String(item.caseId || ''),
+      courtForum: item.court || '',
+      caseNo: item.caseNumber || '',
+      dueDate: item.rawDate ? String(item.rawDate).slice(0, 10) : '',
+      assignedLawyer: String(item.lawyerId || ''),
+    })
+    return `/calendar/new?${query.toString()}`
+  }
+
+  const openRecord = async (type, item) => {
+    setRecordDialog({ type, item, details: item, activity: [] })
+    setRecordLoading(true)
+    setError('')
+    try {
+      const [details, activity] = await Promise.all(type === 'hearing'
+        ? [fetchHearing(item.id), fetchHearingActivity(item.id)]
+        : [fetchHearingDeadline(item.id), fetchHearingDeadlineActivity(item.id)])
+      setRecordDialog({ type, item, details, activity: Array.isArray(activity) ? activity : [] })
+    } catch (apiError) {
+      setError(apiError.message || 'Unable to load the complete record.')
+    } finally {
+      setRecordLoading(false)
+    }
   }
 
   const handleHearingAction = (action, id) => {
+    const item = hearingRows.find((row) => row.id === id)
+    if (!item) return
     if (action === 'Open') {
+      openRecord('hearing', item)
+      return
+    }
+    if (action === 'Edit') {
       navigate(`/court-deadlines/${id}`)
       return
     }
-    setNotice(`Action "${action}" triggered for hearing ${id}.`)
-    clearNotice()
-  }
-
-  const handleDeadlineAction = async (action, id) => {
-    if (action === 'Mark Filed') {
-      try {
-        await markDeadlineFiled(id)
-        setNotice('Deadline marked as filed.')
-        await loadData()
-      } catch (apiError) {
-        setError(apiError.message || 'Unable to mark deadline.')
-      }
-      clearNotice()
+    if (action === 'Add Outcome') {
+      openActionDialog('outcome', item, { status: 'Completed', source: 'Signed court order', recordedDate: todayInputValue(), notes: item.outcome || '' })
       return
     }
-
-    setNotice(`Action "${action}" triggered for deadline ${id}.`)
-    clearNotice()
+    if (action === 'Set Next Date') {
+      openActionDialog('next-date', item, { nextDate: '', source: 'Signed court order', notes: '' })
+      return
+    }
+    if (action === 'Upload Order') {
+      const query = new URLSearchParams({ client: String(item.clientId || ''), case: String(item.caseId || ''), documentType: 'Court Order', tags: 'court-order' })
+      navigate(`/documents/upload?${query.toString()}`)
+      return
+    }
+    if (action === 'Create Task') {
+      navigate(taskUrl(item, `Hearing follow-up — ${item.matter}`, 'Hearing preparation'))
+    }
   }
 
-  const hearingRows = hearings.map((item) => ({
+  const handleDeadlineAction = (action, id) => {
+    const item = deadlineRows.find((row) => row.id === id)
+    if (!item) return
+    if (action === 'Open') {
+      openRecord('deadline', item)
+      return
+    }
+    if (action === 'Review Filing') {
+      openRecord('filing', item)
+      return
+    }
+    if (action === 'Edit') {
+      navigate(`/court-deadlines/deadline/${id}`)
+      return
+    }
+    if (action === 'Add Reminder') {
+      openActionDialog('reminder', item, { reminder: item.reminder || '7 days before' })
+      return
+    }
+    if (action === 'Assign Task') {
+      navigate(taskUrl(item, `Deadline — ${item.deadline}`, 'Court filing'))
+      return
+    }
+    if (action === 'Mark Filed') {
+      openActionDialog('filed', item, {
+        filingDate: todayInputValue(),
+        filingReference: '',
+        filingMethod: 'Physical filing',
+        evidenceReference: '',
+      })
+    }
+  }
+
+  const submitActionDialog = async (event) => {
+    event.preventDefault()
+    if (!actionDialog) return
+    const { type, item } = actionDialog
+    setActionSaving(true)
+    setError('')
+    try {
+      let updatedHearing = null
+      if (type === 'outcome') {
+        updatedHearing = await saveHearingOutcome(item.id, {
+          status: actionValues.status,
+          outcome: actionValues.notes,
+          source: actionValues.source,
+          recorded_date: actionValues.recordedDate,
+        })
+      } else if (type === 'next-date') {
+        const note = `[Next date verified from ${actionValues.source}] ${actionValues.notes || ''}`.trim()
+        updatedHearing = await updateHearing(item.id, {
+          status: 'Adjourned',
+          next_hearing_datetime: `${actionValues.nextDate}:00`,
+          outcome: [item.outcome, note].filter(Boolean).join('\n'),
+        })
+      } else if (type === 'reminder') {
+        await updateHearingDeadline(item.id, { reminder: actionValues.reminder })
+      } else if (type === 'filed') {
+        await markDeadlineFiled(item.id, {
+          filing_date: actionValues.filingDate,
+          filing_reference: actionValues.filingReference,
+          filing_method: actionValues.filingMethod,
+          filing_evidence_reference: actionValues.evidenceReference,
+        })
+      }
+      setNotice(type === 'filed' ? 'Filing evidence saved and deadline marked filed.' : 'Record updated successfully.')
+      setActionDialog(null)
+      if (updatedHearing) {
+        setHearings((current) => current.map((hearing) => (hearing.id === updatedHearing.id ? updatedHearing : hearing)))
+        setFilterValues((current) => ({ ...current, Status: '' }))
+        setActiveTab(4)
+      } else {
+        await loadData()
+      }
+      clearNotice()
+    } catch (apiError) {
+      setError(apiError.message || 'Unable to complete this action.')
+    } finally {
+      setActionSaving(false)
+    }
+  }
+
+  const hearingRows = hearings
+    .filter((item) => activeTab !== 4 || String(item.outcome || '').trim())
+    .map((item) => ({
     id: item.id,
     time: item.time || '--',
     court: item.court_forum || '--',
-    matter: item.case_title || '--',
+    matter: item.case_detail?.name || item.case_title || '--',
     purpose: item.purpose || '--',
     lawyer: item.appearing_lawyer?.name || item.lawyer || '--',
+    lawyerId: item.appearing_lawyer?.id || '',
     status: item.status || '--',
-  }))
+    clientId: item.client_id || '',
+    caseId: item.case_id || '',
+    caseNumber: item.case_number || '',
+    rawDate: item.hearing_datetime || '',
+    outcome: item.outcome || '',
+    nextDate: item.next_hearing_datetime || '',
+    notes: item.notes || '',
+    }))
 
   const deadlineRows = deadlines.map((item) => ({
     id: item.id,
     deadline: item.title || item.deadline_type || '--',
-    matter: item.case_title || '--',
+    matter: item.case_detail?.name || item.case_title || '--',
     date: toDisplayDate(item.deadline_date),
     remaining: item.remaining || '--',
     risk: item.risk || 'Medium',
+    status: item.status || 'Upcoming',
+    reminder: item.reminder || '7 days before',
+    clientId: item.client_id || '',
+    caseId: item.case_id || '',
+    caseNumber: item.case_number || '',
+    court: item.court_forum || '',
+    rawDate: item.deadline_date || '',
+    lawyerId: item.responsible_lawyer?.id || item.responsible_lawyer || '',
+    responsibleLawyer: item.responsible_lawyer?.name || '--',
+    filedDate: item.filed_date || '',
+    filingReference: item.filing_reference || '',
+    filingMethod: item.filing_method || '',
+    filingEvidenceReference: item.filing_evidence_reference || '',
   }))
 
   const checklistRows = checklists.slice(0, 6).map((item) => {
@@ -246,7 +427,8 @@ function CourtDeadlines() {
       </section>
 
       <ContentCard title="Cause List" description="Today's court appearances.">
-        <Tabs tabs={tabs} onChange={setActiveTab} />
+        <Tabs active={activeTab} tabs={tabs} onChange={handleTabChange} />
+        {activeTab === 4 && <p className="hearing-outcomes-intro">Hearings with a recorded court outcome. Open a record to review the result, next date, and change history.</p>}
         <Toolbar
           placeholder="Search court, judge, case, lawyer..."
           filters={causeListFilters}
@@ -257,7 +439,22 @@ function CourtDeadlines() {
           actions={<ViewToggle onChange={setViewMode} value={viewMode} />}
         />
         {viewMode === 'list' ? (
-          <div className="data-table hearing-table" aria-label="Cause list table">
+          activeTab === 4 ? (
+            <div className="hearing-outcome-list" aria-label="Hearing outcomes">
+              {loading && <p className="cases-table-placeholder">Loading outcomes...</p>}
+              {!loading && hearingRows.length === 0 && <div className="hearing-outcome-empty"><ClipboardCheck size={22} /><strong>No outcomes recorded yet</strong><span>Use a hearing’s action menu and choose Add Outcome. Saved results will appear here.</span></div>}
+              {!loading && hearingRows.map((item) => (
+                <article className="hearing-outcome-card" key={item.id}>
+                  <div className="hearing-outcome-card-head">
+                    <div><span className="hearing-outcome-eyebrow">{item.court} · {toDisplayDateTime(item.rawDate)}</span><h3>{item.matter}</h3>{item.caseNumber && <small>Case no. {item.caseNumber}</small>}</div>
+                    <div className="hearing-outcome-card-actions"><Badge tone={item.status === 'Completed' ? 'success' : 'info'}>{item.status}</Badge><ActionMenu items={['Open', 'Edit', 'Add Outcome', 'Set Next Date', 'Upload Order', 'Create Task']} itemRoutes={actionItemRoutes} onAction={(action) => handleHearingAction(action, item.id)} /></div>
+                  </div>
+                  <div className="hearing-outcome-result"><span>Recorded outcome</span><p>{item.outcome}</p></div>
+                  <div className="hearing-outcome-footer"><span><small>Next hearing</small><strong>{item.nextDate ? toDisplayDateTime(item.nextDate) : 'Not set'}</strong></span><span><small>Appearing lawyer</small><strong>{item.lawyer}</strong></span><button className="hearing-record-link" onClick={() => openRecord('hearing', item)} type="button">View record</button></div>
+                </article>
+              ))}
+            </div>
+          ) : <div className="data-table hearing-table" aria-label="Cause list table">
             <div className="data-row data-head"><span>Time</span><span>Court</span><span>Case</span><span>Purpose</span><span>Lawyer</span><span>Status</span><span>Action</span></div>
             {loading && <p className="cases-table-placeholder">Loading hearing list...</p>}
             {!loading && hearingRows.length === 0 && <p className="cases-table-placeholder">No hearing entries found.</p>}
@@ -266,7 +463,7 @@ function CourtDeadlines() {
                 <strong>{item.time}</strong><span>{item.court}</span><span>{item.matter}</span><span>{item.purpose}</span><span>{item.lawyer}</span>
                 <Badge tone="info">{item.status}</Badge>
                 <ActionMenu
-                  items={['Open', 'Add Outcome', 'Set Next Date', 'Upload Order', 'Create Task']}
+                  items={['Open', 'Edit', 'Add Outcome', 'Set Next Date', 'Upload Order', 'Create Task']}
                   itemRoutes={actionItemRoutes}
                   onAction={(action) => handleHearingAction(action, item.id)}
                 />
@@ -280,13 +477,14 @@ function CourtDeadlines() {
             {!loading && hearingRows.map((item) => (
               <article className="module-grid-card" key={item.id}>
                 <div className="module-grid-card-head"><strong>{item.matter}</strong><ActionMenu
-                  items={['Open', 'Add Outcome', 'Set Next Date', 'Upload Order', 'Create Task']}
+                  items={['Open', 'Edit', 'Add Outcome', 'Set Next Date', 'Upload Order', 'Create Task']}
                   itemRoutes={actionItemRoutes}
                   onAction={(action) => handleHearingAction(action, item.id)}
                 /></div>
                 <div className="module-grid-card-meta">
                   <span><b>Time</b>{item.time}</span><span><b>Court</b>{item.court}</span><span><b>Purpose</b>{item.purpose}</span><span><b>Lawyer</b>{item.lawyer}</span>
                   <span><b>Status</b><Badge tone="info">{item.status}</Badge></span>
+                  {activeTab === 4 && <><span><b>Outcome</b>{item.outcome}</span><span><b>Next Date</b>{toDisplayDateTime(item.nextDate)}</span></>}
                 </div>
               </article>
             ))}
@@ -297,7 +495,7 @@ function CourtDeadlines() {
       <section className="hearings-lower-grid">
         <ContentCard title="Deadlines" description="Limitation, replies, evidence, and filing dates.">
           <div className="data-table deadline-table" aria-label="Deadline table">
-            <div className="data-row data-head"><span>Deadline</span><span>Case</span><span>Date</span><span>Remaining</span><span>Risk</span><span>Action</span></div>
+            <div className="data-row data-head"><span>Deadline</span><span>Case</span><span>Date</span><span>Remaining</span><span>Risk / Status</span><span>Action</span></div>
             {loading && <p className="cases-table-placeholder">Loading deadlines...</p>}
             {!loading && deadlineRows.length === 0 && <p className="cases-table-placeholder">No deadlines found.</p>}
             {!loading && deadlineRows.map((item) => (
@@ -306,9 +504,9 @@ function CourtDeadlines() {
                 <span>{item.matter}</span>
                 <span>{item.date}</span>
                 <span>{item.remaining}</span>
-                <Badge tone={item.risk === 'High' ? 'danger' : item.risk === 'Low' ? 'success' : 'warning'}>{item.risk}</Badge>
+                <span><Badge tone={item.risk === 'High' ? 'danger' : item.risk === 'Low' ? 'success' : 'warning'}>{item.risk}</Badge> <Badge tone={item.status === 'Filed' ? 'success' : 'neutral'}>{item.status}</Badge></span>
                 <ActionMenu
-                  items={['Open', 'Add Reminder', 'Assign Task', 'Mark Filed']}
+                  items={['Open', ...(item.status === 'Filed' ? ['Review Filing'] : []), 'Edit', 'Add Reminder', 'Assign Task', ...(item.status === 'Filed' ? [] : ['Mark Filed'])]}
                   itemRoutes={actionItemRoutes}
                   onAction={(action) => handleDeadlineAction(action, item.id)}
                 />
@@ -328,6 +526,112 @@ function CourtDeadlines() {
           <Link className="primary-button" to="/court-deadlines/checklist">Open Checklist</Link>
         </ContentCard>
       </section>
+
+      {recordDialog && (
+        <div className="action-modal-backdrop" role="presentation">
+          <section className="action-modal hearing-record-modal" aria-label={`${recordDialog.type} details`} aria-modal="true" role="dialog">
+            <div className="action-modal-heading">
+              <span className="action-modal-icon">{recordDialog.type === 'hearing' ? <Gavel size={21} /> : <AlarmClock size={21} />}</span>
+              <div>
+                <strong>{recordDialog.type === 'hearing' ? 'Hearing Record' : recordDialog.type === 'filing' ? 'Filing Receipt' : 'Deadline Record'}</strong>
+                <p>{recordDialog.type === 'filing' ? 'Review the filing proof and receipt details saved for this deadline.' : 'Complete saved details and recent activity for this record.'}</p>
+              </div>
+            </div>
+
+            {recordLoading ? <p className="cases-table-placeholder">Loading complete record...</p> : recordDialog.type === 'hearing' ? (
+              <div className="hearing-record-content">
+                <section className="hearing-record-section"><h3>Hearing details</h3><div className="hearing-record-facts">
+                  <div><small>Case</small><strong>{recordDialog.details.case_detail?.name || recordDialog.details.case_title || recordDialog.item.matter || '--'}</strong></div>
+                  <div><small>Court / forum</small><strong>{recordDialog.details.court_forum || recordDialog.item.court || '--'}</strong></div>
+                  <div><small>Hearing date</small><strong>{toDisplayDateTime(recordDialog.details.hearing_datetime || recordDialog.item.rawDate)}</strong></div>
+                  <div><small>Case number</small><strong>{recordDialog.details.case_number || recordDialog.item.caseNumber || '--'}</strong></div>
+                  <div><small>Status</small><strong>{recordDialog.details.status || recordDialog.item.status || '--'}</strong></div>
+                  <div><small>Purpose</small><strong>{recordDialog.details.purpose || recordDialog.item.purpose || '--'}</strong></div>
+                  <div><small>Appearing lawyer</small><strong>{recordDialog.details.appearing_lawyer?.name || recordDialog.item.lawyer || '--'}</strong></div>
+                </div></section>
+                <section className="hearing-record-section"><h3>Outcome and next date</h3><div className="hearing-record-text"><small>Recorded outcome</small><p>{recordDialog.details.outcome || 'No outcome recorded.'}</p></div><div className="hearing-record-next-date"><CalendarDays size={18} /><span><small>Next hearing</small><strong>{toDisplayDateTime(recordDialog.details.next_hearing_datetime)}</strong></span></div></section>
+                <section className="hearing-record-section"><h3>Hearing notes</h3><p className="hearing-record-notes">{recordDialog.details.notes || 'No additional notes.'}</p></section>
+              </div>
+            ) : (
+              <div className="hearing-record-content hearing-record-content--deadline">
+                {recordDialog.type !== 'filing' && <section className="hearing-record-section"><h3>Deadline details</h3><div className="hearing-record-facts">
+                <div><strong>Deadline</strong><small>{recordDialog.details.title || recordDialog.item.deadline || '--'}</small></div>
+                <div><strong>Case</strong><small>{recordDialog.details.case_detail?.name || recordDialog.item.matter || '--'}</small></div>
+                <div><strong>Due Date</strong><small>{toDisplayDate(recordDialog.details.deadline_date || recordDialog.item.rawDate)}</small></div>
+                <div><strong>Status</strong><small>{recordDialog.details.status || recordDialog.item.status || '--'}</small></div>
+                <div><strong>Reminder</strong><small>{recordDialog.details.reminder || recordDialog.item.reminder || '--'}</small></div>
+                <div><strong>Responsible Lawyer</strong><small>{recordDialog.details.responsible_lawyer?.name || recordDialog.item.responsibleLawyer || '--'}</small></div>
+                <div><strong>Basis / Notes</strong><small>{recordDialog.details.basis_notes || '--'}</small></div>
+                </div></section>}
+                <section className="hearing-record-section"><h3>{recordDialog.details.status === 'Filed' ? 'Filing proof' : 'Filing details'}</h3>
+                  {recordDialog.details.status === 'Filed' ? <div className="hearing-record-facts hearing-filing-facts">
+                    <div><small>Filing status</small><strong><Badge tone="success">Filed</Badge></strong></div>
+                    <div><small>Filing date</small><strong>{toDisplayDate(recordDialog.details.filed_date)}</strong></div>
+                    <div><small>Diary / filing number</small><strong>{recordDialog.details.filing_reference || '--'}</strong></div>
+                    <div><small>Filing method</small><strong>{recordDialog.details.filing_method || '--'}</strong></div>
+                    <div className="hearing-filing-evidence"><small>Receipt / evidence reference</small><strong>{recordDialog.details.filing_evidence_reference || '--'}</strong></div>
+                  </div> : <p className="hearing-record-notes">This deadline has not been marked filed yet.</p>}
+                </section>
+                {recordDialog.type !== 'filing' && <p className="hearing-record-open-hint">To review filing information later, choose ⋯ → Review Filing on this deadline row.</p>}
+              </div>
+            )}
+
+            {!recordLoading && <section className="hearing-record-section hearing-record-activity"><h3>Activity history</h3>{recordDialog.activity.length ? <ol>{recordDialog.activity.map((entry) => <li key={entry.id}><span className="hearing-record-activity-dot" /><div><strong>{entry.action}</strong><small>{entry.actor || 'System'} · {toDisplayDateTime(entry.created_at)}{entry.reason ? ` · ${entry.reason}` : ''}</small></div></li>)}</ol> : <p>No changes have been recorded for this item yet.</p>}</section>}
+
+            <div className="action-modal-actions">
+              <button className="secondary-button" disabled={recordLoading} onClick={() => setRecordDialog(null)} type="button">Close</button>
+              <button className="primary-button" disabled={recordLoading} onClick={() => navigate(recordDialog.type === 'hearing' ? `/court-deadlines/${recordDialog.item.id}` : `/court-deadlines/deadline/${recordDialog.item.id}`)} type="button">Edit Record</button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {actionDialog && (
+        <div className="action-modal-backdrop" role="presentation">
+          <section className="action-modal" aria-label="Court record action" aria-modal="true" role="dialog">
+            <form onSubmit={submitActionDialog}>
+              <div className="action-modal-heading">
+                <span className="action-modal-icon"><ClipboardCheck size={21} /></span>
+                <div>
+                  <strong>{actionDialog.type === 'outcome' ? 'Record Hearing Outcome' : actionDialog.type === 'next-date' ? 'Set Verified Next Date' : actionDialog.type === 'reminder' ? 'Update Deadline Reminder' : 'Confirm Filing Evidence'}</strong>
+                  <p>{actionDialog.type === 'filed' ? 'A deadline should be marked filed only from a court receipt or e-filing acknowledgment.' : 'Keep this internal record aligned with the official court record.'}</p>
+                </div>
+              </div>
+
+              {actionDialog.type === 'outcome' && <div className="form-grid case-form-grid">
+                <label><span>Outcome Status *</span><select onChange={(event) => setActionValues((current) => ({ ...current, status: event.target.value }))} required value={actionValues.status}><option>Completed</option><option>Adjourned</option><option>Follow up</option><option>Cancelled</option></select></label>
+                <label><span>Verified Source *</span><select onChange={(event) => setActionValues((current) => ({ ...current, source: event.target.value }))} required value={actionValues.source}><option>Signed court order</option><option>Official cause list</option><option>Registry confirmation</option></select></label>
+                <label><span>Order / Record Date *</span><input onChange={(event) => setActionValues((current) => ({ ...current, recordedDate: event.target.value }))} required type="date" value={actionValues.recordedDate} /></label>
+                <label className="case-wide"><span>Outcome Notes *</span><textarea onChange={(event) => setActionValues((current) => ({ ...current, notes: event.target.value }))} placeholder="Record the operative result without adding unverified conclusions." required value={actionValues.notes} /></label>
+              </div>}
+
+              {actionDialog.type === 'next-date' && <div className="form-grid case-form-grid">
+                <label><span>Next Hearing Date & Time *</span><input onChange={(event) => setActionValues((current) => ({ ...current, nextDate: event.target.value }))} required type="datetime-local" value={actionValues.nextDate} /></label>
+                <label><span>Verified Source *</span><select onChange={(event) => setActionValues((current) => ({ ...current, source: event.target.value }))} required value={actionValues.source}><option>Signed court order</option><option>Official cause list</option><option>Registry confirmation</option></select></label>
+                <label className="case-wide"><span>Notes</span><textarea onChange={(event) => setActionValues((current) => ({ ...current, notes: event.target.value }))} placeholder="Purpose or directions for the next date." value={actionValues.notes} /></label>
+              </div>}
+
+              {actionDialog.type === 'reminder' && <div className="form-grid case-form-grid">
+                <label><span>Reminder *</span><select onChange={(event) => setActionValues({ reminder: event.target.value })} required value={actionValues.reminder}><option>1 day before</option><option>3 days before</option><option>7 days before</option><option>14 days before</option></select></label>
+              </div>}
+
+              {actionDialog.type === 'filed' && <div className="form-grid case-form-grid">
+                <label><span>Filing Date *</span><input onChange={(event) => setActionValues((current) => ({ ...current, filingDate: event.target.value }))} required type="date" value={actionValues.filingDate} /></label>
+                <label><span>Diary / Filing No. *</span><input onChange={(event) => setActionValues((current) => ({ ...current, filingReference: event.target.value }))} placeholder="Official filing reference" required value={actionValues.filingReference} /></label>
+                <label><span>Filing Method *</span><select onChange={(event) => setActionValues((current) => ({ ...current, filingMethod: event.target.value }))} required value={actionValues.filingMethod}><option>Physical filing</option><option>E-filing</option><option>Both</option></select></label>
+                <label className="case-wide"><span>Receipt / Evidence Reference *</span><input onChange={(event) => setActionValues((current) => ({ ...current, evidenceReference: event.target.value }))} placeholder="Receipt name, acknowledgment number, or document location" required value={actionValues.evidenceReference} /></label>
+              </div>}
+
+              {error && <p role="alert">{error}</p>}
+
+              <div className="action-modal-actions">
+                <button className="secondary-button" disabled={actionSaving} onClick={() => setActionDialog(null)} type="button">Cancel</button>
+                <button className="primary-button local-action-flow" disabled={actionSaving} type="submit">{actionSaving ? 'Saving...' : 'Save Record'}</button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
 
       {notice && <p className="action-toast" role="status">{notice}</p>}
       {error && <p className="cases-table-placeholder" role="alert">{error}</p>}

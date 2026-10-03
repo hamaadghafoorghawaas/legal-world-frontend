@@ -574,6 +574,13 @@ export const appRoutes = [
     element: <AddDeadline />,
   },
   {
+    path: 'court-deadlines/deadline/:id',
+    label: 'Edit Deadline',
+    icon: Gavel,
+    hidden: true,
+    element: <AddDeadline />,
+  },
+  {
     path: 'court-deadlines/checklist',
     label: 'Filing Checklist',
     icon: Gavel,

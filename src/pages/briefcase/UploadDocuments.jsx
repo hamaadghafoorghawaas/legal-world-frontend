@@ -56,6 +56,10 @@ function UploadDocuments() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const initialFolderId = searchParams.get('folder') || ''
+  const initialClientId = searchParams.get('client') || ''
+  const initialCaseId = searchParams.get('case') || ''
+  const initialDocumentType = searchParams.get('documentType') || ''
+  const initialTags = searchParams.get('tags') || ''
   const isFolderUpload = Boolean(initialFolderId)
   const { clients, clientsLoading, clientsError } = useClientOptions()
   const { cases, casesLoading, casesError } = useCaseOptions()
@@ -65,8 +69,8 @@ function UploadDocuments() {
   const [selectedFiles, setSelectedFiles] = useState([])
   const [extractedText, setExtractedText] = useState('')
   const [folders, setFolders] = useState([])
-  const [selectedClientId, setSelectedClientId] = useState('')
-  const [selectedCaseId, setSelectedCaseId] = useState('')
+  const [selectedClientId, setSelectedClientId] = useState(initialClientId)
+  const [selectedCaseId, setSelectedCaseId] = useState(initialCaseId)
   const [selectedFolderId, setSelectedFolderId] = useState(initialFolderId)
   const [error, setError] = useState('')
   const [formVersion, setFormVersion] = useState(0)
@@ -120,8 +124,8 @@ function UploadDocuments() {
         setFolders(items)
         const initialFolder = items.find((folder) => String(folder.id) === String(initialFolderId))
         if (initialFolder) {
-          setSelectedClientId(String(initialFolder.client?.id || initialFolder.client || ''))
-          setSelectedCaseId(String(initialFolder.case?.id || initialFolder.case || ''))
+          setSelectedClientId(String(initialFolder.client?.id || initialFolder.client || initialClientId))
+          setSelectedCaseId(String(initialFolder.case?.id || initialFolder.case || initialCaseId))
         }
       })
       .catch((err) => setError(err.message || 'Unable to load folders.'))
@@ -188,8 +192,8 @@ function UploadDocuments() {
     if (fileInputRef.current) fileInputRef.current.value = ''
     setSelectedFiles([])
     const initialFolder = folders.find((folder) => String(folder.id) === String(initialFolderId))
-    setSelectedClientId(String(initialFolder?.client?.id || initialFolder?.client || ''))
-    setSelectedCaseId(String(initialFolder?.case?.id || initialFolder?.case || ''))
+    setSelectedClientId(String(initialFolder?.client?.id || initialFolder?.client || initialClientId))
+    setSelectedCaseId(String(initialFolder?.case?.id || initialFolder?.case || initialCaseId))
     setSelectedFolderId(initialFolderId)
     setExtractedText('')
     setError('')
@@ -307,8 +311,8 @@ function UploadDocuments() {
                   {isFolderUpload
                     ? <input name="folder" readOnly type="hidden" value={initialFolderId} />
                     : <label><span>Folder *</span><select disabled={!selectedCaseId} name="folder" onChange={(event) => setSelectedFolderId(event.target.value)} required value={selectedFolderId}><option value="" disabled>{selectedCaseId ? 'Select folder' : 'Select case first'}</option>{availableFolders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}</select></label>}
-                  <label><span>Document Type</span><select defaultValue="" name="document_type"><option value="" disabled>Select type</option><option>Pleading</option><option>Evidence</option><option>Court Order</option><option>CNIC / KYC</option><option>Contract</option></select></label>
-                  <label className="case-wide"><span>Tags</span><input name="tags" placeholder="urgent, affidavit, exhibit A, hearing" /></label>
+                  <label><span>Document Type</span><select defaultValue={initialDocumentType} name="document_type"><option value="" disabled>Select type</option><option>Pleading</option><option>Evidence</option><option>Court Order</option><option>CNIC / KYC</option><option>Contract</option></select></label>
+                  <label className="case-wide"><span>Tags</span><input defaultValue={initialTags} name="tags" placeholder="urgent, affidavit, exhibit A, hearing" /></label>
                 </div>
               )}
 

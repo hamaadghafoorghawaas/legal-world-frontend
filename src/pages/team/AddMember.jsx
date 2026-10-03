@@ -13,13 +13,6 @@ const sections = [
 
 const hasValue = (value) => value !== null && value !== undefined && String(value).trim().length > 0
 
-const statusFromFields = (fields) => {
-  const filledFields = fields.filter(hasValue).length
-  if (filledFields === fields.length) return 'Completed'
-  if (filledFields > 0) return 'In progress'
-  return 'Not started'
-}
-
 const initialMemberForm = {
   name: '',
   email: '',
@@ -71,23 +64,27 @@ function AddMember() {
   const selectedRole = roles.find((role) => String(role.id) === String(memberForm.role_id))
 
   const sectionStatuses = useMemo(() => {
+    const detailsStarted = [memberForm.name, memberForm.email, memberForm.phone, memberForm.password].some(hasValue)
+    const email = String(memberForm.email || '').trim()
+    const detailsValid = hasValue(memberForm.name)
+      && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+      && hasValue(memberForm.phone)
+      && (isEditMode
+        ? !hasValue(memberForm.password) || String(memberForm.password).length >= 8
+        : String(memberForm.password || '').length >= 8)
+    const roleStarted = [memberForm.role_id, memberForm.department, memberForm.reporting_manager_id].some(hasValue)
+
     const statuses = {
-      'member-details': statusFromFields([
-        memberForm.name,
-        memberForm.email,
-        memberForm.phone,
-        memberForm.password,
-        memberForm.cnic,
-        memberForm.designation,
-        memberForm.status,
-      ]),
-      'member-role': statusFromFields([
-        memberForm.role_id,
-        'Lawyer',
-        memberForm.department,
-        memberForm.reporting_manager_id,
-        memberForm.office,
-      ]),
+      'member-details': detailsValid
+        ? 'Completed'
+        : detailsStarted
+          ? 'In progress'
+          : 'Not started',
+      'member-role': hasValue(memberForm.role_id)
+        ? 'Completed'
+        : roleStarted
+          ? 'In progress'
+          : 'Not started',
     }
     const reviewStatuses = Object.values(statuses)
     statuses['member-review'] = reviewStatuses.every((status) => status === 'Completed')
@@ -96,19 +93,19 @@ function AddMember() {
         ? 'In progress'
         : 'Not started'
     return statuses
-  }, [memberForm])
+  }, [isEditMode, memberForm])
 
   const getMemberFormFromRecord = (member) => ({
     ...initialMemberForm,
-    name: member?.name || '',
+    name: member?.name || member?.full_name || '',
     email: member?.email || '',
-    phone: member?.phone || '',
+    phone: member?.phone == null ? '' : String(member.phone),
     cnic: member?.cnic || '',
     designation: member?.designation || '',
     status: getMemberStatus(member),
-    role_id: member?.role_id || '',
+    role_id: member?.role_id ?? member?.role?.id ?? member?.role ?? '',
     department: member?.department || '',
-    reporting_manager_id: member?.reporting_manager_id || '',
+    reporting_manager_id: member?.reporting_manager_id ?? member?.reporting_manager?.id ?? '',
   })
 
   const updateMemberInput = (event) => {

@@ -13275,6 +13275,118 @@ small,
   }
 }
 
+.hearing-outcomes-intro {
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.hearing-outcome-list {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.hearing-outcome-card {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--ui-radius);
+  background: linear-gradient(145deg, rgba(124, 58, 237, .07), transparent 42%), var(--surface, #101720);
+}
+
+.hearing-outcome-card-head,
+.hearing-outcome-card-actions,
+.hearing-outcome-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hearing-outcome-card-head > div:first-child { min-width: 0; }
+.hearing-outcome-card-head h3 { margin: 5px 0 2px; color: var(--ink); font-size: 17px; }
+.hearing-outcome-card-head small,
+.hearing-outcome-eyebrow { color: var(--muted); font-size: 12px; }
+.hearing-outcome-eyebrow { display: block; }
+.hearing-outcome-card-actions { flex: 0 0 auto; }
+
+.hearing-outcome-result {
+  padding: 13px 15px;
+  border-left: 3px solid #8b5cf6;
+  border-radius: 0 9px 9px 0;
+  background: rgba(124, 58, 237, .09);
+}
+
+.hearing-outcome-result > span,
+.hearing-outcome-footer small,
+.hearing-record-facts small,
+.hearing-record-text small,
+.hearing-record-next-date small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.hearing-outcome-result p { margin: 5px 0 0; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.hearing-outcome-footer { justify-content: flex-start; flex-wrap: wrap; }
+.hearing-outcome-footer > span { display: grid; gap: 3px; min-width: 170px; }
+.hearing-outcome-footer strong { color: var(--ink); font-size: 13px; }
+.hearing-record-link { margin-left: auto; padding: 8px 11px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--ink); font-weight: 700; cursor: pointer; }
+.hearing-record-link:hover { border-color: #8b5cf6; color: #c4b5fd; }
+
+.hearing-outcome-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 38px 18px;
+  border: 1px dashed var(--line);
+  border-radius: var(--ui-radius);
+  color: var(--muted);
+  text-align: center;
+}
+
+.hearing-outcome-empty svg { color: #a78bfa; }
+.hearing-outcome-empty strong { color: var(--ink); }
+.hearing-outcome-empty span { max-width: 440px; font-size: 13px; }
+
+.action-modal.hearing-record-modal { width: min(780px, calc(100vw - 32px)); max-width: 780px; }
+.hearing-record-content { display: grid; gap: 18px; }
+.hearing-record-section { display: grid; gap: 10px; }
+.hearing-record-section h3 { margin: 0; color: var(--ink); font-size: 14px; }
+.hearing-record-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.hearing-record-facts > div { min-width: 0; padding: 11px 12px; border: 1px solid var(--line); border-radius: 9px; background: rgba(15, 23, 32, .72); }
+.hearing-record-facts strong { display: block; margin-top: 4px; color: var(--ink); font-size: 13px; overflow-wrap: anywhere; }
+.hearing-record-content--deadline .hearing-record-facts > div { display: grid; gap: 4px; }
+.hearing-record-content--deadline .hearing-record-facts > div strong { margin: 0; order: 2; }
+.hearing-record-content--deadline .hearing-record-facts > div small { order: 1; }
+.hearing-filing-facts .hearing-filing-evidence { grid-column: 1 / -1; }
+.hearing-filing-facts .hearing-filing-evidence strong { white-space: pre-wrap; }
+.hearing-record-open-hint { margin: 0; color: var(--muted); font-size: 12px; }
+.hearing-record-text { padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: rgba(124, 58, 237, .08); }
+.hearing-record-text p, .hearing-record-activity > p { margin: 6px 0 0; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.hearing-record-next-date { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }
+.hearing-record-next-date svg { color: #a78bfa; }
+.hearing-record-next-date strong { display: block; margin-top: 3px; color: var(--ink); }
+.hearing-record-notes { margin: 0; color: var(--soft); white-space: pre-wrap; }
+.hearing-record-activity ol { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.hearing-record-activity li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 10px; padding: 0 0 13px; }
+.hearing-record-activity-dot { width: 9px; height: 9px; margin-top: 5px; border-radius: 50%; background: #8b5cf6; box-shadow: 0 0 0 4px rgba(139, 92, 246, .14); }
+.hearing-record-activity li strong { display: block; color: var(--ink); font-size: 13px; }
+.hearing-record-activity li small { color: var(--muted); overflow-wrap: anywhere; }
+
+@media (max-width: 640px) {
+  .hearing-outcome-card-head { align-items: flex-start; }
+  .hearing-outcome-card-actions { flex-direction: column-reverse; align-items: flex-end; }
+  .hearing-record-facts { grid-template-columns: minmax(0, 1fr); }
+  .hearing-outcome-footer { display: grid; grid-template-columns: 1fr; }
+  .hearing-record-link { margin-left: 0; }
+}
+
 /* Zoom-safe application layout.
    Browser zoom changes the CSS viewport, while the fixed sidebar reduces the
    space that is actually available to a page.  Make application breakpoints
@@ -23155,5 +23267,80 @@ canvas {
   .pricing-plan-card {
     padding-left: 14px;
     padding-right: 14px;
+  }
+}
+.action-modal.team-assigned-work-modal {
+  width: min(760px, calc(100vw - 32px));
+  max-width: 760px;
+}
+
+.team-assigned-work-sections {
+  display: grid;
+  gap: 14px;
+  max-height: min(56vh, 520px);
+  overflow: auto;
+  padding: 4px 2px;
+}
+
+.team-assigned-work-group {
+  border: 1px solid var(--border-color, rgba(148, 163, 184, .2));
+  border-radius: 12px;
+  padding: 14px;
+}
+
+.team-assigned-work-group h3 {
+  align-items: center;
+  display: flex;
+  font-size: 14px;
+  justify-content: space-between;
+  margin: 0 0 10px;
+}
+
+.team-assigned-work-group h3 span {
+  color: var(--text-muted, #94a3b8);
+  font-size: 12px;
+}
+
+.team-assigned-work-group > p {
+  color: var(--text-muted, #94a3b8);
+  font-size: 13px;
+  margin: 0;
+}
+
+.team-assigned-work-item {
+  align-items: center;
+  border-top: 1px solid var(--border-color, rgba(148, 163, 184, .12));
+  color: inherit;
+  display: flex;
+  gap: 14px;
+  justify-content: space-between;
+  padding: 10px 2px;
+  text-decoration: none;
+}
+
+.team-assigned-work-item:hover strong,
+.team-assigned-work-item:focus-visible strong {
+  color: var(--accent-color, #a78bfa);
+}
+
+.team-assigned-work-item strong {
+  font-size: 13px;
+}
+
+.team-assigned-work-item small {
+  color: var(--text-muted, #94a3b8);
+  font-size: 12px;
+  text-align: right;
+}
+
+@media (max-width: 600px) {
+  .team-assigned-work-item {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .team-assigned-work-item small {
+    text-align: left;
   }
 }

@@ -84,6 +84,10 @@ export async function fetchHearing(id) {
   return cachedRequest(`/hearing/hearings/${id}/`)
 }
 
+export async function fetchHearingActivity(id) {
+  return cachedRequest(`/hearing/hearings/${id}/activity/`).then(normalize)
+}
+
 export async function fetchHearingCases(params = {}) {
   return cachedRequest(`/case-management/cases/${toQuery(params)}`).then(normalize)
 }
@@ -133,6 +137,15 @@ export async function updateHearing(id, payload) {
   return result
 }
 
+export async function saveHearingOutcome(id, payload) {
+  const result = await request(`/hearing/hearings/${id}/outcome/`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+  clearHearingCache()
+  return result
+}
+
 export async function deleteHearing(id) {
   const result = await request(`/hearing/hearings/${id}/`, {
     method: 'DELETE',
@@ -149,6 +162,10 @@ export async function fetchHearingDeadline(id) {
   return cachedRequest(`/hearing/deadlines/${id}/`)
 }
 
+export async function fetchHearingDeadlineActivity(id) {
+  return cachedRequest(`/hearing/deadlines/${id}/activity/`).then(normalize)
+}
+
 export async function createHearingDeadline(payload) {
   const result = await request('/hearing/deadlines/', {
     method: 'POST',
@@ -158,9 +175,19 @@ export async function createHearingDeadline(payload) {
   return result
 }
 
-export async function markDeadlineFiled(id) {
+export async function updateHearingDeadline(id, payload) {
+  const result = await request(`/hearing/deadlines/${id}/`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  })
+  clearHearingCache()
+  return result
+}
+
+export async function markDeadlineFiled(id, payload) {
   const result = await request(`/hearing/deadlines/${id}/filed/`, {
     method: 'POST',
+    body: JSON.stringify(payload),
   })
   clearHearingCache()
   return result
