@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, BadgeDollarSign, BellRing, CheckCheck, FilePlus2, ReceiptText, TrendingUp, WalletCards } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BadgeDollarSign, BellRing, CheckCheck, FilePlus2, ReceiptText, TrendingUp, WalletCards, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
@@ -16,6 +16,13 @@ const statusTone = {
 }
 
 const statusTabs = ['All', 'Unpaid', 'Paid', 'Drafts', 'Overdue']
+const invoiceActionRoutes = {
+  Preview: '/billing',
+  Edit: '/billing',
+  'Record Payment': '/billing',
+  'Send Reminder': '/billing',
+  Download: '/billing',
+}
 const defaultMonthFilters = (() => {
   const now = new Date()
   const months = []
@@ -277,6 +284,7 @@ function Billing() {
                 <span>{moneyFormat(invoice.balance_amount)}</span>
                 <Badge tone={statusTone[invoice.status] || 'neutral'}>{invoice.status || 'Draft'}</Badge>
                 <ActionMenu
+                  itemRoutes={invoiceActionRoutes}
                   items={['Preview', 'Edit', 'Record Payment', 'Send Reminder', 'Download']}
                   onAction={(action) => handleAction(action, invoice)}
                 />
@@ -291,12 +299,13 @@ function Billing() {
               </div>
             ) : invoices.map((invoice) => (
               <article className="module-grid-card" key={invoice.id}>
-                <div className="module-grid-card-head"><strong>{invoice.invoice_number || '--'}</strong><ActionMenu items={['Preview', 'Edit', 'Record Payment', 'Send Reminder', 'Download']} onAction={(action) => handleAction(action, invoice)} /></div>
+                <div className="module-grid-card-head"><strong>{invoice.invoice_number || '--'}</strong><ActionMenu itemRoutes={invoiceActionRoutes} items={['Preview', 'Edit', 'Record Payment', 'Send Reminder', 'Download']} onAction={(action) => handleAction(action, invoice)} /></div>
                 <div className="module-grid-card-meta">
                   <span><b>Client</b>{invoice.client_name || invoice.client || '--'}</span><span><b>Case</b>{invoice.case_reference || '--'}</span><span><b>Date</b>{parseToDateValue(invoice.invoice_date)}</span><span><b>Due</b>{parseToDateValue(invoice.due_date)}</span>
                   <span><b>Total</b>{moneyFormat(invoice.total_amount)}</span><span><b>Paid</b>{moneyFormat(invoice.paid_amount)}</span><span><b>Balance</b>{moneyFormat(invoice.balance_amount)}</span><span><b>Status</b><Badge tone={statusTone[invoice.status] || 'neutral'}>{invoice.status || 'Draft'}</Badge></span>
                 </div>
                 <ActionMenu
+                  itemRoutes={invoiceActionRoutes}
                   items={['Preview', 'Edit', 'Record Payment', 'Send Reminder', 'Download']}
                   onAction={(action) => handleAction(action, invoice)}
                 />
@@ -344,26 +353,68 @@ function Billing() {
       </ContentCard>
       {actionLoading && <p className="action-toast" role="status">Working...</p>}
       {preview && (
-        <div className="action-modal-backdrop" role="presentation">
-          <section className="action-modal" aria-label="Invoice preview" aria-modal="true" role="dialog">
-            <div className="action-modal-heading">
-              <div>
-                <strong>Invoice Preview</strong>
-                <p>{preview.invoice_number} - {preview.client_name}</p>
+        <div className="action-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setPreview(null)} role="presentation">
+          <section className="action-modal invoice-preview-modal" aria-label={`Invoice ${preview.invoice_number || ''} preview`} aria-modal="true" role="dialog">
+            <header className="invoice-preview-header">
+              <div className="invoice-preview-firm">
+                <span className="invoice-preview-mark"><ReceiptText size={22} /></span>
+                <div>
+                  <strong>{preview.invoice_settings?.law_firm_name || 'Legal World'}</strong>
+                  <small>{preview.invoice_settings?.law_firm_email || 'Professional legal services'}</small>
+                </div>
               </div>
+              <div className="invoice-preview-title">
+                <button aria-label="Close invoice preview" className="icon-button" onClick={() => setPreview(null)} type="button"><X size={18} /></button>
+                <span>INVOICE</span>
+                <strong>{preview.invoice_number || 'Draft invoice'}</strong>
+              </div>
+            </header>
+
+            <div className="invoice-preview-content">
+              <section className="invoice-preview-parties">
+                <div>
+                  <span className="invoice-preview-label">Billed to</span>
+                  <strong>{preview.client_name || 'Client not selected'}</strong>
+                  <small>{preview.case_reference ? `Matter: ${preview.case_reference}` : 'No matter linked'}</small>
+                </div>
+                <dl className="invoice-preview-dates">
+                  <div><dt>Invoice date</dt><dd>{parseToDateValue(preview.invoice_date)}</dd></div>
+                  <div><dt>Due date</dt><dd>{parseToDateValue(preview.due_date)}</dd></div>
+                  <div><dt>Status</dt><dd><Badge tone={statusTone[preview.status] || 'neutral'}>{preview.status || 'Draft'}</Badge></dd></div>
+                </dl>
+              </section>
+
+              <section className="invoice-preview-lines" aria-label="Invoice items">
+                <div className="invoice-preview-line-head"><span>Description</span><span>Qty.</span><span>Rate</span><span>Amount</span></div>
+                {preview.items?.length ? preview.items.map((item) => (
+                  <div className="invoice-preview-line" key={item.id || `${item.description}-${item.unit_price}`}>
+                    <strong>{item.description || 'Professional legal services'}</strong>
+                    <span>{item.quantity || 0}</span>
+                    <span>{moneyFormat(item.unit_price)}</span>
+                    <strong>{moneyFormat(item.line_total)}</strong>
+                  </div>
+                )) : <p className="invoice-preview-empty">No line items have been added to this invoice.</p>}
+              </section>
+
+              <section className="invoice-preview-bottom">
+                <div className="invoice-preview-notes">
+                  {preview.notes && <div><span className="invoice-preview-label">Notes</span><p>{preview.notes}</p></div>}
+                  {preview.terms && <div><span className="invoice-preview-label">Payment terms</span><p>{preview.terms}</p></div>}
+                </div>
+                <dl className="invoice-preview-totals">
+                  <div><dt>Subtotal</dt><dd>{moneyFormat(preview.subtotal)}</dd></div>
+                  {Number(preview.discount_amount || 0) > 0 && <div><dt>Discount</dt><dd>− {moneyFormat(preview.discount_amount)}</dd></div>}
+                  {Number(preview.tax_amount || 0) > 0 && <div><dt>Tax {preview.tax_rate ? `(${preview.tax_rate}%)` : ''}</dt><dd>{moneyFormat(preview.tax_amount)}</dd></div>}
+                  <div className="invoice-preview-grand-total"><dt>Total</dt><dd>{moneyFormat(preview.total_amount)}</dd></div>
+                  <div><dt>Paid</dt><dd>{moneyFormat(preview.paid_amount)}</dd></div>
+                  <div className="invoice-preview-balance"><dt>Balance due</dt><dd>{moneyFormat(preview.balance_amount)}</dd></div>
+                </dl>
+              </section>
             </div>
-            <div className="action-modal-body">
-              <p><strong>Case</strong> {preview.case_reference || '--'}</p>
-              <p><strong>Date</strong> {parseToDateValue(preview.invoice_date)}</p>
-              <p><strong>Due</strong> {parseToDateValue(preview.due_date)}</p>
-              <p><strong>Total</strong> {moneyFormat(preview.total_amount)}</p>
-              <p><strong>Paid</strong> {moneyFormat(preview.paid_amount)}</p>
-              <p><strong>Balance</strong> {moneyFormat(preview.balance_amount)}</p>
-              <p><strong>Status</strong> {preview.status}</p>
-            </div>
-            <div className="action-modal-actions">
-              <button className="secondary-button local-action-flow" onClick={() => setPreview(null)} type="button">Close</button>
-            </div>
+            <footer className="action-modal-actions invoice-preview-actions">
+              <button className="secondary-button" onClick={() => setPreview(null)} type="button">Close</button>
+              <button className="primary-button" onClick={() => { setPreview(null); navigate(`/billing/new?invoiceId=${preview.id}`) }} type="button">Edit Invoice</button>
+            </footer>
           </section>
         </div>
       )}

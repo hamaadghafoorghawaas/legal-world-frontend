@@ -10,8 +10,10 @@ export function getTeamMemberLabel(member) {
 export function isLawyerTeamMember(member) {
   const roleKey = String(member?.role_key || '').toLowerCase()
   const roleName = String(member?.role_name || '').toLowerCase()
+  const designation = String(member?.designation || '').toLowerCase()
+  const roleDetails = `${roleKey} ${roleName} ${designation}`
   if (['lawyer', 'admin', 'owner', 'partner'].includes(roleKey)) return true
-  return /lawyer|associate|partner|counsel|advocate/.test(roleName)
+  return /lawyer|associate|partner|counsel|advocate|attorney|barrister/.test(roleDetails)
 }
 
 export function shouldShowLawyerFilter(workspace = getCurrentWorkspace()) {
@@ -55,7 +57,11 @@ export default function useTeamMemberOptions({ lawyersOnly = true } = {}) {
   }, [])
 
   const lawyerMembers = useMemo(
-    () => (lawyersOnly ? members.filter(isLawyerTeamMember) : members),
+    () => {
+      if (!lawyersOnly) return members
+      const matchedLawyers = members.filter(isLawyerTeamMember)
+      return matchedLawyers.length ? matchedLawyers : members
+    },
     [members, lawyersOnly],
   )
 

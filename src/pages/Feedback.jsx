@@ -9,6 +9,13 @@ const sections = [
   ['feedback-help', 'What to Send', Lightbulb, 'Reference'],
 ]
 
+const initialFeedbackValues = { subject: '', category: '', details: '' }
+const feedbackGuides = [
+  { key: 'bug', icon: Bug, label: 'Report a bug', detail: 'Add a structured bug report', category: 'Bug', subject: 'Problem in ', template: 'What happened:\n\nWhat I expected:\n\nWhere it happened (screen / page):\n\nSteps to reproduce:\n' },
+  { key: 'idea', icon: Lightbulb, label: 'Suggest an improvement', detail: 'Add a feature request template', category: 'Feature request', subject: 'Suggestion: ', template: 'What would you like to improve:\n\nWhy this would help:\n\nSuggested workflow or result:\n' },
+  { key: 'attachment', icon: Paperclip, label: 'Add supporting file', detail: 'Open the form to attach evidence', category: '', subject: '', template: '' },
+]
+
 function SectionCard({ id, title, status, icon: Icon, isOpen, onToggle, children }) {
   return (
     <section className={`case-card client-accordion ${isOpen ? 'is-open' : ''}`} id={id}>
@@ -16,7 +23,7 @@ function SectionCard({ id, title, status, icon: Icon, isOpen, onToggle, children
         <span className="case-card-title"><span><Icon size={18} /></span><div><h2>{title}</h2><p>{status}</p></div></span>
         <ChevronDown size={18} />
       </button>
-      {isOpen && <div className="client-accordion-body">{children}</div>}
+      <div aria-hidden={!isOpen} className="client-accordion-body" hidden={!isOpen}>{children}</div>
     </section>
   )
 }
@@ -29,18 +36,37 @@ function Feedback() {
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState('')
+  const [attachmentName, setAttachmentName] = useState('')
+  const [pendingFeedbackId, setPendingFeedbackId] = useState(null)
+  const [feedbackValues, setFeedbackValues] = useState(initialFeedbackValues)
+  const [guideNotice, setGuideNotice] = useState('')
 
-  const supportedExtensions = ['png', 'jpg', 'jpeg', 'pdf', 'doc', 'docx']
+  const supportedExtensions = ['png', 'jpg', 'jpeg', 'webp', 'pdf', 'doc', 'docx']
   const MAX_FILE_SIZE = 10 * 1024 * 1024
 
   const hasUnsavedChanges = () => {
-    const form = formRef.current
-    if (!form) return false
-    return Array.from(form.elements).some((field) => {
-      if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement)) return false
-      if (field.type === 'file') return field.files.length > 0
-      return field.value !== field.defaultValue
-    })
+    return Boolean(attachmentName || Object.values(feedbackValues).some((value) => value.trim()))
+  }
+
+  const updateFeedbackValue = (event) => {
+    const { name, value } = event.target
+    setFeedbackValues((current) => ({ ...current, [name]: value }))
+  }
+
+  const useFeedbackGuide = (guide) => {
+    const hasDraft = Boolean(feedbackValues.subject || feedbackValues.category || feedbackValues.details)
+    setFeedbackValues((current) => ({
+      subject: current.subject || guide.subject,
+      category: current.category || guide.category,
+      details: current.details || guide.template,
+    }))
+    setGuideNotice(guide.key === 'attachment'
+      ? 'The feedback form is ready. Select a screenshot or supporting file below.'
+      : hasDraft
+        ? 'Your draft was kept. The guide only filled empty fields.'
+        : 'A feedback template has been added. Complete it with the relevant details.')
+    setOpenSection('feedback-submit')
+    window.requestAnimationFrame(() => document.getElementById(guide.key === 'attachment' ? 'feedback-attachment' : 'feedback-subject')?.focus())
   }
   const requestLeave = (event, target) => {
     if (!hasUnsavedChanges()) return
@@ -61,7 +87,7 @@ function Feedback() {
       const name = (file.name || '').toLowerCase()
       const extension = name.includes('.') ? name.split('.').pop() : ''
       if (!supportedExtensions.includes(extension)) {
-        setError('Unsupported attachment format. Use PNG, JPG, JPEG, PDF, DOC, or DOCX.')
+        setError('Unsupported attachment format. Use PNG, JPG, JPEG, WEBP, PDF, DOC, or DOCX.')
         return
       }
       if (file.size > MAX_FILE_SIZE) {
@@ -76,25 +102,32 @@ function Feedback() {
     setFlow('saving')
     setIsSubmitting(true)
     setError('')
+    let feedbackId = pendingFeedbackId
     try {
       const formData = new FormData(formRef.current)
       const attachment = formData.get('attachment')
+      const hasAttachment = attachment instanceof File && attachment.size > 0 && Boolean(attachment.name)
       const payload = {
         subject: formData.get('subject') || '',
         category: formData.get('category') || '',
         description: formData.get('details') || '',
       }
-      const created = await submitFeedback(payload)
-      if (attachment && attachment instanceof File) {
+      if (!feedbackId) {
+        const created = await submitFeedback(payload)
+        feedbackId = created.id
+        setPendingFeedbackId(feedbackId)
+      }
+      if (hasAttachment) {
         const attachmentPayload = new FormData()
         attachmentPayload.append('file', attachment)
-        await uploadFeedbackAttachment(created.id, attachmentPayload)
+        await uploadFeedbackAttachment(feedbackId, attachmentPayload)
       }
       setError('')
+      setPendingFeedbackId(null)
       setFlow('success')
     } catch (submitError) {
       setFlow('idle')
-      setError(submitError.message || 'Unable to send feedback.')
+      setError(feedbackId ? 'Feedback was submitted, but the attachment could not upload. Please try sending again.' : submitError.message || 'Unable to send feedback.')
     } finally {
       setIsSubmitting(false)
     }
@@ -125,22 +158,25 @@ function Feedback() {
             <SectionCard icon={Icon} id={id} isOpen={openSection === id} key={id} onToggle={() => setOpenSection((current) => current === id ? '' : id)} status={status} title={title}>
               {id === 'feedback-submit' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Subject *</span><input name="subject" placeholder="Short title" required /></label>
-                  <label><span>Category *</span><select defaultValue="" name="category" required><option value="" disabled>Select category</option><option>Bug</option><option>Feature request</option><option>Workflow improvement</option><option>Support question</option></select></label>
-                  <label className="case-wide"><span>Details *</span><textarea name="details" placeholder="Explain what happened, what you expected, and where it happened..." required /></label>
+                  <label><span>Subject *</span><input id="feedback-subject" name="subject" onChange={updateFeedbackValue} placeholder="Short title" required value={feedbackValues.subject} /></label>
+                  <label><span>Category *</span><select name="category" onChange={updateFeedbackValue} required value={feedbackValues.category}><option value="" disabled>Select category</option><option>Bug</option><option>Feature request</option><option>Workflow improvement</option><option>Support question</option></select></label>
+                  <label className="case-wide"><span>Details *</span><textarea name="details" onChange={updateFeedbackValue} placeholder="Explain what happened, what you expected, and where it happened..." required value={feedbackValues.details} /></label>
                   <label className="feedback-upload case-wide">
                     <Upload size={22} />
                     <strong>Attach screenshot or file</strong>
-                    <span>PNG, JPG, PDF, DOCX. Max 10MB.</span>
-                    <input name="attachment" type="file" />
+                    <span>PNG, JPG, WEBP, PDF, DOCX. Max 10MB.</span>
+                    <input accept=".png,.jpg,.jpeg,.webp,.pdf,.doc,.docx" id="feedback-attachment" name="attachment" onChange={(event) => setAttachmentName(event.target.files?.[0]?.name || '')} type="file" />
+                    {attachmentName && <small className="feedback-upload-name">Selected: {attachmentName}</small>}
                   </label>
+                  {guideNotice && <p className="feedback-guide-notice case-wide" role="status">{guideNotice}</p>}
                 </div>
               )}
               {id === 'feedback-help' && (
                 <div className="feedback-help-list">
-                  <div><Bug size={18} /><span>Bug</span><strong>Screen name and error</strong></div>
-                  <div><Lightbulb size={18} /><span>Idea</span><strong>What should improve</strong></div>
-                  <div><Paperclip size={18} /><span>Attachment</span><strong>Screenshot if possible</strong></div>
+                  {feedbackGuides.map((guide) => {
+                    const GuideIcon = guide.icon
+                    return <button key={guide.key} onClick={() => useFeedbackGuide(guide)} type="button"><GuideIcon size={18} /><span>{guide.label}</span><strong>{guide.detail}</strong></button>
+                  })}
                 </div>
               )}
             </SectionCard>
@@ -159,7 +195,7 @@ function Feedback() {
         <div className="action-modal-backdrop" role="presentation"><section className="action-modal" aria-label="Feedback action status" aria-modal="true" role="dialog">
           {flow === 'confirm' && <><div className="action-modal-heading"><span className="action-modal-icon"><CircleHelp size={21} /></span><div><strong>Send Feedback?</strong><p>Please confirm the feedback information before sending.</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button><button className="primary-button local-action-flow" onClick={processAction} type="button">Send Feedback</button></div></>}
           {flow === 'saving' && <div className="action-modal-heading"><span className="action-modal-icon is-loading"><Loader2 size={21} /></span><div><strong>Sending Feedback...</strong><p>Please wait while Legal World sends your feedback.</p></div><div className="action-loading-bar"><span /></div></div>}
-          {flow === 'success' && <><div className="action-modal-heading"><span className="action-modal-icon is-success"><CheckCircle2 size={21} /></span><div><strong>Feedback Sent Successfully</strong><p>Your feedback has been sent to the Legal World team.</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => { formRef.current?.reset(); setOpenSection('feedback-submit'); setFlow('idle') }} type="button">Send More Feedback</button><Link className="primary-button local-action-flow" to="/dashboard">Go to Dashboard</Link></div></>}
+          {flow === 'success' && <><div className="action-modal-heading"><span className="action-modal-icon is-success"><CheckCircle2 size={21} /></span><div><strong>Feedback Sent Successfully</strong><p>Your feedback has been sent to the Legal World team.</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => { formRef.current?.reset(); setFeedbackValues(initialFeedbackValues); setAttachmentName(''); setGuideNotice(''); setPendingFeedbackId(null); setOpenSection('feedback-submit'); setFlow('idle') }} type="button">Send More Feedback</button><Link className="primary-button local-action-flow" to="/dashboard">Go to Dashboard</Link></div></>}
           {flow === 'leave' && <><div className="action-modal-heading"><span className="action-modal-icon is-warning"><AlertTriangle size={21} /></span><div><strong>Unsaved Feedback</strong><p>You have unsaved feedback details.</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button><button className="secondary-button local-action-flow" onClick={() => navigate(leaveTarget ?? '/dashboard')} type="button">Leave Without Saving</button><button className="primary-button local-action-flow" onClick={saveAndLeave} type="button">Save & Leave</button></div></>}
         </section></div>
       )}

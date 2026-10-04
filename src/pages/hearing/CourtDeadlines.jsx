@@ -1,5 +1,5 @@
 import { AlarmClock, CalendarDays, ClipboardCheck, Gavel, Plus, TrendingUp } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
@@ -26,6 +26,17 @@ const statFallback = [
   ['Limitation Risks', '3', 'Due soon', 'Live', 'teal', AlarmClock],
   ['Checklists', '11', 'Ready', 'Live', 'purple', ClipboardCheck],
   ['Deadlines', '19', 'Upcoming', 'Live', 'orange', CalendarDays],
+]
+
+const hearingStatusOptions = [
+  'Scheduled',
+  'Awaiting call',
+  'Ready',
+  'Listed',
+  'Follow up',
+  'Completed',
+  'Adjourned',
+  'Cancelled',
 ]
 
 function toDisplayDate(value) {
@@ -69,12 +80,13 @@ function CourtDeadlines() {
   const [actionSaving, setActionSaving] = useState(false)
   const [recordDialog, setRecordDialog] = useState(null)
   const [recordLoading, setRecordLoading] = useState(false)
+  const latestLoadRef = useRef(0)
   const { lawyerNames, showLawyerFilter } = useTeamMemberOptions({ lawyersOnly: true })
 
   const causeListFilters = useMemo(() => {
     const filters = [
       { label: 'Court', options: COURT_OPTIONS },
-      { label: 'Status', options: ['Awaiting call', 'Ready', 'Pending', 'Listed'] },
+      { label: 'Status', options: hearingStatusOptions },
     ]
     if (showLawyerFilter) {
       filters.splice(1, 0, { label: 'Lawyer', options: lawyerNames })
@@ -101,10 +113,10 @@ function CourtDeadlines() {
   const getDeadlineQuery = () => ({
     search: searchValue || undefined,
     court: filterValues.Court || undefined,
-    status: filterValues.Status || undefined,
   })
 
   const loadData = async () => {
+    const requestId = ++latestLoadRef.current
     setLoading(true)
     setError('')
 
@@ -115,6 +127,8 @@ function CourtDeadlines() {
         fetchHearingDeadlines(getDeadlineQuery()),
         fetchFilingChecklists({ limit: 20 }),
       ])
+
+      if (requestId !== latestLoadRef.current) return
 
       if (summary && typeof summary === 'object') {
         setStats([
@@ -129,12 +143,13 @@ function CourtDeadlines() {
       setDeadlines(Array.isArray(deadlineData) ? deadlineData : [])
       setChecklists(Array.isArray(checklistData) ? checklistData : [])
     } catch (err) {
+      if (requestId !== latestLoadRef.current) return
       setError(err.message || 'Unable to load hearing section data.')
       setHearings([])
       setDeadlines([])
       setChecklists([])
     } finally {
-      setLoading(false)
+      if (requestId === latestLoadRef.current) setLoading(false)
     }
   }
 
@@ -159,7 +174,6 @@ function CourtDeadlines() {
     }
 
     loadDashboardOnly()
-    loadData()
   }, [])
 
   useEffect(() => {

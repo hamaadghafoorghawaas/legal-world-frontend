@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
 import { ActionMenu, Badge, EmptyState, Toolbar, ViewToggle } from '../../components/UI'
+import useCaseOptions from '../../hooks/useCaseOptions'
 import {
   deleteBriefcaseFolder,
   downloadBriefcaseFolder,
@@ -22,6 +23,13 @@ function Documents() {
   const [filterValues, setFilterValues] = useState({})
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
+  const { cases } = useCaseOptions()
+
+  const caseOptions = useMemo(() => (
+    cases
+      .map((caseItem) => caseItem.name || caseItem.case_no)
+      .filter(Boolean)
+  ), [cases])
 
   const params = useMemo(() => ({
     search: searchValue,
@@ -167,7 +175,7 @@ function Documents() {
           placeholder="Search folders, files, case, client..."
           filters={[
             { label: 'Type', options: ['Pleadings', 'Evidence', 'Orders', 'KYC', 'Contracts'] },
-            { label: 'Case', options: ['Khan v Federation', 'Apex Textiles', 'Rahman Estate'] },
+            { label: 'Case', options: caseOptions },
             { label: 'Status', options: ['Indexed', 'Pending'] },
           ]}
           onFilterChange={handleFilterChange}
