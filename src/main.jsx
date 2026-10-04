@@ -6,7 +6,6 @@ import { installAuthSessionInterceptor } from './utils/authSession'
 import { installDismissibleToasts } from './utils/dismissibleToasts'
 import './styles/global.css'
 import './styles/mobile-menu.css'
-import './styles/compact-responsive.css'
 
 const savedTheme = window.localStorage.getItem('legal-world-theme')
 document.documentElement.dataset.theme = savedTheme === 'light' ? 'light' : 'dark'

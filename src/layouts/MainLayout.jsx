@@ -88,22 +88,6 @@ function getUsageLimitKeyForPath(path = '') {
   return null
 }
 
-function hasDirtyForm() {
-  return Array.from(document.querySelectorAll('form')).some((form) =>
-    Array.from(form.elements).some((field) => {
-      if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement)) {
-        return false
-      }
-
-      if (field.type === 'checkbox' || field.type === 'radio') {
-        return field.checked !== field.defaultChecked
-      }
-
-      return field.value !== field.defaultValue
-    }),
-  )
-}
-
 function MainLayout() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const [pendingAction, setPendingAction] = useState(null)
@@ -164,18 +148,6 @@ function MainLayout() {
   const paymentRequired = !isPublicEntryPage && hasAuthSession && !isPaymentCompleted
 
   useEffect(() => {
-    const warnBeforeUnload = (event) => {
-      if (!hasDirtyForm()) return
-
-      event.preventDefault()
-      event.returnValue = ''
-    }
-
-    window.addEventListener('beforeunload', warnBeforeUnload)
-    return () => window.removeEventListener('beforeunload', warnBeforeUnload)
-  }, [])
-
-  useEffect(() => {
     const scrollKey = `legal-world-scroll:${location.pathname}`
     const savedScroll = Number(window.sessionStorage.getItem(scrollKey) ?? 0)
 
@@ -228,17 +200,6 @@ function MainLayout() {
       return
     }
 
-    const link = event.target.closest?.('a')
-
-    if (link?.classList.contains('local-action-flow')) return
-
-    if (!link || !hasDirtyForm()) return
-
-    const confirmed = window.confirm('You have unsaved changes. Leave this screen?')
-
-    if (!confirmed) {
-      event.preventDefault()
-    }
   }
 
   const closeActionModal = () => {
