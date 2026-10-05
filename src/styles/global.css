@@ -113,6 +113,51 @@ input[type='week']:disabled::-webkit-calendar-picker-indicator {
   }
 }
 
+/* Keep every list-table scrollable without displaying either scrollbar. */
+.data-table {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.data-table::-webkit-scrollbar {
+  display: none;
+}
+
+/* Keep an open three-dot action menu above the other rows in every list table. */
+.data-table {
+  position: relative;
+  z-index: 0;
+}
+
+.data-table .data-row {
+  position: relative;
+  z-index: 0;
+}
+
+.data-table .data-row:hover,
+.data-table .data-row:focus-within {
+  z-index: 20;
+}
+
+.data-table .action-menu:hover,
+.data-table .action-menu:focus-within,
+.data-table .action-popover {
+  z-index: 30;
+}
+
+/* Rendered at the document level so table overflow can never crop action menus. */
+.action-popover--portal {
+  position: fixed !important;
+  right: auto !important;
+  bottom: auto !important;
+  z-index: 1000 !important;
+  display: grid !important;
+  gap: 4px !important;
+  width: 190px;
+  max-width: calc(100vw - 16px);
+  box-sizing: border-box;
+}
+
 .app-shell {
   display: flex;
   max-width: 100%;
@@ -1236,6 +1281,11 @@ input[type='week']:disabled::-webkit-calendar-picker-indicator {
   outline: 0;
   background: transparent;
   color: var(--ink);
+}
+.search-box input, .field input:focus{
+  border: 0;
+  outline: 0;
+  
 }
 .search-box:focus-within, .field:focus-within, .select-field:focus, .form-grid input:focus, .form-grid textarea:focus {
   border-color: var(--accent);
@@ -2363,7 +2413,7 @@ a.secondary-button {
   max-width: 100%;
   margin-top: 4px;
   min-height: 130px;
-  padding: 18px 20px;
+  padding: 10px 20px;
   border: 1px solid rgba(14, 118, 255, .95);
   border-radius: 18px;
   background:
@@ -2386,7 +2436,10 @@ a.secondary-button {
   font-size: 18px;
   line-height: 1.55;
 }
-
+.lex-premium-composer textarea:focus {
+  outline: 0;
+  box-shadow: null;
+}
 .lex-premium-composer textarea::placeholder {
   color: #8f9aaa;
 }
@@ -4895,6 +4948,18 @@ a.secondary-button {
   color: #080a0e;
 }
 
+/* Center Search Scope checkboxes on the same horizontal line as their labels. */
+.conflict-run-page .option-grid label {
+  align-items: center;
+}
+
+.conflict-run-page .option-grid input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
 .conflict-page .segmented-control button:focus-visible,
 .conflict-run-page .option-grid input:focus-visible,
 .conflict-run-page .case-step-list a:focus-visible {
@@ -6189,13 +6254,44 @@ a.secondary-button {
   background: rgba(7, 12, 18, .86);
 }
 
+.settings-password:focus-within {
+  border-color: rgba(124, 58, 237, .9);
+  box-shadow: 0 0 0 3px rgba(124, 58, 237, .18);
+}
+
 .settings-password input {
   border: 0;
   background: transparent;
 }
 
-.settings-password svg {
+.settings-password input:focus {
+  outline: 0;
+  box-shadow: none;
+}
+
+.settings-password-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--radius) - 2px);
+  background: transparent;
   color: var(--muted);
+  cursor: pointer;
+}
+
+.settings-password-toggle:hover,
+.settings-password-toggle:focus-visible {
+  background: rgba(124, 58, 237, .14);
+  color: #c4b5fd;
+}
+
+.settings-password-toggle:focus-visible {
+  outline: 2px solid rgba(124, 58, 237, .9);
+  outline-offset: -3px;
 }
 
 .settings-upload {

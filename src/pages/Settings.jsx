@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, ArrowLeft, BadgeCheck, BellRing, Bot, BriefcaseBusiness, CalendarDays, CheckCircle2, CircleHelp, Database, Eye, Files, Loader2, LockKeyhole, Save, ShieldCheck, Upload, UserRound, Users } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, BadgeCheck, BellRing, Bot, BriefcaseBusiness, CalendarDays, CheckCircle2, CircleHelp, Database, Eye, EyeOff, Files, Loader2, LockKeyhole, Save, ShieldCheck, Upload, UserRound, Users } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import ContentCard from '../components/ContentCard'
 import PageHeader from '../components/PageHeader'
@@ -108,6 +108,7 @@ function SettingsPage() {
   const [settingsState, setSettingsState] = useState({ loading: true, error: '' })
   const [invoiceFiles, setInvoiceFiles] = useState({ chamber_logo: null, e_signature: null })
   const [passwordValues, setPasswordValues] = useState({ current_password: '', new_password: '', confirm_password: '' })
+  const [visiblePasswords, setVisiblePasswords] = useState({ current_password: false, new_password: false, confirm_password: false })
   const backendSubscription = workspaceAccess.subscription || workspaceAccess.workspace?.subscription || {}
   const usageLimitRows = [
     ['users', 'Users', backendSubscription.user_limit],
@@ -231,6 +232,9 @@ function SettingsPage() {
     const value = event.target.type === 'checkbox' ? event.target.checked : event.target.value
     setAccountSettingsValues((current) => ({ ...current, [name]: value }))
   }
+  const togglePasswordVisibility = (name) => {
+    setVisiblePasswords((current) => ({ ...current, [name]: !current[name] }))
+  }
 
   const loadSettings = async () => {
     setSettingsState({ loading: true, error: '' })
@@ -305,15 +309,15 @@ function SettingsPage() {
 
           <ContentCard title="Password" description="Keep account access secure.">
             <div className="settings-form-grid">
-              <label><span>Current Password</span><div className="settings-password"><input name="current_password" onChange={updatePasswordValue('current_password')} type="password" value={passwordValues.current_password} /><Eye size={16} /></div></label>
-              <label><span>New Password</span><div className="settings-password"><input name="new_password" onChange={updatePasswordValue('new_password')} type="password" placeholder="New password" value={passwordValues.new_password} /><Eye size={16} /></div></label>
-              <label><span>Confirm Password</span><div className="settings-password"><input name="confirm_password" onChange={updatePasswordValue('confirm_password')} type="password" placeholder="Confirm password" value={passwordValues.confirm_password} /><Eye size={16} /></div></label>
+              <label><span>Current Password</span><div className="settings-password"><input name="current_password" onChange={updatePasswordValue('current_password')} type={visiblePasswords.current_password ? 'text' : 'password'} value={passwordValues.current_password} /><button aria-label={visiblePasswords.current_password ? 'Hide current password' : 'Show current password'} className="settings-password-toggle" onClick={() => togglePasswordVisibility('current_password')} type="button">{visiblePasswords.current_password ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label>
+              <label><span>New Password</span><div className="settings-password"><input name="new_password" onChange={updatePasswordValue('new_password')} type={visiblePasswords.new_password ? 'text' : 'password'} placeholder="New password" value={passwordValues.new_password} /><button aria-label={visiblePasswords.new_password ? 'Hide new password' : 'Show new password'} className="settings-password-toggle" onClick={() => togglePasswordVisibility('new_password')} type="button">{visiblePasswords.new_password ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label>
+              <label><span>Confirm Password</span><div className="settings-password"><input name="confirm_password" onChange={updatePasswordValue('confirm_password')} type={visiblePasswords.confirm_password ? 'text' : 'password'} placeholder="Confirm password" value={passwordValues.confirm_password} /><button aria-label={visiblePasswords.confirm_password ? 'Hide confirm password' : 'Show confirm password'} className="settings-password-toggle" onClick={() => togglePasswordVisibility('confirm_password')} type="button">{visiblePasswords.confirm_password ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label>
             </div>
           </ContentCard>
 
-          <div className="settings-footer">
+          {/* <div className="settings-footer">
             <button className="primary-button" type="submit"><Save size={16} />Submit</button>
-          </div>
+          </div> */}
         </form>
       )}
 

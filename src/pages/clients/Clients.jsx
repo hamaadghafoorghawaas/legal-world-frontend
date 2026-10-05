@@ -326,7 +326,7 @@ function Clients() {
           ))}
         </div>
 
-        <div className="toolbar-inline" style={{ marginBottom: '0.75rem' }}>
+        {/* <div className="toolbar-inline" style={{ marginBottom: '0.75rem' }}>
           <label className="field search-field">
             <span>Rows</span>
             <select
@@ -343,7 +343,7 @@ function Clients() {
           </label>
           {loading && <span className="cases-pagination"><em>Loading clients...</em></span>}
           {error ? <span role="status"><em>{error}</em></span> : null}
-        </div>
+        </div> */}
 
         {viewMode === 'list' ? (
           <div className="data-table clients-table" aria-label="Client list table">

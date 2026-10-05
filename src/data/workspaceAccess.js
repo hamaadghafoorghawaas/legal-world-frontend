@@ -323,6 +323,7 @@ export const workspaceProfiles = {
 
 const workspaceKeyMap = {
   individual: 'individual',
+  individual_lawyer: 'individual',
   individual_basic: 'individual',
   individual_pro: 'individualPro',
   lawFirm: 'lawFirm',
@@ -337,6 +338,8 @@ const workspaceKeyMap = {
 }
 
 const planAliasMap = {
+  individual: ACCOUNT_TYPES.individualBasic,
+  individual_lawyer: ACCOUNT_TYPES.individualBasic,
   individual_basic: ACCOUNT_TYPES.individualBasic,
   individual_pro: ACCOUNT_TYPES.individualPro,
   law_firm_basic: ACCOUNT_TYPES.lawFirmBasic,
@@ -391,11 +394,13 @@ const publicRoutePrefixes = [
 ]
 
 export function normalizeWorkspaceKey(value) {
-  return workspaceKeyMap[value] ?? 'lawFirm'
+  const normalizedValue = String(value ?? '').trim().toLowerCase().replace(/[\s-]+/g, '_')
+  return workspaceKeyMap[value] ?? workspaceKeyMap[normalizedValue] ?? 'lawFirm'
 }
 
 export function normalizePlanType(value) {
-  return planAliasMap[value] ?? planAliasMap[normalizeWorkspaceKey(value)] ?? ACCOUNT_TYPES.lawFirmBasic
+  const normalizedValue = String(value ?? '').trim().toLowerCase().replace(/[\s-]+/g, '_')
+  return planAliasMap[value] ?? planAliasMap[normalizedValue] ?? planAliasMap[normalizeWorkspaceKey(value)] ?? ACCOUNT_TYPES.lawFirmBasic
 }
 
 export function formatNumber(value) {
@@ -689,7 +694,15 @@ export function getLimitReachedMessage() {
 }
 
 export function isIndividualWorkspace(workspace = getCurrentWorkspace()) {
-  return getWorkspaceType(workspace) === WORKSPACE_TYPES.individual
+  return [
+    getWorkspaceType(workspace),
+    workspace.accountType,
+    workspace.subscriptionType,
+    workspace.subscription?.accountType,
+    workspace.userType,
+    workspace.user_type,
+    workspace.role,
+  ].some((value) => normalizeWorkspaceKey(value) === 'individual')
 }
 
 export function isFirmWorkspace(workspace = getCurrentWorkspace()) {

@@ -1,3 +1,5 @@
+import { useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router-dom'
 import { MoreHorizontal, Search } from 'lucide-react'
 
@@ -68,6 +70,11 @@ export function Badge({ children, tone = 'neutral' }) {
 
 export function ActionMenu({ items, onAction, itemRoutes = {}, placement = 'left' }) {
   const location = useLocation()
+  const triggerRef = useRef(null)
+  const popoverRef = useRef(null)
+  const closeTimerRef = useRef(null)
+  const [isOpen, setIsOpen] = useState(false)
+  const [position, setPosition] = useState({ left: 0, top: 0 })
   const actionRoutes = {
     Open: location.pathname,
     Edit: location.pathname.endsWith('/clients') ? '/clients/new' : location.pathname.endsWith('/cases') ? '/cases/new' : location.pathname,
@@ -131,26 +138,79 @@ export function ActionMenu({ items, onAction, itemRoutes = {}, placement = 'left
     Reassign: '/team/assign-work',
   }
 
+  const keepOpen = () => {
+    window.clearTimeout(closeTimerRef.current)
+    setIsOpen(true)
+  }
+
+  const closeSoon = () => {
+    closeTimerRef.current = window.setTimeout(() => setIsOpen(false), 120)
+  }
+
+  useLayoutEffect(() => {
+    if (!isOpen || !triggerRef.current || !popoverRef.current) return
+
+    const trigger = triggerRef.current.getBoundingClientRect()
+    const popover = popoverRef.current.getBoundingClientRect()
+    const gap = 8
+    const preferredLeft = placement === 'left'
+      ? trigger.left - popover.width - gap
+      : trigger.right - popover.width
+    const left = Math.max(gap, Math.min(preferredLeft, window.innerWidth - popover.width - gap))
+    const preferredTop = placement === 'left' ? trigger.top : trigger.bottom + gap
+    const top = preferredTop + popover.height > window.innerHeight - gap
+      ? Math.max(gap, trigger.bottom - popover.height)
+      : preferredTop
+
+    setPosition({ left, top })
+  }, [isOpen, placement, items.length])
+
+  const renderItems = () => items.map((item) => {
+    const target = itemRoutes[item] ?? actionRoutes[item]
+    const handleAction = () => {
+      setIsOpen(false)
+      onAction?.(item)
+    }
+
+    if (onAction && target === location.pathname) {
+      return <button key={item} onClick={handleAction} type="button">{item}</button>
+    }
+
+    return target && target !== location.pathname ? (
+      <Link key={item} onClick={() => setIsOpen(false)} to={target}>{item}</Link>
+    ) : (
+      <button key={item} onClick={handleAction} type="button">{item}</button>
+    )
+  })
+
   return (
-    <div className={`action-menu action-menu--${placement}`}>
-      <button className="icon-button action-trigger" aria-label="Open actions" type="button">
+    <div className={`action-menu action-menu--${placement}`} onMouseEnter={keepOpen} onMouseLeave={closeSoon}>
+      <button
+        aria-expanded={isOpen}
+        aria-haspopup="menu"
+        aria-label="Open actions"
+        className="icon-button action-trigger"
+        onClick={() => setIsOpen((open) => !open)}
+        onFocus={keepOpen}
+        ref={triggerRef}
+        type="button"
+      >
         <MoreHorizontal size={17} />
       </button>
-      <div className="action-popover">
-        {items.map((item) => {
-          const target = itemRoutes[item] ?? actionRoutes[item]
-
-          if (onAction && target === location.pathname) {
-            return <button key={item} onClick={() => onAction(item)} type="button">{item}</button>
-          }
-
-          return target && target !== location.pathname ? (
-            <Link key={item} to={target}>{item}</Link>
-          ) : (
-            <button key={item} onClick={() => onAction?.(item)} type="button">{item}</button>
-          )
-        })}
-      </div>
+      {isOpen && createPortal(
+        <div
+          className="action-popover action-popover--portal"
+          onFocus={keepOpen}
+          onMouseEnter={keepOpen}
+          onMouseLeave={closeSoon}
+          ref={popoverRef}
+          role="menu"
+          style={position}
+        >
+          {renderItems()}
+        </div>,
+        document.body,
+      )}
     </div>
   )
 }

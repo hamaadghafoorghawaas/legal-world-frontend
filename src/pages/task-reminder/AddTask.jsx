@@ -204,7 +204,7 @@ function AddTask() {
 
   const getMissingRequiredSection = () => {
     if (!taskForm.title || !taskForm.taskType) return 'task-basic'
-    if (!taskForm.client || !taskForm.case) return 'task-matter'
+    if (!taskForm.client) return 'task-matter'
     if (!taskForm.dueDate) return 'task-schedule'
     if (!taskForm.assignedLawyer) return 'task-assign'
     return ''
@@ -326,7 +326,7 @@ function AddTask() {
               {id === 'task-matter' && (
                 <div className="form-grid case-form-grid">
                   <label><span>Client *</span><select disabled={clientsLoading} name="client" onChange={updateTaskInput} required value={taskForm.client}><option value="" disabled>{clientsLoading ? 'Loading clients...' : 'Select client'}</option>{clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name || client.display_name || `Client ${client.id}`}</option>)}</select>{clientsError && <small role="alert">{clientsError}</small>}</label>
-                  <label><span>Case *</span><select disabled={casesLoading} name="case" onChange={updateTaskInput} required value={taskForm.case}><option value="" disabled>{casesLoading ? 'Loading cases...' : 'Select case'}</option>{cases.map((item) => <option key={item.id} value={String(item.id)}>{item.name || item.case_no || `Case ${item.id}`}</option>)}</select>{casesError && <small role="alert">{casesError}</small>}</label>
+                  <label><span>Case</span><select disabled={casesLoading} name="case" onChange={updateTaskInput} value={taskForm.case}><option value="">{casesLoading ? 'Loading cases...' : 'Select case'}</option>{cases.map((item) => <option key={item.id} value={String(item.id)}>{item.name || item.case_no || `Case ${item.id}`}</option>)}</select>{casesError && <small role="alert">{casesError}</small>}</label>
                   <label><span>Court / Forum</span><input name="courtForum" onChange={updateTaskInput} placeholder="High Court, Sessions Court..." value={taskForm.courtForum} /></label>
                   <label><span>Case No.</span><input name="caseNo" onChange={updateTaskInput} placeholder="CP-148/2026" value={taskForm.caseNo} /></label>
                 </div>

@@ -83,7 +83,7 @@ const initialForm = {
   practice_area: '',
   risk_level: 'Normal',
   responsible_lawyer: '',
-  billing_type: 'Retainer',
+  billing_type: '',
   opening_retainer: '',
   tax_or_withholding: 'Not applicable',
   portal_invite_status: 'Later',
@@ -296,7 +296,7 @@ function AddClient() {
           practice_area: data.practice_area || '',
           risk_level: data.risk_level || 'Normal',
           responsible_lawyer: data.responsible_lawyer || '',
-          billing_type: data.billing_type || 'Retainer',
+          billing_type: data.billing_type || '',
           opening_retainer: data.opening_retainer ?? '',
           tax_or_withholding: data.tax_or_withholding || 'Not applicable',
           portal_invite_status: data.portal_invite_status || 'Later',
@@ -714,7 +714,7 @@ function AddClient() {
                       )}
                       {lawyers.map((lawyer) => {
                         const lawyerName = lawyer.name || lawyer.full_name || lawyer.email
-                        return <option key={lawyer.id || lawyer.email} value={lawyerName}>{lawyerName}{lawyer.email && lawyer.email !== lawyerName ? ` (${lawyer.email})` : ''}</option>
+                        return <option key={lawyer.id || lawyer.email} value={lawyerName}>{lawyerName}</option>
                       })}
                     </select>
                     {lawyersError && <small role="alert">{lawyersError}</small>}
@@ -825,7 +825,7 @@ function AddClient() {
                   </div>
                 </div>
                 <div className="action-modal-actions">
-                  <Link className="secondary-button local-action-flow" to="/clients">Open Client List</Link>
+                  {/* <Link className="secondary-button local-action-flow" to="/clients">Open Client List</Link> */}
                   {!isEdit && <button className="secondary-button local-action-flow" onClick={resetFlow} type="button">Add Another Client</button>}
                   <Link className="primary-button local-action-flow" to="/clients">Go to Clients List</Link>
                 </div>

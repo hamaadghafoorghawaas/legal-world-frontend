@@ -1,10 +1,10 @@
-import { ArrowLeft, ArrowRight, BriefcaseBusiness, CalendarDays, CheckCheck, ClipboardCheck, Edit3, Gavel, MessageSquareText, Plus, Trash2, TrendingUp } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BriefcaseBusiness, CalendarDays, CheckCheck, ClipboardCheck, Gavel, MessageSquareText, Plus, TrendingUp } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { baseUrl, isLoggedIn } from '../../@utils/constants'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
-import { Badge, Tabs, Toolbar, ViewToggle } from '../../components/UI'
+import { ActionMenu, Badge, Tabs, Toolbar, ViewToggle } from '../../components/UI'
 
 const filters = [
   { label: 'Status', options: ['All', 'New', 'Drafting', 'Filed', 'Under Hearing', 'Awaiting Order', 'Closed'] },
@@ -145,17 +145,18 @@ function Cases() {
     ['Tasks', String(caseList.reduce((sum, item) => sum + (item.tasks?.length || 0), 0) || 0), 'Case tasks', 'Live', 'orange', ClipboardCheck],
   ]
 
-  const deleteCase = async (item) => {
+  const archiveCase = async (item) => {
     if (String(item.id).startsWith('demo-')) return
 
     setLoading(true)
     try {
       const response = await fetch(`${baseUrl}/case-management/cases/${item.id}/`, {
+        body: JSON.stringify({ status: 'Closed' }),
         headers: getAuthHeaders(),
-        method: 'DELETE',
+        method: 'PATCH',
       })
-      if (!response.ok) throw new Error('Unable to delete case.')
-      showNotice('Case deleted successfully.')
+      if (!response.ok) throw new Error('Unable to archive case.')
+      showNotice('Case archived successfully.')
       caseListCache.clear()
       fetchCases(true)
     } catch (error) {
@@ -166,10 +167,18 @@ function Cases() {
   }
 
   const renderActions = (item) => (
-    <div className="case-inline-actions">
-      {!String(item.id).startsWith('demo-') && <Link aria-label="Edit case" className="icon-button" to={`/cases/edit/${item.id}`}><Edit3 size={16} /></Link>}
-      {!String(item.id).startsWith('demo-') && <button aria-label="Delete case" className="icon-button" onClick={() => deleteCase(item)} type="button"><Trash2 size={16} /></button>}
-    </div>
+    <ActionMenu
+      itemRoutes={{
+        Open: `/cases/edit/${item.id}`,
+        Edit: `/cases/edit/${item.id}`,
+      }}
+      items={['Open', 'Edit', 'Archive']}
+      placement="left"
+      onAction={(action) => {
+        if (action !== 'Archive') return
+        archiveCase(item)
+      }}
+    />
   )
 
   return (

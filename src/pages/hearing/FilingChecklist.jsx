@@ -379,7 +379,7 @@ function FilingChecklist() {
                   <div><strong>Filing Checklist Ready</strong><p>The filing checklist has been saved and marked ready for the next step.</p></div>
                 </div>
                 <div className="action-modal-actions">
-                  <Link className="secondary-button local-action-flow" to="/court-deadlines/checklist">Open Checklist</Link>
+                  {/* <Link className="secondary-button local-action-flow" to="/court-deadlines/checklist">Open Checklist</Link> */}
                   <button className="secondary-button local-action-flow" onClick={resetFlow} type="button">Add Another Checklist</button>
                   <Link className="primary-button local-action-flow" to="/court-deadlines">Go to Hearings List</Link>
                 </div>

@@ -192,7 +192,7 @@ function Dashboard() {
     return [
       ['Hearings Today', formatCount(dashboardSummary.hearingsToday), 'Across courts', '12%', 'blue', Gavel],
       ['Active Cases', resolvedCaseCount != null ? formatCount(resolvedCaseCount) : formatCount(dashboardSummary.activeCases), 'Currently moving', '8%', 'teal', BriefcaseBusiness],
-      ['Clients', formatCount(dashboardSummary.clientCount), 'Active client records', 'Live', 'blue', UsersRound],
+      // ['Clients', formatCount(dashboardSummary.clientCount), 'Active client records', 'Live', 'blue', UsersRound],
       ['Pending Tasks', formatCount(dashboardSummary.pendingTasks), 'Assigned to team', '5%', 'purple', CheckCircle2],
       ['Outstanding', resolvedOutstanding ?? dashboardSummary.outstanding, 'Billing follow-up', '7%', 'orange', BadgeDollarSign],
     ]
