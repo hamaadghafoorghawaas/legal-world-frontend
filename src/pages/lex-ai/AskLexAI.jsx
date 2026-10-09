@@ -541,7 +541,6 @@ function AskLexAI() {
                   <button
                     className="lex-action-card local-action-flow"
                     key={title}
-                    onClick={() => setPrompt(`${title}: `)}
                     type="button"
                   >
                     <span><Icon aria-hidden="true" size={26} /></span>
