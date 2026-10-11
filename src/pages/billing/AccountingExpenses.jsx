@@ -6,15 +6,15 @@ import StatCard from '../../components/StatCard'
 import { ActionMenu, Badge, Tabs, Toolbar } from '../../components/UI'
 
 const ledger = [
-  ['Ahmed Khan', 'Khan v Federation', 'Retainer received', 'PKR 500,000', 'PKR 180,000', 'PKR 320,000'],
-  ['Apex Textiles', 'Corporate Advisory', 'Monthly retainer', 'PKR 1,000,000', 'PKR 640,000', 'PKR 360,000'],
-  ['Rahman Family', 'Estate of Rahman', 'Court expenses', 'PKR 250,000', 'PKR 90,000', 'PKR 160,000'],
+  // ['Ahmed Khan', 'Khan v Federation', 'Retainer received', 'PKR 500,000', 'PKR 180,000', 'PKR 320,000'],
+  // ['Apex Textiles', 'Corporate Advisory', 'Monthly retainer', 'PKR 1,000,000', 'PKR 640,000', 'PKR 360,000'],
+  // ['Rahman Family', 'Estate of Rahman', 'Court expenses', 'PKR 250,000', 'PKR 90,000', 'PKR 160,000'],
 ]
 
 const expenses = [
-  ['Court fee', 'Khan v Federation', 'PKR 28,000', 'Reimbursable', 'Approved'],
-  ['Courier and copies', 'Estate of Rahman', 'PKR 7,500', 'Reimbursable', 'Pending'],
-  ['Expert witness', 'Naveed Employment Claim', 'PKR 85,000', 'Client approval', 'Requested'],
+    // ['Court fee', 'Khan v Federation', 'PKR 28,000', 'Reimbursable', 'Approved'],
+    // ['Courier and copies', 'Estate of Rahman', 'PKR 7,500', 'Reimbursable', 'Pending'],
+    // ['Expert witness', 'Naveed Employment Claim', 'PKR 85,000', 'Client approval', 'Requested'],
 ]
 
 function AccountingExpenses() {

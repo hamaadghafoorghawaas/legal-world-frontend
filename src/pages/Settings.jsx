@@ -289,8 +289,8 @@ function SettingsPage() {
       <div className="settings-tabs" role="tablist" aria-label="Settings sections">
         <button {...tabButtonProps('profile')}>Profile Settings</button>
         <button {...tabButtonProps('invoice')}>Invoice Settings</button>
-        <button {...tabButtonProps('system')}>System Defaults</button>
-        <button {...tabButtonProps('access')}>Workspace Access</button>
+        {/* <button {...tabButtonProps('system')}>System Defaults</button>
+        <button {...tabButtonProps('access')}>Workspace Access</button> */}
         <button {...tabButtonProps('usage')}>Plan & Usage</button>
       </div>
 

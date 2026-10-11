@@ -52,6 +52,8 @@ const audioExtensionByType = {
   'audio/webm': 'webm',
 }
 
+const composerMaxHeight = 120
+
 const getSupportedAudioMimeType = () => {
   if (!window.MediaRecorder?.isTypeSupported) return ''
   return ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus']
@@ -131,6 +133,7 @@ function AskLexAI() {
   const fileInputRef = useRef(null)
   const mediaRecorderRef = useRef(null)
   const messagesEndRef = useRef(null)
+  const promptRef = useRef(null)
   const timerRef = useRef(null)
   const wsRef = useRef(null)
 
@@ -140,6 +143,16 @@ function AskLexAI() {
   const showNotice = (text) => {
     setNotice(text)
     window.setTimeout(() => setNotice(''), 2600)
+  }
+
+  const resizePrompt = (element = promptRef.current) => {
+    if (!element) return
+    element.style.height = 'auto'
+    element.style.height = `${Math.min(element.scrollHeight, composerMaxHeight)}px`
+    window.requestAnimationFrame(() => {
+      const panel = element.closest('.lex-command-main')
+      if (panel) panel.scrollTop = panel.scrollHeight
+    })
   }
 
   const apiRequest = async (path, options = {}) => {
@@ -516,6 +529,10 @@ function AskLexAI() {
   }, [messages, streaming])
 
   useEffect(() => {
+    resizePrompt()
+  }, [prompt])
+
+  useEffect(() => {
     const timeout = window.setTimeout(() => refreshHistory(searchQuery), 350)
     return () => window.clearTimeout(timeout)
   }, [searchQuery, archiveMode])
@@ -605,11 +622,16 @@ function AskLexAI() {
             <textarea
               aria-label="Ask Lex AI prompt"
               disabled={uploading || isRecording}
-              onChange={(event) => setPrompt(event.target.value)}
+              onChange={(event) => {
+                setPrompt(event.target.value)
+                resizePrompt(event.currentTarget)
+              }}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' && !event.shiftKey) submitPrompt(event)
               }}
               placeholder={uploading ? 'Uploading...' : isRecording ? `Recording ${recordingLabel}` : 'Ask anything about law, statutes, judgments, drafting, contracts, compliance, litigation, or legal strategy...'}
+              ref={promptRef}
+              rows={1}
               value={prompt}
             />
             <div className="lex-composer-tools">
@@ -648,7 +670,7 @@ function AskLexAI() {
           <button className="lex-side-card" onClick={() => setArchiveMode((current) => !current)} type="button"><Archive size={21} /><span><strong>{archiveMode ? 'All Chats' : 'Archive'}</strong><small>{archiveMode ? 'Return to active chats' : 'View archived chats'}</small></span></button>
         </section>
 
-        <section>
+        {/* <section>
           <h2>Cases</h2>
           <label className="lex-sidebar-search">
             <BriefcaseBusiness size={16} />
@@ -659,7 +681,7 @@ function AskLexAI() {
           </label>
           <Link className="lex-side-card" to="/cases/new"><FolderPlus size={22} /><span><strong>New Case</strong><small>Create a new legal matter</small></span></Link>
           <Link className="lex-side-card" to="/cases"><BriefcaseBusiness size={22} /><span><strong>Recent Cases</strong><small>{cases.length ? `${cases.length} AI cases loaded` : 'View active matters'}</small></span></Link>
-        </section>
+        </section> */}
 
         <section>
           <div className="lex-side-heading">
@@ -671,9 +693,16 @@ function AskLexAI() {
               {visibleHistory.map((item) => (
                 <div className={`lex-conversation-row ${activeChatId === item.id ? 'is-active' : ''}`} key={item.id}>
                   <button className="lex-conversation" onClick={() => openChat(item.id)} type="button">
-                    <strong>{item.name || 'Untitled Chat'} {item.is_pinned && <Pin size={13} />}</strong>
-                    <span>{formatChatTime(item.created_at)}</span>
-                    <small>{item.is_archive ? 'Archived' : 'Active'}</small>
+                    <strong>
+                      {item.name
+                        ? item.name.length > 23
+                          ? `${item.name.slice(0, 28)}...`
+                          : item.name
+                        : 'Untitled Chat'}
+                      {item.is_pinned && <Pin size={13} />}
+                    </strong>
+                    {/* <span>{formatChatTime(item.created_at)}</span> */}
+                    {/* <small>{item.is_archive ? 'Archived' : 'Active'}</small> */}
                   </button>
                   <div className="lex-chat-menu">
                     <button aria-label="Chat actions" type="button"><MoreHorizontal size={16} /></button>

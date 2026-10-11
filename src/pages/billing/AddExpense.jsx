@@ -2,6 +2,7 @@ import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, ChevronDown, Circle
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
+import useCaseOptions from '../../hooks/useCaseOptions'
 import useClientOptions from '../../hooks/useClientOptions'
 
 const sections = [
@@ -27,6 +28,7 @@ function AddExpense() {
   const formRef = useRef(null)
   const navigate = useNavigate()
   const { clients, clientsLoading, clientsError } = useClientOptions()
+  const { cases, casesLoading, casesError } = useCaseOptions()
   const [openSection, setOpenSection] = useState('expense-details')
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
@@ -106,7 +108,7 @@ function AddExpense() {
               {id === 'expense-matter' && (
                 <div className="form-grid case-form-grid">
                   <label><span>Client *</span><select defaultValue="" disabled={clientsLoading} name="client" required><option value="" disabled>{clientsLoading ? 'Loading clients...' : 'Select client'}</option>{clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name || client.display_name || `Client ${client.id}`}</option>)}</select>{clientsError && <small role="alert">{clientsError}</small>}</label>
-                  <label><span>Case *</span><select defaultValue="" required><option value="" disabled>Select case</option><option>Khan v Federation</option><option>Corporate Advisory</option><option>Estate of Rahman</option></select></label>
+                  <label><span>Case *</span><select defaultValue="" disabled={casesLoading} name="case" required><option value="" disabled>{casesLoading ? 'Loading cases...' : 'Select case'}</option>{cases.map((caseItem) => <option key={caseItem.id} value={String(caseItem.id)}>{caseItem.name || caseItem.case_no || `Case ${caseItem.id}`}</option>)}</select>{casesError && <small role="alert">{casesError}</small>}</label>
                   <label><span>Status</span><select defaultValue="Pending"><option>Approved</option><option>Pending</option><option>Requested</option></select></label>
                   <label><span>Responsible Lawyer</span><select defaultValue=""><option value="" disabled>Select lawyer</option><option>Adv. Ahmad Khan</option><option>Sara Malik</option><option>Omar Raza</option></select></label>
                 </div>

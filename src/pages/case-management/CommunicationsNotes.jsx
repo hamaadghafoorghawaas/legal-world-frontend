@@ -3,13 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
 import StatCard from '../../components/StatCard'
-import { ActionMenu, Badge, Tabs, Toolbar } from '../../components/UI'
-
-const communications = [
-  ['Client call', 'Ahmed Khan', 'Khan v Federation', 'Sara Malik', 'Client approved filing strategy', 'Follow-up required'],
-  ['WhatsApp note', 'Rahman Family', 'Estate of Rahman', 'Bilal Noor', 'Requested signed affidavit', 'Waiting client'],
-  ['Meeting note', 'Apex Textiles', 'Corporate Advisory', 'Omar Raza', 'Discussed redline risks', 'Completed'],
-]
+import { Tabs, Toolbar } from '../../components/UI'
 
 function CommunicationsNotes() {
   const location = useLocation()
@@ -43,13 +37,7 @@ function CommunicationsNotes() {
         <Toolbar placeholder="Search client, case, instruction, note, or follow-up..." filters={[{ label: 'Type', options: ['Call', 'Meeting', 'Email', 'WhatsApp', 'Internal'] }]} />
         <div className="data-table comms-table">
           <div className="data-row data-head"><span>Type</span><span>Client</span><span>Case</span><span>Owner</span><span>Note</span><span>Status</span><span>Action</span></div>
-          {communications.map(([type, client, matter, owner, note, status]) => (
-            <div className="data-row" key={`${type}-${client}`}>
-              <strong>{type}</strong><span>{client}</span><span>{matter}</span><span>{owner}</span><span>{note}</span>
-              <Badge tone={status === 'Completed' ? 'success' : 'warning'}>{status}</Badge>
-              <ActionMenu items={['Open Note', 'Create Follow-up', 'Link Document', 'Ask AI Summary', 'Share with Team']} />
-            </div>
-          ))}
+          <p className="empty-table-message">No communication notes have been recorded yet. Add a note to start the register.</p>
         </div>
       </ContentCard>
 

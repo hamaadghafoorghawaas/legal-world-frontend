@@ -2228,6 +2228,12 @@ a.secondary-button {
 .ledger-table .data-row { grid-template-columns: 1fr 1fr 1fr .8fr .8fr .8fr auto; }
 .expense-table .data-row { grid-template-columns: 1fr 1fr .75fr .9fr .7fr auto; }
 .comms-table .data-row { grid-template-columns: .85fr .9fr 1fr .8fr 1.4fr .8fr auto; }
+.comms-table .empty-table-message {
+  margin: 0;
+  padding: 28px 16px;
+  color: var(--muted);
+  text-align: center;
+}
 .approval-table .data-row { grid-template-columns: 78px 1fr 1.3fr .9fr 1fr .55fr auto; }
 
 .approvals-page .page-header .primary-button:disabled {
@@ -2273,18 +2279,29 @@ a.secondary-button {
 .lex-command-page {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(286px, 340px);
+  align-items: stretch;
   gap: 18px;
   width: 100%;
   max-width: 1600px;
   margin: 0 auto;
-  height: calc(100vh - 116px);
-  min-height: 620px;
+  height: auto;
+  min-height: 0;
   overflow: hidden;
   color: var(--ink);
 }
 
+@media (min-width: 1024px) {
+  .lex-command-page {
+    /* The desktop shell is rendered at 80% zoom on a 125dvh canvas. */
+    height: calc(125dvh - 128px);
+  }
+}
+
 .lex-command-main,
 .lex-command-sidebar {
+  align-self: stretch;
+  height: 100%;
+  min-height: 0;
   min-width: 0;
   max-width: 100%;
   border: 1px solid var(--line);
@@ -2298,9 +2315,10 @@ a.secondary-button {
 
 .lex-command-main {
   display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
   align-content: start;
   padding: 16px;
-  overflow: hidden;
+  overflow-y: auto;
 }
 
 .lex-command-hero {
@@ -2406,16 +2424,16 @@ a.secondary-button {
 }
 
 .lex-premium-composer {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 14px;
+  position: relative;
+  display: block;
   width: min(100%, 1080px);
   max-width: 100%;
   margin-top: 4px;
-  min-height: 130px;
-  padding: 10px 20px;
-  border: 1px solid rgba(14, 118, 255, .95);
-  border-radius: 18px;
+  min-height: 0;
+  padding: 14px 14px 62px;
+  border: 1px solid rgba(148, 163, 184, .32);
+  border-radius: 24px;
+  overflow: hidden;
   background:
     radial-gradient(circle at 92% 20%, rgba(14, 118, 255, .12), transparent 16rem),
     rgba(5, 12, 22, .9);
@@ -2424,17 +2442,19 @@ a.secondary-button {
 
 .lex-premium-composer textarea {
   min-width: 0;
-  min-height: 46px;
+  min-height: 28px;
+  max-height: 120px;
   width: 100%;
   resize: none;
+  overflow-y: auto;
   border: 0;
   outline: 0;
-  padding: 0;
+  padding: 2px 4px;
   background: transparent;
   color: var(--ink);
   font: inherit;
-  font-size: 18px;
-  line-height: 1.55;
+  font-size: 16px;
+  line-height: 1.5;
 }
 .lex-premium-composer textarea:focus {
   outline: 0;
@@ -2447,7 +2467,11 @@ a.secondary-button {
 .lex-composer-tools {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  position: absolute;
+  right: 14px;
+  bottom: 10px;
+  left: 14px;
 }
 
 .lex-composer-tools button,
@@ -2470,9 +2494,9 @@ a.secondary-button {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-width: 48px;
-  height: 48px;
-  padding: 0 12px;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 10px;
   cursor: pointer;
 }
 
@@ -2489,15 +2513,15 @@ a.secondary-button {
 }
 
 .lex-composer-tools button:not(.send) {
-  width: 48px;
+  width: 40px;
   border-radius: 999px;
   padding: 0;
   background: rgba(15, 28, 44, .86);
 }
 
 .lex-composer-tools button.send {
-  width: 54px;
-  height: 54px;
+  width: 40px;
+  height: 40px;
   border-radius: 999px;
   border-color: rgba(14, 118, 255, .72);
   background: linear-gradient(135deg, #0e76ff, #0754c8);
@@ -2720,14 +2744,24 @@ a.secondary-button {
 
 .lex-integrated-page .lex-command-hero {
   grid-template-rows: auto;
-  height: 100%;
-  min-height: 0;
+  height: auto;
+  min-height: 100%;
+  grid-auto-rows: max-content;
   align-content: start;
 }
 
 .lex-integrated-page .lex-command-hero.has-chat {
+  height: 100%;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  grid-auto-rows: auto;
   justify-items: stretch;
+  overflow: hidden;
   padding-top: 0;
+}
+
+.lex-command-main:has(.lex-command-hero.has-chat) {
+  overflow: hidden;
 }
 
 .lex-live-chat {
@@ -2744,7 +2778,10 @@ a.secondary-button {
 
 .lex-command-hero.has-chat .lex-live-chat {
   width: 100%;
-  max-height: calc(100vh - 310px);
+  height: 100%;
+  max-height: none;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .lex-chat-message {
@@ -3089,7 +3126,7 @@ a.secondary-button {
 
   .lex-premium-composer {
     min-height: 124px;
-    padding: 16px;
+    padding: 16px 16px 66px;
     border-radius: 14px;
   }
 
@@ -3099,8 +3136,11 @@ a.secondary-button {
   }
 
   .lex-composer-tools {
-    width: 100%;
+    width: auto;
     gap: 8px;
+    right: 16px;
+    bottom: 12px;
+    left: 16px;
   }
 
   .lex-attach-control {
@@ -15651,7 +15691,7 @@ a:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid rgba(167, 139, 250, .95);
+  /* outline: 2px solid rgba(167, 139, 250, .95); */
   outline-offset: 3px;
 }
 

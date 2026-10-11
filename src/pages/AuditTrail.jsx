@@ -5,10 +5,10 @@ import StatCard from '../components/StatCard'
 import { ActionMenu, Badge, Toolbar } from '../components/UI'
 
 const logs = [
-  ['10:42', 'Sara Malik', 'Viewed case workspace', 'Khan v Federation', 'Low', '192.168.1.24'],
-  ['10:31', 'Omar Raza', 'Downloaded evidence bundle', 'Naveed Employment Claim', 'Medium', '192.168.1.41'],
-  ['09:55', 'Admin', 'Changed billing permission', 'Bilal Noor', 'High', '192.168.1.10'],
-  ['09:22', 'Lex AI', 'Generated case summary', 'Estate of Rahman', 'Low', 'System'],
+  // ['10:42', 'Sara Malik', 'Viewed case workspace', 'Khan v Federation', 'Low', '192.168.1.24'],
+  // ['10:31', 'Omar Raza', 'Downloaded evidence bundle', 'Naveed Employment Claim', 'Medium', '192.168.1.41'],
+  // ['09:55', 'Admin', 'Changed billing permission', 'Bilal Noor', 'High', '192.168.1.10'],
+  // ['09:22', 'Lex AI', 'Generated case summary', 'Estate of Rahman', 'Low', 'System'],
 ]
 
 function AuditTrail() {

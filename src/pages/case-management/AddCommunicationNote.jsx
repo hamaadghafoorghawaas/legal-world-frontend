@@ -16,6 +16,7 @@ import {
 import { useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
+import useCaseOptions from '../../hooks/useCaseOptions'
 import useClientOptions from '../../hooks/useClientOptions'
 
 const sections = [
@@ -48,6 +49,7 @@ function AddCommunicationNote() {
   const navigate = useNavigate()
   const location = useLocation()
   const { clients, clientsLoading, clientsError } = useClientOptions()
+  const { cases, casesLoading, casesError } = useCaseOptions()
   const source = location.state?.source ?? 'case'
   const [openSections, setOpenSections] = useState(['communication-client', 'communication-attachments'])
   const [flow, setFlow] = useState('idle')
@@ -147,7 +149,7 @@ function AddCommunicationNote() {
               {id === 'communication-client' && (
                 <div className="form-grid case-form-grid">
                   <label><span>Client *</span><select defaultValue="" disabled={clientsLoading} name="client" required><option value="" disabled>{clientsLoading ? 'Loading clients...' : 'Select client'}</option>{clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name || client.display_name || `Client ${client.id}`}</option>)}</select>{clientsError && <small role="alert">{clientsError}</small>}</label>
-                  <label><span>Case *</span><select defaultValue="Khan v Federation" required><option>Khan v Federation</option><option>Estate of Rahman</option><option>Corporate Advisory</option><option>Naveed Employment Claim</option></select></label>
+                  <label><span>Case *</span><select defaultValue="" disabled={casesLoading} name="case" required><option value="" disabled>{casesLoading ? 'Loading cases...' : 'Select case'}</option>{cases.map((caseItem) => <option key={caseItem.id} value={String(caseItem.id)}>{caseItem.name || caseItem.case_no || `Case ${caseItem.id}`}</option>)}</select>{casesError && <small role="alert">{casesError}</small>}</label>
                   <label><span>Owner *</span><select defaultValue="Sara Malik" required><option>Sara Malik</option><option>Omar Raza</option><option>Hina Shah</option><option>Bilal Noor</option></select></label>
                   <label><span>Visibility</span><select defaultValue="Internal only"><option>Internal only</option><option>Client visible update</option><option>Partner only</option></select></label>
                 </div>

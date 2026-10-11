@@ -4,6 +4,7 @@ import {
   Building2,
   CalendarDays,
   CheckCircle2,
+  CreditCard,
   Crown,
   Eye,
   EyeOff,
@@ -736,6 +737,30 @@ function SigninSummaryPanel({ selectedWorkspace }) {
   )
 }
 
+function PaymentFields({ billingCycle, isOpen, onOpen, plan }) {
+  return (
+    <div className={`auth-flow-section auth-mobile-step-panel ${isOpen ? 'is-open' : 'is-collapsed'}`}>
+      <div className="auth-payment-heading">
+        <SignupStepHeader detail="Secure payment via debit / credit card" isOpen={isOpen} onToggle={onOpen} step="4" title="Payment Information" />
+        <div className="auth-mobile-step-content auth-payment-secure"><ShieldCheck size={22} /><span><strong>Secure encrypted payment</strong><small>Your payment information is safe with us.</small></span></div>
+      </div>
+      <div className="auth-mobile-step-content">
+        <PlanSummary billingCycle={billingCycle} plan={plan} />
+        <div className="auth-payment-method"><CreditCard size={18} />Debit / Credit Card</div>
+        <div className="auth-two-col">
+          <label><span>Cardholder Name</span><div className="auth-input"><CreditCard size={18} /><input placeholder="Enter cardholder name" /></div></label>
+          <label className="auth-wide"><span>Card Number</span><div className="auth-input auth-card-number"><CreditCard size={18} /><input inputMode="numeric" placeholder="1234 1234 1234 1234" /><span className="auth-card-logos"><b>VISA</b><b>MC</b><b>AMEX</b></span></div></label>
+          <label><span>Expiry Date</span><div className="auth-input"><CalendarDays size={18} /><input placeholder="MM / YY" /></div></label>
+          <label><span>CVV</span><div className="auth-input"><Lock size={18} /><input inputMode="numeric" placeholder="123" /></div></label>
+          <label><span>Billing Email</span><div className="auth-input"><Mail size={18} /><input type="email" placeholder="Enter billing email" /></div></label>
+          <label><span>Billing Phone</span><div className="auth-input"><Phone size={18} /><input placeholder="03XX XXXXXXX" /></div></label>
+          <label className="auth-wide"><span>Billing Address</span><div className="auth-input"><Building2 size={18} /><input placeholder="Enter billing address" /></div></label>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function EnterpriseFields({ isOpen, onBack, onOpen, submitted }) {
   if (submitted) {
     return (
@@ -1125,9 +1150,11 @@ function AuthFlow({ mode = '/login' }) {
                   </div>
                 </div>
 
-                {selectedPlan.enterprise && (
+                {selectedPlan.enterprise ? (
                   <EnterpriseFields isOpen={mobileSignupStep === 'payment'} onBack={() => setEnterpriseSubmitted(false)} onOpen={() => setMobileSignupStep('payment')} submitted={enterpriseSubmitted} />
-                )}
+                ) : selectedWorkspace === 'lawFirm' ? (
+                  <PaymentFields billingCycle={billingCycle} isOpen={mobileSignupStep === 'payment'} onOpen={() => setMobileSignupStep('payment')} plan={selectedPlan} />
+                ) : null}
 
                 {!(selectedPlan.enterprise && enterpriseSubmitted) && (
                   <>

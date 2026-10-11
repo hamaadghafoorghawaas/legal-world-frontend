@@ -22,15 +22,15 @@ import { baseUrl, isLoggedIn } from '../@utils/constants'
 import { clearAccountSession, getCurrentWorkspace } from '../data/workspaceAccess'
 
 const searchResults = [
-  ['Case', 'Khan v Federation', 'Next hearing today at Sindh High Court'],
-  ['Client', 'Apex Textiles', '5 open matters, PKR 1.25M outstanding'],
-  ['Document', 'Writ petition draft.pdf', 'AI summary ready'],
+  // ['Case', 'Khan v Federation', 'Next hearing today at Sindh High Court'],
+  // ['Client', 'Apex Textiles', '5 open matters, PKR 1.25M outstanding'],
+  // ['Document', 'Writ petition draft.pdf', 'AI summary ready'],
 ]
 
 const notifications = [
-  ['Hearing in 2 hours', 'Khan v Federation'],
-  ['Invoice overdue', 'Ahmed Khan - PKR 420,000'],
-  ['Client uploaded document', 'Rahman Estate affidavit'],
+  // ['Hearing in 2 hours', 'Khan v Federation'],
+  // ['Invoice overdue', 'Ahmed Khan - PKR 420,000'],
+  // ['Client uploaded document', 'Rahman Estate affidavit'],
 ]
 
 const getStoredTheme = () => {
