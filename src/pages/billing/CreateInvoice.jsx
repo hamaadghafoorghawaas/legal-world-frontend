@@ -272,11 +272,14 @@ function CreateInvoice() {
     if (isEdit) return
     fetchInvoiceSettings().then((settings) => {
       if (!active) return
+      const paymentDueDays = Number(settings.payment_due_days || 7)
+      const dueDate = new Date()
+      dueDate.setDate(dueDate.getDate() + paymentDueDays)
       setFormData((current) => ({
         ...current,
-        currency: settings.currency || current.currency,
-        taxRate: settings.default_tax ?? current.taxRate,
-        dueDate: settings.payment_due_days ? (() => { const date = new Date(); date.setDate(date.getDate() + Number(settings.payment_due_days)); return date.toISOString().slice(0, 10) })() : current.dueDate,
+        currency: settings.currency || 'PKR',
+        taxRate: settings.default_tax === '' || settings.default_tax === null || settings.default_tax === undefined ? '0.00' : settings.default_tax,
+        dueDate: dueDate.toISOString().slice(0, 10),
         accountIban: settings.iban_number || settings.account_number || current.accountIban,
         instructions: settings.payment_note || current.instructions,
       }))

@@ -22,6 +22,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { baseUrlNoApi } from '../../@utils/constants'
 import WatchGuide from '../../components/WatchGuide'
+import { isFirmWorkspace } from '../../data/workspaceAccess'
 import {
   createClient,
   fetchClient,
@@ -92,6 +93,7 @@ const initialForm = {
 }
 
 function normalizePayload(values, kycDocuments = []) {
+  const billingType = String(values.billing_type || '').trim()
   return {
     client_type: values.clientType === 'company' ? 'Company' : 'Individual',
     client_category: values.client_category,
@@ -121,7 +123,7 @@ function normalizePayload(values, kycDocuments = []) {
     practice_area: values.practice_area,
     risk_level: values.risk_level,
     responsible_lawyer: values.responsible_lawyer,
-    billing_type: values.billing_type,
+    ...(billingType ? { billing_type: billingType } : {}),
     opening_retainer: values.opening_retainer ? Number(values.opening_retainer) : 0,
     tax_or_withholding: values.tax_or_withholding,
     portal_invite_status: values.portal_invite_status,
@@ -176,6 +178,9 @@ function AddClient() {
   const clientId = searchParams.get('clientId')
   const readonly = searchParams.get('readonly') === '1'
   const isEdit = Boolean(clientId)
+  const visibleSections = isFirmWorkspace()
+    ? sections
+    : sections.filter(([id]) => id !== 'profile')
 
   const [flow, setFlow] = useState('idle')
   const [clientType, setClientType] = useState(initialForm.clientType)
@@ -468,7 +473,7 @@ function AddClient() {
       <nav className="add-case-progress add-client-progress" aria-label="Add client progress">
         {[
           ['client-information', 'Client Type', sectionStatuses.information],
-          ...sections.map(([id, title]) => [`client-${id}`, title, sectionStatuses[id]]),
+          ...visibleSections.map(([id, title]) => [`client-${id}`, title, sectionStatuses[id]]),
         ].map(([target, title, status], index) => (
           <button
             className={[
@@ -556,7 +561,7 @@ function AddClient() {
             </div>
           </section>
 
-          {sections.map(([id, title, Icon], index) => (
+          {visibleSections.map(([id, title, Icon], index) => (
             <SectionCard
               icon={Icon}
               id={id}
@@ -726,7 +731,7 @@ function AddClient() {
                 <div className="form-grid case-form-grid">
                   <ClientInput label="Billing Type" name="billing_type" value={formData.billing_type}>
                     <select disabled={readonly} onChange={(event) => setField('billing_type', event.target.value)} value={formData.billing_type}>
-                      <option value="" disabled>Select billing type</option>
+                      <option value="">No billing type</option>
                       <option>Fixed fee</option>
                       <option>Hourly</option>
                       <option>Retainer</option>

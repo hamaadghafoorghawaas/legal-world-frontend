@@ -603,7 +603,7 @@ function AskLexAI() {
             ) : (
               hasToken ? null : <div className="lex-empty-state"><Bot size={42} /><strong>Sign In Required</strong><p>Login first so Lex AI can access your chat workspace.</p></div>
             )}
-            {streaming && <div className="lex-streaming-line"><AudioLines size={16} />Lex AI is drafting...</div>}
+            {streaming && <div className="lex-streaming-line"><AudioLines size={16} />Lex AI is working on your request...</div>}
             <div ref={messagesEndRef} />
           </div>
 
@@ -618,7 +618,7 @@ function AskLexAI() {
             </div>
           )}
 
-          <form className="lex-premium-composer" onSubmit={submitPrompt}>
+          <form className={`lex-premium-composer ${isRecording ? 'is-recording' : ''}`} onSubmit={submitPrompt}>
             <textarea
               aria-label="Ask Lex AI prompt"
               disabled={uploading || isRecording}
@@ -647,11 +647,17 @@ function AskLexAI() {
               </label>
               {isRecording ? (
                 <>
-                  <button aria-label="Cancel recording" onClick={cancelRecording} type="button"><X size={18} /></button>
-                  <button aria-label="Stop recording" onClick={stopRecording} type="button"><Square size={18} /></button>
+                  <div className="lex-voice-recording" role="status">
+                    <span className="lex-voice-pulse" aria-hidden="true"><i /><i /><i /><i /></span>
+                    <AudioLines size={17} />
+                    <strong>Listening</strong>
+                    <time>{recordingLabel}</time>
+                  </div>
+                  <button aria-label="Cancel recording" className="voice-cancel" onClick={cancelRecording} title="Cancel recording" type="button"><X size={18} /></button>
+                  <button aria-label="Stop and transcribe recording" className="voice-stop" onClick={stopRecording} title="Stop and transcribe" type="button"><Square size={15} /><span>Done</span></button>
                 </>
               ) : (
-                <button aria-label="Voice input" disabled={uploading} onClick={startRecording} type="button"><Mic size={18} /></button>
+                <button aria-label="Start voice input" className="voice-start" disabled={uploading} onClick={startRecording} title="Start voice input" type="button"><Mic size={18} /></button>
               )}
               <button aria-label="Send prompt" className="send" disabled={uploading || isRecording || streaming || (!prompt.trim() && !attachments.length)} type="submit"><Send size={18} /></button>
             </div>

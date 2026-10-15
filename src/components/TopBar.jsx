@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useReducer, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Bell,
@@ -19,7 +19,7 @@ import {
   UserRound,
 } from 'lucide-react'
 import { baseUrl, isLoggedIn } from '../@utils/constants'
-import { clearAccountSession, getCurrentWorkspace } from '../data/workspaceAccess'
+import { clearAccountSession, getCurrentWorkspace, getSubscriptionDetails } from '../data/workspaceAccess'
 
 const searchResults = [
   // ['Case', 'Khan v Federation', 'Next hearing today at Sindh High Court'],
@@ -46,8 +46,13 @@ function TopBar({ onMenuClick }) {
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(false)
   const [twoFactorSaving, setTwoFactorSaving] = useState(false)
   const [twoFactorError, setTwoFactorError] = useState('')
+  const [, refreshSubscription] = useReducer((version) => version + 1, 0)
   const actionsRef = useRef(null)
   const currentWorkspace = getCurrentWorkspace()
+  const subscriptionDetails = getSubscriptionDetails(currentWorkspace)
+  const profilePlanLabel = subscriptionDetails.userType && subscriptionDetails.packageName
+    ? `${subscriptionDetails.userType} - ${subscriptionDetails.packageName}`
+    : subscriptionDetails.currentPlan || currentWorkspace.plan
 
   const accountSettingsRequest = async (options = {}) => {
     const token = isLoggedIn()
@@ -105,6 +110,20 @@ function TopBar({ onMenuClick }) {
         setTwoFactorEnabled(Boolean(data.mfa_enabled))
       })
       .catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    const handleSubscriptionChange = () => refreshSubscription()
+    const handleStorageChange = (event) => {
+      if (event.key === 'legal-world-subscription') handleSubscriptionChange()
+    }
+
+    window.addEventListener('legal-world-subscription-change', handleSubscriptionChange)
+    window.addEventListener('storage', handleStorageChange)
+    return () => {
+      window.removeEventListener('legal-world-subscription-change', handleSubscriptionChange)
+      window.removeEventListener('storage', handleStorageChange)
+    }
   }, [])
 
   const updateTwoFactor = async (enabled) => {
@@ -194,7 +213,7 @@ function TopBar({ onMenuClick }) {
             <div className="user-chip">{currentWorkspace.initials}</div>
             <div>
               <strong>{currentWorkspace.userName}</strong>
-              <span>{currentWorkspace.role}</span>
+              <span>{profilePlanLabel}</span>
             </div>
             <ChevronDown size={15} />
           </button>
@@ -204,7 +223,7 @@ function TopBar({ onMenuClick }) {
               <div>
                 <strong>{currentWorkspace.userName}</strong>
                 <span>{currentWorkspace.workspaceName}</span>
-                <small>{currentWorkspace.plan}</small>
+                <small>{profilePlanLabel}</small>
               </div>
             </div>
             <Link onClick={() => setOpenMenu(null)} to="/settings"><Settings size={16} />Profile Settings</Link>

@@ -1152,9 +1152,9 @@ function AuthFlow({ mode = '/login' }) {
 
                 {selectedPlan.enterprise ? (
                   <EnterpriseFields isOpen={mobileSignupStep === 'payment'} onBack={() => setEnterpriseSubmitted(false)} onOpen={() => setMobileSignupStep('payment')} submitted={enterpriseSubmitted} />
-                ) : selectedWorkspace === 'lawFirm' ? (
+                ) : (
                   <PaymentFields billingCycle={billingCycle} isOpen={mobileSignupStep === 'payment'} onOpen={() => setMobileSignupStep('payment')} plan={selectedPlan} />
-                ) : null}
+                )}
 
                 {!(selectedPlan.enterprise && enterpriseSubmitted) && (
                   <>

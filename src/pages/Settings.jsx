@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, ArrowLeft, BadgeCheck, BellRing, Bot, BriefcaseBusiness, CalendarDays, CheckCircle2, CircleHelp, Database, Eye, EyeOff, Files, Loader2, LockKeyhole, Save, ShieldCheck, Upload, UserRound, Users } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, BadgeCheck, BellRing, Bot, BriefcaseBusiness, CalendarDays, CheckCircle2, CircleHelp, Database, Eye, EyeOff, Files, Loader2, LockKeyhole, Save, ShieldCheck, Trash2, Upload, UserRound, Users } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import ContentCard from '../components/ContentCard'
 import PageHeader from '../components/PageHeader'
@@ -23,6 +23,8 @@ const bankFields = [
   ['account_number', 'Account Number', ''],
 ]
 
+const defaultPaymentNote = 'Thank you for placing your trust in our legal services. Kindly complete your payment within 7 days using the provided payment details and include your invoice number as a reference. We sincerely appreciate your cooperation and continued confidence in our services.'
+
 const moduleDefaults = [
   [BriefcaseBusiness, 'Cases', 'case_default_status', 'Default Status'],
   [CalendarDays, 'Hearings', 'hearing_reminder_days', 'Reminder'],
@@ -44,10 +46,40 @@ const accountSettingsInitialValues = {
   ...Object.fromEntries([...moduleDefaults.map(([, , name]) => [name, '']), ...securityDefaults.map(([name]) => [name, ''])]),
   mfa_enabled: false,
 }
-const invoiceInitialValues = Object.fromEntries([...bankFields.map(([name]) => [name, '']), ['chamber_name', ''], ['chamber_email', ''], ['chamber_phone', ''], ['chamber_address', ''], ['invoice_prefix', ''], ['currency', ''], ['default_tax', ''], ['payment_due_days', ''], ['invoice_access', ''], ['payment_note', ''], ['chamber_logo', ''], ['e_signature', ''], ['auto_apply_signature', false]])
+const invoiceInitialValues = Object.fromEntries([...bankFields.map(([name]) => [name, '']), ['chamber_name', ''], ['chamber_email', ''], ['chamber_phone', ''], ['chamber_address', ''], ['currency', 'PKR'], ['default_tax', '0.00'], ['payment_due_days', '7'], ['invoice_access', ''], ['payment_note', defaultPaymentNote], ['chamber_logo', ''], ['e_signature', ''], ['auto_apply_signature', false]])
 
 function emptyValue(value) {
   return value === null || value === undefined ? '' : value
+}
+
+function formatSubscriptionIdentifier(value) {
+  const normalized = String(value || '').trim()
+  return normalized
+    ? normalized.replace(/[_-]+/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())
+    : '—'
+}
+
+function formatBillingCycle(value) {
+  const normalized = String(value || '').trim().toLowerCase()
+  if (!normalized) return '—'
+  return normalized.charAt(0).toUpperCase() + normalized.slice(1)
+}
+
+function formatSubscriptionStatus(value) {
+  const normalized = String(value || '').trim().toLowerCase()
+  if (normalized === 'trial_active') return 'Free Trial – Active'
+  if (normalized === 'trial_expired') return 'Trial Expired'
+  if (!normalized) return '—'
+  return normalized.replace(/[_-]+/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())
+}
+
+function formatPackagePrice(value, billingCycle) {
+  if (value === null || value === undefined || value === '') return '—'
+  if (String(value).toLowerCase() === 'custom') return 'Custom Pricing'
+
+  const amount = Number(String(value).replace(/[^\d.-]/g, ''))
+  if (Number.isNaN(amount)) return String(value)
+  return `PKR ${amount.toLocaleString('en-PK')} / ${formatBillingCycle(billingCycle === 'enterprise' ? 'Custom' : billingCycle)}`
 }
 
 function mapApiValues(fields, data) {
@@ -107,9 +139,18 @@ function SettingsPage() {
   const [invoiceValues, setInvoiceValues] = useState(invoiceInitialValues)
   const [settingsState, setSettingsState] = useState({ loading: true, error: '' })
   const [invoiceFiles, setInvoiceFiles] = useState({ chamber_logo: null, e_signature: null })
+  const [invoiceUploadState, setInvoiceUploadState] = useState({
+    chamber_logo: { status: 'idle', previewUrl: '', fileName: '', error: '' },
+    e_signature: { status: 'idle', previewUrl: '', fileName: '', error: '' },
+  })
+  const invoiceFileInputRefs = useRef({})
+  const paymentNoteRef = useRef(null)
   const [passwordValues, setPasswordValues] = useState({ current_password: '', new_password: '', confirm_password: '' })
   const [visiblePasswords, setVisiblePasswords] = useState({ current_password: false, new_password: false, confirm_password: false })
   const backendSubscription = workspaceAccess.subscription || workspaceAccess.workspace?.subscription || {}
+  const isTrialSubscription = String(backendSubscription.subscription_status || '').toLowerCase() === 'trial_active'
+  const trialDaysRemaining = Number(backendSubscription.trial_days_remaining)
+  const isLawFirmWorkspace = String(workspaceAccess.account_type || '').startsWith('law_firm') || workspaceAccess.account_type === 'enterprise'
   const usageLimitRows = [
     ['users', 'Users', backendSubscription.user_limit],
     ['storage', 'Storage', backendSubscription.storage_limit],
@@ -162,6 +203,7 @@ function SettingsPage() {
       if (scope === 'all') {
         const userData = await accountRequest('/account/me/', { method: 'PATCH', body: JSON.stringify(profileValues) })
         window.localStorage.setItem('user_data', JSON.stringify({ ...JSON.parse(window.localStorage.getItem('user_data') || '{}'), user: userData }))
+        window.dispatchEvent(new Event('legal-world-profile-change'))
         setProfileHeader({ full_name: emptyValue(userData.full_name), designation: emptyValue(userData.designation) })
         if (passwordValues.new_password.trim()) {
           await accountRequest('/account/password/change/', { method: 'POST', body: JSON.stringify(passwordValues) })
@@ -183,6 +225,7 @@ function SettingsPage() {
           ...JSON.parse(window.localStorage.getItem('user_data') || '{}'),
           user: userData,
         }))
+        window.dispatchEvent(new Event('legal-world-profile-change'))
         setProfileHeader({ full_name: emptyValue(userData.full_name), designation: emptyValue(userData.designation) })
 
         if (passwordValues.new_password.trim()) {
@@ -235,6 +278,69 @@ function SettingsPage() {
   const togglePasswordVisibility = (name) => {
     setVisiblePasswords((current) => ({ ...current, [name]: !current[name] }))
   }
+  const setInvoiceUploadStatus = (name, values) => {
+    setInvoiceUploadState((current) => ({ ...current, [name]: { ...current[name], ...values } }))
+  }
+  const uploadInvoiceFile = async (name, file) => {
+    if (!file) return
+
+    if (!file.type.startsWith('image/')) {
+      setInvoiceUploadStatus(name, { status: 'error', error: 'Please select an image file.' })
+      return
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setInvoiceUploadStatus(name, { status: 'error', error: 'Please choose a file smaller than 2MB.' })
+      return
+    }
+
+    const previousPreviewUrl = invoiceUploadState[name].previewUrl
+    if (previousPreviewUrl) URL.revokeObjectURL(previousPreviewUrl)
+    const previewUrl = URL.createObjectURL(file)
+    setInvoiceFiles((current) => ({ ...current, [name]: file }))
+    setInvoiceUploadStatus(name, { status: 'uploading', previewUrl, fileName: file.name, error: '' })
+
+    try {
+      const formData = new FormData()
+      formData.append(name, file)
+      const savedInvoiceSettings = await accountRequest('/billing-invoice/invoice-settings/', { method: 'PATCH', body: formData, isMultipart: true })
+      setInvoiceValues((current) => ({ ...current, ...savedInvoiceSettings }))
+      setInvoiceFiles((current) => ({ ...current, [name]: null }))
+      setInvoiceUploadStatus(name, { status: 'uploaded', previewUrl: '', fileName: file.name, error: '' })
+      URL.revokeObjectURL(previewUrl)
+    } catch (error) {
+      setInvoiceUploadStatus(name, { status: 'error', previewUrl, fileName: file.name, error: error.message || 'Upload failed. Please try again.' })
+    }
+  }
+  const deleteInvoiceFile = async (name, label) => {
+    if (!window.confirm(`Delete this ${label}? This cannot be undone.`)) return
+
+    setInvoiceUploadStatus(name, { status: 'deleting', error: '' })
+    try {
+      const savedInvoiceSettings = await accountRequest('/billing-invoice/invoice-settings/', {
+        method: 'PATCH',
+        body: JSON.stringify({ [name]: null }),
+      })
+      const previewUrl = invoiceUploadState[name].previewUrl
+      if (previewUrl) URL.revokeObjectURL(previewUrl)
+      setInvoiceValues((current) => ({ ...current, ...savedInvoiceSettings, [name]: '' }))
+      setInvoiceFiles((current) => ({ ...current, [name]: null }))
+      setInvoiceUploadStatus(name, { status: 'idle', previewUrl: '', fileName: '', error: '' })
+      if (invoiceFileInputRefs.current[name]) invoiceFileInputRefs.current[name].value = ''
+    } catch (error) {
+      setInvoiceUploadStatus(name, { status: 'error', error: error.message || 'Unable to delete this file.' })
+    }
+  }
+  const openInvoiceFilePicker = (name) => {
+    const input = invoiceFileInputRefs.current[name]
+    if (!input) return
+    input.value = ''
+    input.click()
+  }
+  const resizePaymentNote = (element = paymentNoteRef.current) => {
+    if (!element) return
+    element.style.height = 'auto'
+    element.style.height = `${element.scrollHeight}px`
+  }
 
   const loadSettings = async () => {
     setSettingsState({ loading: true, error: '' })
@@ -249,7 +355,15 @@ function SettingsPage() {
       setProfileHeader({ full_name: profile.full_name, designation: profile.designation })
       setWorkspaceAccess(userData?.workspace || {})
       setAccountSettingsValues(mapApiValues(Object.keys(accountSettingsInitialValues), accountData))
-      setInvoiceValues({ ...invoiceInitialValues, ...mapApiValues(Object.keys(invoiceInitialValues), invoiceData) })
+      const savedInvoiceValues = mapApiValues(Object.keys(invoiceInitialValues), invoiceData)
+      setInvoiceValues({
+        ...invoiceInitialValues,
+        ...savedInvoiceValues,
+        currency: String(savedInvoiceValues.currency || '').trim() || 'PKR',
+        default_tax: savedInvoiceValues.default_tax ?? '0.00',
+        payment_due_days: savedInvoiceValues.payment_due_days ?? '7',
+        payment_note: String(savedInvoiceValues.payment_note || '').trim() || defaultPaymentNote,
+      })
       setSettingsState({ loading: false, error: '' })
     } catch (error) {
       setSettingsState({ loading: false, error: error.message || 'Unable to load account settings.' })
@@ -272,7 +386,7 @@ function SettingsPage() {
         eyebrow="Settings"
         title="Settings"
         description="Manage profile, invoices, and shared defaults used across Legal World."
-        action={<button className="primary-button local-action-flow" onClick={(event) => handleSave(event, 'all')} type="button"><Save size={17} />Save Changes</button>}
+        action={<button className="primary-button local-action-flow" onClick={handleSave} type="button"><Save size={17} />Save Changes</button>}
       />
 
       <div className="settings-profile-strip">
@@ -326,34 +440,49 @@ function SettingsPage() {
           <div className="invoice-settings-assets">
             <ContentCard title="Invoice Branding" description="Logo and signature used on invoices.">
               <div className="invoice-upload-grid">
-                <label className="settings-upload">
-                  <Upload size={24} />
-                  <strong>Upload law firm logo</strong>
-                  <span>JPG, PNG. Max size 2MB.</span>
-                  <input name="chamber_logo" onChange={(event) => { const file = event.target.files?.[0] ?? null; setInvoiceFiles((current) => ({ ...current, chamber_logo: file })) }} type="file" />
-                  {(invoiceFiles.chamber_logo || invoiceValues.chamber_logo) && (
-                    <div className="settings-uploaded-file-details">
-                      <span className="settings-upload-file">{invoiceFiles.chamber_logo?.name || 'Uploaded logo'}</span>
-                      {invoiceValues.chamber_logo && (
-                        <a className="settings-upload-view" href={resolveInvoiceFileUrl(invoiceValues.chamber_logo)} target="_blank" rel="noreferrer">View uploaded logo</a>
+                {[
+                  ['chamber_logo', 'Law Firm Logo', 'JPG or PNG. Max size 2MB.'],
+                  ['e_signature', 'E-Signature', 'PNG recommended. Transparent background.'],
+                ].map(([name, label, hint]) => {
+                  const upload = invoiceUploadState[name]
+                  const savedUrl = resolveInvoiceFileUrl(invoiceValues[name])
+                  const previewUrl = upload.previewUrl || savedUrl
+                  const hasFile = Boolean(previewUrl)
+                  const isWorking = upload.status === 'uploading' || upload.status === 'deleting'
+
+                  return (
+                    <div className={`settings-upload settings-upload-card ${hasFile ? 'has-file' : ''}`} key={name}>
+                      <input
+                        accept="image/png,image/jpeg"
+                        aria-label={`Choose ${label}`}
+                        name={name}
+                        onChange={(event) => uploadInvoiceFile(name, event.target.files?.[0] ?? null)}
+                        ref={(element) => { invoiceFileInputRefs.current[name] = element }}
+                        type="file"
+                      />
+                      {hasFile ? (
+                        <a aria-label={`Open ${label} preview in a new tab`} className="settings-upload-preview-link" href={previewUrl} rel="noreferrer" target="_blank">
+                          <img alt={`${label} preview`} className="settings-upload-preview" src={previewUrl} />
+                        </a>
+                      ) : (
+                        <span className="settings-upload-placeholder"><Upload size={24} /></span>
                       )}
+                      <div className="settings-upload-copy">
+                        <strong>{label}</strong>
+                        <span>{hint}</span>
+                        {upload.status === 'uploading' && <small className="settings-upload-status is-pending"><Loader2 size={14} />Uploading…</small>}
+                        {upload.status === 'deleting' && <small className="settings-upload-status is-pending"><Loader2 size={14} />Deleting…</small>}
+                        {upload.status === 'uploaded' && <small className="settings-upload-status is-success"><CheckCircle2 size={14} />Uploaded successfully</small>}
+                        {savedUrl && upload.status === 'idle' && <small className="settings-upload-status is-success"><CheckCircle2 size={14} />Uploaded</small>}
+                        {upload.status === 'error' && <small className="settings-upload-status is-error" role="alert">{upload.error}</small>}
+                      </div>
+                      <div className="settings-upload-actions">
+                        <button className="local-action-flow" disabled={isWorking} onClick={() => openInvoiceFilePicker(name)} type="button">{hasFile ? 'Change' : 'Upload'}</button>
+                        {hasFile && <button className="is-danger local-action-flow" disabled={isWorking} onClick={() => deleteInvoiceFile(name, label.toLowerCase())} type="button"><Trash2 size={14} />Delete</button>}
+                      </div>
                     </div>
-                  )}
-                </label>
-              <label className="settings-upload signature-upload">
-                <Upload size={24} />
-                <strong>Upload e-signature</strong>
-                <span>PNG recommended. Transparent background.</span>
-                <input name="e_signature" onChange={(event) => { const file = event.target.files?.[0] ?? null; setInvoiceFiles((current) => ({ ...current, e_signature: file })) }} type="file" />
-                {(invoiceFiles.e_signature || invoiceValues.e_signature) && (
-                  <div className="settings-uploaded-file-details">
-                    <span className="settings-upload-file">{invoiceFiles.e_signature?.name || 'Uploaded signature'}</span>
-                    {invoiceValues.e_signature && (
-                      <a className="settings-upload-view" href={resolveInvoiceFileUrl(invoiceValues.e_signature)} target="_blank" rel="noreferrer">View uploaded signature</a>
-                    )}
-                  </div>
-                )}
-              </label>
+                  )
+                })}
               </div>
               <label className="settings-toggle"><input checked={Boolean(invoiceValues.auto_apply_signature)} name="auto_apply_signature" onChange={(event) => setInvoiceValues((current) => ({ ...current, auto_apply_signature: event.target.checked }))} type="checkbox" />Auto-apply signature to invoice</label>
             </ContentCard>
@@ -383,12 +512,11 @@ function SettingsPage() {
 
           <ContentCard title="Invoice Defaults" description="Default values for new invoices.">
             <div className="settings-form-grid compact">
-              <label><span>Invoice Prefix</span><input name="invoice_prefix" onChange={(event) => setInvoiceValues((current) => ({ ...current, invoice_prefix: event.target.value }))} value={invoiceValues.invoice_prefix ?? ""} /></label>
               <label><span>Currency</span><input name="currency" onChange={(event) => setInvoiceValues((current) => ({ ...current, currency: event.target.value }))} value={invoiceValues.currency ?? ""} /></label>
-              <label><span>Default Tax</span><input name="default_tax" onChange={(event) => setInvoiceValues((current) => ({ ...current, default_tax: event.target.value }))} value={invoiceValues.default_tax ?? ""} /></label>
-              <label><span>Payment Due Days</span><input name="payment_due_days" onChange={(event) => setInvoiceValues((current) => ({ ...current, payment_due_days: event.target.value }))} value={invoiceValues.payment_due_days ?? ""} /></label>
-              <label><span>Invoice Access</span><input name="invoice_access" onChange={(event) => setInvoiceValues((current) => ({ ...current, invoice_access: event.target.value }))} value={invoiceValues.invoice_access ?? ""} /></label>
-              <label><span>Payment Note</span><input name="payment_note" onChange={(event) => setInvoiceValues((current) => ({ ...current, payment_note: event.target.value }))} value={invoiceValues.payment_note ?? ""} /></label>
+              <label><span>Tax (%)</span><input min="0" name="default_tax" onChange={(event) => setInvoiceValues((current) => ({ ...current, default_tax: event.target.value }))} step="0.01" type="number" value={invoiceValues.default_tax ?? '0.00'} /></label>
+              <label><span>Payment Due Days</span><input min="1" name="payment_due_days" onChange={(event) => setInvoiceValues((current) => ({ ...current, payment_due_days: event.target.value }))} type="number" value={invoiceValues.payment_due_days ?? '7'} /></label>
+              {isLawFirmWorkspace && <label><span>Invoice Access</span><input name="invoice_access" onChange={(event) => setInvoiceValues((current) => ({ ...current, invoice_access: event.target.value }))} value={invoiceValues.invoice_access ?? ""} /></label>}
+              <label className="settings-wide"><span>Payment Note</span><textarea name="payment_note" onChange={(event) => { setInvoiceValues((current) => ({ ...current, payment_note: event.target.value })); resizePaymentNote(event.currentTarget) }} ref={(element) => { paymentNoteRef.current = element; resizePaymentNote(element) }} value={invoiceValues.payment_note ?? ''} /></label>
             </div>
           </ContentCard>
 
@@ -491,12 +619,19 @@ function SettingsPage() {
         <section className="settings-grid usage-settings-grid" aria-label="Plan and usage settings">
           <ContentCard title="Current Plan" description="Subscription limits for this workspace.">
             <div className="workspace-access-summary">
-              <div><span>Current Plan</span><strong>{emptyValue(backendSubscription.plan_type)}</strong></div>
-              <div><span>User Type</span><strong>{emptyValue(backendSubscription.account_type)}</strong></div>
-              <div><span>Billing Type</span><strong>{emptyValue(backendSubscription.billing_cycle)}</strong></div>
-              <div><span>Subscription Status</span><strong>{emptyValue(backendSubscription.subscription_status)}</strong></div>
-              <div><span>Renewal Date</span><strong>{emptyValue(backendSubscription.renewal_date)}</strong></div>
-              <div><span>Package Price</span><strong>{emptyValue(backendSubscription.selected_price)}</strong></div>
+              <div><span>Current Plan</span><strong>{formatSubscriptionIdentifier(backendSubscription.plan_type)}</strong></div>
+              <div><span>User Type</span><strong>{formatSubscriptionIdentifier(backendSubscription.workspace_type || workspaceAccess.workspace_type || backendSubscription.account_type)}</strong></div>
+              <div><span>Billing Type</span><strong>{formatBillingCycle(backendSubscription.billing_cycle)}</strong></div>
+              <div><span>Subscription Status</span><strong>{formatSubscriptionStatus(backendSubscription.subscription_status)}</strong></div>
+              {isTrialSubscription ? (
+                <>
+                  <div><span>Trial Days Remaining</span><strong>{Number.isFinite(trialDaysRemaining) ? `${trialDaysRemaining} ${trialDaysRemaining === 1 ? 'Day' : 'Days'} Remaining` : '—'}</strong></div>
+                  <div><span>Trial Ends On</span><strong>{emptyValue(backendSubscription.trial_end) || '—'}</strong></div>
+                </>
+              ) : (
+                <div><span>Next Billing Date</span><strong>{emptyValue(backendSubscription.renewal_date) || '—'}</strong></div>
+              )}
+              <div><span>Package Price</span><strong>{formatPackagePrice(backendSubscription.selected_price, backendSubscription.billing_cycle)}</strong></div>
             </div>
             <Link className="primary-button settings-card-action" to="/settings/upgrade"><BadgeCheck size={16} />Upgrade Plan</Link>
           </ContentCard>
@@ -521,7 +656,7 @@ function SettingsPage() {
             </div>
           </ContentCard>
 
-          <ContentCard title="Included Features" description="Features available in this package.">
+          {/* <ContentCard title="Included Features" description="Features available in this package.">
             <div className="settings-defaults">
               {[].map((feature) => (
                 <div key={feature}><BadgeCheck size={18} /><span>{feature}</span><strong>Included</strong></div>
@@ -535,14 +670,14 @@ function SettingsPage() {
 
           <ContentCard title="Upgrade Path" description="Keep usage simple for non-technical users.">
             <div className="settings-defaults" />
-          </ContentCard>
+          </ContentCard> */}
         </section>
       )}
 
       <footer className="client-sticky-footer">
         <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/dashboard')} to="/dashboard"><ArrowLeft size={15} />Back</Link>
         <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/dashboard')} to="/dashboard">Cancel</Link>
-        <button className="primary-button local-action-flow" onClick={(event) => handleSave(event, 'all')} type="button"><Save size={16} />Save Changes</button>
+        <button className="primary-button local-action-flow" onClick={handleSave} type="button"><Save size={16} />Save Changes</button>
       </footer>
 
       {flow !== 'idle' && (

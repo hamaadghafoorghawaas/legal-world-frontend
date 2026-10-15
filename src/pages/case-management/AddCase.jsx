@@ -6,6 +6,8 @@ import {
   CheckCircle2,
   ChevronDown,
   CircleHelp,
+  Eye,
+  FileText,
   Landmark,
   Loader2,
   Plus,
@@ -13,7 +15,6 @@ import {
   Trash2,
   Upload,
   Users,
-  X,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -53,6 +54,11 @@ const sections = [
 
 const emptyTask = () => ({ fId: Date.now(), description: '', assigned: '', file: null })
 const emptyDocument = () => ({ fId: Date.now(), description: '', file: null })
+
+const uploadedFileName = (file) => {
+  const value = file?.name || file?.original_name || file?.file_name || file?.path || file?.full_url || 'Uploaded file'
+  return String(value).split('/').pop()
+}
 
 const initialValues = {
   assigned: '',
@@ -561,30 +567,48 @@ function AddCase() {
 
               {sectionId === 'case-hearing' && (
                 <div className="case-integration-list">
-                  {values.tasks.map((task) => (
-                    <article className="case-integration-row" key={task.fId}>
-                      <label className="case-wide"><span>Task Description</span><input onChange={(event) => updateCollection('tasks', task.fId, 'description', event.target.value)} placeholder="Prepare vakalatnama / draft petition" value={task.description || ''} /></label>
-                      <label><span>Assigned</span><select onChange={(event) => updateCollection('tasks', task.fId, 'assigned', event.target.value)} value={task.assigned || ''}><option value="">Select assignee</option>{teamUsers.map((member) => <option key={member.id} value={member.id}>{member.full_name || member.name || `Team ${member.id}`}</option>)}</select></label>
-                      <label><span>File</span><input onChange={(event) => uploadCollectionFile('tasks', task.fId, event.target.files?.[0])} type="file" /></label>
-                      {task.file && <a href={task.file.full_url || task.file.path} rel="noreferrer" target="_blank">View file</a>}
-                      {values.tasks.length > 1 && <button className="secondary-button" onClick={() => removeCollectionRow('tasks', task.fId)} type="button"><Trash2 size={15} />Remove</button>}
+                  {values.tasks.map((task, index) => (
+                    <article className="case-integration-card" key={task.fId}>
+                      <header className="case-integration-card-head">
+                        <div><span>Task {index + 1}</span><strong>Task details and attachment</strong></div>
+                        {values.tasks.length > 1 && <button aria-label={`Remove task ${index + 1}`} className="case-integration-remove" onClick={() => removeCollectionRow('tasks', task.fId)} type="button"><Trash2 size={15} />Remove</button>}
+                      </header>
+                      <div className="case-integration-fields">
+                        <label className="case-wide"><span>Task Description</span><input onChange={(event) => updateCollection('tasks', task.fId, 'description', event.target.value)} placeholder="Prepare vakalatnama / draft petition" value={task.description || ''} /></label>
+                        <label><span>Assigned to</span><select onChange={(event) => updateCollection('tasks', task.fId, 'assigned', event.target.value)} value={task.assigned || ''}><option value="">Select assignee</option>{teamUsers.map((member) => <option key={member.id} value={member.id}>{member.full_name || member.name || `Team ${member.id}`}</option>)}</select></label>
+                        <div className="case-attachment-field">
+                          <span>Attachment <em>Optional</em></span>
+                          <input id={`task-file-${task.fId}`} onChange={(event) => uploadCollectionFile('tasks', task.fId, event.target.files?.[0])} type="file" />
+                          <label className="case-file-picker" htmlFor={`task-file-${task.fId}`}><Upload size={16} />{task.file ? 'Replace file' : 'Upload file'}</label>
+                          {task.file && <div className="case-uploaded-file"><FileText size={16} /><span title={uploadedFileName(task.file)}>{uploadedFileName(task.file)}</span><a aria-label={`View ${uploadedFileName(task.file)}`} href={task.file.full_url || task.file.path} rel="noreferrer" target="_blank"><Eye size={15} />View</a></div>}
+                        </div>
+                      </div>
                     </article>
                   ))}
-                  <button className="secondary-button" onClick={() => addCollectionRow('tasks')} type="button"><Plus size={15} />Add Task</button>
+                  <button className="case-integration-add" onClick={() => addCollectionRow('tasks')} type="button"><Plus size={16} />Add another task</button>
                 </div>
               )}
 
               {sectionId === 'case-documents' && (
                 <div className="case-integration-list">
-                  {values.documents.map((documentItem) => (
-                    <article className="case-integration-row" key={documentItem.fId}>
-                      <label className="case-wide"><span>Document Description</span><input onChange={(event) => updateCollection('documents', documentItem.fId, 'description', event.target.value)} placeholder="Document description" value={documentItem.description || ''} /></label>
-                      <label><span>File</span><input onChange={(event) => uploadCollectionFile('documents', documentItem.fId, event.target.files?.[0])} type="file" /></label>
-                      {documentItem.file && <a href={documentItem.file.full_url || documentItem.file.path} rel="noreferrer" target="_blank">View file</a>}
-                      {values.documents.length > 1 && <button className="secondary-button" onClick={() => removeCollectionRow('documents', documentItem.fId)} type="button"><X size={15} />Remove</button>}
+                  {values.documents.map((documentItem, index) => (
+                    <article className="case-integration-card" key={documentItem.fId}>
+                      <header className="case-integration-card-head">
+                        <div><span>Document {index + 1}</span><strong>Document details and upload</strong></div>
+                        {values.documents.length > 1 && <button aria-label={`Remove document ${index + 1}`} className="case-integration-remove" onClick={() => removeCollectionRow('documents', documentItem.fId)} type="button"><Trash2 size={15} />Remove</button>}
+                      </header>
+                      <div className="case-integration-fields case-document-fields">
+                        <label className="case-wide"><span>Document Description</span><input onChange={(event) => updateCollection('documents', documentItem.fId, 'description', event.target.value)} placeholder="E.g. Vakalatnama, petition, affidavit" value={documentItem.description || ''} /></label>
+                        <div className="case-attachment-field">
+                          <span>Document file <em>Optional</em></span>
+                          <input id={`document-file-${documentItem.fId}`} onChange={(event) => uploadCollectionFile('documents', documentItem.fId, event.target.files?.[0])} type="file" />
+                          <label className="case-file-picker" htmlFor={`document-file-${documentItem.fId}`}><Upload size={16} />{documentItem.file ? 'Replace file' : 'Choose document'}</label>
+                          {documentItem.file && <div className="case-uploaded-file"><FileText size={16} /><span title={uploadedFileName(documentItem.file)}>{uploadedFileName(documentItem.file)}</span><a aria-label={`View ${uploadedFileName(documentItem.file)}`} href={documentItem.file.full_url || documentItem.file.path} rel="noreferrer" target="_blank"><Eye size={15} />View</a></div>}
+                        </div>
+                      </div>
                     </article>
                   ))}
-                  <button className="case-purple-button" onClick={() => addCollectionRow('documents')} type="button"><Upload size={16} />Add Document</button>
+                  <button className="case-integration-add" onClick={() => addCollectionRow('documents')} type="button"><Plus size={16} />Add another document</button>
                 </div>
               )}
 
@@ -615,7 +639,9 @@ function AddCase() {
           <section className="action-modal" aria-label="Case action status" aria-modal="true" role="dialog">
             {flow === 'confirm' && <><div className="action-modal-heading"><span className="action-modal-icon"><CircleHelp size={21} /></span><div><strong>{id ? 'Update Case?' : 'Create Case?'}</strong><p>Please confirm that the case information is correct.</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button><button className="primary-button local-action-flow" onClick={handleConfirm} type="button">{id ? 'Update Case' : 'Create Case'}</button></div></>}
             {flow === 'saving' && <div className="action-modal-heading"><span className="action-modal-icon is-loading"><Loader2 size={21} /></span><div><strong>{id ? 'Updating Case...' : 'Creating Case...'}</strong><p>Please wait while Legal World saves the case.</p></div><div className="action-loading-bar"><span /></div></div>}
-            {flow === 'success' && <><div className="action-modal-heading"><span className="action-modal-icon is-success"><CheckCircle2 size={21} /></span><div><strong>Case Saved Successfully</strong><p>The case has been saved and is ready for management.</p></div></div><div className="action-modal-actions"><Link className="secondary-button local-action-flow" to="/cases/opened">Open Case</Link><button className="secondary-button local-action-flow" onClick={resetFlow} type="button">Add Another Case</button><Link className="primary-button local-action-flow" to="/cases">Go to Cases List</Link></div></>}
+            {flow === 'success' && <><div className="action-modal-heading"><span className="action-modal-icon is-success"><CheckCircle2 size={21} /></span><div><strong>Case Saved Successfully</strong><p>The case has been saved and is ready for management.</p></div></div><div className="action-modal-actions">
+              {/* <Link className="secondary-button local-action-flow" to="/cases/opened">Open Case</Link> */}
+              <button className="secondary-button local-action-flow" onClick={resetFlow} type="button">Add Another Case</button><Link className="primary-button local-action-flow" to="/cases">Go to Cases List</Link></div></>}
             {flow === 'leave' && <><div className="action-modal-heading"><span className="action-modal-icon is-warning"><AlertTriangle size={21} /></span><div><strong>Unsaved Case Information</strong><p>You have unsaved case information.</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button><button className="secondary-button local-action-flow" onClick={leaveWithoutSaving} type="button">Leave Without Saving</button><button className="primary-button local-action-flow" onClick={handleConfirm} type="button">Save & Leave</button></div></>}
           </section>
         </div>

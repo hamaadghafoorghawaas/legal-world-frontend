@@ -6,7 +6,7 @@ import { submitFeedback, uploadFeedbackAttachment } from '../services/feedbackSe
 
 const sections = [
   ['feedback-submit', 'Submit Feedback', Send, 'In progress'],
-  ['feedback-help', 'What to Send', Lightbulb, 'Reference'],
+  // ['feedback-help', 'What to Send', Lightbulb, 'Reference'],
 ]
 
 const initialFeedbackValues = { subject: '', category: '', details: '' }
@@ -30,6 +30,7 @@ function SectionCard({ id, title, status, icon: Icon, isOpen, onToggle, children
 
 function Feedback() {
   const formRef = useRef(null)
+  const detailsRef = useRef(null)
   const navigate = useNavigate()
   const [openSection, setOpenSection] = useState('feedback-submit')
   const [flow, setFlow] = useState('idle')
@@ -52,8 +53,13 @@ function Feedback() {
     const { name, value } = event.target
     setFeedbackValues((current) => ({ ...current, [name]: value }))
   }
+  const resizeFeedbackDetails = (element = detailsRef.current) => {
+    if (!element) return
+    element.style.height = 'auto'
+    element.style.height = `${element.scrollHeight}px`
+  }
 
-  const useFeedbackGuide = (guide) => {
+  const applyFeedbackGuide = (guide) => {
     const hasDraft = Boolean(feedbackValues.subject || feedbackValues.category || feedbackValues.details)
     setFeedbackValues((current) => ({
       subject: current.subject || guide.subject,
@@ -160,7 +166,7 @@ function Feedback() {
                 <div className="form-grid case-form-grid">
                   <label><span>Subject *</span><input id="feedback-subject" name="subject" onChange={updateFeedbackValue} placeholder="Short title" required value={feedbackValues.subject} /></label>
                   <label><span>Category *</span><select name="category" onChange={updateFeedbackValue} required value={feedbackValues.category}><option value="" disabled>Select category</option><option>Bug</option><option>Feature request</option><option>Workflow improvement</option><option>Support question</option></select></label>
-                  <label className="case-wide"><span>Details *</span><textarea name="details" onChange={updateFeedbackValue} placeholder="Explain what happened, what you expected, and where it happened..." required value={feedbackValues.details} /></label>
+                  <label className="case-wide"><span>Details *</span><textarea name="details" onChange={(event) => { updateFeedbackValue(event); resizeFeedbackDetails(event.currentTarget) }} placeholder="Explain what happened, what you expected, and where it happened..." ref={(element) => { detailsRef.current = element; resizeFeedbackDetails(element) }} required value={feedbackValues.details} /></label>
                   <label className="feedback-upload case-wide">
                     <Upload size={22} />
                     <strong>Attach screenshot or file</strong>
@@ -175,7 +181,7 @@ function Feedback() {
                 <div className="feedback-help-list">
                   {feedbackGuides.map((guide) => {
                     const GuideIcon = guide.icon
-                    return <button key={guide.key} onClick={() => useFeedbackGuide(guide)} type="button"><GuideIcon size={18} /><span>{guide.label}</span><strong>{guide.detail}</strong></button>
+                    return <button key={guide.key} onClick={() => applyFeedbackGuide(guide)} type="button"><GuideIcon size={18} /><span>{guide.label}</span><strong>{guide.detail}</strong></button>
                   })}
                 </div>
               )}

@@ -498,6 +498,7 @@ export function getCurrentWorkspace() {
     workspaceId: authWorkspace?.workspace_id || authPayload?.workspace_id || workspace.workspaceId,
     workspaceName: authWorkspace?.workspace_name || authPayload?.workspace_name || workspace.workspaceName,
     userName: authUser?.full_name || authUser?.name || workspace.userName,
+    profileImage: authUser?.profile_image || authUser?.image || '',
     role: authWorkspace?.role_key ? roleLabels[authWorkspace.role_key] ?? workspace.role : workspace.role,
     roleKey: authWorkspace?.role_key || workspace.roleKey,
     initials: (authUser?.full_name || authUser?.name || workspace.userName)
@@ -588,6 +589,8 @@ export function setCurrentWorkspace(accountType, roleKey) {
   if (roleKey) {
     window.localStorage.setItem('legal-world-role', roleKey)
   }
+
+  window.dispatchEvent(new Event('legal-world-subscription-change'))
 }
 
 export function saveSubscriptionPayload(payload) {
@@ -614,6 +617,7 @@ export function saveSubscriptionPayload(payload) {
   window.localStorage.setItem(SUBSCRIPTION_STORAGE_KEY, JSON.stringify(normalizedPayload))
   window.localStorage.setItem(SIGNUP_WORKSPACE_STORAGE_KEY, JSON.stringify(normalizedPayload))
   window.localStorage.setItem('legal-world-workspace', normalizeWorkspaceKey(planType))
+  window.dispatchEvent(new Event('legal-world-subscription-change'))
 }
 
 export function clearAccountSession() {
