@@ -11080,6 +11080,17 @@ small,
   content: ">";
 }
 
+/* Intermediate desktop widths keep a usable workspace after the persistent sidebar. */
+@media (min-width: 861px) and (max-width: 1460px) {
+  :root {
+    --sidebar-width: 248px;
+  }
+
+  .main-content {
+    padding: clamp(18px, 2vw, 24px);
+  }
+}
+
 @media (max-width: 1180px) {
   .main-content {
     padding: 22px;
@@ -14006,7 +14017,7 @@ small,
   max-width: 100%;
 }
 
-@container legal-world-content (max-width: 1180px) {
+@container legal-world-content (max-width: 1320px) {
   .stats-grid,
   .cases-stat-grid,
   .report-grid,
