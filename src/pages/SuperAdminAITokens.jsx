@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   AlertTriangle,
   ArrowLeft,
@@ -22,6 +22,12 @@ import { Link } from 'react-router-dom'
 import ContentCard from '../components/ContentCard'
 import PageHeader from '../components/PageHeader'
 import { Badge, Toolbar } from '../components/UI'
+import {
+  fetchAIUsageAdminTokenAccounts,
+  fetchAIUsageAdminTokenDashboard,
+  fetchAIUsageAdminTokenPackages,
+  performAIUsageAdminTokenAction,
+} from '../services/aiUsageService'
 
 const tokenStats = [
   ['Total Tokens Sold', '42M', 'Monthly allocation', '12%', 'blue', Bot],
@@ -81,16 +87,118 @@ function SuperAdminAITokens() {
   const [flow, setFlow] = useState('idle')
   const [selectedAction, setSelectedAction] = useState('')
   const [selectedAccount, setSelectedAccount] = useState('')
+  const [selectedTarget, setSelectedTarget] = useState({})
+  const [actionError, setActionError] = useState('')
+  const [dashboardData, setDashboardData] = useState(null)
+  const [accountData, setAccountData] = useState(null)
+  const [packageData, setPackageData] = useState(null)
 
-  function openFlow(action, account = 'Ahmad & Associates') {
+  const loadUsage = async () => {
+    const [dashboard, accounts, packages] = await Promise.all([
+      fetchAIUsageAdminTokenDashboard(),
+      fetchAIUsageAdminTokenAccounts(),
+      fetchAIUsageAdminTokenPackages(),
+    ])
+    setDashboardData(dashboard)
+    setAccountData(accounts)
+    setPackageData(packages)
+  }
+
+  useEffect(() => {
+    let alive = true
+    Promise.all([
+      fetchAIUsageAdminTokenDashboard(),
+      fetchAIUsageAdminTokenAccounts(),
+      fetchAIUsageAdminTokenPackages(),
+    ])
+      .then(([dashboard, accounts, packages]) => {
+        if (!alive) return
+        setDashboardData(dashboard)
+        setAccountData(accounts)
+        setPackageData(packages)
+      })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [])
+
+  const summary = dashboardData?.summary
+  const displayAccounts = accountData?.results?.map((row) => ({
+    customer: row.customer,
+    type: row.type,
+    plan: row.plan,
+    monthly_limit: row.monthly_limit,
+    used: row.used,
+    remaining: row.remaining,
+    reset_date: row.reset_date,
+    status: row.status_label || row.status,
+    workspace_id: row.workspace_id,
+    profile_id: row.profile_id,
+  })) || tokenAccounts.map(([customer, type, plan, monthly_limit, used, remaining, reset_date, status]) => ({
+    customer, type, plan, monthly_limit, used, remaining, reset_date, status,
+  }))
+  const displayPackages = packageData?.results?.map((row) => ({
+    package_name: row.package_name,
+    token_amount: row.token_amount_label || row.token_amount,
+    price_label: row.price_label,
+    best_for: row.best_for,
+    status: row.status_label || row.status,
+  })) || tokenPackages.map(([package_name, token_amount, price_label, best_for, status]) => ({
+    package_name, token_amount, price_label, best_for, status,
+  }))
+  const resolvedTokenStats = summary ? [
+    ['Total Tokens Sold', summary.total_tokens_sold_label, 'Monthly allocation', '', 'blue', Bot],
+    ['Tokens Used', summary.tokens_used_label, 'This month', '', 'teal', Gauge],
+    ['Tokens Remaining', summary.tokens_remaining_label, 'Available balance', '', 'purple', WalletCards],
+    ['Over Limit Accounts', summary.over_limit_accounts, 'Need attention', '', 'orange', AlertTriangle],
+  ] : tokenStats
+  const resolvedUsageCards = summary ? [
+    ['AI Token Pool', `${summary.tokens_used_label} used`, 'Across customer workspaces', Users],
+    ['Available Balance', summary.tokens_remaining_label, 'Remaining allocation', WalletCards],
+    ['Warning Accounts', `${summary.warning_accounts}`, 'Usage threshold reached', AlertTriangle],
+    ['Blocked AI Access', `${summary.blocked_ai_access} accounts`, 'Tokens or access blocked', Ban],
+  ] : usageCards
+
+  function openFlow(action, account = 'Ahmad & Associates', target = {}) {
     setSelectedAction(action)
     setSelectedAccount(account)
+    setSelectedTarget(target.workspace_id ? target : displayAccounts[0] || {})
+    setActionError('')
     setFlow('confirm')
   }
 
-  function processAction() {
+  async function processAction() {
     setFlow('saving')
-    window.setTimeout(() => setFlow('success'), 650)
+    try {
+      const actionMap = {
+        'Add Tokens': 'add_tokens',
+        'Reduce Tokens': 'reduce_tokens',
+        'Reset Tokens': 'reset_tokens',
+        'Block AI Access': 'block_ai_access',
+        'Unblock AI Access': 'unblock_ai_access',
+        'View AI Usage History': 'view_ai_usage_history',
+        'Send Token Warning': 'send_token_warning',
+        'Export Usage': 'export_usage',
+      }
+      const action = actionMap[selectedAction]
+      if (!action || !selectedTarget.workspace_id) throw new Error('Select a customer account first.')
+      let tokens = 0
+      if (action === 'add_tokens' || action === 'reduce_tokens') {
+        tokens = Number(window.prompt('Enter token amount', '0') || 0)
+        if (!Number.isFinite(tokens) || tokens < 0) throw new Error('Enter a valid token amount.')
+      }
+      await performAIUsageAdminTokenAction({
+        workspace_id: selectedTarget.workspace_id,
+        profile_id: selectedTarget.profile_id,
+        action,
+        tokens,
+        note: `${selectedAction} from AI Tokens dashboard`,
+      })
+      await loadUsage()
+      setFlow('success')
+    } catch (error) {
+      setActionError(error.message || 'Unable to complete AI token action.')
+      setFlow('error')
+    }
   }
 
   return (
@@ -101,11 +209,11 @@ function SuperAdminAITokens() {
         eyebrow="AI Usage Management"
         title="AI Tokens"
         description="Manage token limits, usage, reset dates, top users, warnings, and AI access control."
-        action={<button className="primary-button local-action-flow" onClick={() => openFlow('Add Tokens')} type="button"><Plus size={17} />Add Tokens</button>}
+        action={<button className="primary-button local-action-flow" onClick={() => openFlow('Add Tokens', displayAccounts[0]?.customer, displayAccounts[0])} type="button"><Plus size={17} />Add Tokens</button>}
       />
 
       <section className="cases-stat-grid" aria-label="AI token summary">
-        {tokenStats.map(([label, value, detail, trend, tone, Icon]) => (
+        {resolvedTokenStats.map(([label, value, detail, trend, tone, Icon]) => (
           <article className={`cases-stat cases-stat-${tone}`} key={label}>
             <div className="cases-stat-icon"><Icon size={25} /></div>
             <span className="cases-stat-trend">+ {trend}</span>
@@ -118,7 +226,7 @@ function SuperAdminAITokens() {
       </section>
 
       <section className="super-admin-usage-grid" aria-label="AI token usage">
-        {usageCards.map(([label, value, detail, Icon]) => (
+        {resolvedUsageCards.map(([label, value, detail, Icon]) => (
           <article className="super-admin-usage-card" key={label}>
             <span><Icon size={18} /></span>
             <div>
@@ -143,19 +251,19 @@ function SuperAdminAITokens() {
         />
         <div className="data-table super-admin-ai-token-table" aria-label="AI token accounts table">
           <div className="data-row data-head"><span>Customer</span><span>Type</span><span>Plan</span><span>Monthly Limit</span><span>Used</span><span>Remaining</span><span>Reset Date</span><span>Status</span><span>Action</span></div>
-          {tokenAccounts.map(([customer, type, plan, limit, used, remaining, resetDate, status]) => (
-            <div className="data-row" key={customer}>
-              <strong>{customer}</strong>
-              <span>{type === 'Law Firm' ? <Users size={15} /> : <UserRound size={15} />}{type}</span>
-              <span>{plan}</span>
-              <span>{limit}</span>
-              <span>{used}</span>
-              <span>{remaining}</span>
-              <span>{resetDate}</span>
-              <Badge tone={getStatusTone(status)}>{status}</Badge>
+          {displayAccounts.map((row) => (
+            <div className="data-row" key={row.workspace_id || row.customer}>
+              <strong>{row.customer}</strong>
+              <span>{row.type === 'Law Firm' ? <Users size={15} /> : <UserRound size={15} />}{row.type}</span>
+              <span>{row.plan}</span>
+              <span>{row.monthly_limit}</span>
+              <span>{row.used}</span>
+              <span>{row.remaining}</span>
+              <span>{row.reset_date}</span>
+              <Badge tone={getStatusTone(row.status)}>{row.status}</Badge>
               <div className="super-admin-row-actions">
                 {tokenActions.map(([action, Icon]) => (
-                  <button aria-label={`${action} ${customer}`} key={action} onClick={() => openFlow(action, customer)} type="button">
+                  <button aria-label={`${action} ${row.customer}`} key={action} onClick={() => openFlow(action, row.customer, row)} type="button">
                     <Icon size={15} />
                   </button>
                 ))}
@@ -169,14 +277,14 @@ function SuperAdminAITokens() {
         <ContentCard title="Token Packages" description="Available AI token packages and pricing.">
           <div className="data-table super-admin-token-package-table" aria-label="AI token package table">
             <div className="data-row data-head"><span>Package</span><span>Tokens</span><span>Price</span><span>Best For</span><span>Status</span><span>Action</span></div>
-            {tokenPackages.map(([packageName, tokens, price, bestFor, status]) => (
-              <div className="data-row" key={packageName}>
-                <strong>{packageName}</strong>
-                <span>{tokens}</span>
-                <span>{price}</span>
-                <span>{bestFor}</span>
-                <Badge tone={status === 'Active' ? 'success' : 'warning'}>{status}</Badge>
-                <button className="secondary-button local-action-flow" onClick={() => openFlow('Edit Token Package', packageName)} type="button">Edit</button>
+            {displayPackages.map((row) => (
+              <div className="data-row" key={row.package_name}>
+                <strong>{row.package_name}</strong>
+                <span>{row.token_amount}</span>
+                <span>{row.price_label}</span>
+                <span>{row.best_for}</span>
+                <Badge tone={row.status === 'Active' ? 'success' : 'warning'}>{row.status}</Badge>
+                <button className="secondary-button local-action-flow" onClick={() => openFlow('Edit Token Package', row.package_name)} type="button">Edit</button>
               </div>
             ))}
           </div>
@@ -237,6 +345,18 @@ function SuperAdminAITokens() {
                 <div className="action-modal-actions">
                   <button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Back to AI Tokens</button>
                   <button className="primary-button local-action-flow" onClick={() => setFlow('idle')} type="button">View Usage History</button>
+                </div>
+              </>
+            )}
+            {flow === 'error' && (
+              <>
+                <div className="action-modal-heading">
+                  <span className="action-modal-icon is-warning"><AlertTriangle size={21} /></span>
+                  <div><strong>Action Not Completed</strong><p>{actionError}</p></div>
+                </div>
+                <div className="action-modal-actions">
+                  <button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Back to AI Tokens</button>
+                  <button className="primary-button local-action-flow" onClick={() => setFlow('confirm')} type="button">Try Again</button>
                 </div>
               </>
             )}

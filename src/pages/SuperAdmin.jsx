@@ -23,9 +23,11 @@ import {
   Users,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
 import ContentCard from '../components/ContentCard'
 import PageHeader from '../components/PageHeader'
 import { Badge, Toolbar } from '../components/UI'
+import { fetchAIUsageAdminOverview, fetchAIUsageAdminTokenAccounts } from '../services/aiUsageService'
 
 const platformStats = [
   ['Total Users', '1,248', 'All active accounts', '12%', 'blue', Users],
@@ -94,6 +96,32 @@ const platformAreas = [
 ]
 
 function SuperAdmin() {
+  const [usageOverview, setUsageOverview] = useState(null)
+  const [usageAccounts, setUsageAccounts] = useState(null)
+
+  useEffect(() => {
+    Promise.all([fetchAIUsageAdminOverview(), fetchAIUsageAdminTokenAccounts()])
+      .then(([overview, accounts]) => {
+        setUsageOverview(overview)
+        setUsageAccounts(accounts.results || [])
+      })
+      .catch(() => {
+        setUsageOverview(null)
+        setUsageAccounts([])
+      })
+  }, [])
+
+  const usageSummary = usageOverview?.summary
+  const resolvedUsageStats = usageSummary ? [
+    ['AI Tokens Used', usageSummary.total_used_label, `${usageSummary.total_remaining_label} remaining`, Bot],
+    ...usageStats.slice(1),
+  ] : usageStats
+  const usageByTenant = new Map((usageAccounts || []).map((row) => [row.customer, row]))
+  const resolvedTenantRows = tenantRows.map((row) => {
+    const usage = usageByTenant.get(row[0])
+    return [...row.slice(0, 4), usage?.status_percent != null ? `${usage.status_percent}%` : (usageAccounts ? '—' : row[4]), ...row.slice(5)]
+  })
+
   return (
     <section className="super-admin-page" aria-label="Super Admin workspace">
       <PageHeader
@@ -119,7 +147,7 @@ function SuperAdmin() {
       </section>
 
       <section className="super-admin-usage-grid" aria-label="Platform usage">
-        {usageStats.map(([label, value, detail, Icon]) => (
+        {resolvedUsageStats.map(([label, value, detail, Icon]) => (
           <article className="super-admin-usage-card" key={label}>
             <span><Icon size={18} /></span>
             <div>
@@ -165,7 +193,7 @@ function SuperAdmin() {
         />
         <div className="data-table super-admin-tenant-table" aria-label="Tenant management table">
           <div className="data-row data-head"><span>Tenant</span><span>Type</span><span>Users</span><span>Revenue</span><span>Usage</span><span>Status</span><span>Action</span></div>
-          {tenantRows.map(([name, type, users, revenue, usage, status]) => (
+          {resolvedTenantRows.map(([name, type, users, revenue, usage, status]) => (
             <div className="data-row" key={name}>
               <strong>{name}</strong>
               <span>{type}</span>

@@ -27,6 +27,7 @@ import { fetchConflictDashboard } from '../../services/conflictCheckService'
 import { fetchHearingDashboard } from '../../services/hearingService'
 import { fetchSupportDashboard } from '../../services/supportService'
 import { fetchTaskDashboard } from '../../services/taskReminderService'
+import { fetchWorkspaceAIUsage } from '../../services/aiUsageService'
 import {
   canAccessRoute,
   formatNumber,
@@ -35,7 +36,6 @@ import {
   getSubscriptionDetails,
   getUsageLimitRows,
   getWorkspaceHeaderLabel,
-  getWorkspaceUsage,
   isSuperAdminWorkspace,
 } from '../../data/workspaceAccess'
 
@@ -50,13 +50,6 @@ const formatCount = (value) => {
   if (!Number.isFinite(amount)) return value || '0'
   return formatNumber(amount)
 }
-
-const stats = [
-  ['Hearings Today', '7', 'Across courts', '12%', 'blue', Gavel],
-  ['Active Cases', '62', 'Currently moving', '8%', 'teal', BriefcaseBusiness],
-  ['Pending Tasks', '37', 'Assigned to team', '5%', 'purple', CheckCircle2],
-  ['Outstanding', 'PKR 8.1M', 'Billing follow-up', '7%', 'orange', BadgeDollarSign],
-]
 
 const DASHBOARD_CACHE_MS = 0
 let dashboardRequest = null
@@ -96,6 +89,13 @@ const fetchDashboardResources = (includeSupportDashboard = false) => {
   return dashboardRequest
 }
 
+const billingDataToOutstanding = (invoiceData) => {
+  if (invoiceData && typeof invoiceData.pending_revenue === 'number') {
+    return formatMoney(invoiceData.pending_revenue)
+  }
+  return 'PKR 0'
+}
+
 const modules = [
   ['Case Management', 'Cases, hearings, parties', '/cases', BriefcaseBusiness],
   ['Clients', 'Client records and KYC', '/clients', UsersRound],
@@ -126,13 +126,30 @@ function Dashboard() {
   const [billingStats, setBillingStats] = useState(null)
   const [billingStatus, setBillingStatus] = useState('idle')
   const [briefcaseSummary, setBriefcaseSummary] = useState(null)
+  const [workspaceUsage, setWorkspaceUsage] = useState(null)
+  const [aiUsageStatus, setAIUsageStatus] = useState('loading')
   const currentWorkspace = getCurrentWorkspace()
+  const includeSupportDashboard = isSuperAdminWorkspace(currentWorkspace)
   const visibleModules = modules.filter(([, , to]) => canAccessRoute(to.replace(/^\//, '')))
   const subscriptionDetails = getSubscriptionDetails(currentWorkspace)
-  const usageRows = getUsageLimitRows(currentWorkspace)
-  const workspaceUsage = getWorkspaceUsage(currentWorkspace)
-  const aiTokenLimit = subscriptionDetails.limits.aiTokens
-  const aiTokenUsed = workspaceUsage?.aiTokens
+  const usageRows = getUsageLimitRows(currentWorkspace).map((row) => {
+    if (row.key !== 'aiTokens') return row
+    const allocated = workspaceUsage?.summary?.allocated_tokens
+    const used = workspaceUsage?.summary?.used_tokens
+    const percent = workspaceUsage?.summary?.usage_percent
+    return {
+      ...row,
+      used: typeof used === 'number' ? formatTokens(used) : '',
+      limit: typeof allocated === 'number' ? formatTokens(allocated) : workspaceUsage?.summary?.allocated_tokens_label || '',
+      percent: typeof percent === 'number' ? `${percent}%` : '',
+      usedValue: typeof used === 'number' ? used : null,
+      limitValue: typeof allocated === 'number' ? allocated : null,
+    }
+  })
+  const aiTokenLimit = typeof workspaceUsage?.summary?.allocated_tokens === 'number'
+    ? workspaceUsage.summary.allocated_tokens
+    : subscriptionDetails.limits.aiTokens
+  const aiTokenUsed = workspaceUsage?.summary?.used_tokens
   const aiTokenRemaining = typeof aiTokenLimit === 'number' && typeof aiTokenUsed === 'number' ? Math.max(aiTokenLimit - aiTokenUsed, 0) : null
   const aiTokenPercent = typeof aiTokenLimit === 'number' && typeof aiTokenUsed === 'number' ? Math.min(Math.round((aiTokenUsed / aiTokenLimit) * 100), 100) : 0
   const usageIconMap = {
@@ -215,7 +232,7 @@ function Dashboard() {
       setBillingStatus('loading')
 
       const [invoiceData, clientData, briefcaseData, taskData, hearingData, conflictData, supportData] = await fetchDashboardResources(
-        isSuperAdminWorkspace(currentWorkspace),
+        includeSupportDashboard,
       )
 
       if (!alive) return
@@ -250,14 +267,23 @@ function Dashboard() {
     return () => {
       alive = false
     }
-  }, [])
+  }, [includeSupportDashboard])
 
-  const billingDataToOutstanding = (invoiceData) => {
-    if (invoiceData && typeof invoiceData.pending_revenue === 'number') {
-      return formatMoney(invoiceData.pending_revenue)
-    }
-    return 'PKR 0'
-  }
+  useEffect(() => {
+    let alive = true
+    fetchWorkspaceAIUsage()
+      .then((data) => {
+        if (!alive) return
+        setWorkspaceUsage(data)
+        setAIUsageStatus('ready')
+      })
+      .catch(() => {
+        if (!alive) return
+        setWorkspaceUsage(null)
+        setAIUsageStatus('error')
+      })
+    return () => { alive = false }
+  }, [])
 
   return (
     <section className="dashboard-page">
@@ -360,6 +386,8 @@ function Dashboard() {
               <span>{typeof aiTokenUsed === 'number' ? `Used ${aiTokenPercent}%` : '—'}</span>
             </div>
           </div>
+          {aiUsageStatus === 'loading' && <p className="premium-usage-remaining">Loading AI usage data...</p>}
+          {aiUsageStatus === 'error' && <p className="premium-usage-remaining">Live AI usage data is unavailable right now.</p>}
           {billingStatus === 'loading' && <p className="premium-usage-remaining">Loading billing dashboard data...</p>}
           {billingStatus === 'unauthenticated' && <p className="premium-usage-remaining">Sign in with your integrated account to load live billing data.</p>}
           {billingStatus === 'error' && <p className="premium-usage-remaining">Live billing data is unavailable right now. Showing design defaults.</p>}
@@ -410,7 +438,7 @@ function Dashboard() {
                   ) : (
                     <>
                       <div className="premium-usage-progress" aria-label={`${label} ${percent}`}>
-                        <span style={{ width: `${Math.max(0, Math.min(normalizedPercent || 0, 0))}%` }} />
+                        <span style={{ width: `${Math.max(0, Math.min(normalizedPercent || 0, 100))}%` }} />
                         <b>{percent || '—'}</b>
                       </div>
                       <p className="premium-usage-remaining">{hasUsageValue ? getUsageRemaining({ key, limitValue, usedValue }) : 'Live usage data not available yet.'}</p>

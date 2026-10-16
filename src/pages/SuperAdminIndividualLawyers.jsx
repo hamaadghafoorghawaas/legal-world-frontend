@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   AlertTriangle,
   ArrowLeft,
@@ -22,6 +22,8 @@ import { Link } from 'react-router-dom'
 import ContentCard from '../components/ContentCard'
 import PageHeader from '../components/PageHeader'
 import { Badge, Toolbar } from '../components/UI'
+import { fetchAIUsageAdminLawyerUsage } from '../services/aiUsageService'
+import { formatTokens } from '../data/workspaceAccess'
 
 const lawyerStats = [
   ['Active Lawyers', '318', 'Solo workspaces', 'blue', UserRound],
@@ -65,6 +67,29 @@ function SuperAdminIndividualLawyers() {
   const [flow, setFlow] = useState('idle')
   const [selectedAction, setSelectedAction] = useState('')
   const [selectedLawyer, setSelectedLawyer] = useState('')
+  const [lawyerUsageRows, setLawyerUsageRows] = useState(null)
+
+  useEffect(() => {
+    fetchAIUsageAdminLawyerUsage()
+      .then((data) => setLawyerUsageRows(data.results || []))
+      .catch(() => setLawyerUsageRows([]))
+  }, [])
+
+  const parseTokenCount = (value) => {
+    const raw = String(value || '').trim().toUpperCase()
+    const multiplier = raw.endsWith('M') ? 1000000 : raw.endsWith('K') ? 1000 : 1
+    const number = Number.parseFloat(raw.replace(/[MK]/g, ''))
+    return Number.isFinite(number) ? number * multiplier : 0
+  }
+  const usageByLawyer = new Map((lawyerUsageRows || []).map((row) => [row.lawyer, row]))
+  const resolvedLawyers = lawyers.map((row) => {
+    const usage = usageByLawyer.get(row[0])
+    return [...row.slice(0, 7), usage?.used || (lawyerUsageRows ? '—' : row[7]), ...row.slice(8)]
+  })
+  const individualUsedTokens = (lawyerUsageRows || []).reduce((total, row) => total + parseTokenCount(row.used), 0)
+  const resolvedIndividualUsage = individualUsage.map((row) => (
+    row[0] === 'AI Tokens Used' && lawyerUsageRows ? [row[0], formatTokens(individualUsedTokens), row[2], row[3]] : row
+  ))
 
   function openFlow(action, lawyer = 'Hamaad') {
     setSelectedAction(action)
@@ -101,7 +126,7 @@ function SuperAdminIndividualLawyers() {
       </section>
 
       <section className="super-admin-usage-grid" aria-label="Individual lawyer usage">
-        {individualUsage.map(([label, value, detail, Icon]) => (
+        {resolvedIndividualUsage.map(([label, value, detail, Icon]) => (
           <article className="super-admin-usage-card" key={label}>
             <span><Icon size={18} /></span>
             <div>
@@ -127,7 +152,7 @@ function SuperAdminIndividualLawyers() {
 
         <div className="data-table super-admin-individual-lawyers-table" aria-label="Individual lawyers table">
           <div className="data-row data-head"><span>Lawyer</span><span>Email</span><span>City</span><span>Plan</span><span>Cases</span><span>Clients</span><span>Storage</span><span>AI Tokens</span><span>Revenue</span><span>Payment</span><span>Status</span><span>Last Login</span><span>Action</span></div>
-          {lawyers.map(([name, email, city, plan, cases, clients, storage, tokens, revenue, payment, status, lastLogin]) => (
+          {resolvedLawyers.map(([name, email, city, plan, cases, clients, storage, tokens, revenue, payment, status, lastLogin]) => (
             <div className="data-row" key={email}>
               <strong><UserRound size={16} />{name}</strong>
               <span>{email}</span>
