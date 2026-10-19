@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   AlertTriangle,
   ArrowLeft,
@@ -21,6 +21,8 @@ import { Link } from 'react-router-dom'
 import ContentCard from '../components/ContentCard'
 import PageHeader from '../components/PageHeader'
 import { Badge, Toolbar } from '../components/UI'
+import { fetchAIUsageAdminFirmUsage } from '../services/aiUsageService'
+import { formatTokens } from '../data/workspaceAccess'
 
 const firmStats = [
   ['Active Law Firms', '42', 'Organization tenants', 'blue', Building2],
@@ -64,6 +66,29 @@ function SuperAdminLawFirms() {
   const [flow, setFlow] = useState('idle')
   const [selectedAction, setSelectedAction] = useState('')
   const [selectedFirm, setSelectedFirm] = useState('')
+  const [firmUsageRows, setFirmUsageRows] = useState(null)
+
+  useEffect(() => {
+    fetchAIUsageAdminFirmUsage()
+      .then((data) => setFirmUsageRows(data.results || []))
+      .catch(() => setFirmUsageRows([]))
+  }, [])
+
+  const parseTokenCount = (value) => {
+    const raw = String(value || '').trim().toUpperCase()
+    const multiplier = raw.endsWith('M') ? 1000000 : raw.endsWith('K') ? 1000 : 1
+    const number = Number.parseFloat(raw.replace(/[MK]/g, ''))
+    return Number.isFinite(number) ? number * multiplier : 0
+  }
+  const usageByFirm = new Map((firmUsageRows || []).map((row) => [row.law_firm, row]))
+  const resolvedFirms = firms.map((row) => {
+    const usage = usageByFirm.get(row[0])
+    return [...row.slice(0, 6), usage?.used || (firmUsageRows ? '—' : row[6]), ...row.slice(7)]
+  })
+  const firmUsedTokens = (firmUsageRows || []).reduce((total, row) => total + parseTokenCount(row.used), 0)
+  const resolvedFirmUsage = firmUsage.map((row) => (
+    row[0] === 'AI Tokens Used' && firmUsageRows ? [row[0], formatTokens(firmUsedTokens), row[2], row[3]] : row
+  ))
 
   function openFlow(action, firm = 'Ahmad & Associates') {
     setSelectedAction(action)
@@ -100,7 +125,7 @@ function SuperAdminLawFirms() {
       </section>
 
       <section className="super-admin-usage-grid" aria-label="Law firm usage">
-        {firmUsage.map(([label, value, detail, Icon]) => (
+        {resolvedFirmUsage.map(([label, value, detail, Icon]) => (
           <article className="super-admin-usage-card" key={label}>
             <span><Icon size={18} /></span>
             <div>
@@ -126,7 +151,7 @@ function SuperAdminLawFirms() {
 
         <div className="data-table super-admin-law-firms-table" aria-label="Law firms table">
           <div className="data-row data-head"><span>Law Firm</span><span>Owner</span><span>City</span><span>Plan</span><span>Users</span><span>Storage</span><span>AI Tokens</span><span>Revenue</span><span>Payment</span><span>Status</span><span>Action</span></div>
-          {firms.map(([name, owner, city, plan, users, storage, tokens, revenue, payment, status]) => (
+          {resolvedFirms.map(([name, owner, city, plan, users, storage, tokens, revenue, payment, status]) => (
             <div className="data-row" key={name}>
               <strong><Building2 size={16} />{name}</strong>
               <span>{owner}</span>

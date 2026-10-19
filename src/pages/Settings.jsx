@@ -4,7 +4,8 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import ContentCard from '../components/ContentCard'
 import PageHeader from '../components/PageHeader'
 import { baseUrl, baseUrlNoApi, isLoggedIn } from '../@utils/constants'
-import { firmOnlyRoutes } from '../data/workspaceAccess'
+import { formatTokens, firmOnlyRoutes } from '../data/workspaceAccess'
+import { fetchWorkspaceAIUsage } from '../services/aiUsageService'
 
 const profileFields = [
   ['full_name', 'Full Name', ''],
@@ -17,10 +18,10 @@ const profileFields = [
 ]
 
 const bankFields = [
-  ['bank_name', 'Bank Name', ''],
-  ['account_holder_name', 'Account Holder Name', ''],
-  ['iban_number', 'IBAN Number', ''],
-  ['account_number', 'Account Number', ''],
+  ['bank_name', 'Bank Name'],
+  ['account_holder_name', 'Account Holder Name'],
+  ['iban_number', 'IBAN Number'],
+  ['account_number', 'Account Number'],
 ]
 
 const defaultPaymentNote = 'Thank you for placing your trust in our legal services. Kindly complete your payment within 7 days using the provided payment details and include your invoice number as a reference. We sincerely appreciate your cooperation and continued confidence in our services.'
@@ -137,7 +138,12 @@ function SettingsPage() {
   const [workspaceAccess, setWorkspaceAccess] = useState({})
   const [accountSettingsValues, setAccountSettingsValues] = useState(accountSettingsInitialValues)
   const [invoiceValues, setInvoiceValues] = useState(invoiceInitialValues)
-  const [settingsState, setSettingsState] = useState({ loading: true, error: '' })
+  const [settingsState, setSettingsState] = useState(() => (
+    isLoggedIn()
+      ? { loading: true, error: '' }
+      : { loading: false, error: 'Please sign in to view settings.' }
+  ))
+  const [aiUsage, setAIUsage] = useState(null)
   const [invoiceFiles, setInvoiceFiles] = useState({ chamber_logo: null, e_signature: null })
   const [invoiceUploadState, setInvoiceUploadState] = useState({
     chamber_logo: { status: 'idle', previewUrl: '', fileName: '', error: '' },
@@ -155,7 +161,7 @@ function SettingsPage() {
     ['users', 'Users', backendSubscription.user_limit],
     ['storage', 'Storage', backendSubscription.storage_limit],
     ['aiTokens', 'AI Tokens', backendSubscription.ai_token_limit],
-  ].filter(([, , limit]) => limit !== undefined && limit !== null && limit !== '')
+  ].filter(([key, , limit]) => key === 'aiTokens' || (limit !== undefined && limit !== null && limit !== ''))
   const usageIconMap = {
     aiTokens: Bot,
     cases: BriefcaseBusiness,
@@ -372,10 +378,12 @@ function SettingsPage() {
 
   useEffect(() => {
     if (!isLoggedIn()) {
-      setSettingsState({ loading: false, error: 'Please sign in to view settings.' })
       return
     }
     loadSettings()
+    fetchWorkspaceAIUsage()
+      .then(setAIUsage)
+      .catch(() => setAIUsage(null))
   }, [])
 
   return (
@@ -491,7 +499,7 @@ function SettingsPage() {
           <div className="settings-side-stack">
             <ContentCard title="Bank Information" description="Payment account shown on invoices.">
               <div className="settings-form-grid compact">
-                {bankFields.map(([name, label, value]) => (
+                {bankFields.map(([name, label]) => (
                   <label key={name}>
                     <span>{label}</span>
                     <input name={name} onChange={(event) => setInvoiceValues((current) => ({ ...current, [name]: event.target.value }))} value={invoiceValues[name] ?? ""} />
@@ -640,16 +648,21 @@ function SettingsPage() {
             <div className="usage-limit-grid">
               {usageLimitRows.map(([key, label, limit]) => {
                 const Icon = usageIconMap[key] ?? Database
+                const summary = aiUsage?.summary
+                const isAIUsage = key === 'aiTokens'
+                const usedLabel = isAIUsage && typeof summary?.used_tokens === 'number' ? formatTokens(summary.used_tokens) : '—'
+                const limitLabel = isAIUsage ? (summary?.allocated_tokens_label || limit || '—') : limit
+                const remainingLabel = isAIUsage && summary?.remaining_tokens_label ? `${summary.remaining_tokens_label} remaining` : '—'
 
                 return (
                 <article key={key}>
                   <Icon size={20} />
                   <div>
                     <strong>{label}</strong>
-                    <span>—</span>
+                    <span>{usedLabel}</span>
                   </div>
-                  <small>{limit}</small>
-                  <b>—</b>
+                  <small>{limitLabel}</small>
+                  <b>{remainingLabel}</b>
                 </article>
                 )
               })}
