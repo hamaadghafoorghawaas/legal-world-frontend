@@ -32,12 +32,6 @@ function maskEmail(email = '') {
   return `${name[0]}***@${domain}`
 }
 
-function maskPhone(phone = '') {
-  const digits = phone.replace(/\s/g, '')
-  if (!digits) return ''
-  return `${digits.slice(0, 3)}******${digits.slice(-3)}`
-}
-
 function formatTimer(seconds) {
   return `00:${String(seconds).padStart(2, '0')}`
 }
@@ -111,9 +105,8 @@ function OtpVerification() {
     const stored = pendingOtp.verification_token ? pendingOtp : getStoredUser()
     const user = stored.user || stored
     const email = stored.email || user.email || stored.data?.email
-    const phone = stored.phone || stored.contact_number || user.phone || user.contact_number
     if (stored.masked_destination) return stored.masked_destination
-    return maskPhone(phone) || maskEmail(email) || '+92******123'
+    return maskEmail(email) || 'your registered email address'
   }, [pendingOtp])
 
   const nextPath = new URLSearchParams(location.search).get('next') || '/dashboard'
@@ -405,7 +398,7 @@ function OtpVerification() {
               <div className="otp-title">
                 <span>Secure verification</span>
                 <h1>Verify OTP</h1>
-                <p>Enter the verification code sent to your phone/email</p>
+                <p>Enter the verification code sent to your registered email address</p>
               </div>
               <div className="otp-destination"><Mail size={17} />Code sent to {destination}</div>
               {pendingOtp.otp && <div className="otp-destination"><Lock size={17} />Development OTP: {pendingOtp.otp}</div>}

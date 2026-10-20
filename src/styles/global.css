@@ -2470,6 +2470,32 @@ a.secondary-button {
   color: #8f9aaa;
 }
 
+.lex-voice-transcribing {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  position: absolute;
+  z-index: 1;
+  top: 12px;
+  right: 14px;
+  padding: 6px 9px;
+  border: 1px solid rgba(14, 118, 255, .4);
+  border-radius: 999px;
+  background: rgba(7, 31, 62, .92);
+  color: #bfdbfe;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.lex-voice-transcribing svg {
+  animation: lex-voice-transcribing-pulse .85s ease-in-out infinite alternate;
+}
+
+@keyframes lex-voice-transcribing-pulse {
+  from { opacity: .5; transform: scale(.88); }
+  to { opacity: 1; transform: scale(1); }
+}
+
 .lex-composer-tools {
   display: flex;
   align-items: center;
@@ -2992,11 +3018,14 @@ a.secondary-button {
   display: flex;
   gap: 7px;
   margin-top: 8px;
+  padding-bottom: 30px;
 }
 
-.lex-message-actions button {
+.lex-message-actions .lex-response-action {
   display: grid;
   place-items: center;
+  position: relative;
+  isolation: isolate;
   width: 34px;
   height: 34px;
   border: 1px solid var(--line);
@@ -3006,11 +3035,50 @@ a.secondary-button {
   cursor: pointer;
 }
 
-.lex-message-actions button:hover,
-.lex-message-actions button.is-active {
+.lex-message-actions .lex-response-action::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 8px);
+  left: 50%;
+  width: max-content;
+  max-width: min(220px, calc(100vw - 24px));
+  padding: 6px 9px;
+  border: 1px solid rgba(148, 163, 184, .34);
+  border-radius: 6px;
+  background: #111827;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, .26);
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  pointer-events: none;
+  text-align: center;
+  transform: translate(-50%, -4px);
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity .15s ease, transform .15s ease, visibility .15s ease;
+  white-space: nowrap;
+}
+
+.lex-message-actions .lex-response-action:hover::after,
+.lex-message-actions .lex-response-action:focus-visible::after {
+  transform: translate(-50%, 0);
+  visibility: visible;
+  opacity: 1;
+}
+
+.lex-message-actions .lex-response-action:hover,
+.lex-message-actions .lex-response-action:focus-visible,
+.lex-message-actions .lex-response-action.is-active {
   border-color: rgba(14, 118, 255, .46);
   background: rgba(14, 118, 255, .14);
   color: #dbeafe;
+}
+
+.lex-message-actions .lex-response-action:disabled {
+  cursor: not-allowed;
+  opacity: .55;
 }
 
 .lex-streaming-line {
@@ -3041,7 +3109,8 @@ a.secondary-button {
   color: var(--soft);
 }
 
-.lex-sidebar-search input {
+.lex-sidebar-search input,
+.lex-sidebar-search select {
   min-width: 0;
   border: 0;
   outline: 0;
@@ -3049,6 +3118,11 @@ a.secondary-button {
   color: var(--ink);
   font: inherit;
   font-size: 14px;
+}
+
+.lex-sidebar-search select {
+  width: 100%;
+  cursor: pointer;
 }
 
 .lex-conversation-row {
