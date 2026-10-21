@@ -48,6 +48,7 @@ function getActionIntent(element) {
     element.closest('.segmented-control') ||
     element.closest('.nav-list') ||
     element.closest('.case-step-list') ||
+    element.closest('.client-accordion-head') ||
     element.closest('.topbar') ||
     element.classList.contains('add-case-back') ||
     element.classList.contains('local-action-flow') ||

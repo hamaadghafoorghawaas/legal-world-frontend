@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, ArrowLeft, BadgeCheck, BellRing, Bot, BriefcaseBusiness, CalendarDays, CheckCircle2, CircleHelp, Database, Eye, EyeOff, Files, Loader2, LockKeyhole, Save, ShieldCheck, Trash2, Upload, UserRound, Users } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, BadgeCheck, Bot, BriefcaseBusiness, CheckCircle2, CircleHelp, Database, Eye, EyeOff, Files, History, KeyRound, Laptop, Loader2, LockKeyhole, Save, ShieldCheck, Trash2, Upload, UserRound, Users } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import ContentCard from '../components/ContentCard'
 import PageHeader from '../components/PageHeader'
 import { baseUrl, baseUrlNoApi, isLoggedIn } from '../@utils/constants'
 import { formatTokens, firmOnlyRoutes } from '../data/workspaceAccess'
 import { fetchWorkspaceAIUsage } from '../services/aiUsageService'
+import { clearAccountSession } from '../data/workspaceAccess'
 
 const profileFields = [
   ['full_name', 'Full Name', ''],
@@ -26,25 +27,8 @@ const bankFields = [
 
 const defaultPaymentNote = 'Thank you for placing your trust in our legal services. Kindly complete your payment within 7 days using the provided payment details and include your invoice number as a reference. We sincerely appreciate your cooperation and continued confidence in our services.'
 
-const moduleDefaults = [
-  [BriefcaseBusiness, 'Cases', 'case_default_status', 'Default Status'],
-  [CalendarDays, 'Hearings', 'hearing_reminder_days', 'Reminder'],
-  [BellRing, 'Tasks', 'task_default_priority', 'Default Priority'],
-  [Files, 'Documents', 'document_indexing', 'AI Indexing'],
-  [Bot, 'Ask Lex AI', 'ai_default_mode', 'Default Mode'],
-  [ShieldCheck, 'Audit', 'audit_sensitive_actions', 'Sensitive Logs'],
-]
-
-const securityDefaults = [
-  ['default_jurisdiction', 'Default Jurisdiction'],
-  ['date_format', 'Date Format'],
-  ['timezone', 'Timezone'],
-  ['notification_channel', 'Notifications'],
-]
-
 const profileInitialValues = Object.fromEntries(profileFields.map(([name]) => [name, '']))
 const accountSettingsInitialValues = {
-  ...Object.fromEntries([...moduleDefaults.map(([, , name]) => [name, '']), ...securityDefaults.map(([name]) => [name, ''])]),
   mfa_enabled: false,
 }
 const invoiceInitialValues = Object.fromEntries([...bankFields.map(([name]) => [name, '']), ['chamber_name', ''], ['chamber_email', ''], ['chamber_phone', ''], ['chamber_address', ''], ['currency', 'PKR'], ['default_tax', '0.00'], ['payment_due_days', '7'], ['invoice_access', ''], ['payment_note', defaultPaymentNote], ['chamber_logo', ''], ['e_signature', ''], ['auto_apply_signature', false]])
@@ -129,7 +113,7 @@ function SettingsPage() {
   const [searchParams] = useSearchParams()
   const requestedTab = searchParams.get('tab')
   const [activeTab, setActiveTab] = useState('profile')
-  const activeSettingsTab = requestedTab === 'usage' ? 'usage' : activeTab
+  const activeSettingsTab = ['security', 'usage'].includes(requestedTab) ? requestedTab : activeTab
   const [flow, setFlow] = useState('idle')
   const [flowError, setFlowError] = useState('')
   const [leaveTarget, setLeaveTarget] = useState(null)
@@ -137,6 +121,7 @@ function SettingsPage() {
   const [profileHeader, setProfileHeader] = useState({ full_name: '', designation: '' })
   const [workspaceAccess, setWorkspaceAccess] = useState({})
   const [accountSettingsValues, setAccountSettingsValues] = useState(accountSettingsInitialValues)
+  const [loginHistory, setLoginHistory] = useState([])
   const [invoiceValues, setInvoiceValues] = useState(invoiceInitialValues)
   const [settingsState, setSettingsState] = useState(() => (
     isLoggedIn()
@@ -211,11 +196,11 @@ function SettingsPage() {
         window.localStorage.setItem('user_data', JSON.stringify({ ...JSON.parse(window.localStorage.getItem('user_data') || '{}'), user: userData }))
         window.dispatchEvent(new Event('legal-world-profile-change'))
         setProfileHeader({ full_name: emptyValue(userData.full_name), designation: emptyValue(userData.designation) })
+        await accountRequest('/account/settings/', { method: 'PATCH', body: JSON.stringify(accountSettingsValues) })
         if (passwordValues.new_password.trim()) {
           await accountRequest('/account/password/change/', { method: 'POST', body: JSON.stringify(passwordValues) })
           setPasswordValues({ current_password: '', new_password: '', confirm_password: '' })
         }
-        await accountRequest('/account/settings/', { method: 'PATCH', body: JSON.stringify(accountSettingsValues) })
         const allInvoiceData = new FormData()
         Object.entries(invoiceValues).forEach(([name, value]) => { if (!['chamber_logo', 'e_signature'].includes(name)) allInvoiceData.append(name, value ?? '') })
         Object.entries(invoiceFiles).forEach(([name, file]) => { if (file) allInvoiceData.append(name, file) })
@@ -234,13 +219,6 @@ function SettingsPage() {
         window.dispatchEvent(new Event('legal-world-profile-change'))
         setProfileHeader({ full_name: emptyValue(userData.full_name), designation: emptyValue(userData.designation) })
 
-        if (passwordValues.new_password.trim()) {
-          await accountRequest('/account/password/change/', {
-            method: 'POST',
-            body: JSON.stringify(passwordValues),
-          })
-          setPasswordValues({ current_password: '', new_password: '', confirm_password: '' })
-        }
       } else if (scope === 'all' || activeSettingsTab === 'invoice') {
         const formData = new FormData()
         Object.entries(invoiceValues).forEach(([name, value]) => { if (!['chamber_logo', 'e_signature'].includes(name)) formData.append(name, value ?? '') })
@@ -248,11 +226,18 @@ function SettingsPage() {
         const savedInvoiceSettings = await accountRequest('/billing-invoice/invoice-settings/', { method: 'PATCH', body: formData, isMultipart: true })
         setInvoiceValues((current) => ({ ...current, ...savedInvoiceSettings }))
         setInvoiceFiles({ chamber_logo: null, e_signature: null })
-      } else if (scope === 'all' || activeSettingsTab === 'system') {
+      } else if (scope === 'all' || activeSettingsTab === 'security') {
         await accountRequest('/account/settings/', {
           method: 'PATCH',
           body: JSON.stringify(accountSettingsValues),
         })
+        if (passwordValues.new_password.trim()) {
+          await accountRequest('/account/password/change/', {
+            method: 'POST',
+            body: JSON.stringify(passwordValues),
+          })
+          setPasswordValues({ current_password: '', new_password: '', confirm_password: '' })
+        }
       }
 
       await loadSettings()
@@ -347,20 +332,31 @@ function SettingsPage() {
     element.style.height = 'auto'
     element.style.height = `${element.scrollHeight}px`
   }
+  const signOutCurrentSession = async () => {
+    try {
+      await accountRequest('/account/logout/', { method: 'POST' })
+    } catch {
+      // Clear the local session even if the server is unavailable.
+    }
+    clearAccountSession()
+    navigate('/login')
+  }
 
   const loadSettings = async () => {
     setSettingsState({ loading: true, error: '' })
     try {
-      const [userData, accountData, invoiceData] = await Promise.all([
+      const [userData, accountData, invoiceData, historyData] = await Promise.all([
         accountRequest('/account/me/'),
         accountRequest('/account/settings/'),
         accountRequest('/billing-invoice/invoice-settings/'),
+        accountRequest('/account/login-history/'),
       ])
       const profile = mapApiValues(profileFields.map(([name]) => name), userData)
       setProfileValues(profile)
       setProfileHeader({ full_name: profile.full_name, designation: profile.designation })
       setWorkspaceAccess(userData?.workspace || {})
       setAccountSettingsValues(mapApiValues(Object.keys(accountSettingsInitialValues), accountData))
+      setLoginHistory(Array.isArray(historyData) ? historyData : historyData.results || [])
       const savedInvoiceValues = mapApiValues(Object.keys(invoiceInitialValues), invoiceData)
       setInvoiceValues({
         ...invoiceInitialValues,
@@ -393,7 +389,7 @@ function SettingsPage() {
         backTo="/dashboard"
         eyebrow="Settings"
         title="Settings"
-        description="Manage profile, invoices, and shared defaults used across Legal World."
+        description="Manage your profile, invoices, and account security."
         action={<button className="primary-button local-action-flow" onClick={handleSave} type="button"><Save size={17} />Save Changes</button>}
       />
 
@@ -411,8 +407,8 @@ function SettingsPage() {
       <div className="settings-tabs" role="tablist" aria-label="Settings sections">
         <button {...tabButtonProps('profile')}>Profile Settings</button>
         <button {...tabButtonProps('invoice')}>Invoice Settings</button>
-        {/* <button {...tabButtonProps('system')}>System Defaults</button>
-        <button {...tabButtonProps('access')}>Workspace Access</button> */}
+        <button {...tabButtonProps('security')}>Security Settings</button>
+        {/* <button {...tabButtonProps('access')}>Workspace Access</button> */}
         <button {...tabButtonProps('usage')}>Plan & Usage</button>
       </div>
 
@@ -429,17 +425,6 @@ function SettingsPage() {
             </div>
           </ContentCard>
 
-          <ContentCard title="Password" description="Keep account access secure.">
-            <div className="settings-form-grid">
-              <label><span>Current Password</span><div className="settings-password"><input name="current_password" onChange={updatePasswordValue('current_password')} type={visiblePasswords.current_password ? 'text' : 'password'} value={passwordValues.current_password} /><button aria-label={visiblePasswords.current_password ? 'Hide current password' : 'Show current password'} className="settings-password-toggle" onClick={() => togglePasswordVisibility('current_password')} type="button">{visiblePasswords.current_password ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label>
-              <label><span>New Password</span><div className="settings-password"><input name="new_password" onChange={updatePasswordValue('new_password')} type={visiblePasswords.new_password ? 'text' : 'password'} placeholder="New password" value={passwordValues.new_password} /><button aria-label={visiblePasswords.new_password ? 'Hide new password' : 'Show new password'} className="settings-password-toggle" onClick={() => togglePasswordVisibility('new_password')} type="button">{visiblePasswords.new_password ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label>
-              <label><span>Confirm Password</span><div className="settings-password"><input name="confirm_password" onChange={updatePasswordValue('confirm_password')} type={visiblePasswords.confirm_password ? 'text' : 'password'} placeholder="Confirm password" value={passwordValues.confirm_password} /><button aria-label={visiblePasswords.confirm_password ? 'Hide confirm password' : 'Show confirm password'} className="settings-password-toggle" onClick={() => togglePasswordVisibility('confirm_password')} type="button">{visiblePasswords.confirm_password ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label>
-            </div>
-          </ContentCard>
-
-          {/* <div className="settings-footer">
-            <button className="primary-button" type="submit"><Save size={16} />Submit</button>
-          </div> */}
         </form>
       )}
 
@@ -528,57 +513,50 @@ function SettingsPage() {
             </div>
           </ContentCard>
 
-          <div className="settings-footer">
-            <button className="primary-button" type="submit"><Save size={16} />Submit</button>
-          </div>
         </form>
       )}
 
-      {activeSettingsTab === 'system' && (
-        <form aria-label="System defaults form" className="settings-grid system-settings-grid" onSubmit={handleSave}>
-          <ContentCard title="Module Defaults" description="Small defaults used when new work is created.">
-            <div className="module-default-grid">
-              {moduleDefaults.map(([Icon, module, name, label]) => (
-                <label key={name} className="module-default-card">
-                  <Icon size={18} />
-                  <span>{module}</span>
-                  <strong>{label}</strong>
-                  <input name={name} onChange={updateAccountSettingValue(name)} value={accountSettingsValues[name] ?? ''} />
-                </label>
-              ))}
+      {activeSettingsTab === 'security' && (
+        <form aria-label="Security settings form" className="settings-grid security-settings-grid" onSubmit={handleSave}>
+          <ContentCard title="Password Management" description="Use a unique password to keep your account protected.">
+            <div className="settings-form-grid">
+              <label><span>Current Password</span><div className="settings-password"><input autoComplete="current-password" name="current_password" onChange={updatePasswordValue('current_password')} type={visiblePasswords.current_password ? 'text' : 'password'} value={passwordValues.current_password} /><button aria-label={visiblePasswords.current_password ? 'Hide current password' : 'Show current password'} className="settings-password-toggle" onClick={() => togglePasswordVisibility('current_password')} type="button">{visiblePasswords.current_password ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label>
+              <label><span>New Password</span><div className="settings-password"><input autoComplete="new-password" name="new_password" onChange={updatePasswordValue('new_password')} placeholder="At least 8 characters" type={visiblePasswords.new_password ? 'text' : 'password'} value={passwordValues.new_password} /><button aria-label={visiblePasswords.new_password ? 'Hide new password' : 'Show new password'} className="settings-password-toggle" onClick={() => togglePasswordVisibility('new_password')} type="button">{visiblePasswords.new_password ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label>
+              <label className="settings-wide"><span>Confirm New Password</span><div className="settings-password"><input autoComplete="new-password" name="confirm_password" onChange={updatePasswordValue('confirm_password')} placeholder="Re-enter your new password" type={visiblePasswords.confirm_password ? 'text' : 'password'} value={passwordValues.confirm_password} /><button aria-label={visiblePasswords.confirm_password ? 'Hide confirm password' : 'Show confirm password'} className="settings-password-toggle" onClick={() => togglePasswordVisibility('confirm_password')} type="button">{visiblePasswords.confirm_password ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label>
             </div>
           </ContentCard>
 
-          <ContentCard title="Firm Defaults" description="Shared firm settings.">
-            <div className="settings-form-grid compact">
-              {securityDefaults.map(([name, label]) => (
-                <label key={name}>
-                  <span>{label}</span>
-                  <input name={name} onChange={updateAccountSettingValue(name)} value={accountSettingsValues[name] ?? ''} />
-                </label>
-              ))}
-            </div>
+          <ContentCard title="Two-Factor Authentication" description="Require a verification code in addition to your password.">
+            <label className="security-toggle-row">
+              <span className="security-setting-icon"><KeyRound size={19} /></span>
+              <span><strong>Two-factor authentication</strong><small>Add an extra layer of security at sign-in.</small></span>
+              <span className="security-switch">
+                <input aria-label="Enable two-factor authentication" checked={Boolean(accountSettingsValues.mfa_enabled)} name="mfa_enabled" onChange={updateAccountSettingValue('mfa_enabled')} type="checkbox" />
+                <span aria-hidden="true" className="security-switch-track" />
+              </span>
+            </label>
           </ContentCard>
 
-          <ContentCard title="Security" description="Simple access control defaults.">
-            <div className="settings-defaults">
-              <label className="settings-toggle">
-                <input
-                  checked={Boolean(accountSettingsValues.mfa_enabled)}
-                  name="mfa_enabled"
-                  onChange={updateAccountSettingValue('mfa_enabled')}
-                  type="checkbox"
-                />
-                <span><LockKeyhole size={18} />Two-Step Login</span>
-              </label>
+          <ContentCard title="Active Sessions" description="Review where your account is currently signed in.">
+            <div className="security-activity-row">
+              <span className="security-setting-icon"><Laptop size={19} /></span>
+              <div><strong>This browser</strong><small>Current session</small></div>
+              <span className="security-status is-current">Current</span>
             </div>
-            <Link className="secondary-button settings-card-action" to="/audit-trail"><ShieldCheck size={16} />Open Audit Trail</Link>
+            <button className="secondary-button security-session-action" onClick={signOutCurrentSession} type="button">Sign out of this session</button>
           </ContentCard>
 
-
-          <div className="settings-footer">
-            <button className="primary-button" type="submit"><Save size={16} />Submit</button>
-          </div>
+          <ContentCard title="Login History" description="Recent successful sign-ins for this account.">
+            <div className="security-history-list">
+              {loginHistory.length ? loginHistory.map((entry) => (
+                <div className="security-activity-row" key={entry.id}>
+                  <span className="security-setting-icon"><History size={19} /></span>
+                  <div><strong>{entry.method || 'Email'} sign-in</strong><small>{entry.location || entry.ip_address || 'Location unavailable'} · {entry.created_at_display || new Date(entry.created_at).toLocaleString()}</small></div>
+                  <span className="security-status">{entry.status || 'Successful'}</span>
+                </div>
+              )) : <div className="security-history-empty">No sign-in activity has been recorded yet.</div>}
+            </div>
+          </ContentCard>
         </form>
       )}
 

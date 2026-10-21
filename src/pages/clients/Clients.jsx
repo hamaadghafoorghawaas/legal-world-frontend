@@ -266,7 +266,7 @@ function Clients() {
         description="Manage clients, cases, KYC, billing, and documents."
         action={
           <div className="toolbar-actions">
-            <Link className="secondary-button" to="/client-portal"><ShieldCheck size={17} />Portal Access</Link>
+            {/* <Link className="secondary-button" to="/client-portal"><ShieldCheck size={17} />Portal Access</Link> */}
             <Link className="primary-button" to="/clients/new"><Plus size={17} />Add New Client</Link>
           </div>
         }

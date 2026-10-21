@@ -15,6 +15,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
+import { isFirmWorkspace } from '../../data/workspaceAccess'
 import useCaseOptions from '../../hooks/useCaseOptions'
 import useClientOptions from '../../hooks/useClientOptions'
 import { createTask, fetchTask, fetchTaskUsers, updateTask } from '../../services/taskReminderService'
@@ -105,6 +106,8 @@ function AddTask() {
   const taskId = searchParams.get('task')
   const isViewMode = taskId && searchParams.get('mode') === 'view'
   const isEditMode = Boolean(taskId) && !isViewMode
+  const isLawFirmWorkspace = isFirmWorkspace()
+  const visibleSections = isLawFirmWorkspace ? sections : sections.filter(([id]) => id !== 'task-assign')
   const { clients, clientsLoading, clientsError } = useClientOptions()
   const { cases, casesLoading, casesError } = useCaseOptions()
   const [openSection, setOpenSection] = useState('task-basic')
@@ -120,7 +123,7 @@ function AddTask() {
       'task-basic': statusFromFields([taskForm.title, taskForm.taskType, taskForm.priority, taskForm.notes]),
       'task-matter': statusFromFields([taskForm.client, taskForm.case, taskForm.courtForum, taskForm.caseNo]),
       'task-schedule': statusFromFields([taskForm.dueDate, taskForm.dueTime, taskForm.reminder, taskForm.repeat]),
-      'task-assign': statusFromFields([taskForm.assignedLawyer, taskForm.supportStaff, taskForm.status, taskForm.notify]),
+      ...(isLawFirmWorkspace ? { 'task-assign': statusFromFields([taskForm.assignedLawyer, taskForm.supportStaff, taskForm.status, taskForm.notify]) } : {}),
     }
     const reviewStatuses = Object.values(statuses)
     statuses['task-review'] = reviewStatuses.every((status) => status === 'Completed')
@@ -129,13 +132,14 @@ function AddTask() {
         ? 'In progress'
         : 'Not started'
     return statuses
-  }, [taskForm])
+  }, [isLawFirmWorkspace, taskForm])
 
   useEffect(() => {
+    if (!isLawFirmWorkspace) return
     fetchTaskUsers()
       .then(setUsers)
       .catch((error) => setSavingError(error.message || 'Unable to load task options.'))
-  }, [])
+  }, [isLawFirmWorkspace])
 
   useEffect(() => {
     if (!taskId) return
@@ -196,8 +200,8 @@ function AddTask() {
     repeat: taskForm.repeat || 'No repeat',
     priority: taskForm.priority || 'Medium',
     status: taskForm.status || 'Pending',
-    assigned: toNullableId(taskForm.assignedLawyer),
-    support: toNullableId(taskForm.supportStaff),
+    assigned: isLawFirmWorkspace ? toNullableId(taskForm.assignedLawyer) : null,
+    support: isLawFirmWorkspace ? toNullableId(taskForm.supportStaff) : null,
     notify: taskForm.notify || 'Lawyer only',
     internal_note: taskForm.internalNote.trim(),
   })
@@ -206,7 +210,7 @@ function AddTask() {
     if (!taskForm.title || !taskForm.taskType) return 'task-basic'
     if (!taskForm.client) return 'task-matter'
     if (!taskForm.dueDate) return 'task-schedule'
-    if (!taskForm.assignedLawyer) return 'task-assign'
+    if (isLawFirmWorkspace && !taskForm.assignedLawyer) return 'task-assign'
     return ''
   }
 
@@ -281,7 +285,7 @@ function AddTask() {
         <div>
           <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, '/calendar')} to="/calendar"><ArrowLeft size={14} />Back to Tasks</Link>
           <h1>{isViewMode ? 'Task Details' : isEditMode ? 'Edit Task' : 'Add Task'}</h1>
-          <p>{isViewMode ? 'Review the complete task record.' : isEditMode ? 'Update task details, schedule, and assignment.' : 'Create a task, reminder, hearing preparation, or filing deadline.'}</p>
+          <p>{isViewMode ? 'Review the complete task record.' : isEditMode ? `Update task details, schedule${isLawFirmWorkspace ? ', and assignment' : ''}.` : 'Create a task, reminder, hearing preparation, or filing deadline.'}</p>
         </div>
         <div className="add-case-header-actions">
           <WatchGuide moduleKey="AddTask" />
@@ -289,7 +293,7 @@ function AddTask() {
       </header>
 
       <nav className="add-case-progress add-task-progress" aria-label="Add task progress">
-        {sections.map(([id, title], index) => {
+        {visibleSections.map(([id, title], index) => {
           const status = sectionStatuses[id]
           return <button className={[openSection === id ? 'is-active' : '', status === 'Completed' ? 'is-complete' : ''].filter(Boolean).join(' ')} key={id} onClick={() => jumpToSection(id)} type="button">
             <span>{status === 'Completed' ? <CheckCircle2 size={14} /> : index + 1}</span>
@@ -303,7 +307,7 @@ function AddTask() {
         {recordLoading && <p className="cases-table-placeholder">Loading task...</p>}
         <form aria-label="Task form" className="case-create-form client-short-form" id="add-task-form" ref={formRef} onSubmit={handleSubmit}>
           <fieldset disabled={Boolean(isViewMode) || recordLoading} style={{ border: 0, margin: 0, padding: 0 }}>
-          {sections.map(([id, title, Icon], index) => (
+          {visibleSections.map(([id, title, Icon], index) => (
             <SectionCard
               icon={Icon}
               id={id}

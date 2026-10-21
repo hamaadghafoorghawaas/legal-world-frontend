@@ -291,7 +291,7 @@ function Dashboard() {
         eyebrow="Dashboard"
         title="Legal World"
         description="AI Powered Legal Operating System"
-        context={[getWorkspaceHeaderLabel(), currentWorkspace.workspaceName]}
+        context={[getWorkspaceHeaderLabel()]}
         action={<Link className="primary-button" to="/cases/new"><Plus size={17} />Add Case</Link>}
       />
 
@@ -361,7 +361,7 @@ function Dashboard() {
                 : 'No live data available yet. Connect dashboard APIs to show real attention items.'}
             </p>
           </div>
-          {invoiceSummary && (
+          {/* {invoiceSummary && (
             <div className="dashboard-today-list" role="list">
               {invoiceSummary.map(([label, value, tone]) => (
                 <div className="dashboard-today-item" key={label} role="listitem">
@@ -374,7 +374,7 @@ function Dashboard() {
                 </div>
               ))}
             </div>
-          )}
+          )} */}
           <div className="dashboard-ai-usage" aria-label="AI Usage">
             <div className="dashboard-ai-usage-head">
               <span>AI Tokens</span>

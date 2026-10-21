@@ -150,8 +150,8 @@ function Documents() {
         action={
           <div className="toolbar-actions">
             <Link className="secondary-button" to="/approvals"><CheckCheck size={17} />Approvals</Link>
-            <Link className="secondary-button" to="/documents/create-folder"><Plus size={17} />Create Folder</Link>
-            <Link className="primary-button" to="/documents/upload"><UploadCloud size={17} />Upload</Link>
+            <Link className="secondary-button local-action-flow" to="/documents/create-folder"><Plus size={17} />Create Folder</Link>
+            <Link className="primary-button local-action-flow" to="/documents/upload"><UploadCloud size={17} />Upload</Link>
           </div>
         }
       />
@@ -187,7 +187,7 @@ function Documents() {
         {isLoading ? (
           <EmptyState icon={FolderOpen} title="Loading folders" description="Fetching your briefcase folders." />
         ) : !folders.length ? (
-          <EmptyState icon={FolderOpen} title="No folders found" description="Create a folder or adjust your search and filters." action={<Link className="primary-button" to="/documents/create-folder"><Plus size={17} />Create Folder</Link>} />
+          <EmptyState icon={FolderOpen} title="No folders found" description="Create a folder or adjust your search and filters." action={<Link className="primary-button local-action-flow" to="/documents/create-folder"><Plus size={17} />Create Folder</Link>} />
         ) : viewMode === 'list' ? (
           <div className="data-table briefcase-table" aria-label="Document folder table">
             <div className="data-row data-head">

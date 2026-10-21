@@ -5,6 +5,7 @@ import { baseUrl, isLoggedIn } from '../../@utils/constants'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
 import { ActionMenu, Badge, Tabs, Toolbar, ViewToggle } from '../../components/UI'
+import { isFirmWorkspace } from '../../data/workspaceAccess'
 
 const filters = [
   { label: 'Status', options: ['All', 'New', 'Drafting', 'Filed', 'Under Hearing', 'Awaiting Order', 'Closed'] },
@@ -76,6 +77,7 @@ const loadCaseList = (query, force = false) => {
 }
 
 function Cases() {
+  const isLawFirmWorkspace = isFirmWorkspace()
   const [caseList, setCaseList] = useState([])
   const [filterValues, setFilterValues] = useState({})
   const [loading, setLoading] = useState(false)
@@ -191,8 +193,8 @@ function Cases() {
         description="Track cases, hearings, status, and lawyers."
         action={
           <div className="toolbar-actions">
-            <Link className="secondary-button" state={{ source: 'case', preserveListState: true }} to="/communications"><MessageSquareText size={17} />Notes</Link>
-            <Link className="secondary-button" to="/approvals"><CheckCheck size={17} />Approvals</Link>
+            {isLawFirmWorkspace && <Link className="secondary-button" state={{ source: 'case', preserveListState: true }} to="/communications"><MessageSquareText size={17} />Notes</Link>}
+            {isLawFirmWorkspace && <Link className="secondary-button" to="/approvals"><CheckCheck size={17} />Approvals</Link>}
             <Link className="primary-button" to="/cases/new"><Plus size={17} />Add New Case</Link>
           </div>
         }
