@@ -22,6 +22,8 @@ import {
   ThumbsDown,
   ThumbsUp,
   Trash2,
+  RotateCcw,
+  Volume2,
   X,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -53,6 +55,20 @@ const audioExtensionByType = {
 }
 
 const composerMaxHeight = 120
+
+function ResponseActionButton({ children, className = '', label, ...props }) {
+  return (
+    <button
+      aria-label={label}
+      className={`lex-response-action ${className}`.trim()}
+      data-tooltip={label}
+      type="button"
+      {...props}
+    >
+      {children}
+    </button>
+  )
+}
 
 const getSupportedAudioMimeType = () => {
   if (!window.MediaRecorder?.isTypeSupported) return ''
@@ -127,8 +143,10 @@ function AskLexAI() {
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCaseId, setSelectedCaseId] = useState('')
   const [savingMessageId, setSavingMessageId] = useState('')
+  const [speakingMessageId, setSpeakingMessageId] = useState('')
   const [streaming, setStreaming] = useState(false)
   const [uploading, setUploading] = useState(false)
+  const [voiceTranscribing, setVoiceTranscribing] = useState(false)
 
   const fileInputRef = useRef(null)
   const mediaRecorderRef = useRef(null)
@@ -264,6 +282,7 @@ function AskLexAI() {
 
   const uploadAudio = async (blob) => {
     setUploading(true)
+    setVoiceTranscribing(true)
     try {
       const payload = new FormData()
       const mimeType = blob.type || 'audio/webm'
@@ -281,6 +300,7 @@ function AskLexAI() {
       showNotice(error.message)
     } finally {
       setUploading(false)
+      setVoiceTranscribing(false)
     }
   }
 
@@ -328,11 +348,10 @@ function AskLexAI() {
     window.clearInterval(timerRef.current)
   }
 
-  const submitPrompt = async (event) => {
-    event.preventDefault()
-    const cleanPrompt = prompt.trim()
+  const sendPrompt = async ({ question = prompt, attachments: promptAttachments = attachments } = {}) => {
+    const cleanPrompt = String(question || '').trim()
 
-    if (!cleanPrompt && !attachments.length) {
+    if (!cleanPrompt && !promptAttachments.length) {
       showNotice('Please enter a prompt or attach a document.')
       return
     }
@@ -355,25 +374,14 @@ function AskLexAI() {
         }).catch(() => {})
       }
 
-      const outgoing = {
-        attachments: attachments.map((item) => ({ file: item.file })),
-        created_at: new Date().toISOString(),
-        data: cleanPrompt || 'Attached document review',
-        id: Date.now(),
-        is_question: true,
-        token: cleanPrompt || 'Attached document review',
-      }
-
-      setMessages((current) => [...current, outgoing])
       setPrompt('')
       setAttachments([])
       setStreaming(true)
 
       const payload = {
-        attachments: outgoing.attachments,
+        attachments: promptAttachments.map((item) => ({ file: item.file })),
         question: cleanPrompt,
         sender: '',
-        temp_id: outgoing.id,
       }
 
       if (wsRef.current?.readyState === WebSocket.OPEN) {
@@ -386,6 +394,11 @@ function AskLexAI() {
       setStreaming(false)
       showNotice(error.message)
     }
+  }
+
+  const submitPrompt = (event) => {
+    event.preventDefault()
+    return sendPrompt()
   }
 
   const archiveChat = async (item) => {
@@ -442,9 +455,59 @@ function AskLexAI() {
   }
 
   const copyMessage = async (message) => {
-    await navigator.clipboard.writeText(message.token || message.data || '')
-    setCopiedId(message.id)
-    window.setTimeout(() => setCopiedId(null), 1500)
+    const text = message.token || message.data || ''
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text)
+      } else {
+        const copyTarget = document.createElement('textarea')
+        copyTarget.value = text
+        copyTarget.setAttribute('readonly', '')
+        copyTarget.style.cssText = 'position:fixed;opacity:0;pointer-events:none;'
+        document.body.append(copyTarget)
+        copyTarget.select()
+        const copied = document.execCommand('copy')
+        copyTarget.remove()
+        if (!copied) throw new Error('Copy was blocked by this browser.')
+      }
+      setCopiedId(message.id)
+      window.setTimeout(() => setCopiedId(null), 1500)
+    } catch (error) {
+      showNotice(error.message || 'Unable to copy this response.')
+    }
+  }
+
+  const readMessageAloud = (message) => {
+    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+      showNotice('Read aloud is not supported in this browser.')
+      return
+    }
+
+    if (speakingMessageId === message.id) {
+      window.speechSynthesis.cancel()
+      setSpeakingMessageId('')
+      return
+    }
+
+    window.speechSynthesis.cancel()
+    const speech = new SpeechSynthesisUtterance(message.token || message.data || '')
+    speech.onend = () => setSpeakingMessageId('')
+    speech.onerror = () => setSpeakingMessageId('')
+    setSpeakingMessageId(message.id)
+    window.speechSynthesis.speak(speech)
+  }
+
+  const regenerateMessage = (message) => {
+    const messageIndex = messages.findIndex((item) => item.id === message.id)
+    const sourceQuestion = messages.slice(0, messageIndex).reverse().find((item) => item.is_question)
+    if (!sourceQuestion) {
+      showNotice('The original prompt is unavailable for regeneration.')
+      return
+    }
+    sendPrompt({
+      question: sourceQuestion.token || sourceQuestion.data || '',
+      attachments: sourceQuestion.attachments || [],
+    })
   }
 
   const saveMessageToCase = async (message) => {
@@ -496,7 +559,6 @@ function AskLexAI() {
     socket.onmessage = (event) => {
       const incoming = JSON.parse(event.data)
       if (incoming.token) {
-        setStreaming(false)
         setMessages((current) => {
           const existingIndex = current.findIndex((item) => item.id === incoming.id)
           if (existingIndex === -1) {
@@ -515,6 +577,10 @@ function AskLexAI() {
         setStreaming(false)
         refreshHistory()
       }
+      if (incoming.status === 'Error') {
+        setStreaming(false)
+        showNotice(incoming.detail || 'Lex AI could not complete this request.')
+      }
     }
     socket.onerror = () => {
       setStreaming(false)
@@ -531,6 +597,8 @@ function AskLexAI() {
   useEffect(() => {
     resizePrompt()
   }, [prompt])
+
+  useEffect(() => () => window.speechSynthesis?.cancel(), [])
 
   useEffect(() => {
     const timeout = window.setTimeout(() => refreshHistory(searchQuery), 350)
@@ -591,10 +659,12 @@ function AskLexAI() {
                     </div>
                     {!message.is_question && (
                       <div className="lex-message-actions">
-                        <button aria-label="Copy response" onClick={() => copyMessage(message)} type="button">{copiedId === message.id ? <Check size={15} /> : <Copy size={15} />}</button>
-                        <button aria-label="Like response" className={message.react === 'Like' ? 'is-active' : ''} onClick={() => reactToMessage(message, 'Like')} type="button"><ThumbsUp size={15} /></button>
-                        <button aria-label="Dislike response" className={message.react === 'Dislike' ? 'is-active' : ''} onClick={() => reactToMessage(message, 'Dislike')} type="button"><ThumbsDown size={15} /></button>
-                        <button aria-label="Save to case" disabled={savingMessageId === message.id} onClick={() => saveMessageToCase(message)} type="button">{savingMessageId === message.id ? <Square size={15} /> : <FolderPlus size={15} />}</button>
+                        <ResponseActionButton label="Copy response" onClick={() => copyMessage(message)}>{copiedId === message.id ? <Check size={15} /> : <Copy size={15} />}</ResponseActionButton>
+                        <ResponseActionButton label="Good response" className={message.react === 'Like' ? 'is-active' : ''} onClick={() => reactToMessage(message, 'Like')}><ThumbsUp size={15} /></ResponseActionButton>
+                        <ResponseActionButton label="Bad response" className={message.react === 'Dislike' ? 'is-active' : ''} onClick={() => reactToMessage(message, 'Dislike')}><ThumbsDown size={15} /></ResponseActionButton>
+                        <ResponseActionButton label="Read aloud" className={speakingMessageId === message.id ? 'is-active' : ''} onClick={() => readMessageAloud(message)}><Volume2 size={15} /></ResponseActionButton>
+                        <ResponseActionButton label="Regenerate response" disabled={streaming} onClick={() => regenerateMessage(message)}><RotateCcw size={15} /></ResponseActionButton>
+                        <ResponseActionButton label="Save to case" disabled={savingMessageId === message.id} onClick={() => saveMessageToCase(message)}>{savingMessageId === message.id ? <Square size={15} /> : <FolderPlus size={15} />}</ResponseActionButton>
                       </div>
                     )}
                   </div>
@@ -619,6 +689,7 @@ function AskLexAI() {
           )}
 
           <form className={`lex-premium-composer ${isRecording ? 'is-recording' : ''}`} onSubmit={submitPrompt}>
+            {voiceTranscribing && <div className="lex-voice-transcribing" role="status"><AudioLines size={15} />Transcribing recording…</div>}
             <textarea
               aria-label="Ask Lex AI prompt"
               disabled={uploading || isRecording}
@@ -666,7 +737,7 @@ function AskLexAI() {
       </main>
 
       <aside className="lex-command-sidebar" aria-label="Ask Lex AI sidebar">
-        <section>
+        {/* <section>
           <h2>Get Started</h2>
           <button className="lex-side-card" onClick={startNewChat} type="button"><MessageSquareText size={22} /><span><strong>New Chat</strong><small>Start a new legal conversation</small></span></button>
           <label className="lex-sidebar-search">
@@ -674,9 +745,9 @@ function AskLexAI() {
             <input onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search chats..." value={searchQuery} />
           </label>
           <button className="lex-side-card" onClick={() => setArchiveMode((current) => !current)} type="button"><Archive size={21} /><span><strong>{archiveMode ? 'All Chats' : 'Archive'}</strong><small>{archiveMode ? 'Return to active chats' : 'View archived chats'}</small></span></button>
-        </section>
+        </section> */}
 
-        {/* <section>
+        <section>
           <h2>Cases</h2>
           <label className="lex-sidebar-search">
             <BriefcaseBusiness size={16} />
@@ -687,7 +758,7 @@ function AskLexAI() {
           </label>
           <Link className="lex-side-card" to="/cases/new"><FolderPlus size={22} /><span><strong>New Case</strong><small>Create a new legal matter</small></span></Link>
           <Link className="lex-side-card" to="/cases"><BriefcaseBusiness size={22} /><span><strong>Recent Cases</strong><small>{cases.length ? `${cases.length} AI cases loaded` : 'View active matters'}</small></span></Link>
-        </section> */}
+        </section>
 
         <section>
           <div className="lex-side-heading">

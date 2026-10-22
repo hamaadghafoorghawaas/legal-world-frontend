@@ -24,7 +24,7 @@ const sections = [
   ['task-matter', 'Client & Case', Gavel],
   ['task-schedule', 'Date & Reminder', AlarmClock],
   ['task-assign', 'Assign', UserRound],
-  ['task-review', 'Final Review', CheckCircle2],
+  // ['task-review', 'Final Review', CheckCircle2],
 ]
 
 const reviewItems = [
