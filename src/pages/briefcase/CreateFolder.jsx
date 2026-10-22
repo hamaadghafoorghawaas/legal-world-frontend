@@ -19,11 +19,10 @@ import useClientOptions from '../../hooks/useClientOptions'
 import { fetchResponsibleLawyers } from '../../services/clientService'
 import { createBriefcaseFolder } from '../../services/briefcaseService'
 import { isIndividualWorkspace } from '../../data/workspaceAccess'
-console.log('isIndividualWorkspace', isIndividualWorkspace())
 const sections = [
   ['folder-details', 'Folder Details', FolderPlus],
   ['folder-matter', 'Link Matter', Users],
-  ['folder-access', 'Access & AI', LockKeyhole],
+  ['folder-access', 'Access', LockKeyhole],
   ['folder-review', 'Review', CheckCircle2],
 ]
 
@@ -48,7 +47,6 @@ const initialFolderForm = {
   assigned_team_can_view: true,
   assigned_team_can_upload: true,
   share_with_client_portal: false,
-  enable_ocr_ai_summary: true,
 }
 
 function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, children }) {
@@ -102,7 +100,6 @@ function CreateFolder() {
       !isIndividualUser && (folderForm.assigned_team_can_upload ? 'Upload' : 'No upload'),
       folderForm.share_with_client_portal ? 'Client shared' : 'Internal',
     ].filter(Boolean).join(' · ')],
-    ['AI indexing', folderForm.enable_ocr_ai_summary ? 'OCR and AI summary enabled' : 'Disabled'],
   ]
 
   useEffect(() => {
@@ -126,9 +123,8 @@ function CreateFolder() {
     const statuses = {
       'folder-details': statusFromFields([
         folderForm.name,
-        folderForm.folder_type,
-        folderForm.confidentiality,
         folderForm.notes,
+        ...(!isIndividualUser ? [folderForm.confidentiality] : []),
       ]),
       'folder-matter': statusFromFields([
         folderForm.client,
@@ -139,7 +135,6 @@ function CreateFolder() {
       'folder-access': statusFromFields([
         ...(!isIndividualUser ? [folderForm.assigned_team_can_view, folderForm.assigned_team_can_upload] : []),
         folderForm.share_with_client_portal,
-        folderForm.enable_ocr_ai_summary,
       ]),
     }
     const reviewStatuses = Object.values(statuses)
@@ -190,7 +185,7 @@ function CreateFolder() {
   }
 
   const getMissingRequiredSection = () => {
-    if (!folderForm.name || !folderForm.folder_type) return 'folder-details'
+    if (!folderForm.name) return 'folder-details'
     return ''
   }
 
@@ -227,6 +222,7 @@ function CreateFolder() {
     if (isIndividualUser) {
       delete payload.assigned_team_can_view
       delete payload.assigned_team_can_upload
+      delete payload.confidentiality
     }
     setPendingPayload(payload)
     setFlow('confirm')
@@ -312,8 +308,8 @@ function CreateFolder() {
               {id === 'folder-details' && (
                 <div className="form-grid case-form-grid">
                   <label className="case-wide"><span>Folder Name *</span><input name="name" onChange={updateFolderInput} placeholder="Evidence Bundle - June Hearing" required value={folderForm.name} /></label>
-                  <label><span>Folder Type *</span><select name="folder_type" onChange={updateFolderInput} required value={folderForm.folder_type}><option value="" disabled>Select type</option><option>Pleadings</option><option>Evidence</option><option>Court Orders</option><option>Client KYC</option><option>Contracts</option></select></label>
-                  <label><span>Confidentiality</span><select name="confidentiality" onChange={updateFolderInput} value={folderForm.confidentiality}><option>Assigned team only</option><option>Firm internal</option><option>Client shareable</option><option>Highly confidential</option></select></label>
+                  <label><span>Folder Type</span><select name="folder_type" onChange={updateFolderInput} value={folderForm.folder_type}><option value="">Select type</option><option>Pleadings</option><option>Evidence</option><option>Court Orders</option><option>Client KYC</option><option>Contracts</option></select></label>
+                  {!isIndividualUser && <label><span>Confidentiality</span><select name="confidentiality" onChange={updateFolderInput} value={folderForm.confidentiality}><option>Assigned team only</option><option>Firm internal</option><option>Client shareable</option><option>Highly confidential</option></select></label>}
                   <label className="case-wide"><span>Notes</span><textarea name="notes" onChange={updateFolderInput} placeholder="Short note about this folder..." value={folderForm.notes} /></label>
                 </div>
               )}
@@ -332,7 +328,6 @@ function CreateFolder() {
                   {!isIndividualUser && <label><input checked={folderForm.assigned_team_can_view} name="assigned_team_can_view" onChange={updateFolderInput} type="checkbox" />Assigned team can view</label>}
                   {!isIndividualUser && <label><input checked={folderForm.assigned_team_can_upload} name="assigned_team_can_upload" onChange={updateFolderInput} type="checkbox" />Assigned team can upload</label>}
                   <label><input checked={folderForm.share_with_client_portal} name="share_with_client_portal" onChange={updateFolderInput} type="checkbox" />Share with client portal</label>
-                  <label><input checked={folderForm.enable_ocr_ai_summary} name="enable_ocr_ai_summary" onChange={updateFolderInput} type="checkbox" />Enable OCR and AI summary</label>
                 </div>
               )}
 

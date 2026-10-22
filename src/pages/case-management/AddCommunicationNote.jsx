@@ -18,6 +18,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
 import useCaseOptions from '../../hooks/useCaseOptions'
 import useClientOptions from '../../hooks/useClientOptions'
+import { createCaseNote } from '../../services/caseCollaborationService'
 
 const sections = [
   ['communication-client', 'Client & Case', 'Link this note to the correct matter.', UsersRound, 'In progress'],
@@ -39,7 +40,7 @@ function SectionCard({ id, index, title, description, status, icon: Icon, isOpen
           <ChevronDown size={18} />
         </span>
       </button>
-      {isOpen && <div className="client-accordion-body">{children}</div>}
+      <div className="client-accordion-body" hidden={!isOpen}>{children}</div>
     </section>
   )
 }
@@ -54,11 +55,27 @@ function AddCommunicationNote() {
   const [openSections, setOpenSections] = useState(['communication-client', 'communication-attachments'])
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
+  const [note, setNote] = useState({
+    client: '', case: '', visibility: 'internal', note_type: '', communication_date: '', communication_time: '', subject: '', body: '', follow_up_required: true, follow_up_at: '',
+  })
+
+  const updateNote = (event) => {
+    const { name, value, checked, type } = event.target
+    if (!name) return
+    setNote((current) => ({ ...current, [name]: type === 'checkbox' ? checked : value }))
+  }
+
+  const getSectionStatus = (id) => {
+    if (id === 'communication-client') return note.client && note.case ? 'Complete' : 'In progress'
+    if (id === 'communication-details') return note.note_type && note.communication_date && note.subject.trim() && note.body.trim() ? 'Complete' : 'Not started'
+    if (id === 'communication-follow-up') return !note.follow_up_required ? 'Optional' : note.follow_up_at ? 'Complete' : 'In progress'
+    return 'Optional'
+  }
 
   const toggleSection = (section) => {
     setOpenSections((current) => {
       if (current.includes(section)) return current.filter((item) => item !== section)
-      return [...current.slice(-1), section]
+      return [section]
     })
   }
 
@@ -81,7 +98,7 @@ function AddCommunicationNote() {
     setFlow('leave')
   }
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
 
     if (!formRef.current?.reportValidity()) {
@@ -89,7 +106,25 @@ function AddCommunicationNote() {
       return
     }
 
-    setFlow('confirm')
+    const date = note.communication_date
+    const time = note.communication_time || '00:00'
+    try {
+      setFlow('saving')
+      await createCaseNote({
+        case: Number(note.case),
+        note_type: note.note_type,
+        visibility: note.visibility,
+        subject: note.subject,
+        body: note.body,
+        communication_at: `${date}T${time}:00`,
+        follow_up_required: note.follow_up_required,
+        follow_up_at: note.follow_up_at || null,
+      })
+      setFlow('success')
+    } catch (error) {
+      setFlow('idle')
+      window.alert(error.message)
+    }
   }
 
   const processAction = () => {
@@ -104,6 +139,7 @@ function AddCommunicationNote() {
 
   const resetFlow = () => {
     formRef.current?.reset()
+    setNote({ client: '', case: '', visibility: 'internal', note_type: '', communication_date: '', communication_time: '', subject: '', body: '', follow_up_required: true, follow_up_at: '' })
     setOpenSections(['communication-client', 'communication-attachments'])
     setFlow('idle')
   }
@@ -124,17 +160,17 @@ function AddCommunicationNote() {
 
       <nav className="add-case-progress" aria-label="Add note progress">
         {sections.map((section, index) => (
-          <button className={index === 0 ? 'is-active' : ''} key={section[0]} onClick={() => toggleSection(section[0])} type="button">
+          <button className={openSections.includes(section[0]) ? 'is-active' : ''} key={section[0]} onClick={() => toggleSection(section[0])} type="button">
             <span>{index + 1}</span>
             <strong>{section[1]}</strong>
-            <small>{section[4]}</small>
+            <small>{getSectionStatus(section[0])}</small>
           </button>
         ))}
       </nav>
 
       <section className="case-create-shell">
         <form aria-label="Add communication note form" className="case-create-form client-short-form" id="communication-note-form" ref={formRef} onSubmit={handleSubmit}>
-          {sections.map(([id, title, description, Icon, status], index) => (
+          {sections.map(([id, title, description, Icon], index) => (
             <SectionCard
               description={description}
               icon={Icon}
@@ -143,39 +179,38 @@ function AddCommunicationNote() {
               isOpen={openSections.includes(id)}
               key={id}
               onToggle={() => toggleSection(id)}
-              status={status}
+              status={getSectionStatus(id)}
               title={title}
             >
               {id === 'communication-client' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Client *</span><select defaultValue="" disabled={clientsLoading} name="client" required><option value="" disabled>{clientsLoading ? 'Loading clients...' : 'Select client'}</option>{clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name || client.display_name || `Client ${client.id}`}</option>)}</select>{clientsError && <small role="alert">{clientsError}</small>}</label>
-                  <label><span>Case *</span><select defaultValue="" disabled={casesLoading} name="case" required><option value="" disabled>{casesLoading ? 'Loading cases...' : 'Select case'}</option>{cases.map((caseItem) => <option key={caseItem.id} value={String(caseItem.id)}>{caseItem.name || caseItem.case_no || `Case ${caseItem.id}`}</option>)}</select>{casesError && <small role="alert">{casesError}</small>}</label>
-                  <label><span>Owner *</span><select defaultValue="Sara Malik" required><option>Sara Malik</option><option>Omar Raza</option><option>Hina Shah</option><option>Bilal Noor</option></select></label>
-                  <label><span>Visibility</span><select defaultValue="Internal only"><option>Internal only</option><option>Client visible update</option><option>Partner only</option></select></label>
+                  <label><span>Client *</span><select disabled={clientsLoading} name="client" onChange={updateNote} required value={note.client}><option value="" disabled>{clientsLoading ? 'Loading clients...' : 'Select client'}</option>{clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name || client.display_name || `Client ${client.id}`}</option>)}</select>{clientsError && <small role="alert">{clientsError}</small>}</label>
+                  <label><span>Case *</span><select disabled={casesLoading} name="case" onChange={updateNote} required value={note.case}><option value="" disabled>{casesLoading ? 'Loading cases...' : 'Select case'}</option>{cases.map((caseItem) => <option key={caseItem.id} value={String(caseItem.id)}>{caseItem.name || caseItem.case_no || `Case ${caseItem.id}`}</option>)}</select>{casesError && <small role="alert">{casesError}</small>}</label>
+                  <label><span>Visibility</span><select name="visibility" onChange={updateNote} value={note.visibility}><option value="internal">Internal only</option><option value="client">Client visible update</option><option value="partner">Partner only</option></select></label>
                 </div>
               )}
 
               {id === 'communication-details' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Type *</span><select defaultValue="" required><option value="" disabled>Select type</option><option>Client call</option><option>Meeting note</option><option>Email note</option><option>WhatsApp note</option><option>Client instruction</option><option>Internal note</option><option>Research note</option></select></label>
+                  <label><span>Type *</span><select name="note_type" onChange={updateNote} required value={note.note_type}><option value="" disabled>Select type</option><option value="Call">Client call</option><option value="Meeting">Meeting note</option><option value="Email">Email note</option><option value="WhatsApp">WhatsApp note</option><option value="Client instruction">Client instruction</option><option value="Internal">Internal note</option><option value="Research">Research note</option></select></label>
                   <label><span>Status</span><select defaultValue="Follow-up required"><option>Follow-up required</option><option>Waiting client</option><option>Completed</option><option>For partner review</option></select></label>
-                  <label><span>Date *</span><input required type="date" /></label>
-                  <label><span>Time</span><input type="time" /></label>
-                  <label className="case-wide"><span>Subject *</span><input placeholder="Short title for this note" required /></label>
-                  <label className="case-wide"><span>Note *</span><textarea placeholder="Write call summary, client instructions, internal strategy, promised next steps, or research notes..." required /></label>
+                  <label><span>Date *</span><input name="communication_date" onChange={updateNote} required type="date" value={note.communication_date} /></label>
+                  <label><span>Time</span><input name="communication_time" onChange={updateNote} type="time" value={note.communication_time} /></label>
+                  <label className="case-wide"><span>Subject *</span><input name="subject" onChange={updateNote} placeholder="Short title for this note" required value={note.subject} /></label>
+                  <label className="case-wide"><span>Note *</span><textarea name="body" onChange={updateNote} placeholder="Write call summary, client instructions, internal strategy, promised next steps, or research notes..." required value={note.body} /></label>
                 </div>
               )}
 
               {id === 'communication-follow-up' && (
                 <>
-                  <div className="option-grid">
-                    <label><input defaultChecked type="checkbox" />Create follow-up task</label>
+                  <div className="option-grid communication-follow-up-options">
+                    <label><input checked={note.follow_up_required} name="follow_up_required" onChange={updateNote} type="checkbox" />Create follow-up task</label>
                     <label><input type="checkbox" />Notify responsible lawyer</label>
                     <label><input type="checkbox" />Send client update</label>
                     <label><input defaultChecked type="checkbox" />Keep audit record</label>
                   </div>
                   <div className="form-grid case-form-grid">
-                    <label><span>Follow-up Date</span><input type="date" /></label>
+                    <label><span>Follow-up Date</span><input name="follow_up_at" onChange={updateNote} type="date" value={note.follow_up_at} /></label>
                     <label><span>Reminder</span><select defaultValue="1 day before"><option>Same day</option><option>1 day before</option><option>3 days before</option><option>7 days before</option></select></label>
                   </div>
                 </>

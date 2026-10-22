@@ -56,6 +56,15 @@ const audioExtensionByType = {
 
 const composerMaxHeight = 120
 
+const dislikeReasons = [
+  ['incorrect_legal_information', 'Incorrect legal information'],
+  ['incorrect_or_missing_citations', 'Incorrect or missing citations'],
+  ['did_not_answer', "Didn't answer my question"],
+  ['incomplete_response', 'Incomplete response'],
+  ['outdated_information', 'Outdated information'],
+  ['other', 'Other'],
+]
+
 function ResponseActionButton({ children, className = '', label, ...props }) {
   return (
     <button
@@ -133,6 +142,10 @@ function AskLexAI() {
   const [cases, setCases] = useState([])
   const [chatHistory, setChatHistory] = useState([])
   const [copiedId, setCopiedId] = useState(null)
+  const [feedbackDetails, setFeedbackDetails] = useState('')
+  const [feedbackReasons, setFeedbackReasons] = useState([])
+  const [feedbackSaving, setFeedbackSaving] = useState(false)
+  const [feedbackTarget, setFeedbackTarget] = useState(null)
   const [isRecording, setIsRecording] = useState(false)
   const [loadingChat, setLoadingChat] = useState(false)
   const [loadingHistory, setLoadingHistory] = useState(false)
@@ -454,6 +467,34 @@ function AskLexAI() {
     }
   }
 
+  const openDislikeFeedback = (message) => {
+    if (!message.id || String(message.id).length < 8) return
+    setFeedbackTarget(message)
+    setFeedbackReasons(message.feedback?.reasons || [])
+    setFeedbackDetails(message.feedback?.details || '')
+  }
+
+  const toggleFeedbackReason = (reason) => {
+    setFeedbackReasons((current) => current.includes(reason) ? current.filter((item) => item !== reason) : [...current, reason])
+  }
+
+  const submitDislikeFeedback = async (event) => {
+    event.preventDefault()
+    if (!feedbackTarget || (!feedbackReasons.length && !feedbackDetails.trim())) return
+    setFeedbackSaving(true)
+    try {
+      const feedback = await apiRequest(`/ai/ask/chat/${feedbackTarget.id}/feedback/`, { method: 'POST', body: JSON.stringify({ reasons: feedbackReasons, details: feedbackDetails.trim() }) })
+      await reactToMessage(feedbackTarget, 'Dislike')
+      setMessages((current) => current.map((item) => item.id === feedbackTarget.id ? { ...item, feedback, react: 'Dislike' } : item))
+      setFeedbackTarget(null)
+      showNotice('Thanks — your feedback will help improve Lex AI.')
+    } catch (error) {
+      showNotice(error.message)
+    } finally {
+      setFeedbackSaving(false)
+    }
+  }
+
   const copyMessage = async (message) => {
     const text = message.token || message.data || ''
     try {
@@ -661,7 +702,7 @@ function AskLexAI() {
                       <div className="lex-message-actions">
                         <ResponseActionButton label="Copy response" onClick={() => copyMessage(message)}>{copiedId === message.id ? <Check size={15} /> : <Copy size={15} />}</ResponseActionButton>
                         <ResponseActionButton label="Good response" className={message.react === 'Like' ? 'is-active' : ''} onClick={() => reactToMessage(message, 'Like')}><ThumbsUp size={15} /></ResponseActionButton>
-                        <ResponseActionButton label="Bad response" className={message.react === 'Dislike' ? 'is-active' : ''} onClick={() => reactToMessage(message, 'Dislike')}><ThumbsDown size={15} /></ResponseActionButton>
+                        <ResponseActionButton label={message.feedback ? 'Revise feedback' : 'Bad response'} className={message.react === 'Dislike' ? 'is-active' : ''} onClick={() => openDislikeFeedback(message)}><ThumbsDown size={15} /></ResponseActionButton>
                         <ResponseActionButton label="Read aloud" className={speakingMessageId === message.id ? 'is-active' : ''} onClick={() => readMessageAloud(message)}><Volume2 size={15} /></ResponseActionButton>
                         <ResponseActionButton label="Regenerate response" disabled={streaming} onClick={() => regenerateMessage(message)}><RotateCcw size={15} /></ResponseActionButton>
                         <ResponseActionButton label="Save to case" disabled={savingMessageId === message.id} onClick={() => saveMessageToCase(message)}>{savingMessageId === message.id ? <Square size={15} /> : <FolderPlus size={15} />}</ResponseActionButton>
@@ -803,6 +844,18 @@ function AskLexAI() {
         </section>
       </aside>
       {notice && <div className="action-toast" role="status">{notice}</div>}
+      {feedbackTarget && (
+        <div className="action-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && !feedbackSaving && setFeedbackTarget(null)} role="presentation">
+          <form aria-label="Help us improve Lex AI" className="action-modal lex-feedback-modal" onSubmit={submitDislikeFeedback}>
+            <div className="action-modal-heading"><span className="action-modal-icon"><ThumbsDown size={21} /></span><div><strong>Help Us Improve Lex AI</strong><p>Select the reasons this response was not helpful. You can revise feedback later.</p></div></div>
+            <div className="lex-feedback-reasons">
+              {dislikeReasons.map(([value, label]) => <label key={value}><input checked={feedbackReasons.includes(value)} onChange={() => toggleFeedbackReason(value)} type="checkbox" /><span>{label}</span></label>)}
+            </div>
+            <label className="lex-feedback-details"><span>Share Details <small>(optional)</small></span><textarea maxLength="4000" onChange={(event) => setFeedbackDetails(event.target.value)} placeholder="Tell us what would have made this response more useful..." value={feedbackDetails} /></label>
+            <div className="action-modal-actions"><button className="secondary-button" disabled={feedbackSaving} onClick={() => setFeedbackTarget(null)} type="button">Cancel</button><button className="primary-button" disabled={feedbackSaving || (!feedbackReasons.length && !feedbackDetails.trim())} type="submit">{feedbackSaving ? 'Submitting...' : feedbackTarget.feedback ? 'Update Feedback' : 'Submit Feedback'}</button></div>
+          </form>
+        </div>
+      )}
     </section>
   )
 }

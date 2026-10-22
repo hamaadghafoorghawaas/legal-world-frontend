@@ -787,6 +787,13 @@ export function canAccessRoute(path, workspace = getCurrentWorkspace()) {
     return true
   }
 
+  // These Case Management actions are intentionally surfaced from the firm
+  // case workspace. Do not let an incomplete cached permission payload send a
+  // firm user back to Dashboard after they click the visible action.
+  if (isFirmWorkspace(workspace) && (path === 'approvals' || path.startsWith('communications'))) {
+    return true
+  }
+
   const module = inferModuleFromRoute(path)
 
   if (module === MODULES.superAdmin) {

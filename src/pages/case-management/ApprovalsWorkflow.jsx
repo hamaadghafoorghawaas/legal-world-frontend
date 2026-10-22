@@ -1,26 +1,32 @@
 import { AlertTriangle, CheckCheck, CheckCircle2, FileCheck2, Loader2, LockKeyhole, UserCheck } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
 import StatCard from '../../components/StatCard'
-import { ActionMenu, Badge, Tabs, Toolbar } from '../../components/UI'
-
-const approvals = [
-  { id: 'doc-approval', type: 'Document approval', item: 'Writ petition final draft', owner: 'Sara Malik', status: 'Partner approval', risk: 'High' },
-  { id: 'matter-opening', type: 'Matter opening', item: 'Northstar Trading tax notice', owner: 'Managing Partner', status: 'Retainer pending', risk: 'Medium' },
-  { id: 'invoice-approval', type: 'Invoice approval', item: 'LW-2026-046', owner: 'Accounts', status: 'Ready to send', risk: 'Medium' },
-  { id: 'permission-change', type: 'Permission change', item: 'Billing access for Bilal Noor', owner: 'Admin', status: 'Security review', risk: 'High' },
-]
+import { Badge, Tabs, Toolbar } from '../../components/UI'
+import { decideCaseApproval, fetchCaseApprovals } from '../../services/caseCollaborationService'
 
 function ApprovalsWorkflow() {
-  const [queue, setQueue] = useState(approvals)
+  const [queue, setQueue] = useState([])
   const [approvedItems, setApprovedItems] = useState([])
   const [selectedIds, setSelectedIds] = useState([])
   const [flow, setFlow] = useState('idle')
+  const [error, setError] = useState('')
   const selectedItems = queue.filter((item) => selectedIds.includes(item.id))
   const hasSelection = selectedItems.length > 0
   const hasHighRisk = selectedItems.some((item) => item.risk === 'High')
   const allSelected = queue.length > 0 && selectedIds.length === queue.length
+
+  const loadApprovals = async () => {
+    try {
+      setError('')
+      setQueue(await fetchCaseApprovals())
+    } catch (requestError) {
+      setError(requestError.message)
+    }
+  }
+
+  useEffect(() => { loadApprovals() }, [])
 
   const toggleAll = () => {
     setSelectedIds(allSelected ? [] : queue.map((item) => item.id))
@@ -32,18 +38,22 @@ function ApprovalsWorkflow() {
     ))
   }
 
-  const approveItems = () => {
+  const approveItems = async () => {
     setFlow('loading')
-    window.setTimeout(() => {
+    try {
       const approvedNow = queue.filter((item) => selectedIds.includes(item.id))
+      await Promise.all(approvedNow.map((item) => decideCaseApproval(item.id, 'approved')))
       setApprovedItems((current) => [
-        ...approvedNow.map((item) => ({ ...item, status: 'Approved' })),
+        ...approvedNow.map((item) => ({ ...item, status: 'approved' })),
         ...current,
       ])
       setQueue((current) => current.filter((item) => !selectedIds.includes(item.id)))
       setSelectedIds([])
       setFlow('success')
-    }, 850)
+    } catch (requestError) {
+      setError(requestError.message)
+      setFlow('error')
+    }
   }
 
   const approvedCount = approvedItems.length
@@ -69,8 +79,8 @@ function ApprovalsWorkflow() {
       />
       <section className="stats-grid">
         <StatCard label="Pending Approvals" value={String(queue.length)} detail="Across firm modules" icon={CheckCheck} />
-        <StatCard label="Document Reviews" value="11" detail="Before filing/sending" icon={FileCheck2} />
-        <StatCard label="Partner Required" value="7" detail="High-risk items" icon={UserCheck} />
+        <StatCard label="Document Reviews" value={String(queue.filter((item) => item.item_type === 'Document approval').length)} detail="Before filing/sending" icon={FileCheck2} />
+        <StatCard label="Partner Required" value={String(queue.filter((item) => item.risk === 'High').length)} detail="High-risk items" icon={UserCheck} />
         <StatCard label="Locked Finals" value={String(38 + approvedCount)} detail="This month" icon={LockKeyhole} />
       </section>
 
@@ -82,12 +92,14 @@ function ApprovalsWorkflow() {
             <label className="approval-check"><input checked={allSelected} onChange={toggleAll} type="checkbox" /><span>Select</span></label>
             <span>Type</span><span>Item</span><span>Owner</span><span>Status</span><span>Risk</span><span>Action</span>
           </div>
-          {queue.map(({ id, type, item, owner, status, risk }) => (
+          {error && <p className="empty-table-message" role="alert">{error}</p>}
+          {!error && queue.length === 0 && <p className="empty-table-message">No pending approvals. New matters that require approval will appear here.</p>}
+          {queue.map(({ id, item_type: type, item_name: item, requester_name: owner, status, risk, case_name: caseName }) => (
             <div className={`data-row ${selectedIds.includes(id) ? 'is-selected' : ''}`} key={id}>
               <label className="approval-check"><input checked={selectedIds.includes(id)} onChange={() => toggleItem(id)} type="checkbox" /><span className="sr-only">Select {item}</span></label>
-              <strong>{type}</strong><span>{item}</span><span>{owner}</span><span>{status}</span>
+              <strong>{type}</strong><span>{item}<small>{caseName}</small></span><span>{owner || '—'}</span><span>{status.replace('_', ' ')}</span>
               <Badge tone={risk === 'High' ? 'danger' : 'warning'}>{risk}</Badge>
-              <ActionMenu items={['Open Review', 'Approve', 'Request Changes', 'Lock Final', 'Reject']} />
+              <button className="secondary-button local-action-flow" onClick={() => { setSelectedIds([id]); setFlow('confirm') }} type="button">Review</button>
             </div>
           ))}
         </div>
@@ -117,10 +129,10 @@ function ApprovalsWorkflow() {
                 <div className="approval-summary-list">
                   {selectedItems.map((item) => (
                     <div key={item.id}>
-                      <strong>{item.item}</strong>
-                      <span>{item.type}</span>
+                      <strong>{item.item_name}</strong>
+                      <span>{item.item_type}</span>
                       <Badge tone={item.risk === 'High' ? 'danger' : 'warning'}>{item.risk}</Badge>
-                      <small>{item.owner}</small>
+                      <small>{item.requester_name || '—'}</small>
                     </div>
                   ))}
                 </div>
@@ -167,10 +179,10 @@ function ApprovalsWorkflow() {
                 <div className="approval-summary-list">
                   {approvedItems.map((item) => (
                     <div key={`${item.id}-approved`}>
-                      <strong>{item.item}</strong>
-                      <span>{item.type}</span>
+                      <strong>{item.item_name}</strong>
+                      <span>{item.item_type}</span>
                       <Badge tone="success">{item.status}</Badge>
-                      <small>{item.owner}</small>
+                      <small>{item.requester_name || '—'}</small>
                     </div>
                   ))}
                 </div>

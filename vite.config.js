@@ -6,7 +6,7 @@ export default defineConfig({
   base: './',
   server: {
     host: true,
-    port: 8000,
+    port: 8001,
   },
   plugins: [react()],
 })

@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Building2,
   CheckCircle2,
+  ChevronDown,
   CircleHelp,
   Eye,
   FileCheck2,
@@ -143,7 +144,7 @@ function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, c
         </span>
         <span className="add-case-section-actions">
           <small className={status === 'Completed' ? 'is-complete' : status === 'In progress' ? 'is-active' : ''}>{status}</small>
-          <ArrowRight size={18} />
+          <ChevronDown size={18} />
         </span>
       </button>
       {isOpen && <div className="client-accordion-body">{children}</div>}
