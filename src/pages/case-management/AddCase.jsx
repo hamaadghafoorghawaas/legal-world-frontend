@@ -109,6 +109,20 @@ const normalizeList = (payload) => {
   return []
 }
 
+const getApiErrorMessage = (data, fallback = 'Case management request failed.') => {
+  if (!data || typeof data !== 'object') return fallback
+  if (typeof data.detail === 'string' || typeof data.message === 'string' || typeof data.error === 'string') {
+    return data.detail || data.message || data.error
+  }
+
+  const [field, fieldErrors] = Object.entries(data)[0] || []
+  if (!field) return fallback
+  const message = Array.isArray(fieldErrors) ? fieldErrors[0] : fieldErrors
+  if (!message) return fallback
+  const fieldLabel = field.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())
+  return `${fieldLabel}: ${message}`
+}
+
 const normalizeDate = (value) => {
   if (!value) return ''
   if (/^\d{4}-\d{2}-\d{2}/.test(value)) return value.slice(0, 10)
@@ -140,7 +154,6 @@ const getSectionProgress = (sectionId, values) => {
       values.case_type,
       values.priority,
       values.start_date,
-      values.end_date,
       values.responsible_lawyer,
       values.description,
     ])
@@ -220,11 +233,16 @@ function AddCase() {
   const [teamUsers, setTeamUsers] = useState([])
   const isLawFirmWorkspace = isFirmWorkspace()
   const [values, setValues] = useState(initialValues)
+  const workspaceSections = useMemo(() => sections.map((section) => (
+    section[0] === 'case-billing' && !isLawFirmWorkspace
+      ? [section[0], 'Billing & Matter Status', section[2], section[3]]
+      : section
+  )), [isLawFirmWorkspace])
 
   const selectedClient = useMemo(() => clients.find((client) => String(client.id) === String(values.client)), [clients, values.client])
   const sectionStatuses = useMemo(() => Object.fromEntries(
-    sections.map(([sectionId]) => [sectionId, getSectionProgress(sectionId, values)]),
-  ), [values])
+    workspaceSections.map(([sectionId]) => [sectionId, getSectionProgress(sectionId, values)]),
+  ), [values, workspaceSections])
 
   const showNotice = (text) => {
     setNotice(text)
@@ -242,7 +260,7 @@ function AddCase() {
       },
     })
     const data = await response.json().catch(() => ({}))
-    if (!response.ok) throw new Error(data.detail || data.message || data.error || 'Case management request failed.')
+    if (!response.ok) throw new Error(getApiErrorMessage(data))
     return data
   }
 
@@ -325,8 +343,8 @@ function AddCase() {
     setValues((current) => ({
       ...current,
       client_email: selectedClient.email || current.client_email,
-      client_name: selectedClient.full_name || current.client_name,
-      client_phone: selectedClient.contact_number || current.client_phone,
+      client_name: selectedClient.display_name || selectedClient.name || current.client_name,
+      client_phone: selectedClient.phone || current.client_phone,
     }))
   }, [selectedClient])
 
@@ -399,12 +417,14 @@ function AddCase() {
     description: values.description,
     fee_arrangement: values.fee_arrangement || undefined,
     advance_retainer: values?.advance_retainer ? Number(values.advance_retainer) : 0,
-    approval_required: values.approval_required,
+    approval_required: isLawFirmWorkspace ? values.approval_required : false,
     matter_status: values.matter_status || undefined,
     documents: values.documents
       .filter((item) => item.description || item.file)
       .map((item) => ({ description: item.description, file: item.file?.path || item.file?.full_url || item.file || null })),
-    end_date: values.end_date,
+    // Ongoing matters do not have a closing date yet. Send null (not an empty
+    // string) so the optional backend date field stores a real database NULL.
+    end_date: values.end_date || null,
     name: values.name,
     start_date: values.start_date,
     tasks: values.tasks
@@ -430,7 +450,7 @@ function AddCase() {
     setFlow('confirm')
   }
 
-  const handleConfirm = async () => {
+  const handleConfirm = async ({ leaveAfterSave = false } = {}) => {
     setFlow('saving')
     setLoading(true)
     try {
@@ -438,6 +458,10 @@ function AddCase() {
         body: JSON.stringify(buildPayload()),
         method: id ? 'PUT' : 'POST',
       })
+      if (leaveAfterSave) {
+        navigate(leaveTarget ?? '/cases')
+        return
+      }
       setFlow('success')
     } catch (error) {
       setFlow('idle')
@@ -479,7 +503,7 @@ function AddCase() {
       </header>
 
       <nav className="add-case-progress" aria-label="Add case progress">
-        {sections.map((section, index) => (
+        {workspaceSections.map((section, index) => (
           <button className={`${openSections.includes(section[0]) ? 'is-active' : ''} ${sectionStatuses[section[0]] === 'Completed' ? 'is-complete' : ''}`.trim()} key={section[0]} onClick={() => toggleSection(section[0])} type="button">
             <span>{sectionStatuses[section[0]] === 'Completed' ? <CheckCircle2 size={14} /> : index + 1}</span>
             <strong>{section[1]}</strong>
@@ -490,14 +514,14 @@ function AddCase() {
 
       <section className="case-create-shell">
         <form aria-label="Add case form" className="case-create-form client-short-form" id="add-case-form" ref={formRef} onSubmit={handleSubmit}>
-          {sections.map(([sectionId, title, description, Icon], index) => (
+          {workspaceSections.map(([sectionId, title, description, Icon], index) => (
             <SectionCard description={description} icon={Icon} id={sectionId} index={index + 1} isOpen={openSections.includes(sectionId)} key={sectionId} onToggle={() => toggleSection(sectionId)} status={sectionStatuses[sectionId]} title={title}>
               {sectionId === 'case-conflict' && (
                 <div className="form-grid case-form-grid">
                   <label className="case-client-select"><span>Select Client</span>
                     <select onChange={(event) => setField('client', event.target.value)} value={values.client}>
                       <option value="">Select existing client</option>
-                      {clients.map((client) => <option key={client.id} value={client.id}>{client.full_name || client.email || `Client ${client.id}`}</option>)}
+                      {clients.map((client) => <option key={client.id} value={client.id}>{client.display_name || client.name || `Client ${client.id}`}</option>)}
                     </select>
                   </label>
                   {/* <label><span>Client Name </span><input disabled placeholder="Client name"  value={values.client?.display_name || ''} /></label>{values.client?.display_name || ''}
@@ -616,8 +640,8 @@ function AddCase() {
                 <div className="form-grid case-form-grid">
                   <label><span>Fee Arrangement</span><select onChange={(event) => setField('fee_arrangement', event.target.value)} value={values.fee_arrangement || ''}><option value="">Select fee type</option><option>Fixed fee</option><option>Hourly</option><option>Retainer</option><option>Stage-based</option><option>Pro bono</option></select></label>
                   <label><span>Advance / Retainer</span><input type="number" onChange={(event) => setField('advance_retainer', event.target.value)} placeholder="PKR amount" value={values.advance_retainer || ''} /></label>
-                  <label><span>Approval Required?</span><select onChange={(event) => setField('approval_required', event.target.value === 'Yes')} value={values.approval_required ? 'Yes' : 'No'}><option>Yes</option><option>No</option></select></label>
-                  <label><span>Matter Status</span><select onChange={(event) => setField('matter_status', event.target.value)} value={values.matter_status || ''}><option>Draft</option><option>Ready for approval</option><option>Open matter</option></select></label>
+                  {isLawFirmWorkspace && <label><span>Approval Required?</span><select onChange={(event) => setField('approval_required', event.target.value === 'Yes')} value={values.approval_required ? 'Yes' : 'No'}><option>Yes</option><option>No</option></select></label>}
+                  <label><span>Matter Status</span><select onChange={(event) => setField('matter_status', event.target.value)} value={values.matter_status || ''}><option>Draft</option>{isLawFirmWorkspace && <option>Ready for approval</option>}<option>Open matter</option></select></label>
                 </div>
               )}
             </SectionCard>
@@ -642,7 +666,7 @@ function AddCase() {
             {flow === 'success' && <><div className="action-modal-heading"><span className="action-modal-icon is-success"><CheckCircle2 size={21} /></span><div><strong>Case Saved Successfully</strong><p>The case has been saved and is ready for management.</p></div></div><div className="action-modal-actions">
               {/* <Link className="secondary-button local-action-flow" to="/cases/opened">Open Case</Link> */}
               <button className="secondary-button local-action-flow" onClick={resetFlow} type="button">Add Another Case</button><Link className="primary-button local-action-flow" to="/cases">Go to Cases List</Link></div></>}
-            {flow === 'leave' && <><div className="action-modal-heading"><span className="action-modal-icon is-warning"><AlertTriangle size={21} /></span><div><strong>Unsaved Case Information</strong><p>You have unsaved case information.</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button><button className="secondary-button local-action-flow" onClick={leaveWithoutSaving} type="button">Leave Without Saving</button><button className="primary-button local-action-flow" onClick={handleConfirm} type="button">Save & Leave</button></div></>}
+            {flow === 'leave' && <><div className="action-modal-heading"><span className="action-modal-icon is-warning"><AlertTriangle size={21} /></span><div><strong>Unsaved Case Information</strong><p>You have unsaved case information.</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button><button className="secondary-button local-action-flow" onClick={leaveWithoutSaving} type="button">Leave Without Saving</button><button className="primary-button local-action-flow" onClick={() => handleConfirm({ leaveAfterSave: true })} type="button">Save & Leave</button></div></>}
           </section>
         </div>
       )}

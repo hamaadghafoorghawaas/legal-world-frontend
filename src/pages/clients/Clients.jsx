@@ -198,7 +198,7 @@ function Clients() {
         itemRoutes={{
           Open: `/clients/new?clientId=${client.id}&readonly=1`,
           Edit: `/clients/new?clientId=${client.id}`,
-          Invoice: '/billing/new',
+          Invoice: `/billing/new?clientId=${client.id}`,
           Archive: '/clients',
         }}
         items={isArchived ? ['Open', 'Edit', 'Invoice', 'Restore'] : ['Open', 'Edit', 'Invoice', 'Archive']}
@@ -231,7 +231,7 @@ function Clients() {
           itemRoutes={{
             Open: `/clients/new?clientId=${client.id}&readonly=1`,
             Edit: `/clients/new?clientId=${client.id}`,
-            Invoice: '/billing/new',
+            Invoice: `/billing/new?clientId=${client.id}`,
             Archive: '/clients',
           }}
           items={['Open', 'Edit', 'Invoice', 'Archive']}
