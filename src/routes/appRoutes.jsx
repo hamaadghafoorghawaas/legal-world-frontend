@@ -53,6 +53,7 @@ import CourtDeadlines from '../pages/hearing/CourtDeadlines'
 import CreateInvoice from '../pages/billing/CreateInvoice'
 import CreateFolder from '../pages/briefcase/CreateFolder'
 import Cases from '../pages/case-management/Cases'
+import CaseDetails from '../pages/case-management/CaseDetails'
 import CaseDraftSaved from '../pages/case-management/CaseDraftSaved'
 import CaseOpened from '../pages/CaseOpened'
 import Dashboard from '../pages/dashboard/Dashboard'
@@ -488,6 +489,13 @@ export const appRoutes = [
     icon: FolderKanban,
     hidden: true,
     element: <AddCase />,
+  },
+  {
+    path: 'cases/view/:id',
+    label: 'Case Details',
+    icon: FolderKanban,
+    hidden: true,
+    element: <CaseDetails />,
   },
   {
     path: 'cases/edit/:id',

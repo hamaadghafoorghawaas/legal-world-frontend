@@ -559,7 +559,7 @@ function AddHearing() {
 
       {flow !== 'idle' && (
         <div className="action-modal-backdrop" role="presentation">
-          <section className="action-modal" aria-label="Hearing action status" aria-modal="true" role="dialog">
+          <section className={`action-modal ${flow === 'success' ? 'hearing-success-modal' : ''}`} aria-label="Hearing action status" aria-modal="true" role="dialog">
             {flow === 'confirm' && (
               <>
                 <div className="action-modal-heading">
@@ -585,7 +585,7 @@ function AddHearing() {
                   <span className="action-modal-icon is-success"><CheckCircle2 size={21} /></span>
                   <div><strong>Hearing Saved Successfully</strong><p>The hearing has been added to the calendar and matter timeline.</p></div>
                 </div>
-                <div className="action-modal-actions">
+                <div className="action-modal-actions hearing-success-actions">
                   <Link className="secondary-button local-action-flow" to={hearingDetailPath}>Open Hearing</Link>
                   {!isDetailMode && <button className="secondary-button local-action-flow" onClick={resetFlow} type="button">Add Another Hearing</button>}
                   <Link className="primary-button local-action-flow" to="/court-deadlines">Go to Hearings List</Link>

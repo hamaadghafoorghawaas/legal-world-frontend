@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
 import { ActionMenu, Badge, Tabs, Toolbar, ViewToggle } from '../../components/UI'
+import { isFirmWorkspace } from '../../data/workspaceAccess'
 import { fetchClients } from '../../services/clientService'
 import { downloadInvoice, fetchInvoicePreview, fetchInvoices, fetchInvoiceSummary } from '../../services/billingService'
 
@@ -51,6 +52,7 @@ function tabFilterValue(tab) {
 
 function Billing() {
   const navigate = useNavigate()
+  const isLawFirmWorkspace = isFirmWorkspace()
   const [viewMode, setViewMode] = useState('list')
   const [invoices, setInvoices] = useState([])
   const [loading, setLoading] = useState(false)
@@ -210,10 +212,10 @@ function Billing() {
         action={
           <div className="toolbar-actions">
             <Link className="secondary-button" to="/accounting"><ReceiptText size={17} />Expenses</Link>
-            <Link className="secondary-button" to="/approvals"><CheckCheck size={17} />Approvals</Link>
+            {isLawFirmWorkspace && <Link className="secondary-button" to="/approvals"><CheckCheck size={17} />Approvals</Link>}
             <Link className="secondary-button" to="/billing/payment"><WalletCards size={17} />Record Payment</Link>
             <Link className="secondary-button" to="/billing/reminder"><BellRing size={17} />Reminder</Link>
-            <Link className="primary-button" to="/billing/new"><FilePlus2 size={17} />Create Invoice</Link>
+            <Link className="primary-button local-action-flow" to="/billing/new"><FilePlus2 size={17} />Create Invoice</Link>
           </div>
         }
       />

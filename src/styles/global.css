@@ -6486,6 +6486,62 @@ a.secondary-button {
   text-align: center;
 }
 
+.security-history-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  color: var(--soft);
+}
+
+.security-history-pagination > span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.security-history-pagination button {
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.security-history-pagination button:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.security-settings-page { display: grid; gap: 20px; }
+.security-profile-banner { display: grid; grid-template-columns: 58px minmax(220px, 1fr) minmax(210px, .55fr) minmax(210px, .55fr); align-items: center; gap: 18px; padding: 22px 26px; border: 1px solid rgba(71, 85, 105, .6); border-radius: 12px; background: radial-gradient(circle at 8% 0%, rgba(59,130,246,.12), transparent 20rem), var(--panel); }
+.security-profile-avatar { display:grid; place-items:center; width:58px; height:58px; border-radius:50%; color:#0f172a; background:#f8fafc; }
+.security-profile-banner > div { display:grid; gap:5px; }
+.security-profile-banner > div > strong { color:var(--ink); font-size:20px; }
+.security-profile-banner small { color:var(--muted); font-size:13px; }
+.security-account-name { grid-template-columns:max-content max-content; align-items:center; column-gap:12px; }
+.security-account-name small { grid-column:1/-1; }
+.security-account-name em { color:#c4b5fd; border:1px solid rgba(139,92,246,.6); border-radius:7px; padding:6px 10px; font-size:12px; font-style:normal; font-weight:800; }
+.security-profile-stat { grid-template-columns:28px 1fr; align-items:center; padding-left:20px; border-left:1px solid var(--line); color:#c4b5fd; }
+.security-profile-stat span { display:grid; gap:3px; }
+.security-profile-stat strong { color:var(--soft)!important; font-size:13px!important; }
+.security-profile-stat b { width:max-content; color:#86efac; background:rgba(16,185,129,.18); border-radius:6px; padding:5px 9px; font-size:12px; }
+.security-redesign-grid { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(390px,.9fr); gap:18px; align-items:start; }
+.security-left-column { display:grid; gap:18px; }
+.security-redesign-grid .content-card { margin:0; }
+.security-left-column .settings-form-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.security-password-rules { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 18px; margin-top:16px; padding:15px 17px; border:1px solid var(--line); border-radius:10px; background:rgba(15,23,42,.42); color:var(--soft); font-size:12px; }
+.security-password-rules strong { grid-column:1/-1; color:var(--ink); }
+.security-redesign-grid > .content-card:last-child { min-height:100%; }
+@media (max-width: 920px) { .security-profile-banner,.security-redesign-grid,.security-left-column .settings-form-grid { grid-template-columns:1fr; } .security-profile-stat { padding:12px 0 0; border-left:0; border-top:1px solid var(--line); } }
+@media (max-width: 560px) { .security-password-rules { grid-template-columns:1fr; } .security-history-pagination { align-items:flex-start; flex-direction:column; } }
+
 .lex-feedback-modal {
   width: min(560px, calc(100vw - 32px));
 }
@@ -14164,6 +14220,35 @@ small,
 .hearing-outcome-empty span { max-width: 440px; font-size: 13px; }
 
 .action-modal.hearing-record-modal { width: min(780px, calc(100vw - 32px)); max-width: 780px; }
+.hearing-success-actions { display: flex; flex-wrap: nowrap; justify-content: flex-end; gap: 10px; }
+.hearing-success-actions > * { flex: 0 1 auto; white-space: nowrap; }
+.action-modal.hearing-success-modal {
+  width: min(531px, calc(100vw - 32px));
+  max-width: 760px;
+}
+.hearing-success-actions .primary-button,
+.hearing-success-actions .secondary-button,
+.hearing-success-actions a {
+  width: auto;
+  min-width: 0;
+  min-height: 40px;
+  padding-inline: 14px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .action-modal.hearing-success-modal { width: calc(100vw - 24px); }
+  .hearing-success-actions { gap: 6px; }
+  .hearing-success-actions .primary-button,
+  .hearing-success-actions .secondary-button,
+  .hearing-success-actions a {
+    width: auto;
+    min-width: 0;
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+}
 .hearing-record-content { display: grid; gap: 18px; }
 .hearing-record-section { display: grid; gap: 10px; }
 .hearing-record-section h3 { margin: 0; color: var(--ink); font-size: 14px; }

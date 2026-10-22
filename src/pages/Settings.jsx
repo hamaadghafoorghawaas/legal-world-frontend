@@ -118,10 +118,11 @@ function SettingsPage() {
   const [flowError, setFlowError] = useState('')
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [profileValues, setProfileValues] = useState(profileInitialValues)
-  const [profileHeader, setProfileHeader] = useState({ full_name: '', designation: '' })
+  const [profileHeader, setProfileHeader] = useState({ full_name: '', designation: '', email: '' })
   const [workspaceAccess, setWorkspaceAccess] = useState({})
   const [accountSettingsValues, setAccountSettingsValues] = useState(accountSettingsInitialValues)
   const [loginHistory, setLoginHistory] = useState([])
+  const [loginHistoryPage, setLoginHistoryPage] = useState(1)
   const [invoiceValues, setInvoiceValues] = useState(invoiceInitialValues)
   const [settingsState, setSettingsState] = useState(() => (
     isLoggedIn()
@@ -153,6 +154,9 @@ function SettingsPage() {
     storage: Database,
     users: Users,
   }
+  const loginHistoryPageSize = 5
+  const loginHistoryPageCount = Math.max(1, Math.ceil(loginHistory.length / loginHistoryPageSize))
+  const visibleLoginHistory = loginHistory.slice((loginHistoryPage - 1) * loginHistoryPageSize, loginHistoryPage * loginHistoryPageSize)
 
   const tabButtonProps = (tab) => ({
     'aria-selected': activeSettingsTab === tab,
@@ -195,7 +199,7 @@ function SettingsPage() {
         const userData = await accountRequest('/account/me/', { method: 'PATCH', body: JSON.stringify(profileValues) })
         window.localStorage.setItem('user_data', JSON.stringify({ ...JSON.parse(window.localStorage.getItem('user_data') || '{}'), user: userData }))
         window.dispatchEvent(new Event('legal-world-profile-change'))
-        setProfileHeader({ full_name: emptyValue(userData.full_name), designation: emptyValue(userData.designation) })
+        setProfileHeader({ full_name: emptyValue(userData.full_name), designation: emptyValue(userData.designation), email: emptyValue(userData.email) })
         await accountRequest('/account/settings/', { method: 'PATCH', body: JSON.stringify(accountSettingsValues) })
         if (passwordValues.new_password.trim()) {
           await accountRequest('/account/password/change/', { method: 'POST', body: JSON.stringify(passwordValues) })
@@ -217,7 +221,7 @@ function SettingsPage() {
           user: userData,
         }))
         window.dispatchEvent(new Event('legal-world-profile-change'))
-        setProfileHeader({ full_name: emptyValue(userData.full_name), designation: emptyValue(userData.designation) })
+        setProfileHeader({ full_name: emptyValue(userData.full_name), designation: emptyValue(userData.designation), email: emptyValue(userData.email) })
 
       } else if (scope === 'all' || activeSettingsTab === 'invoice') {
         const formData = new FormData()
@@ -353,10 +357,11 @@ function SettingsPage() {
       ])
       const profile = mapApiValues(profileFields.map(([name]) => name), userData)
       setProfileValues(profile)
-      setProfileHeader({ full_name: profile.full_name, designation: profile.designation })
+      setProfileHeader({ full_name: profile.full_name, designation: profile.designation, email: emptyValue(userData.email) })
       setWorkspaceAccess(userData?.workspace || {})
       setAccountSettingsValues(mapApiValues(Object.keys(accountSettingsInitialValues), accountData))
       setLoginHistory(Array.isArray(historyData) ? historyData : historyData.results || [])
+      setLoginHistoryPage(1)
       const savedInvoiceValues = mapApiValues(Object.keys(invoiceInitialValues), invoiceData)
       setInvoiceValues({
         ...invoiceInitialValues,
@@ -517,13 +522,22 @@ function SettingsPage() {
       )}
 
       {activeSettingsTab === 'security' && (
-        <form aria-label="Security settings form" className="settings-grid security-settings-grid" onSubmit={handleSave}>
+        <form aria-label="Security settings form" className="security-settings-page" onSubmit={handleSave}>
+          <section className="security-profile-banner">
+            <span className="security-profile-avatar"><UserRound size={31} /></span>
+            <div className="security-account-name"><strong>{profileHeader.full_name || 'Your account'}</strong><em>{profileHeader.designation || workspaceAccess.role_key || 'Lawyer'}</em><small>{profileHeader.email || 'Legal World account'}</small></div>
+            <div className="security-profile-stat"><History size={20} /><span><small>Last sign-in</small><strong>{loginHistory[0]?.created_at_display || 'No recent sign-in'}</strong><b>This browser</b></span></div>
+            <div className="security-profile-stat"><KeyRound size={20} /><span><small>Password last updated</small><strong>{workspaceAccess.password_changed_at || 'Not available'}</strong><small>Keep your password secure</small></span></div>
+          </section>
+          <section className="security-redesign-grid">
+          <div className="security-left-column">
           <ContentCard title="Password Management" description="Use a unique password to keep your account protected.">
             <div className="settings-form-grid">
               <label><span>Current Password</span><div className="settings-password"><input autoComplete="current-password" name="current_password" onChange={updatePasswordValue('current_password')} type={visiblePasswords.current_password ? 'text' : 'password'} value={passwordValues.current_password} /><button aria-label={visiblePasswords.current_password ? 'Hide current password' : 'Show current password'} className="settings-password-toggle" onClick={() => togglePasswordVisibility('current_password')} type="button">{visiblePasswords.current_password ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label>
               <label><span>New Password</span><div className="settings-password"><input autoComplete="new-password" name="new_password" onChange={updatePasswordValue('new_password')} placeholder="At least 8 characters" type={visiblePasswords.new_password ? 'text' : 'password'} value={passwordValues.new_password} /><button aria-label={visiblePasswords.new_password ? 'Hide new password' : 'Show new password'} className="settings-password-toggle" onClick={() => togglePasswordVisibility('new_password')} type="button">{visiblePasswords.new_password ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label>
-              <label className="settings-wide"><span>Confirm New Password</span><div className="settings-password"><input autoComplete="new-password" name="confirm_password" onChange={updatePasswordValue('confirm_password')} placeholder="Re-enter your new password" type={visiblePasswords.confirm_password ? 'text' : 'password'} value={passwordValues.confirm_password} /><button aria-label={visiblePasswords.confirm_password ? 'Hide confirm password' : 'Show confirm password'} className="settings-password-toggle" onClick={() => togglePasswordVisibility('confirm_password')} type="button">{visiblePasswords.confirm_password ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label>
+              <label><span>Confirm New Password</span><div className="settings-password"><input autoComplete="new-password" name="confirm_password" onChange={updatePasswordValue('confirm_password')} placeholder="Re-enter your new password" type={visiblePasswords.confirm_password ? 'text' : 'password'} value={passwordValues.confirm_password} /><button aria-label={visiblePasswords.confirm_password ? 'Hide confirm password' : 'Show confirm password'} className="settings-password-toggle" onClick={() => togglePasswordVisibility('confirm_password')} type="button">{visiblePasswords.confirm_password ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label>
             </div>
+            <div className="security-password-rules"><strong>Password must contain:</strong><span>✓ At least 8 characters</span><span>✓ One uppercase letter</span><span>✓ One lowercase letter</span><span>✓ One number or special character</span></div>
           </ContentCard>
 
           <ContentCard title="Two-Factor Authentication" description="Require a verification code in addition to your password.">
@@ -537,18 +551,11 @@ function SettingsPage() {
             </label>
           </ContentCard>
 
-          <ContentCard title="Active Sessions" description="Review where your account is currently signed in.">
-            <div className="security-activity-row">
-              <span className="security-setting-icon"><Laptop size={19} /></span>
-              <div><strong>This browser</strong><small>Current session</small></div>
-              <span className="security-status is-current">Current</span>
-            </div>
-            <button className="secondary-button security-session-action" onClick={signOutCurrentSession} type="button">Sign out of this session</button>
-          </ContentCard>
+          </div>
 
           <ContentCard title="Login History" description="Recent successful sign-ins for this account.">
             <div className="security-history-list">
-              {loginHistory.length ? loginHistory.map((entry) => (
+              {loginHistory.length ? visibleLoginHistory.map((entry) => (
                 <div className="security-activity-row" key={entry.id}>
                   <span className="security-setting-icon"><History size={19} /></span>
                   <div><strong>{entry.method || 'Email'} sign-in</strong><small>{entry.location || entry.ip_address || 'Location unavailable'} · {entry.created_at_display || new Date(entry.created_at).toLocaleString()}</small></div>
@@ -556,7 +563,18 @@ function SettingsPage() {
                 </div>
               )) : <div className="security-history-empty">No sign-in activity has been recorded yet.</div>}
             </div>
+            {loginHistory.length > loginHistoryPageSize && (
+              <nav aria-label="Login history pages" className="security-history-pagination">
+                <small>Showing {(loginHistoryPage - 1) * loginHistoryPageSize + 1}–{Math.min(loginHistoryPage * loginHistoryPageSize, loginHistory.length)} of {loginHistory.length}</small>
+                <span>
+                  <button disabled={loginHistoryPage === 1} onClick={() => setLoginHistoryPage((page) => page - 1)} type="button">Previous</button>
+                  <span>Page {loginHistoryPage} of {loginHistoryPageCount}</span>
+                  <button disabled={loginHistoryPage === loginHistoryPageCount} onClick={() => setLoginHistoryPage((page) => page + 1)} type="button">Next</button>
+                </span>
+              </nav>
+            )}
           </ContentCard>
+          </section>
         </form>
       )}
 

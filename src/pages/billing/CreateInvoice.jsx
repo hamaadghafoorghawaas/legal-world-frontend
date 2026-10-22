@@ -18,6 +18,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
 import { fetchClients } from '../../services/clientService'
 import { createInvoice, fetchInvoice, fetchInvoiceSettings, updateInvoice } from '../../services/billingService'
+import { baseUrl, isLoggedIn } from '../../@utils/constants'
 
 const sections = [
   ['invoice-details', 'Invoice Details', FilePlus2],
@@ -188,10 +189,12 @@ function CreateInvoice() {
   const formRef = useRef(null)
 
   const invoiceId = searchParams.get('invoiceId')
+  const preselectedClientId = searchParams.get('clientId')
   const readonly = searchParams.get('readonly') === '1'
   const isEdit = Boolean(invoiceId)
 
   const [clients, setClients] = useState([])
+  const [clientCases, setClientCases] = useState([])
   const [flow, setFlow] = useState('idle')
   const [openSection, setOpenSection] = useState('invoice-details')
   const [leaveTarget, setLeaveTarget] = useState(null)
@@ -266,6 +269,37 @@ function CreateInvoice() {
       active = false
     }
   }, [])
+
+  useEffect(() => {
+    if (isEdit || !preselectedClientId || !clients.length) return
+    const client = clients.find((item) => String(item.id) === String(preselectedClientId))
+    if (!client) return
+    const suggestedAmount = Number(client.opening_retainer || 0) > 0 && Number(client.outstanding_balance || 0) <= 0
+      ? String(client.opening_retainer)
+      : ''
+    setFormData((current) => ({
+      ...current,
+      client: String(client.id),
+      feeType: client.billing_type || current.feeType,
+      items: current.items.map((item, index) => index === 0 ? {
+        ...item,
+        description: item.description || `${client.billing_type || 'Legal'} services`,
+        amount: item.amount || suggestedAmount,
+      } : item),
+      notes: current.notes || [client.address, client.city, client.phone, client.email].filter(Boolean).join(' · '),
+    }))
+  }, [clients, isEdit, preselectedClientId])
+
+  useEffect(() => {
+    if (!formData.client) {
+      setClientCases([])
+      return
+    }
+    fetch(`${baseUrl}/case-management/cases/?client=${formData.client}`, { headers: { Authorization: `Bearer ${isLoggedIn()}` } })
+      .then((response) => response.json())
+      .then((data) => setClientCases(Array.isArray(data) ? data : data.results || []))
+      .catch(() => setClientCases([]))
+  }, [formData.client])
 
   useEffect(() => {
     let active = true
@@ -387,7 +421,9 @@ function CreateInvoice() {
       return true
     } catch (errorValue) {
       setFlow('idle')
-      setError(errorValue.message || 'Unable to save invoice.')
+      const message = errorValue.message || 'Unable to save invoice.'
+      if (/invoice date/i.test(message)) setOpenSection('invoice-details')
+      setError(message)
       return false
     }
   }
@@ -447,7 +483,7 @@ function CreateInvoice() {
               </label>
               <label><span>Invoice Date *</span><input disabled={readonly || loadingInvoice} onChange={(event) => setField('invoiceDate', event.target.value)} required type="date" value={formData.invoiceDate} /></label>
               <label><span>Due Date *</span><input disabled={readonly || loadingInvoice} onChange={(event) => setField('dueDate', event.target.value)} required type="date" value={formData.dueDate} /></label>
-              <label><span>Case Reference</span><input disabled={readonly || loadingInvoice} onChange={(event) => setField('caseReference', event.target.value)} placeholder="Case ID or matter name" value={formData.caseReference} /></label>
+              <label><span>Case Reference</span><select disabled={readonly || loadingInvoice} onChange={(event) => setField('caseReference', event.target.value)} value={formData.caseReference}><option value="">No case selected</option>{clientCases.map((caseItem) => <option key={caseItem.id} value={caseItem.case_no || caseItem.name}>{caseItem.name} {caseItem.case_no ? `(${caseItem.case_no})` : ''}</option>)}</select></label>
               <label><span>Status</span>
                 <select disabled={readonly || loadingInvoice} onChange={(event) => setField('status', event.target.value)} value={formData.status}>
                   <option>Draft</option>

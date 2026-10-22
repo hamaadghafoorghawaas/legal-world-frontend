@@ -44,6 +44,15 @@ const formatDate = (value) => {
 
 const getCaseValue = (item, key, fallback = '--') => item?.[key] || fallback
 
+const getCurrentUserId = () => {
+  try {
+    const stored = JSON.parse(window.localStorage.getItem('user_data') || '{}')
+    return stored?.user?.id || stored?.id || null
+  } catch {
+    return null
+  }
+}
+
 const CASE_LIST_CACHE_MS = 30000
 const caseListRequests = new Map()
 const caseListCache = new Map()
@@ -84,6 +93,8 @@ function Cases() {
   const [notice, setNotice] = useState('')
   const [searchValue, setSearchValue] = useState('')
   const [viewMode, setViewMode] = useState('list')
+  const [activeCaseTab, setActiveCaseTab] = useState(0)
+  const currentUserId = getCurrentUserId()
 
   const showNotice = (text) => {
     setNotice(text)
@@ -137,7 +148,12 @@ function Cases() {
     const matchesStatus = !filterValues.Status || filterValues.Status === 'All' || item.status === filterValues.Status
     const matchesType = !filterValues['Case Type'] || item.type === filterValues['Case Type']
     const matchesCourt = !filterValues.Court || item.court.includes(filterValues.Court)
-    return matchesSearch && matchesStatus && matchesType && matchesCourt
+    const assignedToCurrentUser = String(item.raw?.responsible_lawyer || '') === String(currentUserId || '')
+    const matchesTab = activeCaseTab === 0
+      || (activeCaseTab === 1 && assignedToCurrentUser)
+      || (activeCaseTab === 2 && item.status !== 'Closed')
+      || (activeCaseTab === 3 && item.status === 'Closed')
+    return matchesSearch && matchesStatus && matchesType && matchesCourt && matchesTab
   })
 
   const stats = [
@@ -171,7 +187,7 @@ function Cases() {
   const renderActions = (item) => (
     <ActionMenu
       itemRoutes={{
-        Open: `/cases/edit/${item.id}`,
+        Open: `/cases/view/${item.id}`,
         Edit: `/cases/edit/${item.id}`,
       }}
       items={['Open', 'Edit', 'Archive']}
@@ -214,7 +230,7 @@ function Cases() {
       </section>
 
       <ContentCard title="Case list" description={isLoggedIn() ? 'Search and manage matters.' : 'Showing design defaults until you sign in.'}>
-        <Tabs tabs={['All', 'My Cases', 'Active', 'Closed']} />
+        <Tabs active={activeCaseTab} onChange={setActiveCaseTab} tabs={['All', 'My Cases', 'Active', 'Closed']} />
         <Toolbar
           filterValues={filterValues}
           filters={filters}

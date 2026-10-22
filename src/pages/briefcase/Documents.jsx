@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
 import { ActionMenu, Badge, EmptyState, Toolbar, ViewToggle } from '../../components/UI'
+import { isFirmWorkspace } from '../../data/workspaceAccess'
 import useCaseOptions from '../../hooks/useCaseOptions'
 import {
   deleteBriefcaseFolder,
@@ -16,6 +17,7 @@ import {
 
 function Documents() {
   const navigate = useNavigate()
+  const isLawFirmWorkspace = isFirmWorkspace()
   const [viewMode, setViewMode] = useState('list')
   const [folders, setFolders] = useState([])
   const [summary, setSummary] = useState(null)
@@ -149,7 +151,7 @@ function Documents() {
         description="Keep case files, evidence, orders, and client documents in one place."
         action={
           <div className="toolbar-actions">
-            <Link className="secondary-button" to="/approvals"><CheckCheck size={17} />Approvals</Link>
+            {isLawFirmWorkspace && <Link className="secondary-button" to="/approvals"><CheckCheck size={17} />Approvals</Link>}
             <Link className="secondary-button local-action-flow" to="/documents/create-folder"><Plus size={17} />Create Folder</Link>
             <Link className="primary-button local-action-flow" to="/documents/upload"><UploadCloud size={17} />Upload</Link>
           </div>
