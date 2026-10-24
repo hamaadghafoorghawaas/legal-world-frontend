@@ -2154,6 +2154,253 @@ a.secondary-button {
 .case-table .data-row { grid-template-columns: 1.2fr .9fr .75fr .95fr .75fr .75fr .8fr .75fr auto; }
 .briefcase-table .data-row { grid-template-columns: 1.3fr .55fr .55fr .65fr 1fr .7fr auto; }
 .folder-documents-table .data-row { grid-template-columns: minmax(220px, 1.5fr) .8fr .55fr .75fr .7fr auto; }
+
+.danger-button {
+  min-height: 40px;
+  padding: 0 15px;
+  border: 1px solid rgba(239, 68, 68, .5);
+  border-radius: var(--radius);
+  background: rgba(239, 68, 68, .15);
+  color: #fecaca;
+  font: inherit;
+  font-weight: 850;
+}
+
+.danger-button:hover,
+.danger-button:focus-visible {
+  background: rgba(239, 68, 68, .25);
+  outline: 0;
+}
+
+.document-detail-page {
+  display: grid;
+  gap: 18px;
+}
+
+.document-detail-page .page-header,
+.document-detail-page > .content-card {
+  margin: 0;
+}
+
+.document-detail-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(300px, .65fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.document-detail-main,
+.document-detail-sidebar,
+.document-extraction-grid {
+  display: grid;
+  gap: 18px;
+  align-content: start;
+}
+
+.document-extraction-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.document-preview {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  min-height: 520px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #05090e;
+}
+
+.document-preview img {
+  display: block;
+  max-width: 100%;
+  max-height: 720px;
+  object-fit: contain;
+}
+
+.document-file-tile {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+  min-height: 150px;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+
+.document-file-tile div,
+.document-result-list span {
+  display: grid;
+  gap: 4px;
+}
+
+.document-file-tile span,
+.document-result-list small,
+.document-empty-copy {
+  color: var(--soft);
+}
+
+.document-metadata {
+  display: grid;
+  gap: 0;
+  margin: 0;
+}
+
+.document-metadata > div {
+  display: grid;
+  grid-template-columns: 105px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  min-height: 46px;
+  border-bottom: 1px solid var(--line);
+}
+
+.document-metadata > div:last-child {
+  border-bottom: 0;
+}
+
+.document-metadata dt {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 850;
+  text-transform: uppercase;
+}
+
+.document-metadata dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.document-share-link {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 9px;
+  align-items: center;
+}
+
+.document-share-link input {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel-2);
+  color: var(--soft);
+}
+
+.document-ai-summary {
+  margin: 0;
+  color: var(--soft);
+  line-height: 1.75;
+  white-space: pre-wrap;
+}
+
+.document-result-list {
+  display: grid;
+  gap: 9px;
+}
+
+.document-result-list > div {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+
+.document-result-list svg {
+  margin-top: 2px;
+  color: var(--accent-2);
+}
+
+.document-edit-modal {
+  width: min(560px, calc(100vw - 32px));
+}
+
+.document-edit-form,
+.document-edit-form > label {
+  display: grid;
+  gap: 8px;
+}
+
+.document-edit-form {
+  gap: 15px;
+  margin-top: 18px;
+}
+
+.document-edit-form > label > span {
+  color: var(--soft);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.document-edit-form input[type='text'],
+.document-edit-form input:not([type]),
+.document-edit-form select {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 42px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--ink);
+  font: inherit;
+}
+
+.document-edit-options {
+  display: grid;
+  gap: 9px;
+  padding: 13px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+
+.document-edit-options label {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  color: var(--soft);
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.document-edit-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+@media (max-width: 980px) {
+  .document-detail-layout,
+  .document-extraction-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 620px) {
+  .document-file-tile {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+.document-file-tile .secondary-button,
+.document-file-tile .primary-button {
+    grid-column: 1 / -1;
+  }
+
+  .document-preview {
+    min-height: 420px;
+  }
+}
 .clients-table .data-row { grid-template-columns: 1.25fr 1.2fr .9fr .65fr .85fr .75fr .65fr auto; }
 .invoice-table .data-row { grid-template-columns: .9fr 1fr 1fr .8fr .8fr .8fr .8fr .8fr .75fr auto; }
 .tasks-table .data-row { grid-template-columns: 1.2fr 1fr .9fr .9fr .65fr .65fr .7fr auto; }
@@ -6546,6 +6793,41 @@ a.secondary-button {
   width: min(560px, calc(100vw - 32px));
 }
 
+.lex-save-document-modal {
+  width: min(520px, calc(100vw - 32px));
+}
+
+.lex-save-document-modal .lex-feedback-details input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 42px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.lex-save-document-modal .lex-feedback-details select {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 42px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.lex-save-document-help {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
 .lex-feedback-reasons {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -8795,6 +9077,22 @@ a.secondary-button {
 
 .case-wide {
   grid-column: 1 / -1;
+}
+
+.task-reminder-schedule {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: linear-gradient(135deg, rgba(96, 165, 250, 0.08), rgba(139, 92, 246, 0.06));
+}
+
+.task-reminder-schedule > span {
+  color: var(--soft) !important;
+  font-size: 13px !important;
+}
+
+.task-reminder-schedule small {
+  color: var(--muted);
 }
 
 .case-inline-actions,

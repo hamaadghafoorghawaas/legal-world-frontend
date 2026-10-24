@@ -155,6 +155,9 @@ function AskLexAI() {
   const [recordingTime, setRecordingTime] = useState(0)
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCaseId, setSelectedCaseId] = useState('')
+  const [saveTarget, setSaveTarget] = useState(null)
+  const [saveFileName, setSaveFileName] = useState('')
+  const [loadingCaseOptions, setLoadingCaseOptions] = useState(false)
   const [savingMessageId, setSavingMessageId] = useState('')
   const [speakingMessageId, setSpeakingMessageId] = useState('')
   const [streaming, setStreaming] = useState(false)
@@ -552,26 +555,52 @@ function AskLexAI() {
   }
 
   const saveMessageToCase = async (message) => {
-    const targetCaseId = selectedCaseId || cases[0]?.id
-    if (!targetCaseId) {
-      showNotice('Please create a case first before saving AI output.')
+    setLoadingCaseOptions(true)
+    try {
+      // Refresh the case list when the action is opened so the modal always
+      // offers the user's current workspace cases, including newly created ones.
+      const caseList = await apiRequest('/lexai/cases/')
+      const availableCases = normalizeList(caseList)
+      setCases(availableCases)
+      const selectedStillExists = availableCases.some((item) => String(item.id) === String(selectedCaseId))
+      const targetCaseId = selectedStillExists ? selectedCaseId : ''
+      const targetCase = availableCases.find((item) => String(item.id) === String(targetCaseId))
+      setSaveTarget({
+        message,
+        caseId: targetCaseId,
+        caseName: targetCase?.name || targetCase?.case_number || '',
+      })
+      setSaveFileName(`Lex AI response ${new Date().toLocaleDateString('en-PK').replaceAll('/', '-')}`)
+    } catch (error) {
+      showNotice(error.message || 'Unable to load your cases.')
+    } finally {
+      setLoadingCaseOptions(false)
+    }
+  }
+
+  const submitSaveToCase = async (event) => {
+    event.preventDefault()
+    const fileName = saveFileName.trim()
+    if (!saveTarget?.caseId) {
+      showNotice('Select an existing case first.')
       return
     }
+    if (!fileName) return
+
+    const { message, caseId } = saveTarget
     setSavingMessageId(message.id)
     try {
-      await apiRequest('/lexai/save-to-case/', {
+      await apiRequest(`/case-management/cases/${caseId}/documents/from-ai/`, {
         method: 'POST',
         body: JSON.stringify({
-          case_id: targetCaseId,
-          title: `Lex AI - ${new Date().toLocaleDateString('en-PK')}`,
+          title: fileName,
+          file_name: fileName,
           content: message.token || message.data || '',
-          draft_type: 'Lex AI Saved Output',
-          source_chat_id: activeChatId,
-          source_message_id: message.id,
-          prompt: prompt,
         }),
       })
-      showNotice('AI output saved to case successfully.')
+      setSaveTarget(null)
+      setSaveFileName('')
+      showNotice('AI output saved as a document in the selected case.')
     } catch (error) {
       showNotice(error.message)
     } finally {
@@ -705,7 +734,7 @@ function AskLexAI() {
                         <ResponseActionButton label={message.feedback ? 'Revise feedback' : 'Bad response'} className={message.react === 'Dislike' ? 'is-active' : ''} onClick={() => openDislikeFeedback(message)}><ThumbsDown size={15} /></ResponseActionButton>
                         <ResponseActionButton label="Read aloud" className={speakingMessageId === message.id ? 'is-active' : ''} onClick={() => readMessageAloud(message)}><Volume2 size={15} /></ResponseActionButton>
                         <ResponseActionButton label="Regenerate response" disabled={streaming} onClick={() => regenerateMessage(message)}><RotateCcw size={15} /></ResponseActionButton>
-                        <ResponseActionButton label="Save to case" disabled={savingMessageId === message.id} onClick={() => saveMessageToCase(message)}>{savingMessageId === message.id ? <Square size={15} /> : <FolderPlus size={15} />}</ResponseActionButton>
+                        <ResponseActionButton label="Save to case" disabled={savingMessageId === message.id || loadingCaseOptions} onClick={() => saveMessageToCase(message)}>{savingMessageId === message.id ? <Square size={15} /> : <FolderPlus size={15} />}</ResponseActionButton>
                       </div>
                     )}
                   </div>
@@ -788,7 +817,7 @@ function AskLexAI() {
           <button className="lex-side-card" onClick={() => setArchiveMode((current) => !current)} type="button"><Archive size={21} /><span><strong>{archiveMode ? 'All Chats' : 'Archive'}</strong><small>{archiveMode ? 'Return to active chats' : 'View archived chats'}</small></span></button>
         </section> */}
 
-        {/* <section>
+        <section>
           <h2>Cases</h2>
           <label className="lex-sidebar-search">
             <BriefcaseBusiness size={16} />
@@ -799,7 +828,7 @@ function AskLexAI() {
           </label>
           <Link className="lex-side-card" to="/cases/new"><FolderPlus size={22} /><span><strong>New Case</strong><small>Create a new legal matter</small></span></Link>
           <Link className="lex-side-card" to="/cases"><BriefcaseBusiness size={22} /><span><strong>Recent Cases</strong><small>{cases.length ? `${cases.length} AI cases loaded` : 'View active matters'}</small></span></Link>
-        </section> */}
+        </section>
 
         <section>
           <div className="lex-side-heading">
@@ -852,7 +881,29 @@ function AskLexAI() {
               {dislikeReasons.map(([value, label]) => <label key={value}><input checked={feedbackReasons.includes(value)} onChange={() => toggleFeedbackReason(value)} type="checkbox" /><span>{label}</span></label>)}
             </div>
             <label className="lex-feedback-details"><span>Share Details <small>(optional)</small></span><textarea maxLength="4000" onChange={(event) => setFeedbackDetails(event.target.value)} placeholder="Tell us what would have made this response more useful..." value={feedbackDetails} /></label>
-            <div className="action-modal-actions"><button className="secondary-button" disabled={feedbackSaving} onClick={() => setFeedbackTarget(null)} type="button">Cancel</button><button className="primary-button" disabled={feedbackSaving || (!feedbackReasons.length && !feedbackDetails.trim())} type="submit">{feedbackSaving ? 'Submitting...' : feedbackTarget.feedback ? 'Update Feedback' : 'Submit Feedback'}</button></div>
+            <div className="action-modal-actions"><button className="secondary-button" disabled={feedbackSaving} onClick={() => setFeedbackTarget(null)} type="button">Cancel</button><button className="primary-button local-action-flow" disabled={feedbackSaving || (!feedbackReasons.length && !feedbackDetails.trim())} type="submit">{feedbackSaving ? 'Submitting...' : feedbackTarget.feedback ? 'Update Feedback' : 'Submit Feedback'}</button></div>
+          </form>
+        </div>
+      )}
+      {saveTarget && (
+        <div className="action-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && !savingMessageId && setSaveTarget(null)} role="presentation">
+          <form aria-label="Save Lex AI response to case" className="action-modal lex-save-document-modal" onSubmit={submitSaveToCase}>
+            <div className="action-modal-heading"><span className="action-modal-icon"><FolderPlus size={21} /></span><div><strong>Save response as a document</strong><p>Choose the case and name the file to add it to the case Documents section.</p></div></div>
+            <label className="lex-feedback-details"><span>Existing case</span><select required onChange={(event) => {
+              const caseId = event.target.value
+              const targetCase = cases.find((item) => String(item.id) === String(caseId))
+              setSaveTarget((current) => current ? {
+                ...current,
+                caseId,
+                caseName: targetCase?.name || targetCase?.case_number || '',
+              } : current)
+            }} value={saveTarget.caseId}>
+              <option value="">{cases.length ? 'Select a case' : 'No cases available'}</option>
+              {cases.map((item) => <option key={item.id} value={item.id}>{item.name || item.case_number || `Case ${item.id}`}</option>)}
+            </select></label>
+            <label className="lex-feedback-details"><span>Document name</span><input autoFocus maxLength={180} onChange={(event) => setSaveFileName(event.target.value)} placeholder="e.g. Constitution research notes" value={saveFileName} /></label>
+            <p className="lex-save-document-help">The response is saved as a plain-text document in the case’s Documents section.</p>
+            <div className="action-modal-actions"><button className="secondary-button" disabled={Boolean(savingMessageId) || loadingCaseOptions} onClick={() => setSaveTarget(null)} type="button">Cancel</button><button className="primary-button local-action-flow" disabled={Boolean(savingMessageId) || loadingCaseOptions || !saveTarget.caseId || !saveFileName.trim()} type="submit">{savingMessageId ? 'Saving...' : 'Save document'}</button></div>
           </form>
         </div>
       )}

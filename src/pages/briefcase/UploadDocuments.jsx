@@ -67,13 +67,19 @@ function UploadDocuments() {
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [selectedFiles, setSelectedFiles] = useState([])
-  const [extractedText, setExtractedText] = useState('')
   const [folders, setFolders] = useState([])
   const [selectedClientId, setSelectedClientId] = useState(initialClientId)
   const [selectedCaseId, setSelectedCaseId] = useState(initialCaseId)
   const [selectedFolderId, setSelectedFolderId] = useState(initialFolderId)
+  const [documentType, setDocumentType] = useState(initialDocumentType)
+  const [tags, setTags] = useState(initialTags)
+  const [processingOptions, setProcessingOptions] = useState({
+    run_ocr: true,
+    create_ai_summary: true,
+    extract_dates_and_parties: true,
+    share_with_client_portal: false,
+  })
   const [error, setError] = useState('')
-  const [formVersion, setFormVersion] = useState(0)
 
   const availableCases = useMemo(() => {
     if (!selectedClientId) return cases
@@ -92,30 +98,23 @@ function UploadDocuments() {
   }), [folders, selectedCase, selectedCaseId, selectedClientId])
 
   const sectionStatuses = useMemo(() => {
-    const fieldValue = (name) => {
-      const field = formRef.current?.elements.namedItem(name)
-      if (!field) return ''
-      if (field.type === 'checkbox') return field.checked
-      return field.value
-    }
-
     return {
-      'upload-files': statusFromFields([selectedFiles.length ? selectedFiles : '', extractedText]),
+      'upload-files': statusFromFields([selectedFiles.length ? selectedFiles : '']),
       'upload-details': statusFromFields([
         selectedClientId,
         selectedCaseId,
         selectedFolderId,
-        fieldValue('document_type'),
-        fieldValue('tags'),
+        documentType,
+        tags,
       ]),
       'upload-processing': statusFromFields([
-        fieldValue('run_ocr'),
-        fieldValue('create_ai_summary'),
-        fieldValue('extract_dates_and_parties'),
-        fieldValue('share_with_client_portal'),
+        processingOptions.run_ocr,
+        processingOptions.create_ai_summary,
+        processingOptions.extract_dates_and_parties,
+        processingOptions.share_with_client_portal,
       ]),
     }
-  }, [extractedText, formVersion, selectedCaseId, selectedClientId, selectedFiles, selectedFolderId])
+  }, [documentType, processingOptions, selectedCaseId, selectedClientId, selectedFiles, selectedFolderId, tags])
 
   useEffect(() => {
     fetchBriefcaseFolders()
@@ -129,8 +128,7 @@ function UploadDocuments() {
         }
       })
       .catch((err) => setError(err.message || 'Unable to load folders.'))
-    setFormVersion((current) => current + 1)
-  }, [])
+  }, [initialCaseId, initialClientId, initialFolderId])
 
   const toggleSection = (section) => {
     setOpenSection((current) => (current === section ? '' : section))
@@ -151,7 +149,6 @@ function UploadDocuments() {
   const handleSubmit = (event) => {
     event.preventDefault()
     setError('')
-    setFormVersion((current) => current + 1)
 
     if (!selectedFiles.length) {
       setOpenSection('upload-files')
@@ -172,7 +169,6 @@ function UploadDocuments() {
     const formData = new FormData(formRef.current)
     selectedFiles.forEach((file) => formData.append('files', file))
     formData.set('folder', selectedFolderId)
-    formData.set('ai_text_preview', extractedText)
     formData.delete('client')
     formData.delete('case')
     ;['run_ocr', 'create_ai_summary', 'extract_dates_and_parties', 'share_with_client_portal'].forEach((key) => {
@@ -195,9 +191,15 @@ function UploadDocuments() {
     setSelectedClientId(String(initialFolder?.client?.id || initialFolder?.client || initialClientId))
     setSelectedCaseId(String(initialFolder?.case?.id || initialFolder?.case || initialCaseId))
     setSelectedFolderId(initialFolderId)
-    setExtractedText('')
+    setDocumentType(initialDocumentType)
+    setTags(initialTags)
+    setProcessingOptions({
+      run_ocr: true,
+      create_ai_summary: true,
+      extract_dates_and_parties: true,
+      share_with_client_portal: false,
+    })
     setError('')
-    setFormVersion((current) => current + 1)
     setOpenSection('upload-files')
     setFlow('idle')
   }
@@ -205,9 +207,11 @@ function UploadDocuments() {
   const handleFileSelection = (event) => {
     const files = Array.from(event.target.files ?? [])
     setSelectedFiles(files)
-    setExtractedText(files.length
-      ? `AI readable preview for ${files.map((file) => file.name).join(', ')}.\n\nReview this text before classification. You can edit it if OCR needs correction.`
-      : '')
+  }
+
+  const updateProcessingOption = (event) => {
+    const { name, checked } = event.target
+    setProcessingOptions((current) => ({ ...current, [name]: checked }))
   }
 
   const hasUnsavedChanges = () => {
@@ -263,7 +267,7 @@ function UploadDocuments() {
       </nav>
 
       <section className="case-create-shell">
-        <form aria-label="Upload documents form" className="case-create-form client-short-form" id="upload-documents-form" onChange={() => setFormVersion((current) => current + 1)} ref={formRef} onSubmit={handleSubmit}>
+        <form aria-label="Upload documents form" className="case-create-form client-short-form" id="upload-documents-form" ref={formRef} onSubmit={handleSubmit}>
           {sections.map(([id, title, Icon], index) => (
             <SectionCard
               icon={Icon}
@@ -295,10 +299,6 @@ function UploadDocuments() {
                       {selectedFiles.map((file) => (
                         <span key={`${file.name}-${file.size}`}>{file.name} · {(file.size / 1024 / 1024).toFixed(2)} MB</span>
                       ))}
-                      <label className="case-final-notes">
-                        <span>AI Text Preview</span>
-                        <textarea onChange={(event) => setExtractedText(event.target.value)} rows="6" value={extractedText} />
-                      </label>
                     </div>
                   )}
                 </div>
@@ -311,17 +311,17 @@ function UploadDocuments() {
                   {isFolderUpload
                     ? <input name="folder" readOnly type="hidden" value={initialFolderId} />
                     : <label><span>Folder *</span><select disabled={!selectedCaseId} name="folder" onChange={(event) => setSelectedFolderId(event.target.value)} required value={selectedFolderId}><option value="" disabled>{selectedCaseId ? 'Select folder' : 'Select case first'}</option>{availableFolders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}</select></label>}
-                  <label><span>Document Type</span><select defaultValue={initialDocumentType} name="document_type"><option value="" disabled>Select type</option><option>Pleading</option><option>Evidence</option><option>Court Order</option><option>CNIC / KYC</option><option>Contract</option></select></label>
-                  <label className="case-wide"><span>Tags</span><input defaultValue={initialTags} name="tags" placeholder="urgent, affidavit, exhibit A, hearing" /></label>
+                  <label><span>Document Type</span><select name="document_type" onChange={(event) => setDocumentType(event.target.value)} value={documentType}><option value="" disabled>Select type</option><option>Pleading</option><option>Evidence</option><option>Court Order</option><option>CNIC / KYC</option><option>Contract</option></select></label>
+                  <label className="case-wide"><span>Tags</span><input name="tags" onChange={(event) => setTags(event.target.value)} placeholder="urgent, affidavit, exhibit A, hearing" value={tags} /></label>
                 </div>
               )}
 
               {id === 'upload-processing' && (
                 <div className="option-grid">
-                  <label><input defaultChecked name="run_ocr" type="checkbox" />Run OCR on scans/images</label>
-                  <label><input defaultChecked name="create_ai_summary" type="checkbox" />Create AI summary</label>
-                  <label><input defaultChecked name="extract_dates_and_parties" type="checkbox" />Extract dates and parties</label>
-                  <label><input name="share_with_client_portal" type="checkbox" />Share selected files with client portal</label>
+                  <label><input checked={processingOptions.run_ocr} name="run_ocr" onChange={updateProcessingOption} type="checkbox" />Run OCR on scans/images</label>
+                  <label><input checked={processingOptions.create_ai_summary} name="create_ai_summary" onChange={updateProcessingOption} type="checkbox" />Create AI summary</label>
+                  <label><input checked={processingOptions.extract_dates_and_parties} name="extract_dates_and_parties" onChange={updateProcessingOption} type="checkbox" />Extract dates and parties</label>
+                  <label><input checked={processingOptions.share_with_client_portal} name="share_with_client_portal" onChange={updateProcessingOption} type="checkbox" />Share selected files with client portal</label>
                 </div>
               )}
 

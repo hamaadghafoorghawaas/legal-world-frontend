@@ -37,14 +37,14 @@ function PaymentReminder() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const invoiceParam = searchParams.get('invoiceId')
+  const isInvoiceLocked = Boolean(invoiceParam)
 
   const [clients, setClients] = useState([])
   const [invoices, setInvoices] = useState([])
-  const [selectedInvoice, setSelectedInvoice] = useState(null)
+  const [loadedInvoice, setLoadedInvoice] = useState(null)
   const [openSection, setOpenSection] = useState('reminder-details')
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
-  const [loading, setLoading] = useState(false)
   const [loadingClients, setLoadingClients] = useState(false)
   const [loadingInvoice, setLoadingInvoice] = useState(false)
   const [error, setError] = useState('')
@@ -57,12 +57,25 @@ function PaymentReminder() {
     referenceNumber: '',
   })
 
+  const selectedInvoice = useMemo(() => {
+    const listedInvoice = invoices.find((invoice) => String(invoice.id) === String(formData.invoiceId))
+    if (listedInvoice) return listedInvoice
+    return String(loadedInvoice?.id) === String(formData.invoiceId) ? loadedInvoice : null
+  }, [formData.invoiceId, invoices, loadedInvoice])
+
   const messagePreview = useMemo(() => {
     const invoiceLabel = selectedInvoice
       ? `${selectedInvoice.invoice_number || `#${selectedInvoice.id}`}`
       : 'Invoice'
     return `${formData.message || ''}`.replace('{invoice_number}', invoiceLabel)
   }, [selectedInvoice, formData.message])
+
+  const invoiceOptions = useMemo(() => {
+    if (!selectedInvoice || invoices.some((invoice) => String(invoice.id) === String(selectedInvoice.id))) {
+      return invoices
+    }
+    return [selectedInvoice, ...invoices]
+  }, [invoices, selectedInvoice])
 
   useEffect(() => {
     let mounted = true
@@ -88,10 +101,7 @@ function PaymentReminder() {
   }, [])
 
   useEffect(() => {
-    if (!formData.clientId) {
-      setInvoices([])
-      return
-    }
+    if (!formData.clientId) return
 
     const loadInvoices = async () => {
       setLoadingInvoice(true)
@@ -118,7 +128,7 @@ function PaymentReminder() {
       try {
         const data = await fetchInvoice(invoiceParam)
         if (!mounted) return
-        setSelectedInvoice(data)
+        setLoadedInvoice(data)
         setFormData((current) => ({
           ...current,
           invoiceId: String(data.id),
@@ -137,13 +147,6 @@ function PaymentReminder() {
       mounted = false
     }
   }, [invoiceParam])
-
-  useEffect(() => {
-    const found = invoices.find((invoice) => String(invoice.id) === String(formData.invoiceId))
-    if (found) {
-      setSelectedInvoice(found)
-    }
-  }, [formData.invoiceId, invoices])
 
   const setField = (field, value) => {
     setFormData((current) => ({ ...current, [field]: value }))
@@ -227,7 +230,7 @@ function PaymentReminder() {
       </nav>
 
       <section className="case-create-shell">
-        {(loadingClients || loadingInvoice || loading) && (
+        {(loadingClients || loadingInvoice) && (
           <div className="action-modal-backdrop" role="presentation">
             <section className="action-modal" aria-label="Loading reminder form">
               <div className="action-modal-heading"><span className="action-modal-icon is-loading"><Loader2 size={21} /></span><div><strong>Loading reminder workspace</strong><p>Preparing client and invoice options.</p></div><div className="action-loading-bar"><span /></div></div>
@@ -250,15 +253,15 @@ function PaymentReminder() {
               {id === 'reminder-details' && (
                 <div className="form-grid case-form-grid">
                   <label><span>Client *</span>
-                    <select required value={formData.clientId} onChange={(event) => setField('clientId', event.target.value)}>
+                    <select disabled={isInvoiceLocked} required value={formData.clientId} onChange={(event) => setField('clientId', event.target.value)}>
                       <option value="" disabled>Select client</option>
                       {clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name}</option>)}
                     </select>
                   </label>
                   <label><span>Invoice *</span>
-                    <select required value={formData.invoiceId} onChange={(event) => setField('invoiceId', event.target.value)}>
+                    <select disabled={isInvoiceLocked} required value={formData.invoiceId} onChange={(event) => setField('invoiceId', event.target.value)} title={isInvoiceLocked ? 'This invoice was selected from Billing and cannot be changed here.' : undefined}>
                       <option value="" disabled>Select invoice</option>
-                      {invoices.map((invoice) => <option key={invoice.id} value={String(invoice.id)}>{invoice.invoice_number || `#${invoice.id}`}</option>)}
+                      {invoiceOptions.map((invoice) => <option key={invoice.id} value={String(invoice.id)}>{invoice.invoice_number || `#${invoice.id}`}</option>)}
                     </select>
                   </label>
                   <label><span>Send By</span>
@@ -322,7 +325,10 @@ function PaymentReminder() {
                 <div className="action-modal-actions">
                   <Link className="secondary-button local-action-flow" to="/billing">Open Invoice</Link>
                   <button className="secondary-button local-action-flow" onClick={() => {
-                    setSelectedInvoice(null)
+                    if (!isInvoiceLocked) {
+                      setLoadedInvoice(null)
+                      setFormData((current) => ({ ...current, invoiceId: '' }))
+                    }
                     setFlow('idle')
                   }} type="button">Send Another Reminder</button>
                   <Link className="primary-button local-action-flow" to="/billing">Go to Billing</Link>
