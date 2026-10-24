@@ -18,7 +18,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { baseUrl, isLoggedIn } from '../../@utils/constants'
+import { baseUrl, isLoggedIn, resolveFileUrl } from '../../@utils/constants'
 import WatchGuide from '../../components/WatchGuide'
 import { isFirmWorkspace } from '../../data/workspaceAccess'
 
@@ -604,7 +604,7 @@ function AddCase() {
                           <span>Attachment <em>Optional</em></span>
                           <input id={`task-file-${task.fId}`} onChange={(event) => uploadCollectionFile('tasks', task.fId, event.target.files?.[0])} type="file" />
                           <label className="case-file-picker" htmlFor={`task-file-${task.fId}`}><Upload size={16} />{task.file ? 'Replace file' : 'Upload file'}</label>
-                          {task.file && <div className="case-uploaded-file"><FileText size={16} /><span title={uploadedFileName(task.file)}>{uploadedFileName(task.file)}</span><a aria-label={`View ${uploadedFileName(task.file)}`} href={task.file.full_url || task.file.path} rel="noreferrer" target="_blank"><Eye size={15} />View</a></div>}
+                          {task.file && <div className="case-uploaded-file"><FileText size={16} /><span title={uploadedFileName(task.file)}>{uploadedFileName(task.file)}</span><a aria-label={`View ${uploadedFileName(task.file)}`} href={resolveFileUrl(task.file.full_url || task.file.path)} rel="noreferrer" target="_blank"><Eye size={15} />View</a></div>}
                         </div>
                       </div>
                     </article>
@@ -627,7 +627,7 @@ function AddCase() {
                           <span>Document file <em>Optional</em></span>
                           <input id={`document-file-${documentItem.fId}`} onChange={(event) => uploadCollectionFile('documents', documentItem.fId, event.target.files?.[0])} type="file" />
                           <label className="case-file-picker" htmlFor={`document-file-${documentItem.fId}`}><Upload size={16} />{documentItem.file ? 'Replace file' : 'Choose document'}</label>
-                          {documentItem.file && <div className="case-uploaded-file"><FileText size={16} /><span title={uploadedFileName(documentItem.file)}>{uploadedFileName(documentItem.file)}</span><a aria-label={`View ${uploadedFileName(documentItem.file)}`} href={documentItem.file.full_url || documentItem.file.path} rel="noreferrer" target="_blank"><Eye size={15} />View</a></div>}
+                          {documentItem.file && <div className="case-uploaded-file"><FileText size={16} /><span title={uploadedFileName(documentItem.file)}>{uploadedFileName(documentItem.file)}</span><a aria-label={`View ${uploadedFileName(documentItem.file)}`} href={resolveFileUrl(documentItem.file.full_url || documentItem.file.path)} rel="noreferrer" target="_blank"><Eye size={15} />View</a></div>}
                         </div>
                       </div>
                     </article>

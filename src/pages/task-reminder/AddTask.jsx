@@ -56,7 +56,6 @@ const initialTaskForm = {
   dueDate: '',
   dueTime: '',
   reminder: '1 day before',
-  repeat: 'No repeat',
   assignedLawyer: '',
   supportStaff: '',
   status: 'Pending',
@@ -122,7 +121,7 @@ function AddTask() {
     const statuses = {
       'task-basic': statusFromFields([taskForm.title, taskForm.taskType, taskForm.priority, taskForm.notes]),
       'task-matter': statusFromFields([taskForm.client, taskForm.case, taskForm.courtForum, taskForm.caseNo]),
-      'task-schedule': statusFromFields([taskForm.dueDate, taskForm.dueTime, taskForm.reminder, taskForm.repeat]),
+      'task-schedule': statusFromFields([taskForm.dueDate, taskForm.dueTime, taskForm.reminder]),
       ...(isLawFirmWorkspace ? { 'task-assign': statusFromFields([taskForm.assignedLawyer, taskForm.supportStaff, taskForm.status, taskForm.notify]) } : {}),
     }
     const reviewStatuses = Object.values(statuses)
@@ -147,8 +146,8 @@ function AddTask() {
       .then((task) => setTaskForm({
         title: task.title || '', taskType: task.task_type || '', priority: task.priority || 'Medium', notes: task.description || '',
         client: task.client_id ? String(task.client_id) : '', case: task.case_id ? String(task.case_id) : '', courtForum: task.court_forum || '', caseNo: task.case_number || '',
-        dueDate: task.due_date || '', dueTime: task.due_time ? String(task.due_time).slice(0, 5) : '', reminder: task.reminder || '1 day before',
-        repeat: task.repeat || 'No repeat', assignedLawyer: task.assigned?.id || task.assigned_lawyer?.id || task.assigned_id || task.assigned ? String(task.assigned?.id || task.assigned_lawyer?.id || task.assigned_id || task.assigned) : '', supportStaff: task.support?.id || task.support_staff?.id || task.support_id || task.support ? String(task.support?.id || task.support_staff?.id || task.support_id || task.support) : '',
+        dueDate: task.due_date || '', dueTime: task.due_time ? String(task.due_time).slice(0, 5) : '', reminder: ['Daily', 'Weekly', 'Monthly'].includes(task.repeat) ? task.repeat : task.reminder || '1 day before',
+        assignedLawyer: task.assigned?.id || task.assigned_lawyer?.id || task.assigned_id || task.assigned ? String(task.assigned?.id || task.assigned_lawyer?.id || task.assigned_id || task.assigned) : '', supportStaff: task.support?.id || task.support_staff?.id || task.support_id || task.support ? String(task.support?.id || task.support_staff?.id || task.support_id || task.support) : '',
         status: task.status || 'Pending', notify: task.notify || 'Lawyer only', internalNote: task.internal_note || '',
       }))
       .catch((error) => setSavingError(error.message || 'Unable to load task.'))
@@ -197,7 +196,6 @@ function AddTask() {
     due_date: taskForm.dueDate.trim(),
     due_time: taskForm.dueTime.trim() || null,
     reminder: taskForm.reminder || '1 day before',
-    repeat: taskForm.repeat || 'No repeat',
     priority: taskForm.priority || 'Medium',
     status: taskForm.status || 'Pending',
     assigned: isLawFirmWorkspace ? toNullableId(taskForm.assignedLawyer) : null,
@@ -340,8 +338,19 @@ function AddTask() {
                 <div className="form-grid case-form-grid">
                   <label><span>Due Date *</span><input name="dueDate" onChange={updateTaskInput} required type="date" value={taskForm.dueDate} /></label>
                   <label><span>Due Time</span><input name="dueTime" onChange={updateTaskInput} type="time" value={taskForm.dueTime} /></label>
-                  <label><span>Reminder</span><select name="reminder" onChange={updateTaskInput} value={taskForm.reminder}><option>Same day</option><option>1 day before</option><option>3 days before</option><option>7 days before</option></select></label>
-                  <label><span>Repeat</span><select name="repeat" onChange={updateTaskInput} value={taskForm.repeat}><option>No repeat</option><option>Daily</option><option>Weekly</option><option>Monthly</option></select></label>
+                  <label className="case-wide task-reminder-schedule">
+                    <span>Reminder schedule</span>
+                    <select name="reminder" onChange={updateTaskInput} value={taskForm.reminder}>
+                      <option value="Same day">On the due date</option>
+                      <option value="1 day before">Once, 1 day before</option>
+                      <option value="3 days before">Once, 3 days before</option>
+                      <option value="7 days before">Once, 7 days before</option>
+                      <option value="Daily">Daily until the due date</option>
+                      <option value="Weekly">Weekly until the due date</option>
+                      <option value="Monthly">Monthly until the due date</option>
+                    </select>
+                    <small>Legal World will send reminders on this schedule and stop after the due date.</small>
+                  </label>
                 </div>
               )}
 

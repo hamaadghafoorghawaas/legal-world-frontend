@@ -74,6 +74,10 @@ export function fetchBriefcaseFiles(params) {
   return cachedRequest(`/briefcase/files/${toQuery(params)}`)
 }
 
+export function fetchBriefcaseFile(fileId) {
+  return cachedRequest(`/briefcase/files/${fileId}/`)
+}
+
 export async function createBriefcaseFolder(payload) {
   const result = await request('/briefcase/folders/', {
     method: 'POST',
@@ -111,6 +115,20 @@ export async function uploadBriefcaseFiles(payload) {
   const result = await request('/briefcase/files/', {
     method: 'POST',
     body: payload,
+  })
+  clearBriefcaseCache()
+  return result
+}
+
+export async function deleteBriefcaseFile(fileId) {
+  await request(`/briefcase/files/${fileId}/`, { method: 'DELETE' })
+  clearBriefcaseCache()
+}
+
+export async function updateBriefcaseFile(fileId, payload) {
+  const result = await request(`/briefcase/files/${fileId}/`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
   })
   clearBriefcaseCache()
   return result

@@ -3,6 +3,17 @@ const baseUrl = `${baseUrlNoApi.replace(/\/$/, '')}/api`
 const socketUrl = import.meta.env.VITE_SOCKET_URL || baseUrlNoApi.replace(/^http/, 'ws')
 const openApiStart = `${baseUrl}/openapi`
 
+const resolveFileUrl = (value) => {
+  const fileUrl = String(value || '').trim()
+  if (!fileUrl) return ''
+
+  try {
+    return new URL(fileUrl, `${baseUrlNoApi.replace(/\/$/, '')}/`).toString()
+  } catch {
+    return fileUrl
+  }
+}
+
 const safeLocalStorage = () => {
   if (typeof window === 'undefined') return null
   return window.localStorage
@@ -48,6 +59,7 @@ export {
   getAuthHeaders,
   isLoggedIn,
   openApiStart,
+  resolveFileUrl,
   socketUrl,
   userData,
 }
