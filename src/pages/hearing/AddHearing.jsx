@@ -16,6 +16,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
 import useClientOptions from '../../hooks/useClientOptions'
 import { COURT_OPTIONS } from '../../data/courtOptions'
+import { isFirmWorkspace } from '../../data/workspaceAccess'
 import {
   createHearing,
   fetchHearing,
@@ -25,10 +26,10 @@ import {
   updateHearing,
 } from '../../services/hearingService'
 
-const sections = [
+const getSections = (isLawFirm) => [
   ['hearing-court', 'Court & Case', Gavel],
   ['hearing-date', 'Date & Purpose', CalendarDays],
-  ['hearing-team', 'Team & Reminder', UserRound],
+  ['hearing-team', isLawFirm ? 'Team & Reminder' : 'Reminder', UserRound],
   ['hearing-review', 'Review', CheckCircle2],
 ]
 
@@ -112,6 +113,8 @@ function AddHearing() {
   const navigate = useNavigate()
   const { id } = useParams()
   const isDetailMode = Boolean(id)
+  const isLawFirm = isFirmWorkspace()
+  const sections = getSections(isLawFirm)
   const { clients, clientsLoading, clientsError } = useClientOptions()
   const [openSection, setOpenSection] = useState('hearing-court')
   const [flow, setFlow] = useState('idle')
@@ -155,8 +158,7 @@ function AddHearing() {
         hearingForm.hearingNotes,
       ]),
       'hearing-team': statusFromFields([
-        hearingForm.appearingLawyer,
-        hearingForm.supportStaff,
+        ...(isLawFirm ? [hearingForm.appearingLawyer, hearingForm.supportStaff] : []),
         hearingForm.reminder,
         hearingForm.preparationStatus,
       ]),
@@ -168,7 +170,7 @@ function AddHearing() {
         ? 'In progress'
         : 'Not started'
     return statuses
-  }, [hearingForm])
+  }, [hearingForm, isLawFirm])
 
   const selectedCase = useMemo(
     () => caseOptions.find((item) => String(item.id) === String(hearingForm.caseId)),
@@ -354,15 +356,17 @@ function AddHearing() {
       cause_list_no: hearingForm.causeListNo.trim(),
       reminder: hearingForm.reminder || '1 day before',
       preparation_status: hearingForm.preparationStatus || 'Pending',
-      appearing_lawyer_id: hearingForm.appearingLawyer ? Number(hearingForm.appearingLawyer) : null,
-      support_staff_id: hearingForm.supportStaff ? Number(hearingForm.supportStaff) : null,
+      ...(isLawFirm && {
+        appearing_lawyer_id: hearingForm.appearingLawyer ? Number(hearingForm.appearingLawyer) : null,
+        support_staff_id: hearingForm.supportStaff ? Number(hearingForm.supportStaff) : null,
+      }),
     }
   }
 
   const getMissingRequiredSection = () => {
     if (!hearingForm.client || !hearingForm.caseId || !hearingForm.court) return 'hearing-court'
     if (!hearingForm.hearingDate || !hearingForm.purpose) return 'hearing-date'
-    if (!hearingForm.appearingLawyer) return 'hearing-team'
+    if (isLawFirm && !hearingForm.appearingLawyer) return 'hearing-team'
     return ''
   }
 
@@ -520,14 +524,16 @@ function AddHearing() {
 
               {sectionId === 'hearing-team' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Appearing Lawyer *</span><select disabled={detailLoading} name="appearingLawyer" onChange={updateHearingInput} onFocus={loadLawyerOptions} onMouseDown={loadLawyerOptions} required value={hearingForm.appearingLawyer}>
-                    <option value="" disabled>{lawyersLoading ? 'Loading lawyers...' : 'Select lawyer'}</option>
-                    {lawyerOptions.map((item) => <option key={item.id} value={String(item.id)}>{item.name || item.full_name || `Lawyer ${item.id}`}</option>)}
-                  </select>{lawyersError && <small role="alert">{lawyersError}</small>}</label>
-                  <label><span>Support Staff</span><select disabled={detailLoading} name="supportStaff" onChange={updateHearingInput} onFocus={loadStaffOptions} onMouseDown={loadStaffOptions} value={hearingForm.supportStaff}>
-                    <option value="" disabled>{staffLoading ? 'Loading team...' : 'Select staff'}</option>
-                    {staffOptions.map((item) => <option key={item.id} value={String(item.id)}>{item.name || item.full_name || `Staff ${item.id}`}</option>)}
-                  </select>{staffError && <small role="alert">{staffError}</small>}</label>
+                  {isLawFirm && <>
+                    <label><span>Appearing Lawyer *</span><select disabled={detailLoading} name="appearingLawyer" onChange={updateHearingInput} onFocus={loadLawyerOptions} onMouseDown={loadLawyerOptions} required value={hearingForm.appearingLawyer}>
+                      <option value="" disabled>{lawyersLoading ? 'Loading lawyers...' : 'Select lawyer'}</option>
+                      {lawyerOptions.map((item) => <option key={item.id} value={String(item.id)}>{item.name || item.full_name || `Lawyer ${item.id}`}</option>)}
+                    </select>{lawyersError && <small role="alert">{lawyersError}</small>}</label>
+                    <label><span>Support Staff</span><select disabled={detailLoading} name="supportStaff" onChange={updateHearingInput} onFocus={loadStaffOptions} onMouseDown={loadStaffOptions} value={hearingForm.supportStaff}>
+                      <option value="" disabled>{staffLoading ? 'Loading team...' : 'Select staff'}</option>
+                      {staffOptions.map((item) => <option key={item.id} value={String(item.id)}>{item.name || item.full_name || `Staff ${item.id}`}</option>)}
+                    </select>{staffError && <small role="alert">{staffError}</small>}</label>
+                  </>}
                   <label><span>Reminder</span><select disabled={detailLoading} name="reminder" onChange={updateHearingInput} value={hearingForm.reminder}>{reminders.map((item) => <option key={item}>{item}</option>)}</select></label>
                   <label><span>Preparation Status</span><select disabled={detailLoading} name="preparationStatus" onChange={updateHearingInput} value={hearingForm.preparationStatus}>{preparationStatuses.map((item) => <option key={item}>{item}</option>)}</select></label>
                 </div>
