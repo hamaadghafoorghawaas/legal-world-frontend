@@ -124,24 +124,22 @@ function FilingChecklist() {
   }
 
   const toPayload = () => {
-    const values = new FormData(formRef.current)
-
     return {
       client_id: Number(selectedClientId),
       case_id: Number(selectedCaseId),
       case_title: String(selectedCase?.name || selectedCase?.case_title || selectedCase?.case_no || '').trim(),
-      court_forum: String(values.get('courtForum') || '').trim(),
-      city: String(values.get('city') || '').trim(),
-      document_type: String(values.get('documentType') || 'Civil suit'),
-      filing_mode: String(values.get('filingMode') || 'Physical'),
-      expected_filing_date: String(values.get('expectedFilingDate') || '').trim() || null,
-      diary_filing_no: String(values.get('diaryFilingNo') || '').trim(),
-      short_note: String(values.get('shortNote') || '').trim(),
+      court_forum: String(formValues.courtForum || '').trim(),
+      city: String(formValues.city || '').trim(),
+      document_type: String(formValues.documentType || 'Civil suit'),
+      filing_mode: String(formValues.filingMode || 'Physical'),
+      expected_filing_date: String(formValues.expectedFilingDate || '').trim() || null,
+      diary_filing_no: String(formValues.diaryFilingNo || '').trim(),
+      short_note: String(formValues.shortNote || '').trim(),
       checklist_items: checklistItems,
-      sets_required: Number(values.get('setsRequired') || 0),
-      court_fee: String(values.get('courtFee') || '').trim(),
-      prepared_by: Number(values.get('preparedBy')) || null,
-      status: String(values.get('status') || 'Preparing'),
+      sets_required: Number(formValues.setsRequired || 0),
+      court_fee: String(formValues.courtFee || '').trim(),
+      prepared_by: Number(formValues.preparedBy) || null,
+      status: String(formValues.status || 'Preparing'),
     }
   }
 
@@ -280,17 +278,17 @@ function FilingChecklist() {
                     <option value="" disabled>{casesLoading ? 'Loading cases...' : !selectedClientId ? 'Select client first' : availableCases.length ? 'Select case' : 'No cases found for this client'}</option>
                     {availableCases.map((caseItem) => <option key={caseItem.id} value={String(caseItem.id)}>{caseItem.name || caseItem.case_title || caseItem.case_no || `Case ${caseItem.id}`}</option>)}
                   </select>{casesError && <small role="alert">{casesError}</small>}</label>
-                  <label><span>Court / Forum *</span><select defaultValue="" name="courtForum" required>
+                  <label><span>Court / Forum *</span><select name="courtForum" required value={formValues.courtForum || ''}>
                     <option value="" disabled>Select court</option>
                     {COURT_OPTIONS.map((court) => <option key={court}>{court}</option>)}
                   </select></label>
-                  <label><span>City</span><input name="city" placeholder="Karachi, Lahore, Islamabad..." /></label>
+                  <label><span>City</span><input name="city" placeholder="Karachi, Lahore, Islamabad..." value={formValues.city || ''} /></label>
                 </div>
               )}
 
               {id === 'filing-type' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Document Type *</span><select defaultValue="" name="documentType" required>
+                  <label><span>Document Type *</span><select name="documentType" required value={formValues.documentType || ''}>
                     <option value="" disabled>Select type</option>
                     <option>Constitutional petition</option>
                     <option>Civil suit</option>
@@ -300,10 +298,10 @@ function FilingChecklist() {
                     <option>Revision</option>
                     <option>Application / CMA</option>
                   </select></label>
-                  <label><span>Filing Mode</span><select defaultValue="Physical" name="filingMode"><option>Physical</option><option>E-filing</option><option>Both</option></select></label>
-                  <label><span>Expected Filing Date</span><input name="expectedFilingDate" type="date" /></label>
-                  <label><span>Diary / Filing No.</span><input name="diaryFilingNo" placeholder="Add after filing" /></label>
-                  <label className="case-wide"><span>Short Note</span><textarea name="shortNote" placeholder="Urgency, relief, defects, or filing counter note..." /></label>
+                  <label><span>Filing Mode</span><select name="filingMode" value={formValues.filingMode || 'Physical'}><option>Physical</option><option>E-filing</option><option>Both</option></select></label>
+                  <label><span>Expected Filing Date</span><input name="expectedFilingDate" type="date" value={formValues.expectedFilingDate || ''} /></label>
+                  <label><span>Diary / Filing No.</span><input name="diaryFilingNo" placeholder="Add after filing" value={formValues.diaryFilingNo || ''} /></label>
+                  <label className="case-wide"><span>Short Note</span><textarea name="shortNote" placeholder="Urgency, relief, defects, or filing counter note..." value={formValues.shortNote || ''} /></label>
                 </div>
               )}
 
@@ -320,10 +318,10 @@ function FilingChecklist() {
 
               {id === 'filing-copies' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Sets Required</span><input name="setsRequired" min="1" placeholder="4" type="number" /></label>
-                  <label><span>Court Fee</span><input name="courtFee" placeholder="PKR amount / exempt" /></label>
-                  <label><span>Prepared By</span><select disabled={teamLoading} defaultValue="" name="preparedBy"><option value="" disabled>{teamLoading ? 'Loading team...' : 'Select person'}</option>{teamMembers.map((member) => <option key={member.id} value={String(member.id)}>{getTeamMemberLabel(member)}</option>)}</select>{teamError && <small role="alert">{teamError}</small>}</label>
-                  <label><span>Status</span><select defaultValue="Preparing" name="status"><option>Preparing</option><option>Ready for filing</option><option>Filed</option><option>Defect raised</option></select></label>
+                  <label><span>Sets Required</span><input name="setsRequired" min="1" placeholder="4" type="number" value={formValues.setsRequired || ''} /></label>
+                  <label><span>Court Fee</span><input name="courtFee" placeholder="PKR amount / exempt" value={formValues.courtFee || ''} /></label>
+                  <label><span>Prepared By</span><select disabled={teamLoading} name="preparedBy" value={formValues.preparedBy || ''}><option value="" disabled>{teamLoading ? 'Loading team...' : 'Select person'}</option>{teamMembers.map((member) => <option key={member.id} value={String(member.id)}>{getTeamMemberLabel(member)}</option>)}</select>{teamError && <small role="alert">{teamError}</small>}</label>
+                  <label><span>Status</span><select name="status" value={formValues.status || 'Preparing'}><option>Preparing</option><option>Ready for filing</option><option>Filed</option><option>Defect raised</option></select></label>
                 </div>
               )}
 

@@ -876,11 +876,11 @@ function AskLexAI() {
       {feedbackTarget && (
         <div className="action-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && !feedbackSaving && setFeedbackTarget(null)} role="presentation">
           <form aria-label="Help us improve Lex AI" className="action-modal lex-feedback-modal" onSubmit={submitDislikeFeedback}>
-            <div className="action-modal-heading"><span className="action-modal-icon"><ThumbsDown size={21} /></span><div><strong>Help Us Improve Lex AI</strong><p>Select the reasons this response was not helpful. You can revise feedback later.</p></div></div>
+            <div className="action-modal-heading"><span className="action-modal-icon"><ThumbsDown size={21} /></span><div><strong>Help Us Improve Lex AI</strong><p>What went wrong with this response? Select a reason or share more details below.</p></div></div>
             <div className="lex-feedback-reasons">
               {dislikeReasons.map(([value, label]) => <label key={value}><input checked={feedbackReasons.includes(value)} onChange={() => toggleFeedbackReason(value)} type="checkbox" /><span>{label}</span></label>)}
             </div>
-            <label className="lex-feedback-details"><span>Share Details <small>(optional)</small></span><textarea maxLength="4000" onChange={(event) => setFeedbackDetails(event.target.value)} placeholder="Tell us what would have made this response more useful..." value={feedbackDetails} /></label>
+            <label className="lex-feedback-details"><span>Additional Details <small>(optional)</small></span><textarea maxLength="4000" onChange={(event) => setFeedbackDetails(event.target.value)} placeholder="Tell us what would have made this response more useful..." value={feedbackDetails} /></label>
             <div className="action-modal-actions"><button className="secondary-button" disabled={feedbackSaving} onClick={() => setFeedbackTarget(null)} type="button">Cancel</button><button className="primary-button local-action-flow" disabled={feedbackSaving || (!feedbackReasons.length && !feedbackDetails.trim())} type="submit">{feedbackSaving ? 'Submitting...' : feedbackTarget.feedback ? 'Update Feedback' : 'Submit Feedback'}</button></div>
           </form>
         </div>

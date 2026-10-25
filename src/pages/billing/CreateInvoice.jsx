@@ -7,6 +7,7 @@ import {
   CircleHelp,
   FilePlus2,
   Loader2,
+  Pencil,
   Plus,
   ReceiptText,
   Save,
@@ -23,7 +24,7 @@ import { baseUrl, isLoggedIn } from '../../@utils/constants'
 const sections = [
   ['invoice-details', 'Invoice Details', FilePlus2],
   ['invoice-services', 'Services', ReceiptText],
-  ['invoice-summary', 'Summary', ReceiptText],
+  ['invoice-summary', 'Additional Charges', ReceiptText],
   ['invoice-payment', 'Payment Instructions', Send],
   ['invoice-preview', 'Preview', ReceiptText],
 ]
@@ -45,6 +46,7 @@ const initialValues = {
   dueDate: '',
   feeType: 'Fixed fee',
   currency: 'PKR',
+  invoiceNumber: '',
   items: [{ id: 1, description: '', amount: '', quantity: '1' }],
   discountAmount: '',
   taxRate: '0',
@@ -52,17 +54,10 @@ const initialValues = {
   terms: '',
   paymentMethod: 'Bank transfer',
   accountIban: '',
+  bankAccount: null,
   instructions: '',
   amountPaid: '',
   status: 'Draft',
-}
-
-const statusTone = {
-  Draft: 'success',
-  Unpaid: 'danger',
-  'Partially Paid': 'warning',
-  Paid: 'success',
-  Overdue: 'warning',
 }
 
 function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, children }) {
@@ -87,6 +82,16 @@ function moneyFormat(value, currency = 'PKR') {
   const num = Number(value || 0)
   if (Number.isNaN(num)) return `${currency} 0`
   return `${currency} ${new Intl.NumberFormat('en-PK').format(num)}`
+}
+
+function amountFormat(value) {
+  return new Intl.NumberFormat('en-PK', { maximumFractionDigits: 2 }).format(toTwoDecimal(value))
+}
+
+function displayDate(value) {
+  if (!value) return '--'
+  const date = new Date(`${value}T00:00:00`)
+  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat('en-PK', { day: '2-digit', month: 'short', year: 'numeric' }).format(date)
 }
 
 function normalizePayload(values) {
@@ -115,6 +120,7 @@ function normalizePayload(values) {
     paid_amount: toTwoDecimal(values.amountPaid),
     status: values.status || 'Draft',
     notes: values.notes,
+    bank_account: values.bankAccount || null,
     terms: [
       values.paymentMethod ? `Payment method: ${values.paymentMethod}` : '',
       values.accountIban ? `Account/IBAN: ${values.accountIban}` : '',
@@ -142,6 +148,7 @@ function mapInvoiceToValues(data) {
     dueDate: data.due_date || '',
     feeType: 'Fixed fee',
     currency: data.currency || 'PKR',
+    invoiceNumber: data.invoice_number || '',
     items,
     discountAmount: String(data.discount_amount || ''),
     taxRate: String(data.tax_rate || '0'),
@@ -149,6 +156,7 @@ function mapInvoiceToValues(data) {
     terms: data.terms || '',
     paymentMethod: 'Bank transfer',
     accountIban: '',
+    bankAccount: data.bank_account || null,
     instructions: '',
     amountPaid: String(data.paid_amount || ''),
     status: data.status || 'Draft',
@@ -166,8 +174,8 @@ function parseTermFromText(terms = '') {
   lines.forEach((line) => {
     if (/^payment method:/i.test(line)) {
       paymentMethod = line.replace(/^payment method:/i, '').trim() || paymentMethod
-    } else if (/^account|^iban:/i.test(line)) {
-      accountIban = line.replace(/^(account|iban):/i, '').trim()
+    } else if (/^(account(?:\/iban)?|iban):/i.test(line)) {
+      accountIban = line.replace(/^(account(?:\/iban)?|iban):/i, '').trim()
     } else if (/^instructions:/i.test(line)) {
       instructions = line.replace(/^instructions:/i, '').trim()
     } else {
@@ -204,6 +212,8 @@ function CreateInvoice() {
   const [clientsError, setClientsError] = useState('')
   const [initialValuesState, setInitialValuesState] = useState(initialValues)
   const [formData, setFormData] = useState(initialValues)
+  const [editingServiceId, setEditingServiceId] = useState(null)
+  const [bankAccounts, setBankAccounts] = useState([])
 
   const title = isEdit ? (readonly ? 'Invoice Profile' : 'Edit Invoice') : 'Create New Invoice'
   const totals = useMemo(() => {
@@ -225,18 +235,14 @@ function CreateInvoice() {
         formData.status,
         formData.feeType,
         formData.currency,
-        formData.amountPaid,
       ]),
       'invoice-services': statusFromFields(
         formData.items.flatMap((item) => [item.description, item.quantity, item.amount]),
       ),
       'invoice-summary': statusFromFields([formData.taxRate, formData.discountAmount]),
       'invoice-payment': statusFromFields([
-        formData.paymentMethod,
         formData.accountIban,
         formData.instructions,
-        formData.notes,
-        formData.terms,
       ]),
     }
     const previewStatuses = Object.values(statuses)
@@ -314,9 +320,22 @@ function CreateInvoice() {
         currency: settings.currency || 'PKR',
         taxRate: settings.default_tax === '' || settings.default_tax === null || settings.default_tax === undefined ? '0.00' : settings.default_tax,
         dueDate: dueDate.toISOString().slice(0, 10),
-        accountIban: settings.iban_number || settings.account_number || current.accountIban,
         instructions: settings.payment_note || current.instructions,
       }))
+    }).catch(() => {})
+    return () => { active = false }
+  }, [isEdit])
+
+  useEffect(() => {
+    let active = true
+    fetchInvoiceSettings().then((settings) => {
+      if (!active) return
+      const accounts = Array.isArray(settings.bank_accounts) && settings.bank_accounts.length > 0
+        ? settings.bank_accounts
+        : (settings.bank_name || settings.account_holder_name || settings.iban_number || settings.account_number)
+          ? [{ bank_name: settings.bank_name || '', account_holder_name: settings.account_holder_name || '', iban_number: settings.iban_number || '', account_number: settings.account_number || '' }]
+          : []
+      setBankAccounts(accounts)
     }).catch(() => {})
     return () => { active = false }
   }, [isEdit])
@@ -362,10 +381,12 @@ function CreateInvoice() {
   }
 
   const addItem = () => {
+    const id = Date.now()
     setFormData((current) => ({
       ...current,
-      items: [...current.items, { id: Date.now(), description: '', amount: '', quantity: '1' }],
+      items: [...current.items, { id, description: '', amount: '', quantity: '1' }],
     }))
+    setEditingServiceId(id)
   }
 
   const removeItem = (id) => {
@@ -373,6 +394,7 @@ function CreateInvoice() {
       ...current,
       items: current.items.filter((item) => item.id !== id),
     }))
+    setEditingServiceId((current) => (current === id ? null : current))
   }
 
   const toggleSection = (section) => setOpenSection((current) => (current === section ? '' : section))
@@ -435,6 +457,9 @@ function CreateInvoice() {
     }
   }
 
+  const selectedClient = clients.find((client) => String(client.id) === String(formData.client))
+  const selectedBankAccount = formData.bankAccount || bankAccounts.find((account) => (account.iban_number || account.account_number || '') === formData.accountIban) || {}
+
   return (
     <section className="add-case-page add-case-page--clean add-case-entry-page add-case-reference-page invoice-form-page" aria-label="Create or edit invoice workspace">
       <header className="add-case-header">
@@ -473,6 +498,8 @@ function CreateInvoice() {
         ) : null}
 
         <form aria-label="Invoice form" className="case-create-form client-short-form" id="create-invoice-form" ref={formRef} onSubmit={handleSubmit}>
+          <div className="invoice-builder">
+            <div className="invoice-editor">
           <SectionCard icon={FilePlus2} id="invoice-details" index={1} isOpen={openSection === 'invoice-details'} onToggle={() => toggleSection('invoice-details')} status={sectionStatuses['invoice-details']} title="Invoice Details">
             <div className="form-grid case-form-grid">
               <label><span>Client *</span>
@@ -481,9 +508,9 @@ function CreateInvoice() {
                   {clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name}</option>)}
                 </select>
               </label>
+              <label><span>Case (optional)</span><select disabled={readonly || loadingInvoice} onChange={(event) => setField('caseReference', event.target.value)} value={formData.caseReference}><option value="">No case selected</option>{clientCases.map((caseItem) => <option key={caseItem.id} value={caseItem.case_no || caseItem.name}>{caseItem.name} {caseItem.case_no ? `(${caseItem.case_no})` : ''}</option>)}</select></label>
               <label><span>Invoice Date *</span><input disabled={readonly || loadingInvoice} onChange={(event) => setField('invoiceDate', event.target.value)} required type="date" value={formData.invoiceDate} /></label>
               <label><span>Due Date *</span><input disabled={readonly || loadingInvoice} onChange={(event) => setField('dueDate', event.target.value)} required type="date" value={formData.dueDate} /></label>
-              <label><span>Case Reference</span><select disabled={readonly || loadingInvoice} onChange={(event) => setField('caseReference', event.target.value)} value={formData.caseReference}><option value="">No case selected</option>{clientCases.map((caseItem) => <option key={caseItem.id} value={caseItem.case_no || caseItem.name}>{caseItem.name} {caseItem.case_no ? `(${caseItem.case_no})` : ''}</option>)}</select></label>
               <label><span>Status</span>
                 <select disabled={readonly || loadingInvoice} onChange={(event) => setField('status', event.target.value)} value={formData.status}>
                   <option>Draft</option>
@@ -493,7 +520,7 @@ function CreateInvoice() {
                   <option>Overdue</option>
                 </select>
               </label>
-              <label><span>Fee Type</span><input disabled={readonly || loadingInvoice} onChange={(event) => setField('feeType', event.target.value)} value={formData.feeType} /></label>
+              <label><span>Fee Arrangement</span><input disabled={readonly || loadingInvoice} onChange={(event) => setField('feeType', event.target.value)} value={formData.feeType} /></label>
               <label><span>Currency</span>
                 <select disabled={readonly || loadingInvoice} onChange={(event) => setField('currency', event.target.value)} value={formData.currency}>
                   <option>PKR</option>
@@ -501,68 +528,79 @@ function CreateInvoice() {
                   <option>GBP</option>
                 </select>
               </label>
-              <label><span>Amount Paid</span><input disabled={readonly || loadingInvoice} onChange={(event) => setField('amountPaid', event.target.value)} placeholder={`0 ${formData.currency}`} type="number" value={formData.amountPaid} /></label>
             </div>
           </SectionCard>
 
           <SectionCard icon={ReceiptText} id="invoice-services" index={2} isOpen={openSection === 'invoice-services'} onToggle={() => toggleSection('invoice-services')} status={sectionStatuses['invoice-services']} title="Services">
-            <div className="form-grid case-form-grid">
-              {formData.items.map((item) => (
-                <div className="form-grid case-form-grid" key={item.id} style={{ borderBottom: '1px solid rgba(15, 23, 42, 0.08)', paddingBottom: '0.8rem', marginBottom: '0.8rem' }}>
-                  <label><span>Description</span><input disabled={readonly || loadingInvoice} onChange={(event) => updateItem(item.id, 'description', event.target.value)} placeholder="Consultation / drafting / appearance" value={item.description} /></label>
-                  <label><span>Quantity</span><input disabled={readonly || loadingInvoice} onChange={(event) => updateItem(item.id, 'quantity', event.target.value)} placeholder="1" type="number" value={item.quantity} /></label>
-                  <label><span>Amount</span><input disabled={readonly || loadingInvoice} onChange={(event) => updateItem(item.id, 'amount', event.target.value)} placeholder="PKR" type="number" value={item.amount} /></label>
-                  <label><span>Line Total</span><input disabled value={moneyFormat((toTwoDecimal(item.quantity || 0) * toTwoDecimal(item.amount || 0)), formData.currency)} readOnly type="text" /></label>
-                  {!readonly && <button className="secondary-button" onClick={() => removeItem(item.id)} type="button"><Trash2 size={14} /> Remove</button>}
+            <div className={`invoice-services-table ${readonly ? 'is-readonly' : ''}`}>
+              <div className="invoice-services-table-head" role="row">
+                <span>#</span><span>Description</span><span>Amount ({formData.currency})</span>{!readonly && <span>Action</span>}
+              </div>
+              {formData.items.map((item, index) => (
+                <div className={`invoice-services-table-row ${editingServiceId === item.id ? 'is-editing' : ''}`} key={item.id} role="row">
+                  <span className="invoice-service-number">{index + 1}</span>
+                  {editingServiceId === item.id && !readonly ? <label className="invoice-service-description"><span className="sr-only">Service description</span><input autoFocus disabled={loadingInvoice} id={`invoice-service-${item.id}`} onChange={(event) => updateItem(item.id, 'description', event.target.value)} placeholder="Consultation / drafting / appearance" value={item.description} /></label> : <span className="invoice-service-text">{item.description || 'Untitled service'}</span>}
+                  {editingServiceId === item.id && !readonly ? <label className="invoice-service-amount"><span className="sr-only">Service amount</span><input disabled={loadingInvoice} min="0" onChange={(event) => updateItem(item.id, 'amount', event.target.value)} placeholder="0" type="number" value={item.amount} /></label> : <span className="invoice-service-value">{amountFormat(item.amount)}</span>}
+                  {!readonly && <div className="invoice-service-actions">
+                    <button aria-label={`Edit service ${index + 1}`} className="icon-button" disabled={loadingInvoice} onClick={() => setEditingServiceId(item.id)} type="button"><Pencil size={17} /></button>
+                    <button aria-label={`Remove service ${index + 1}`} className="icon-button invoice-service-delete" disabled={loadingInvoice} onClick={() => removeItem(item.id)} type="button"><Trash2 size={17} /></button>
+                  </div>}
                 </div>
               ))}
-              {!readonly && (
-                <button className="secondary-button" onClick={addItem} type="button"><Plus size={14} /> Add Service</button>
-              )}
             </div>
+            {!readonly && (
+              <button className="secondary-button invoice-add-service" disabled={loadingInvoice} onClick={addItem} type="button"><Plus size={17} /> Add Service</button>
+            )}
           </SectionCard>
 
-          <SectionCard icon={ReceiptText} id="invoice-summary" index={3} isOpen={openSection === 'invoice-summary'} onToggle={() => toggleSection('invoice-summary')} status={sectionStatuses['invoice-summary']} title="Summary">
-            <div className="briefcase-simple-review filing-review">
-              <div><strong>Subtotal</strong><span>{moneyFormat(totals.subtotal, formData.currency)}</span></div>
-              <div><strong>Discount</strong><span>{moneyFormat(totals.discountAmount, formData.currency)}</span></div>
-              <div><span>
-                <label><span>Tax Rate (%)</span><input disabled={readonly || loadingInvoice} onChange={(event) => setField('taxRate', event.target.value)} placeholder="0" type="number" value={formData.taxRate} /></label>
-              </span><span>{moneyFormat(totals.taxAmount, formData.currency)}</span></div>
-              <div><strong>Total</strong><span>{moneyFormat(totals.totalAmount, formData.currency)}</span></div>
-            </div>
-            <div className="form-grid case-form-grid">
-              <label><span>Discount Amount</span><input disabled={readonly || loadingInvoice} onChange={(event) => setField('discountAmount', event.target.value)} placeholder="0" type="number" value={formData.discountAmount} /></label>
+          <SectionCard icon={ReceiptText} id="invoice-summary" index={3} isOpen={openSection === 'invoice-summary'} onToggle={() => toggleSection('invoice-summary')} status={sectionStatuses['invoice-summary']} title="Additional Charges (Optional)">
+            <div className="additional-charges">
+              {/* <div className="additional-charges-heading">
+                <div><h3>Optional adjustments</h3><p>Add discounts, taxes or other charges.</p></div>
+                <span className="additional-charges-status add-case-section-actions"><small className={sectionStatuses['invoice-summary'] === 'Completed' ? 'is-complete' : sectionStatuses['invoice-summary'] === 'In progress' ? 'is-active' : ''}>{sectionStatuses['invoice-summary']}</small></span>
+              </div> */}
+              <div className="form-grid case-form-grid additional-charges-fields">
+                <label><span>Discount ({formData.currency})</span><input disabled={readonly || loadingInvoice} min="0" onChange={(event) => setField('discountAmount', event.target.value)} placeholder="0" type="number" value={formData.discountAmount} /></label>
+                <label><span>Tax Rate (%)</span><input disabled={readonly || loadingInvoice} min="0" onChange={(event) => setField('taxRate', event.target.value)} placeholder="0.00" step="0.01" type="number" value={formData.taxRate} /></label>
+                <label><span>Tax Amount ({formData.currency})</span><input disabled readOnly type="text" value={amountFormat(totals.taxAmount)} /></label>
+              </div>
             </div>
           </SectionCard>
 
           <SectionCard icon={Send} id="invoice-payment" index={4} isOpen={openSection === 'invoice-payment'} onToggle={() => toggleSection('invoice-payment')} status={sectionStatuses['invoice-payment']} title="Payment Instructions">
             <div className="form-grid case-form-grid">
-              <label><span>Payment Method</span>
-                <select disabled={readonly || loadingInvoice} onChange={(event) => setField('paymentMethod', event.target.value)} value={formData.paymentMethod}>
-                  <option>Bank transfer</option>
-                  <option>Cash</option>
-                  <option>Cheque</option>
-                  <option>JazzCash / Easypaisa</option>
+              <label><span>Bank Account</span>
+                <select disabled={readonly || loadingInvoice || bankAccounts.length === 0} onChange={(event) => {
+                  const account = bankAccounts.find((item) => (item.iban_number || item.account_number || '') === event.target.value)
+                  setFormData((current) => ({ ...current, accountIban: event.target.value, bankAccount: account || null }))
+                }} value={formData.accountIban}>
+                  <option value="">{bankAccounts.length === 0 ? 'No bank accounts configured' : 'Select bank account'}</option>
+                  {bankAccounts.map((account, index) => {
+                    const accountValue = account.iban_number || account.account_number || ''
+                    const accountLabel = [account.bank_name, account.account_holder_name, accountValue].filter(Boolean).join(' · ') || `Bank account ${index + 1}`
+                    return <option key={`${accountValue}-${index}`} value={accountValue}>{accountLabel}</option>
+                  })}
                 </select>
               </label>
-              <label><span>Account / IBAN</span><input disabled={readonly || loadingInvoice} onChange={(event) => setField('accountIban', event.target.value)} placeholder="PKR account or IBAN" value={formData.accountIban} /></label>
               <label><span>Extra Instructions</span><input disabled={readonly || loadingInvoice} onChange={(event) => setField('instructions', event.target.value)} placeholder="Optional instructions" value={formData.instructions} /></label>
-              <label className="case-wide"><span>Notes</span><textarea disabled={readonly || loadingInvoice} onChange={(event) => setField('notes', event.target.value)} placeholder="Internal notes" value={formData.notes} /></label>
-              <label className="case-wide"><span>Terms</span><textarea disabled={readonly || loadingInvoice} onChange={(event) => setField('terms', event.target.value)} placeholder="General terms and due instructions" value={formData.terms} /></label>
             </div>
           </SectionCard>
 
-          <SectionCard icon={ReceiptText} id="invoice-preview" index={5} isOpen={openSection === 'invoice-preview'} onToggle={() => toggleSection('invoice-preview')} status={sectionStatuses['invoice-preview']} title="Preview">
-            <div className="briefcase-simple-review filing-review">
-              <div><strong>Client</strong><span>{clients.find((client) => String(client.id) === String(formData.client))?.name || '--'}</span></div>
-              <div><strong>Case</strong><span>{formData.caseReference || '--'}</span></div>
-              <div><strong>Date</strong><span>{formData.invoiceDate || '--'}</span></div>
-              <div><strong>Due</strong><span>{formData.dueDate || '--'}</span></div>
-              <div><strong>Status</strong><span><span className={`badge badge-${statusTone[formData.status] || 'neutral'}`}>{formData.status || 'Draft'}</span></span></div>
-              <div><strong>Total</strong><span>{moneyFormat(totals.totalAmount, formData.currency)}</span></div>
             </div>
-          </SectionCard>
+
+            <aside className="invoice-live-preview">
+              <SectionCard icon={ReceiptText} id="invoice-preview" index={5} isOpen onToggle={() => {}} status={sectionStatuses['invoice-preview']} title="Preview">
+                <div className="invoice-paper-preview">
+                  <header className="invoice-paper-head"><div><strong>LEGAL WORLD</strong><small>AI Powered Legal Operating System</small></div><div className="invoice-paper-meta"><b>INVOICE</b>{isEdit && formData.invoiceNumber && <span><em>Invoice No.</em>{formData.invoiceNumber}</span>}<span><em>Invoice Date</em>{displayDate(formData.invoiceDate)}</span><span><em>Due Date</em>{displayDate(formData.dueDate)}</span></div></header>
+                  <div className="invoice-paper-parties"><div><span>Bill to</span><strong>{selectedClient?.name || 'Client name'}</strong>{(selectedClient?.city || selectedClient?.province) && <small>{[selectedClient.city, selectedClient.province].filter(Boolean).join(', ')}</small>}<small>{selectedClient?.email || 'Client email'}</small><small>{selectedClient?.phone || 'Client phone'}</small></div><div><span>Matter</span><strong>{formData.caseReference || 'No case selected'}</strong><small>{formData.status || 'Draft'}</small></div></div>
+                  <div className="invoice-paper-lines"><div className="invoice-paper-line-head"><span>#</span><span>Description</span><span>Amount</span></div>{formData.items.map((item, index) => <div className="invoice-paper-line" key={item.id}><span>{index + 1}</span><span>{item.description || 'Untitled service'}</span><strong>{amountFormat(toTwoDecimal(item.quantity || 0) * toTwoDecimal(item.amount || 0))}</strong></div>)}</div>
+                  <div className="invoice-paper-totals"><div><span>Subtotal</span><strong>{moneyFormat(totals.subtotal, formData.currency)}</strong></div><div><span>Discount</span><strong>{moneyFormat(totals.discountAmount, formData.currency)}</strong></div><div><span>Tax ({amountFormat(formData.taxRate)}%)</span><strong>{moneyFormat(totals.taxAmount, formData.currency)}</strong></div><div className="is-total"><span>Total Amount</span><strong>{moneyFormat(totals.totalAmount, formData.currency)}</strong></div></div>
+                  <section className="invoice-paper-payment"><strong>Payment Instructions</strong><div><span>Account title</span><b>{selectedBankAccount.account_holder_name || '--'}</b></div><div><span>Bank name</span><b>{selectedBankAccount.bank_name || '--'}</b></div><div><span>IBAN / Account</span><b>{selectedBankAccount.iban_number || selectedBankAccount.account_number || formData.accountIban || '--'}</b></div><div><span>Payment method</span><b>Bank transfer</b></div><p>{formData.instructions || 'Please use the account details above and include your invoice number as the payment reference.'}</p></section>
+                </div>
+              </SectionCard>
+              <div className="invoice-preview-total"><span>Invoice Total</span><strong>{moneyFormat(totals.totalAmount, formData.currency)}</strong></div>
+            </aside>
+          </div>
         </form>
       </section>
 

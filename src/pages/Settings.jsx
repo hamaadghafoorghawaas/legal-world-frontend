@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, ArrowLeft, BadgeCheck, Bot, BriefcaseBusiness, CheckCircle2, CircleHelp, Database, Eye, EyeOff, Files, History, KeyRound, Laptop, Loader2, LockKeyhole, Save, ShieldCheck, Trash2, Upload, UserRound, Users } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, BadgeCheck, Bot, BriefcaseBusiness, CheckCircle2, CircleHelp, Database, Eye, EyeOff, Files, History, KeyRound, Laptop, Loader2, LockKeyhole, Plus, Save, ShieldCheck, Trash2, Upload, UserRound, Users } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import ContentCard from '../components/ContentCard'
 import PageHeader from '../components/PageHeader'
@@ -7,6 +7,9 @@ import { baseUrl, baseUrlNoApi, isLoggedIn } from '../@utils/constants'
 import { formatTokens, firmOnlyRoutes } from '../data/workspaceAccess'
 import { fetchWorkspaceAIUsage } from '../services/aiUsageService'
 import { clearAccountSession } from '../data/workspaceAccess'
+import { fetchBriefcaseSummary } from '../services/briefcaseService'
+import { fetchClients } from '../services/clientService'
+import { fetchLawFirmTeamMembers } from '../services/lawFirmService'
 
 const profileFields = [
   ['full_name', 'Full Name', ''],
@@ -25,16 +28,45 @@ const bankFields = [
   ['account_number', 'Account Number'],
 ]
 
+const createBankAccount = () => Object.fromEntries(bankFields.map(([name]) => [name, '']))
+
 const defaultPaymentNote = 'Thank you for placing your trust in our legal services. Kindly complete your payment within 7 days using the provided payment details and include your invoice number as a reference. We sincerely appreciate your cooperation and continued confidence in our services.'
 
 const profileInitialValues = Object.fromEntries(profileFields.map(([name]) => [name, '']))
 const accountSettingsInitialValues = {
   mfa_enabled: false,
 }
-const invoiceInitialValues = Object.fromEntries([...bankFields.map(([name]) => [name, '']), ['chamber_name', ''], ['chamber_email', ''], ['chamber_phone', ''], ['chamber_address', ''], ['currency', 'PKR'], ['default_tax', '0.00'], ['payment_due_days', '7'], ['invoice_access', ''], ['payment_note', defaultPaymentNote], ['chamber_logo', ''], ['e_signature', ''], ['auto_apply_signature', false]])
+const invoiceInitialValues = Object.fromEntries([...bankFields.map(([name]) => [name, '']), ['bank_accounts', [createBankAccount()]], ['chamber_name', ''], ['chamber_email', ''], ['chamber_phone', ''], ['chamber_address', ''], ['currency', 'PKR'], ['default_tax', '0.00'], ['payment_due_days', '7'], ['invoice_access', ''], ['payment_note', defaultPaymentNote], ['chamber_logo', ''], ['e_signature', ''], ['auto_apply_signature', false]])
 
 function emptyValue(value) {
   return value === null || value === undefined ? '' : value
+}
+
+const GIGABYTE_IN_BYTES = 1024 ** 3
+
+function toFiniteNumber(value) {
+  const number = Number(value)
+  return Number.isFinite(number) ? number : null
+}
+
+function toGigabytes(value) {
+  const number = toFiniteNumber(value)
+  if (number === null) return null
+  return number > 1024 ? number / GIGABYTE_IN_BYTES : number
+}
+
+function storageLabelToGigabytes(value) {
+  const match = String(value || '').trim().match(/^([\d.]+)\s*(B|KB|MB|GB|TB)$/i)
+  if (!match) return null
+  const amount = Number(match[1])
+  if (!Number.isFinite(amount)) return null
+  const units = { b: 1 / GIGABYTE_IN_BYTES, kb: 1 / (1024 ** 2), mb: 1 / 1024, gb: 1, tb: 1024 }
+  return amount * units[match[2].toLowerCase()]
+}
+
+function percentLabel(used, limit) {
+  if (typeof used !== 'number' || typeof limit !== 'number' || limit <= 0) return ''
+  return `${Math.min(Math.round((used / limit) * 100), 100)}% used`
 }
 
 function formatSubscriptionIdentifier(value) {
@@ -130,11 +162,13 @@ function SettingsPage() {
       : { loading: false, error: 'Please sign in to view settings.' }
   ))
   const [aiUsage, setAIUsage] = useState(null)
+  const [resourceUsage, setResourceUsage] = useState({ briefcase: null, clientCount: null, userCount: null })
   const [invoiceFiles, setInvoiceFiles] = useState({ chamber_logo: null, e_signature: null })
   const [invoiceUploadState, setInvoiceUploadState] = useState({
     chamber_logo: { status: 'idle', previewUrl: '', fileName: '', error: '' },
     e_signature: { status: 'idle', previewUrl: '', fileName: '', error: '' },
   })
+  const [brokenInvoicePreviews, setBrokenInvoicePreviews] = useState({})
   const invoiceFileInputRefs = useRef({})
   const paymentNoteRef = useRef(null)
   const [passwordValues, setPasswordValues] = useState({ current_password: '', new_password: '', confirm_password: '' })
@@ -144,13 +178,16 @@ function SettingsPage() {
   const trialDaysRemaining = Number(backendSubscription.trial_days_remaining)
   const isLawFirmWorkspace = String(workspaceAccess.account_type || '').startsWith('law_firm') || workspaceAccess.account_type === 'enterprise'
   const usageLimitRows = [
-    ['users', 'Users', backendSubscription.user_limit],
+    ...(isLawFirmWorkspace ? [['users', 'Users', backendSubscription.user_limit]] : []),
     ['storage', 'Storage', backendSubscription.storage_limit],
+    ['cases', 'Cases', backendSubscription.case_limit ?? backendSubscription.active_case_limit ?? 'Unlimited'],
+    // ['clients', 'Clients', backendSubscription.client_limit ?? 'Unlimited'],
     ['aiTokens', 'AI Tokens', backendSubscription.ai_token_limit],
   ].filter(([key, , limit]) => key === 'aiTokens' || (limit !== undefined && limit !== null && limit !== ''))
   const usageIconMap = {
     aiTokens: Bot,
     cases: BriefcaseBusiness,
+    // clients: Users,
     storage: Database,
     users: Users,
   }
@@ -206,7 +243,7 @@ function SettingsPage() {
           setPasswordValues({ current_password: '', new_password: '', confirm_password: '' })
         }
         const allInvoiceData = new FormData()
-        Object.entries(invoiceValues).forEach(([name, value]) => { if (!['chamber_logo', 'e_signature'].includes(name)) allInvoiceData.append(name, value ?? '') })
+        Object.entries(invoiceValues).forEach(([name, value]) => { if (!['chamber_logo', 'e_signature'].includes(name)) allInvoiceData.append(name, name === 'bank_accounts' ? JSON.stringify(value ?? []) : value ?? '') })
         Object.entries(invoiceFiles).forEach(([name, file]) => { if (file) allInvoiceData.append(name, file) })
         const savedInvoiceSettings = await accountRequest('/billing-invoice/invoice-settings/', { method: 'PATCH', body: allInvoiceData, isMultipart: true })
         setInvoiceValues((current) => ({ ...current, ...savedInvoiceSettings }))
@@ -225,7 +262,7 @@ function SettingsPage() {
 
       } else if (scope === 'all' || activeSettingsTab === 'invoice') {
         const formData = new FormData()
-        Object.entries(invoiceValues).forEach(([name, value]) => { if (!['chamber_logo', 'e_signature'].includes(name)) formData.append(name, value ?? '') })
+        Object.entries(invoiceValues).forEach(([name, value]) => { if (!['chamber_logo', 'e_signature'].includes(name)) formData.append(name, name === 'bank_accounts' ? JSON.stringify(value ?? []) : value ?? '') })
         Object.entries(invoiceFiles).forEach(([name, file]) => { if (file) formData.append(name, file) })
         const savedInvoiceSettings = await accountRequest('/billing-invoice/invoice-settings/', { method: 'PATCH', body: formData, isMultipart: true })
         setInvoiceValues((current) => ({ ...current, ...savedInvoiceSettings }))
@@ -279,6 +316,8 @@ function SettingsPage() {
   const uploadInvoiceFile = async (name, file) => {
     if (!file) return
 
+    setBrokenInvoicePreviews((current) => ({ ...current, [name]: false }))
+
     if (!file.type.startsWith('image/')) {
       setInvoiceUploadStatus(name, { status: 'error', error: 'Please select an image file.' })
       return
@@ -318,6 +357,7 @@ function SettingsPage() {
       const previewUrl = invoiceUploadState[name].previewUrl
       if (previewUrl) URL.revokeObjectURL(previewUrl)
       setInvoiceValues((current) => ({ ...current, ...savedInvoiceSettings, [name]: '' }))
+      setBrokenInvoicePreviews((current) => ({ ...current, [name]: false }))
       setInvoiceFiles((current) => ({ ...current, [name]: null }))
       setInvoiceUploadStatus(name, { status: 'idle', previewUrl: '', fileName: '', error: '' })
       if (invoiceFileInputRefs.current[name]) invoiceFileInputRefs.current[name].value = ''
@@ -363,6 +403,9 @@ function SettingsPage() {
       setLoginHistory(Array.isArray(historyData) ? historyData : historyData.results || [])
       setLoginHistoryPage(1)
       const savedInvoiceValues = mapApiValues(Object.keys(invoiceInitialValues), invoiceData)
+      const bankAccounts = Array.isArray(invoiceData.bank_accounts) && invoiceData.bank_accounts.length > 0
+        ? invoiceData.bank_accounts.map((account) => Object.fromEntries(bankFields.map(([name]) => [name, emptyValue(account?.[name])])) )
+        : [createBankAccount()]
       setInvoiceValues({
         ...invoiceInitialValues,
         ...savedInvoiceValues,
@@ -370,6 +413,7 @@ function SettingsPage() {
         default_tax: savedInvoiceValues.default_tax ?? '0.00',
         payment_due_days: savedInvoiceValues.payment_due_days ?? '7',
         payment_note: String(savedInvoiceValues.payment_note || '').trim() || defaultPaymentNote,
+        bank_accounts: bankAccounts,
       })
       setSettingsState({ loading: false, error: '' })
     } catch (error) {
@@ -386,6 +430,29 @@ function SettingsPage() {
       .then(setAIUsage)
       .catch(() => setAIUsage(null))
   }, [])
+
+  useEffect(() => {
+    if (!isLoggedIn()) return
+
+    let active = true
+    const loadResourceUsage = async () => {
+      const [briefcaseResult, clientsResult, membersResult] = await Promise.allSettled([
+        fetchBriefcaseSummary(),
+        fetchClients({ page_size: 1 }),
+        isLawFirmWorkspace ? fetchLawFirmTeamMembers() : Promise.resolve(null),
+      ])
+      if (!active) return
+
+      setResourceUsage({
+        briefcase: briefcaseResult.status === 'fulfilled' ? briefcaseResult.value : null,
+        // clientCount: clientsResult.status === 'fulfilled' ? clientsResult.value?.count ?? null : null,
+        userCount: membersResult.status === 'fulfilled' && Array.isArray(membersResult.value) ? membersResult.value.filter((member) => member?.is_active !== false).length : null,
+      })
+    }
+
+    loadResourceUsage()
+    return () => { active = false }
+  }, [isLawFirmWorkspace])
 
   return (
     <section className="settings-page add-case-page add-case-page--clean add-case-entry-page" aria-label="Settings workspace" ref={pageRef}>
@@ -446,6 +513,7 @@ function SettingsPage() {
                   const savedUrl = resolveInvoiceFileUrl(invoiceValues[name])
                   const previewUrl = upload.previewUrl || savedUrl
                   const hasFile = Boolean(previewUrl)
+                  const previewIsBroken = Boolean(brokenInvoicePreviews[name])
                   const isWorking = upload.status === 'uploading' || upload.status === 'deleting'
 
                   return (
@@ -458,9 +526,9 @@ function SettingsPage() {
                         ref={(element) => { invoiceFileInputRefs.current[name] = element }}
                         type="file"
                       />
-                      {hasFile ? (
+                      {hasFile && !previewIsBroken ? (
                         <a aria-label={`Open ${label} preview in a new tab`} className="settings-upload-preview-link" href={previewUrl} rel="noreferrer" target="_blank">
-                          <img alt={`${label} preview`} className="settings-upload-preview" src={previewUrl} />
+                          <img alt="" className="settings-upload-preview" onError={() => setBrokenInvoicePreviews((current) => ({ ...current, [name]: true }))} src={previewUrl} />
                         </a>
                       ) : (
                         <span className="settings-upload-placeholder"><Upload size={24} /></span>
@@ -486,14 +554,21 @@ function SettingsPage() {
             </ContentCard>
           </div>
 
-          <div className="settings-side-stack">
-            <ContentCard title="Bank Information" description="Payment account shown on invoices.">
-              <div className="settings-form-grid compact">
-                {bankFields.map(([name, label]) => (
-                  <label key={name}>
-                    <span>{label}</span>
-                    <input name={name} onChange={(event) => setInvoiceValues((current) => ({ ...current, [name]: event.target.value }))} value={invoiceValues[name] ?? ""} />
-                  </label>
+          <div className="invoice-bank-settings">
+            <ContentCard action={<button className="secondary-button bank-account-add" onClick={() => setInvoiceValues((current) => ({ ...current, bank_accounts: [...(current.bank_accounts || []), createBankAccount()] }))} type="button"><Plus size={16} /> Add account</button>} title="Bank Information" description="Manage the payment accounts available to your clients on invoices.">
+              <div className="bank-account-list">
+                {(invoiceValues.bank_accounts || [createBankAccount()]).map((account, accountIndex) => (
+                  <section className={`bank-account-card ${accountIndex === 0 ? 'is-primary' : ''}`} key={`bank-account-${accountIndex}`}>
+                    <header><div><span className="bank-account-number">{String(accountIndex + 1).padStart(2, '0')}</span><div><strong>{accountIndex === 0 ? 'Primary payment account' : `Payment account ${accountIndex + 1}`}</strong><small>{accountIndex === 0 ? 'Shown first wherever bank details are displayed.' : 'Available for payment instructions on invoices.'}</small></div></div>{(invoiceValues.bank_accounts || []).length > 1 && <button aria-label={`Remove bank account ${accountIndex + 1}`} className="icon-button invoice-service-delete" onClick={() => setInvoiceValues((current) => ({ ...current, bank_accounts: current.bank_accounts.filter((_, index) => index !== accountIndex) }))} type="button"><Trash2 size={16} /></button>}</header>
+                    <div className="bank-account-fields">
+                      {bankFields.map(([name, label]) => (
+                        <label key={name}>
+                          <span>{label}</span>
+                          <input name={`${name}-${accountIndex}`} onChange={(event) => setInvoiceValues((current) => ({ ...current, bank_accounts: current.bank_accounts.map((currentAccount, index) => index === accountIndex ? { ...currentAccount, [name]: event.target.value } : currentAccount) }))} value={account[name] ?? ''} />
+                        </label>
+                      ))}
+                    </div>
+                  </section>
                 ))}
               </div>
             </ContentCard>
@@ -646,9 +721,46 @@ function SettingsPage() {
                 const Icon = usageIconMap[key] ?? Database
                 const summary = aiUsage?.summary
                 const isAIUsage = key === 'aiTokens'
-                const usedLabel = isAIUsage && typeof summary?.used_tokens === 'number' ? formatTokens(summary.used_tokens) : '—'
+                const briefcase = resourceUsage.briefcase
+                const usedValue = key === 'users'
+                  ? resourceUsage.userCount
+                  : key === 'cases'
+                    ? briefcase?.active_cases ?? briefcase?.cases_count
+                    : key === 'clients'
+                      ? resourceUsage.clientCount
+                      : null
+                const storageUsed = key === 'storage'
+                  ? toGigabytes(briefcase?.storage_used_gb ?? briefcase?.storage_used_bytes ?? briefcase?.storage_used) ?? storageLabelToGigabytes(briefcase?.storage_used_label)
+                  : null
+                const storageLimit = key === 'storage'
+                  ? toGigabytes(briefcase?.storage_limit_gb ?? briefcase?.storage_limit_bytes) ?? storageLabelToGigabytes(briefcase?.storage_limit_label) ?? toFiniteNumber(limit)
+                  : null
+                const numericUsed = key === 'storage' ? storageUsed : usedValue
+                const numericLimit = key === 'storage' ? storageLimit : toFiniteNumber(limit)
+                const explicitStoragePercent = key === 'storage'
+                  ? toFiniteNumber(briefcase?.storage_usage_percent ?? briefcase?.storage_percent ?? briefcase?.usage_percent)
+                  : null
+                const percentage = isAIUsage && typeof summary?.usage_percent === 'number'
+                  ? `${Math.min(Math.round(summary.usage_percent), 100)}% used`
+                  : explicitStoragePercent !== null
+                    ? `${Math.min(Math.round(explicitStoragePercent), 100)}% used`
+                    : percentLabel(numericUsed, numericLimit)
+                const usedLabel = isAIUsage && typeof summary?.used_tokens === 'number'
+                  ? formatTokens(summary.used_tokens)
+                  : key === 'storage'
+                    ? briefcase?.storage_used_label ?? '—'
+                    : typeof usedValue === 'number'
+                      ? usedValue.toLocaleString('en-PK')
+                      : '—'
                 const limitLabel = isAIUsage ? (summary?.allocated_tokens_label || limit || '—') : limit
-                const remainingLabel = isAIUsage && summary?.remaining_tokens_label ? `${summary.remaining_tokens_label} remaining` : '—'
+                const remainingValue = isAIUsage && summary?.remaining_tokens_label
+                  ? `${summary.remaining_tokens_label} remaining`
+                  : key === 'storage'
+                    ? briefcase?.storage_remaining_label ?? (typeof storageUsed === 'number' && typeof storageLimit === 'number' ? `${Math.max(storageLimit - storageUsed, 0).toLocaleString('en-PK', { maximumFractionDigits: 2 })} GB remaining` : '—')
+                    : typeof numericUsed === 'number' && typeof numericLimit === 'number'
+                      ? `${Math.max(numericLimit - numericUsed, 0).toLocaleString('en-PK')} remaining`
+                      : limit === 'Unlimited' ? 'No usage restriction' : '—'
+                const remainingLabel = [remainingValue, percentage].filter(Boolean).join(' · ')
 
                 return (
                 <article key={key}>

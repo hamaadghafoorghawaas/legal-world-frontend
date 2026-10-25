@@ -5,6 +5,9 @@ import {
   CheckCircle2,
   ChevronDown,
   CircleHelp,
+  CalendarDays,
+  History,
+  Landmark,
   Loader2,
   Save,
   WalletCards,
@@ -13,7 +16,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
 import { fetchClients } from '../../services/clientService'
-import { fetchInvoice, fetchInvoices, recordInvoicePayment } from '../../services/billingService'
+import { fetchInvoice, fetchInvoiceSettings, fetchInvoices, recordInvoicePayment } from '../../services/billingService'
 
 const sections = [
   ['payment-details', 'Payment', WalletCards],
@@ -46,6 +49,12 @@ function moneyFormat(value) {
   return `PKR ${new Intl.NumberFormat('en-PK').format(Number(value || 0))}`
 }
 
+function displayDate(value) {
+  if (!value) return '--'
+  const date = new Date(`${value}T00:00:00`)
+  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat('en-PK', { day: '2-digit', month: 'short', year: 'numeric' }).format(date)
+}
+
 function RecordPayment() {
   const formRef = useRef(null)
   const navigate = useNavigate()
@@ -54,6 +63,8 @@ function RecordPayment() {
 
   const [clients, setClients] = useState([])
   const [invoices, setInvoices] = useState([])
+  const [invoiceDetail, setInvoiceDetail] = useState(null)
+  const [bankAccounts, setBankAccounts] = useState([])
   const [openSection, setOpenSection] = useState('payment-details')
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
@@ -69,9 +80,10 @@ function RecordPayment() {
     paymentMethod: 'Bank transfer',
     referenceNumber: '',
     remarks: '',
+    bankAccount: '',
   })
 
-  const selectedInvoice = useMemo(() => invoices.find((invoice) => String(invoice.id) === String(formData.invoiceId)) || null, [invoices, formData.invoiceId])
+  const selectedInvoice = useMemo(() => invoiceDetail || invoices.find((invoice) => String(invoice.id) === String(formData.invoiceId)) || null, [invoiceDetail, invoices, formData.invoiceId])
 
   const sectionStatuses = useMemo(() => ({
     'payment-details': statusFromFields([
@@ -80,7 +92,6 @@ function RecordPayment() {
       formData.amountPaid,
       formData.paymentDate,
       formData.paymentMethod,
-      formData.referenceNumber,
     ]),
     'payment-review': statusFromFields([
       selectedInvoice?.id,
@@ -108,10 +119,10 @@ function RecordPayment() {
   const loadInvoices = async (clientId) => {
     setLoadingInvoice(true)
     try {
-      const params = { page_size: 200, status: 'unpaid', ordering: '-due_date' }
+      const params = { page_size: 200, ordering: '-due_date' }
       if (clientId) params.client = clientId
       const response = await fetchInvoices(params)
-      setInvoices(response.items || [])
+      setInvoices((response.items || []).filter((invoice) => Number(invoice.balance_amount || 0) > 0))
       if (!clientId) {
         return
       }
@@ -128,7 +139,21 @@ function RecordPayment() {
 
   useEffect(() => {
     loadClients()
+    fetchInvoiceSettings().then((settings) => {
+      const accounts = Array.isArray(settings.bank_accounts) ? settings.bank_accounts : []
+      setBankAccounts(accounts)
+    }).catch(() => {})
   }, [])
+
+  useEffect(() => {
+    let active = true
+    if (!formData.invoiceId) {
+      setInvoiceDetail(null)
+      return undefined
+    }
+    fetchInvoice(formData.invoiceId).then((invoice) => { if (active) setInvoiceDetail(invoice) }).catch(() => { if (active) setInvoiceDetail(null) })
+    return () => { active = false }
+  }, [formData.invoiceId])
 
   useEffect(() => {
     let active = true
@@ -266,62 +291,28 @@ function RecordPayment() {
         )}
 
         <form aria-label="Record payment form" className="case-create-form client-short-form" id="record-payment-form" ref={formRef} onSubmit={handleSubmit}>
-          {sections.map(([id, title, Icon], index) => (
-            <SectionCard
-              icon={Icon}
-              id={id}
-              index={index + 1}
-              isOpen={openSection === id}
-              key={id}
-              onToggle={() => toggleSection(id)}
-              status={sectionStatuses[id]}
-              title={title}
-            >
-              {id === 'payment-details' && (
-                <div className="form-grid case-form-grid">
-                  <label><span>Client *</span>
-                    <select value={formData.clientId} onChange={(event) => setField('clientId', event.target.value)} required>
-                      <option value="" disabled>Select client</option>
-                      {clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name}</option>)}
-                    </select>
-                  </label>
-                  <label><span>Invoice *</span>
-                    <select value={formData.invoiceId} onChange={(event) => setField('invoiceId', event.target.value)} required>
-                      <option value="" disabled>Select invoice</option>
-                      {invoices.map((invoice) => (
-                        <option key={invoice.id} value={String(invoice.id)}>{invoice.invoice_number || `#${invoice.id}`}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label><span>Amount Received *</span><input onChange={(event) => setField('amountPaid', event.target.value)} placeholder="PKR amount" required type="number" value={formData.amountPaid} /></label>
-                  <label><span>Date *</span><input onChange={(event) => setField('paymentDate', event.target.value)} required type="date" value={formData.paymentDate} /></label>
-                  <label><span>Payment Method</span>
-                    <select onChange={(event) => setField('paymentMethod', event.target.value)} value={formData.paymentMethod}>
-                      <option>Bank transfer</option>
-                      <option>Cash</option>
-                      <option>Cheque</option>
-                      <option>JazzCash</option>
-                      <option>Easypaisa</option>
-                    </select>
-                  </label>
-                  <label><span>Reference No.</span><input onChange={(event) => setField('referenceNumber', event.target.value)} placeholder="Cheque / transaction number" value={formData.referenceNumber} /></label>
+          <div className="payment-builder">
+            <div className="payment-editor">
+              <SectionCard icon={WalletCards} id="payment-details" index={1} isOpen={openSection === 'payment-details'} onToggle={() => toggleSection('payment-details')} status={sectionStatuses['payment-details']} title="Payment Details">
+                <div className="payment-details-grid">
+                  <label><span>Client *</span><select value={formData.clientId} onChange={(event) => setField('clientId', event.target.value)} required><option value="" disabled>Select client</option>{clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name}</option>)}</select></label>
+                  <label><span>Invoice *</span><select value={formData.invoiceId} onChange={(event) => setField('invoiceId', event.target.value)} required><option value="" disabled>Select invoice</option>{invoices.map((invoice) => <option key={invoice.id} value={String(invoice.id)}>{invoice.invoice_number || `#${invoice.id}`} ({moneyFormat(invoice.total_amount || 0)})</option>)}</select></label>
                 </div>
-              )}
-
-              {id === 'payment-review' && (
-                <>
-                  <div className="briefcase-simple-review">
-                    <div><strong>Invoice</strong><span>{selectedInvoice ? (selectedInvoice.invoice_number || `#${selectedInvoice.id}`) : 'Not selected'}</span></div>
-                    <div><strong>Client</strong><span>{selectedInvoice ? (selectedInvoice.client_name || selectedInvoice.client || 'Unknown') : 'Unknown'}</span></div>
-                    <div><strong>Received</strong><span>{moneyFormat(formData.amountPaid)}</span></div>
-                    <div><strong>Balance</strong><span>{selectedInvoice ? moneyFormat(selectedInvoice.balance_amount || 0) : 'Pending'}</span></div>
-                    <div><strong>Date</strong><span>{formData.paymentDate || 'Not selected'}</span></div>
-                  </div>
-                  <label className="case-wide case-final-notes"><span>Receipt Note</span><textarea onChange={(event) => setField('remarks', event.target.value)} placeholder="Optional note for receipt..." value={formData.remarks} /></label>
-                </>
-              )}
-            </SectionCard>
-          ))}
+                <div className="payment-invoice-facts"><div><CalendarDays size={17} /><span>Invoice Date<strong>{displayDate(selectedInvoice?.invoice_date)}</strong></span></div><div><CalendarDays size={17} /><span>Due Date<strong>{displayDate(selectedInvoice?.due_date)}</strong></span></div><div><WalletCards size={17} /><span>Outstanding Balance<strong>{moneyFormat(selectedInvoice?.balance_amount || 0)}</strong></span></div></div>
+                <div className="payment-details-grid">
+                  <label><span>Payment Date *</span><input onChange={(event) => setField('paymentDate', event.target.value)} required type="date" value={formData.paymentDate} /></label>
+                  <label><span>Amount Received *</span><input max={selectedInvoice?.balance_amount || undefined} min="0" onChange={(event) => setField('amountPaid', event.target.value)} placeholder="PKR amount" required step="0.01" type="number" value={formData.amountPaid} /></label>
+                  <label><span>Payment Method *</span><select onChange={(event) => setField('paymentMethod', event.target.value)} value={formData.paymentMethod}><option>Bank transfer</option><option>Cash</option><option>Cheque</option><option>JazzCash</option><option>Easypaisa</option></select></label>
+                  <label><span>Reference No.</span><input onChange={(event) => setField('referenceNumber', event.target.value)} placeholder="Cheque / transaction number" value={formData.referenceNumber} /></label>
+                  <label className="payment-bank-select"><span>Bank Account (Optional)</span><select onChange={(event) => setField('bankAccount', event.target.value)} value={formData.bankAccount}><option value="">Select bank account</option>{bankAccounts.map((account, index) => { const value = account.iban_number || account.account_number || ''; return <option key={`${value}-${index}`} value={value}>{[account.bank_name, account.account_holder_name, value].filter(Boolean).join(' · ') || `Bank account ${index + 1}`}</option> })}</select></label>
+                  <label className="payment-note"><span>Payment Note (Optional)</span><textarea onChange={(event) => setField('remarks', event.target.value)} placeholder="Add a note for this payment..." value={formData.remarks} /></label>
+                </div>
+              </SectionCard>
+            </div>
+            <aside className="payment-summary" id="payment-review">
+              <section className="payment-summary-card"><header><span><WalletCards size={19} /></span><div><h2>Invoice Summary</h2><p>Details of the selected invoice.</p></div><small>{selectedInvoice?.status || 'Pending'}</small></header><div className="payment-summary-body"><div className="payment-summary-ident"><strong>{selectedInvoice?.invoice_number || 'No invoice selected'}</strong><span>{selectedInvoice?.client_name || 'Select an invoice to continue'}</span></div><div className="payment-summary-dates"><span>Invoice Date<b>{displayDate(selectedInvoice?.invoice_date)}</b></span><span>Due Date<b>{displayDate(selectedInvoice?.due_date)}</b></span></div><div className="payment-summary-totals"><div><span>Invoice Total</span><b>{moneyFormat(selectedInvoice?.total_amount || 0)}</b></div><div><span>Total Paid (Before)</span><b>{moneyFormat(selectedInvoice?.paid_amount || 0)}</b></div><div><span>Payment Amount</span><b className="is-positive">+ {moneyFormat(formData.amountPaid)}</b></div><div><span>Total Paid (After)</span><b>{moneyFormat(Number(selectedInvoice?.paid_amount || 0) + Number(formData.amountPaid || 0))}</b></div><div className="is-balance"><span>Remaining Balance</span><b>{moneyFormat(Math.max(Number(selectedInvoice?.balance_amount || 0) - Number(formData.amountPaid || 0), 0))}</b></div></div><div className="payment-recent"><h3><History size={17} />Recent Payments</h3>{selectedInvoice?.payments?.length ? selectedInvoice.payments.slice(0, 3).map((payment) => <div key={payment.id}><span>{displayDate(payment.payment_date)}</span><span>{payment.payment_method}</span><b>{moneyFormat(payment.amount)}</b></div>) : <p>No previous payments recorded.</p>}</div></div></section>
+            </aside>
+          </div>
         </form>
       </section>
 

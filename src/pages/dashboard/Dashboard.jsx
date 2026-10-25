@@ -28,6 +28,7 @@ import { fetchHearingDashboard } from '../../services/hearingService'
 import { fetchSupportDashboard } from '../../services/supportService'
 import { fetchTaskDashboard } from '../../services/taskReminderService'
 import { fetchWorkspaceAIUsage } from '../../services/aiUsageService'
+import { fetchLawFirmTeamMembers } from '../../services/lawFirmService'
 import {
   canAccessRoute,
   formatNumber,
@@ -36,6 +37,7 @@ import {
   getSubscriptionDetails,
   getUsageLimitRows,
   getWorkspaceHeaderLabel,
+  isFirmWorkspace,
   isSuperAdminWorkspace,
 } from '../../data/workspaceAccess'
 
@@ -50,6 +52,34 @@ const formatCount = (value) => {
   if (!Number.isFinite(amount)) return value || '0'
   return formatNumber(amount)
 }
+
+const GIGABYTE_IN_BYTES = 1024 ** 3
+
+const toFiniteNumber = (value) => {
+  const number = Number(value)
+  return Number.isFinite(number) ? number : null
+}
+
+const toGigabytes = (value) => {
+  const number = toFiniteNumber(value)
+  if (number === null) return null
+  return number > 1024 ? number / GIGABYTE_IN_BYTES : number
+}
+
+const storageLabelToGigabytes = (value) => {
+  const match = String(value || '').trim().match(/^([\d.]+)\s*(B|KB|MB|GB|TB)$/i)
+  if (!match) return null
+  const amount = Number(match[1])
+  if (!Number.isFinite(amount)) return null
+  const units = { b: 1 / GIGABYTE_IN_BYTES, kb: 1 / (1024 ** 2), mb: 1 / 1024, gb: 1, tb: 1024 }
+  return amount * units[match[2].toLowerCase()]
+}
+
+const usagePercent = (used, limit) => (
+  typeof used === 'number' && typeof limit === 'number' && limit > 0
+    ? `${Math.min(Math.round((used / limit) * 100), 100)}%`
+    : ''
+)
 
 const DASHBOARD_CACHE_MS = 0
 let dashboardRequest = null
@@ -127,12 +157,67 @@ function Dashboard() {
   const [billingStatus, setBillingStatus] = useState('idle')
   const [briefcaseSummary, setBriefcaseSummary] = useState(null)
   const [workspaceUsage, setWorkspaceUsage] = useState(null)
+  const [teamMemberCount, setTeamMemberCount] = useState(null)
   const [aiUsageStatus, setAIUsageStatus] = useState('loading')
   const currentWorkspace = getCurrentWorkspace()
   const includeSupportDashboard = isSuperAdminWorkspace(currentWorkspace)
+  const isLawFirmWorkspace = isFirmWorkspace(currentWorkspace)
   const visibleModules = modules.filter(([, , to]) => canAccessRoute(to.replace(/^\//, '')))
   const subscriptionDetails = getSubscriptionDetails(currentWorkspace)
-  const usageRows = getUsageLimitRows(currentWorkspace).map((row) => {
+  const usageRows = [
+    ...getUsageLimitRows(currentWorkspace).filter((row) => row.key !== 'users' || isLawFirmWorkspace),
+    // { key: 'clients', label: 'Clients', used: '', limit: 'Unlimited', percent: '', usedValue: null, limitValue: null },
+  ].map((row) => {
+    if (row.key === 'storage') {
+      const usedValue = toGigabytes(
+        briefcaseSummary?.storage_used_gb
+        ?? briefcaseSummary?.storage_used_bytes
+        ?? briefcaseSummary?.storage_used,
+      ) ?? storageLabelToGigabytes(briefcaseSummary?.storage_used_label)
+      const limitValue = toGigabytes(
+        briefcaseSummary?.storage_limit_gb
+        ?? briefcaseSummary?.storage_limit_bytes,
+      ) ?? storageLabelToGigabytes(briefcaseSummary?.storage_limit_label) ?? toFiniteNumber(subscriptionDetails.limits.storage)
+      const explicitPercent = toFiniteNumber(
+        briefcaseSummary?.storage_usage_percent
+        ?? briefcaseSummary?.storage_percent
+        ?? briefcaseSummary?.usage_percent,
+      )
+      return {
+        ...row,
+        used: briefcaseSummary?.storage_used_label || '',
+        limit: briefcaseSummary?.storage_limit_label || subscriptionDetails.limits.storageLabel,
+        usedValue,
+        limitValue,
+        percent: explicitPercent === null ? usagePercent(usedValue, limitValue) : `${Math.min(Math.round(explicitPercent), 100)}%`,
+      }
+    }
+    if (row.key === 'cases') {
+      const used = briefcaseSummary?.active_cases ?? briefcaseSummary?.cases_count
+      const limit = subscriptionDetails.limits.activeCases
+      return {
+        ...row,
+        used: typeof used === 'number' ? formatNumber(used) : '',
+        limit: typeof limit === 'number' ? formatNumber(limit) : limit,
+        usedValue: typeof used === 'number' ? used : null,
+        limitValue: typeof limit === 'number' ? limit : null,
+      }
+    }
+    if (row.key === 'clients') {
+      const used = dashboardSummary.clientCount
+      return { ...row, used: formatNumber(used), usedValue: used }
+    }
+    if (row.key === 'users') {
+      const limit = subscriptionDetails.limits.users
+      return {
+        ...row,
+        used: typeof teamMemberCount === 'number' ? formatNumber(teamMemberCount) : '',
+        limit: typeof limit === 'number' ? formatNumber(limit) : limit,
+        usedValue: teamMemberCount,
+        limitValue: typeof limit === 'number' ? limit : null,
+        percent: usagePercent(teamMemberCount, typeof limit === 'number' ? limit : null),
+      }
+    }
     if (row.key !== 'aiTokens') return row
     const allocated = workspaceUsage?.summary?.allocated_tokens
     const used = workspaceUsage?.summary?.used_tokens
@@ -157,12 +242,14 @@ function Dashboard() {
     cases: BriefcaseBusiness,
     storage: Folder,
     users: UsersRound,
+    // clients: UsersRound,
   }
   const usageMetaMap = {
     aiTokens: { usedLabel: 'Used', limitLabel: 'Monthly Limit', remainingLabel: 'remaining' },
-    cases: { usedLabel: 'Total Cases', limitLabel: 'Limit', remainingLabel: 'No usage restriction' },
+    cases: { usedLabel: 'Total Cases', limitLabel: 'Limit', remainingLabel: 'remaining' },
     storage: { usedLabel: 'Used', limitLabel: 'Limit', remainingLabel: 'remaining' },
     users: { usedLabel: 'Active Users', limitLabel: 'Seat Limit', remainingLabel: 'seat remaining' },
+    // clients: { usedLabel: 'Clients', limitLabel: 'Limit', remainingLabel: 'No usage restriction' },
   }
   const todayItems = useMemo(() => {
     const items = []
@@ -187,7 +274,7 @@ function Dashboard() {
     return formatNumber(value)
   }
   const getUsageRemaining = ({ key, limitValue, usedValue }) => {
-    if (typeof limitValue !== 'number' || key === 'cases') return usageMetaMap[key]?.remainingLabel ?? 'No usage restriction'
+    if (typeof limitValue !== 'number') return usageMetaMap[key]?.remainingLabel ?? 'No usage restriction'
     const remaining = Math.max(limitValue - usedValue, 0)
     if (key === 'storage') return `${formatUsageValue(remaining, key)} remaining`
     if (key === 'users') return `${formatNumber(remaining)} ${remaining === 1 ? 'seat' : 'seats'} remaining`
@@ -268,6 +355,19 @@ function Dashboard() {
       alive = false
     }
   }, [includeSupportDashboard])
+
+  useEffect(() => {
+    if (!isLawFirmWorkspace) {
+      setTeamMemberCount(null)
+      return undefined
+    }
+
+    let alive = true
+    fetchLawFirmTeamMembers()
+      .then((members) => { if (alive) setTeamMemberCount(members.filter((member) => member?.is_active !== false).length) })
+      .catch(() => { if (alive) setTeamMemberCount(null) })
+    return () => { alive = false }
+  }, [isLawFirmWorkspace])
 
   useEffect(() => {
     let alive = true
@@ -406,12 +506,14 @@ function Dashboard() {
         </div>
 
         <div className="premium-usage-grid">
-          {usageRows.map(({ key, label, percent, usedValue, limitValue }) => {
+          {usageRows.map(({ key, label, percent, used, limit, usedValue, limitValue }) => {
               const Icon = usageIconMap[key] ?? Bot
               const meta = usageMetaMap[key] ?? usageMetaMap.storage
               const normalizedPercent = Number.parseInt(percent, 10)
-              const hasUsageValue = typeof usedValue === 'number' || typeof limitValue === 'number'
-              const isUnlimited = hasUsageValue && (typeof limitValue !== 'number' || key === 'cases')
+              const usedDisplay = used || (typeof usedValue === 'number' ? formatUsageValue(usedValue, key) : '—')
+              const limitDisplay = limit || (typeof limitValue === 'number' ? formatUsageValue(limitValue, key) : '—')
+              const hasUsageValue = usedDisplay !== '—' || limitDisplay !== '—'
+              const isUnlimited = limitDisplay === 'Unlimited'
 
               return (
                 <article className="premium-usage-card" key={key}>
@@ -421,12 +523,12 @@ function Dashboard() {
                   </div>
                   <div className="premium-usage-values">
                     <div>
-                      <strong>{hasUsageValue ? formatUsageValue(usedValue, key) : '—'}</strong>
+                      <strong>{usedDisplay}</strong>
                       <span>{meta.usedLabel}</span>
                     </div>
                     <i aria-hidden="true" />
                     <div>
-                      <strong>{isUnlimited ? 'Unlimited' : hasUsageValue ? formatUsageValue(limitValue, key) : '—'}</strong>
+                      <strong>{limitDisplay}</strong>
                       <span>{meta.limitLabel}</span>
                     </div>
                   </div>
