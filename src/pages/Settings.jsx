@@ -404,7 +404,11 @@ function SettingsPage() {
       setLoginHistoryPage(1)
       const savedInvoiceValues = mapApiValues(Object.keys(invoiceInitialValues), invoiceData)
       const bankAccounts = Array.isArray(invoiceData.bank_accounts) && invoiceData.bank_accounts.length > 0
-        ? invoiceData.bank_accounts.map((account) => Object.fromEntries(bankFields.map(([name]) => [name, emptyValue(account?.[name])])) )
+        ? invoiceData.bank_accounts.map((account) => ({
+          ...Object.fromEntries(bankFields.map(([name]) => [name, emptyValue(account?.[name])])),
+          id: account?.id,
+          is_default: Boolean(account?.is_default),
+        }))
         : [createBankAccount()]
       setInvoiceValues({
         ...invoiceInitialValues,

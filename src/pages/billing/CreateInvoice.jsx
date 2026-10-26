@@ -6,6 +6,7 @@ import {
   ChevronDown,
   CircleHelp,
   FilePlus2,
+  History,
   Loader2,
   Pencil,
   Plus,
@@ -120,7 +121,7 @@ function normalizePayload(values) {
     paid_amount: toTwoDecimal(values.amountPaid),
     status: values.status || 'Draft',
     notes: values.notes,
-    bank_account: values.bankAccount || null,
+    bank_account_id: values.bankAccount ? Number(values.bankAccount) : null,
     terms: [
       values.paymentMethod ? `Payment method: ${values.paymentMethod}` : '',
       values.accountIban ? `Account/IBAN: ${values.accountIban}` : '',
@@ -155,8 +156,8 @@ function mapInvoiceToValues(data) {
     notes: data.notes || '',
     terms: data.terms || '',
     paymentMethod: 'Bank transfer',
-    accountIban: '',
-    bankAccount: data.bank_account || null,
+    accountIban: data.bank_account?.iban_number || data.bank_account?.account_number || '',
+    bankAccount: data.bank_account?.id ? String(data.bank_account.id) : '',
     instructions: '',
     amountPaid: String(data.paid_amount || ''),
     status: data.status || 'Draft',
@@ -214,8 +215,9 @@ function CreateInvoice() {
   const [formData, setFormData] = useState(initialValues)
   const [editingServiceId, setEditingServiceId] = useState(null)
   const [bankAccounts, setBankAccounts] = useState([])
+  const [reminders, setReminders] = useState([])
 
-  const title = isEdit ? (readonly ? 'Invoice Profile' : 'Edit Invoice') : 'Create New Invoice'
+  const title = isEdit ? (readonly ? 'Invoice Details' : 'Edit Invoice') : 'Create New Invoice'
   const totals = useMemo(() => {
     const subtotal = formData.items.reduce((acc, item) => acc + toTwoDecimal(item.quantity || 0) * toTwoDecimal(item.amount || 0), 0)
     const discountAmount = toTwoDecimal(formData.discountAmount)
@@ -244,6 +246,7 @@ function CreateInvoice() {
         formData.accountIban,
         formData.instructions,
       ]),
+      'invoice-reminders': reminders.length ? 'Completed' : 'Not started',
     }
     const previewStatuses = Object.values(statuses)
     statuses['invoice-preview'] = previewStatuses.every((status) => status === 'Completed')
@@ -252,7 +255,7 @@ function CreateInvoice() {
         ? 'In progress'
         : 'Not started'
     return statuses
-  }, [formData])
+  }, [formData, reminders.length])
 
   const hasUnsavedChanges = useMemo(() => JSON.stringify(formData) !== JSON.stringify(initialValuesState), [formData, initialValuesState])
 
@@ -352,6 +355,7 @@ function CreateInvoice() {
         if (!active) return
         const next = mapInvoiceToValues(data)
         const parsedTerms = parseTermFromText(next.terms)
+        setReminders(Array.isArray(data.reminders) ? data.reminders : [])
         setFormData({ ...next, ...parsedTerms })
         setInitialValuesState({ ...next, ...parsedTerms })
         setOpenSection('invoice-details')
@@ -458,7 +462,7 @@ function CreateInvoice() {
   }
 
   const selectedClient = clients.find((client) => String(client.id) === String(formData.client))
-  const selectedBankAccount = formData.bankAccount || bankAccounts.find((account) => (account.iban_number || account.account_number || '') === formData.accountIban) || {}
+  const selectedBankAccount = bankAccounts.find((account) => String(account.id) === String(formData.bankAccount)) || {}
 
   return (
     <section className="add-case-page add-case-page--clean add-case-entry-page add-case-reference-page invoice-form-page" aria-label="Create or edit invoice workspace">
@@ -571,13 +575,13 @@ function CreateInvoice() {
             <div className="form-grid case-form-grid">
               <label><span>Bank Account</span>
                 <select disabled={readonly || loadingInvoice || bankAccounts.length === 0} onChange={(event) => {
-                  const account = bankAccounts.find((item) => (item.iban_number || item.account_number || '') === event.target.value)
-                  setFormData((current) => ({ ...current, accountIban: event.target.value, bankAccount: account || null }))
-                }} value={formData.accountIban}>
+                  const account = bankAccounts.find((item) => String(item.id) === event.target.value)
+                  setFormData((current) => ({ ...current, accountIban: account ? (account.iban_number || account.account_number || '') : '', bankAccount: event.target.value }))
+                }} value={formData.bankAccount}>
                   <option value="">{bankAccounts.length === 0 ? 'No bank accounts configured' : 'Select bank account'}</option>
                   {bankAccounts.map((account, index) => {
-                    const accountValue = account.iban_number || account.account_number || ''
-                    const accountLabel = [account.bank_name, account.account_holder_name, accountValue].filter(Boolean).join(' · ') || `Bank account ${index + 1}`
+                    const accountValue = String(account.id)
+                    const accountLabel = [account.bank_name, account.account_holder_name, account.account_number].filter(Boolean).join(' · ') || `Bank account ${index + 1}`
                     return <option key={`${accountValue}-${index}`} value={accountValue}>{accountLabel}</option>
                   })}
                 </select>
@@ -586,10 +590,19 @@ function CreateInvoice() {
             </div>
           </SectionCard>
 
+          {readonly && <SectionCard icon={History} id="invoice-reminders" index={5} isOpen={openSection === 'invoice-reminders'} onToggle={() => toggleSection('invoice-reminders')} status={sectionStatuses['invoice-reminders']} title="Reminder History">
+            <div className="invoice-reminder-history">
+              {reminders.length ? <div className="invoice-reminder-table" role="table" aria-label="Invoice reminder history">
+                <div className="invoice-reminder-row invoice-reminder-head" role="row"><span>Sent on</span><span>Method</span><span>Message</span><span>Sent by</span></div>
+                {reminders.map((reminder) => <div className="invoice-reminder-row" key={reminder.id} role="row"><span>{reminder.sent_at ? new Intl.DateTimeFormat('en-PK', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(reminder.sent_at)) : '--'}</span><span>{reminder.channel || '--'}</span><span>{reminder.message || 'Payment reminder sent.'}</span><span>{reminder.sent_by_name || '--'}</span></div>)}
+              </div> : <div className="invoice-reminder-empty"><History size={20} /><div><strong>No reminders sent yet</strong><p>Sent payment reminders for this invoice will appear here.</p></div></div>}
+            </div>
+          </SectionCard>}
+
             </div>
 
             <aside className="invoice-live-preview">
-              <SectionCard icon={ReceiptText} id="invoice-preview" index={5} isOpen onToggle={() => {}} status={sectionStatuses['invoice-preview']} title="Preview">
+              <SectionCard icon={ReceiptText} id="invoice-preview" index={readonly ? 6 : 5} isOpen onToggle={() => {}} status={sectionStatuses['invoice-preview']} title="Preview">
                 <div className="invoice-paper-preview">
                   <header className="invoice-paper-head"><div><strong>LEGAL WORLD</strong><small>AI Powered Legal Operating System</small></div><div className="invoice-paper-meta"><b>INVOICE</b>{isEdit && formData.invoiceNumber && <span><em>Invoice No.</em>{formData.invoiceNumber}</span>}<span><em>Invoice Date</em>{displayDate(formData.invoiceDate)}</span><span><em>Due Date</em>{displayDate(formData.dueDate)}</span></div></header>
                   <div className="invoice-paper-parties"><div><span>Bill to</span><strong>{selectedClient?.name || 'Client name'}</strong>{(selectedClient?.city || selectedClient?.province) && <small>{[selectedClient.city, selectedClient.province].filter(Boolean).join(', ')}</small>}<small>{selectedClient?.email || 'Client email'}</small><small>{selectedClient?.phone || 'Client phone'}</small></div><div><span>Matter</span><strong>{formData.caseReference || 'No case selected'}</strong><small>{formData.status || 'Draft'}</small></div></div>

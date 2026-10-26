@@ -673,6 +673,13 @@ export const appRoutes = [
     element: <CreateInvoice />,
   },
   {
+    path: 'billing/detail',
+    label: 'Invoice Details',
+    icon: BadgeDollarSign,
+    hidden: true,
+    element: <CreateInvoice />,
+  },
+  {
     path: 'billing/payment',
     label: 'Record Payment',
     icon: BadgeDollarSign,

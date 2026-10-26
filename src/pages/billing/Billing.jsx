@@ -187,15 +187,7 @@ function Billing() {
     }
 
     if (item === 'Preview') {
-      setActionLoading(invoice.id)
-      try {
-        const data = await fetchInvoicePreview(invoice.id)
-        setPreview(data)
-      } catch (errorValue) {
-        window.alert(errorValue.message || 'Unable to load invoice preview.')
-      } finally {
-        setActionLoading('')
-      }
+      navigate(`/billing/detail?invoiceId=${invoice.id}&readonly=1`)
     }
   }
 

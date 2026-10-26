@@ -817,7 +817,7 @@ function AskLexAI() {
           <button className="lex-side-card" onClick={() => setArchiveMode((current) => !current)} type="button"><Archive size={21} /><span><strong>{archiveMode ? 'All Chats' : 'Archive'}</strong><small>{archiveMode ? 'Return to active chats' : 'View archived chats'}</small></span></button>
         </section> */}
 
-        <section>
+        {/* <section>
           <h2>Cases</h2>
           <label className="lex-sidebar-search">
             <BriefcaseBusiness size={16} />
@@ -828,7 +828,7 @@ function AskLexAI() {
           </label>
           <Link className="lex-side-card" to="/cases/new"><FolderPlus size={22} /><span><strong>New Case</strong><small>Create a new legal matter</small></span></Link>
           <Link className="lex-side-card" to="/cases"><BriefcaseBusiness size={22} /><span><strong>Recent Cases</strong><small>{cases.length ? `${cases.length} AI cases loaded` : 'View active matters'}</small></span></Link>
-        </section>
+        </section> */}
 
         <section>
           <div className="lex-side-heading">

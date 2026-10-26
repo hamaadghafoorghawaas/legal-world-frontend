@@ -1,35 +1,21 @@
 import {
   AlertTriangle,
-  ArrowLeft,
-  ArrowRight,
-  BellRing,
   CheckCircle2,
-  ChevronDown,
   CircleHelp,
+  Info,
   Loader2,
   Send,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import WatchGuide from '../../components/WatchGuide'
 import { fetchClients } from '../../services/clientService'
 import { fetchInvoice, fetchInvoices, sendInvoiceReminder } from '../../services/billingService'
 
-const sections = [
-  ['reminder-details', 'Reminder', BellRing, 'In progress'],
-  ['reminder-preview', 'Preview', Send, 'Not started'],
-]
-
-function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, children }) {
-  return (
-    <section className={`case-card client-accordion add-case-ref-accordion ${isOpen ? 'is-open' : ''}`} id={id}>
-      <button aria-expanded={isOpen} className="client-accordion-head" onClick={onToggle} type="button">
-        <span className="case-card-title"><span><Icon size={18} /></span><div><h2>{index}. {title}</h2><p>{status}</p></div></span>
-        <span className="add-case-section-actions"><small className={status === 'In progress' ? 'is-active' : ''}>{status}</small><ChevronDown size={18} /></span>
-      </button>
-      {isOpen && <div className="client-accordion-body">{children}</div>}
-    </section>
-  )
+const moneyFormat = (value, currency = 'PKR') => `${currency} ${new Intl.NumberFormat('en-PK').format(Number(value || 0))}`
+const displayDate = (value) => {
+  if (!value) return '--'
+  const date = new Date(`${value}T00:00:00`)
+  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat('en-PK', { day: '2-digit', month: 'short', year: 'numeric' }).format(date)
 }
 
 function PaymentReminder() {
@@ -42,7 +28,6 @@ function PaymentReminder() {
   const [clients, setClients] = useState([])
   const [invoices, setInvoices] = useState([])
   const [loadedInvoice, setLoadedInvoice] = useState(null)
-  const [openSection, setOpenSection] = useState('reminder-details')
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [loadingClients, setLoadingClients] = useState(false)
@@ -52,10 +37,14 @@ function PaymentReminder() {
     clientId: '',
     invoiceId: invoiceParam || '',
     channel: 'Email',
-    tone: 'Polite',
+    recipient: '',
     message: 'Dear Client, this is a gentle reminder that the invoice balance is due. Kindly arrange payment at your earliest convenience.',
-    referenceNumber: '',
   })
+
+  const selectedClient = useMemo(
+    () => clients.find((client) => String(client.id) === String(formData.clientId)) || null,
+    [clients, formData.clientId],
+  )
 
   const selectedInvoice = useMemo(() => {
     const listedInvoice = invoices.find((invoice) => String(invoice.id) === String(formData.invoiceId))
@@ -148,6 +137,14 @@ function PaymentReminder() {
     }
   }, [invoiceParam])
 
+  useEffect(() => {
+    if (!selectedClient) return
+    const recipient = formData.channel === 'Email'
+      ? selectedClient.email || ''
+      : selectedClient.whatsapp || selectedClient.phone || ''
+    setFormData((current) => current.recipient === recipient ? current : { ...current, recipient })
+  }, [selectedClient, formData.channel])
+
   const setField = (field, value) => {
     setFormData((current) => ({ ...current, [field]: value }))
   }
@@ -156,13 +153,6 @@ function PaymentReminder() {
     const meaningful = { ...formData, message: formData.message.trim() }
     return Object.values(meaningful).some((value) => value)
   }, [formData])
-
-  const toggleSection = (section) => setOpenSection((current) => (current === section ? '' : section))
-
-  const jumpToSection = (section) => {
-    setOpenSection(section)
-    window.requestAnimationFrame(() => document.getElementById(section)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
-  }
 
   const handleSubmit = (event) => {
     event.preventDefault()
@@ -186,9 +176,7 @@ function PaymentReminder() {
     try {
       await sendInvoiceReminder(formData.invoiceId, {
         channel: formData.channel,
-        tone: formData.tone,
         message: messagePreview,
-        reference_number: formData.referenceNumber,
       })
       setFlow('success')
     } catch (errorValue) {
@@ -207,29 +195,8 @@ function PaymentReminder() {
   }
 
   return (
-    <section className="add-case-page add-case-page--clean add-case-entry-page add-case-reference-page invoice-form-page" aria-label="Payment reminder workspace">
-      <header className="add-case-header">
-        <div>
-          <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, '/billing')} to="/billing"><ArrowLeft size={14} />Back to Billing</Link>
-          <h1>Payment Reminder</h1>
-          <p>Prepare and send a reminder for unpaid or overdue invoices.</p>
-        </div>
-        <div className="add-case-header-actions">
-          <WatchGuide moduleKey="PaymentReminder" />
-        </div>
-      </header>
-
-      <nav className="add-case-progress invoice-small-progress" aria-label="Payment reminder progress">
-        {sections.map(([id, title, , status], index) => (
-          <button className={openSection === id ? 'is-active' : ''} key={id} onClick={() => jumpToSection(id)} type="button">
-            <span>{status === 'Completed' ? <CheckCircle2 size={14} /> : index + 1}</span>
-            <strong>{title}</strong>
-            <small>{status}</small>
-          </button>
-        ))}
-      </nav>
-
-      <section className="case-create-shell">
+    <section className="payment-reminder-page" aria-label="Payment reminder workspace">
+      <section className="payment-reminder-shell">
         {(loadingClients || loadingInvoice) && (
           <div className="action-modal-backdrop" role="presentation">
             <section className="action-modal" aria-label="Loading reminder form">
@@ -238,20 +205,9 @@ function PaymentReminder() {
           </div>
         )}
 
-        <form aria-label="Payment reminder form" className="case-create-form client-short-form" id="payment-reminder-form" ref={formRef} onSubmit={handleSubmit}>
-          {sections.map(([id, title, Icon, status], index) => (
-            <SectionCard
-              icon={Icon}
-              id={id}
-              index={index + 1}
-              isOpen={openSection === id}
-              key={id}
-              onToggle={() => toggleSection(id)}
-              status={status}
-              title={title}
-            >
-              {id === 'reminder-details' && (
-                <div className="form-grid case-form-grid">
+        <form aria-label="Payment reminder form" className="payment-reminder-form" id="payment-reminder-form" ref={formRef} onSubmit={handleSubmit}>
+          <header className="payment-reminder-heading"><span><Send size={28} /></span><div><h1>Send Payment Reminder</h1><p>Review the details and send a reminder to your client.</p></div></header>
+          <div className="payment-reminder-fields">
                   <label><span>Client *</span>
                     <select disabled={isInvoiceLocked} required value={formData.clientId} onChange={(event) => setField('clientId', event.target.value)}>
                       <option value="" disabled>Select client</option>
@@ -271,36 +227,19 @@ function PaymentReminder() {
                       <option>SMS</option>
                     </select>
                   </label>
-                  <label><span>Tone</span>
-                    <select onChange={(event) => setField('tone', event.target.value)} value={formData.tone}>
-                      <option>Polite</option>
-                      <option>Firm</option>
-                      <option>Final notice</option>
-                    </select>
-                  </label>
-                  <label><span>Reference</span><input onChange={(event) => setField('referenceNumber', event.target.value)} placeholder="Optional reminder reference" value={formData.referenceNumber} /></label>
-                  <label className="case-wide"><span>Message</span><textarea onChange={(event) => setField('message', event.target.value)} value={formData.message} /></label>
-                </div>
-              )}
-              {id === 'reminder-preview' && (
-                <div className="invoice-preview-box">
-                  <span>Subject</span>
-                  <strong>Payment reminder for invoice {selectedInvoice ? (selectedInvoice.invoice_number || `#${selectedInvoice.id}`) : '--'}</strong>
-                  <p>{messagePreview || 'Invoice number, amount due, and due date will be included.'}</p>
-                </div>
-              )}
-            </SectionCard>
-          ))}
+                  <label><span>Recipient *</span><input readOnly required value={formData.recipient} placeholder={formData.channel === 'Email' ? 'Client email address' : 'Client phone number'} /></label>
+          </div>
+          <section className="payment-reminder-summary" aria-label="Invoice summary"><h2>Invoice Summary</h2><div>
+            <span>Invoice Total<strong>{moneyFormat(selectedInvoice?.total_amount, selectedInvoice?.currency)}</strong></span>
+            <span>Paid<strong>{moneyFormat(selectedInvoice?.paid_amount, selectedInvoice?.currency)}</strong></span>
+            <span>Outstanding<strong>{moneyFormat(selectedInvoice?.balance_amount, selectedInvoice?.currency)}</strong></span>
+            <span>Due Date<strong>{displayDate(selectedInvoice?.due_date)}</strong></span>
+          </div></section>
+          <label className="payment-reminder-message"><span>Message (editable) *</span><textarea required onChange={(event) => setField('message', event.target.value)} value={formData.message} /></label>
+          <p className="payment-reminder-note"><Info size={18} />Please verify recipient and message before sending.</p>
+          <footer className="payment-reminder-actions"><Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/billing')} to="/billing">Cancel</Link><button className="primary-button local-action-flow" type="submit"><Send size={16} />Send Reminder</button></footer>
         </form>
       </section>
-
-      <footer className="client-sticky-footer add-case-reference-footer">
-        <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/billing')} to="/billing"><ArrowLeft size={15} />Back</Link>
-        <span>
-          <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/billing')} to="/billing">Cancel</Link>
-          <button className="primary-button local-action-flow" form="payment-reminder-form" type="submit">Send Reminder <ArrowRight size={16} /></button>
-        </span>
-      </footer>
 
       {error && <div role="status" className="action-toast"><AlertTriangle size={16} />{error}</div>}
       {flow !== 'idle' && (

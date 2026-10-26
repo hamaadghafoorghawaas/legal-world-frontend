@@ -6356,6 +6356,132 @@ a.secondary-button {
   color: var(--soft);
 }
 
+.payment-reminder-page {
+  min-height: 100%;
+  padding: clamp(28px, 5vw, 82px) clamp(20px, 4vw, 72px);
+  background: radial-gradient(circle at 50% 0%, rgba(75, 36, 155, .09), transparent 38%), #071019;
+}
+
+.payment-reminder-shell {
+  max-width: 1332px;
+  margin: 0 auto;
+}
+
+.payment-reminder-form {
+  padding: 32px;
+  border: 1px solid #203858;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(13, 26, 41, .98), rgba(7, 16, 26, .98));
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .2);
+}
+
+.payment-reminder-heading {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding-bottom: 22px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid rgba(126, 158, 203, .2);
+}
+
+.payment-reminder-heading > span {
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  color: #cba2ff;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #3d1984, #6d2dd0);
+}
+
+.payment-reminder-heading h1,
+.payment-reminder-summary h2 {
+  margin: 0;
+  color: #f3f6ff;
+}
+
+.payment-reminder-heading h1 { font-size: 25px; }
+.payment-reminder-heading p { margin: 5px 0 0; color: #9db4d3; font-weight: 600; }
+
+.payment-reminder-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.payment-reminder-fields label,
+.payment-reminder-message {
+  display: grid;
+  gap: 8px;
+  color: #e7effe;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.payment-reminder-fields input,
+.payment-reminder-fields select,
+.payment-reminder-message textarea {
+  width: 100%;
+  min-height: 43px;
+  padding: 10px 15px;
+  color: #eaf2ff;
+  border: 1px solid #294463;
+  border-radius: 8px;
+  outline: none;
+  background: rgba(4, 13, 23, .76);
+  box-shadow: none;
+}
+
+.payment-reminder-fields input[readonly] { color: #d3e1f7; background: rgba(12, 24, 39, .82); }
+.payment-reminder-fields select:focus,
+.payment-reminder-message textarea:focus { border-color: #8b50ed; box-shadow: 0 0 0 3px rgba(139, 80, 237, .15); }
+
+.payment-reminder-summary {
+  margin: 24px 0 21px;
+  padding: 20px 26px;
+  border: 1px solid #25415f;
+  border-radius: 10px;
+  background: rgba(10, 23, 37, .72);
+}
+
+.payment-reminder-summary h2 { font-size: 17px; }
+.payment-reminder-summary > div { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 15px; }
+.payment-reminder-summary span { display: grid; gap: 8px; padding: 0 26px; color: #a6bbd6; font-size: 13px; font-weight: 750; }
+.payment-reminder-summary span:first-child { padding-left: 0; }
+.payment-reminder-summary span + span { border-left: 1px solid rgba(121, 154, 195, .35); }
+.payment-reminder-summary strong { color: #f1f5ff; font-size: 22px; }
+
+.payment-reminder-message textarea { min-height: 140px; resize: vertical; line-height: 1.55; }
+.payment-reminder-note { display: flex; align-items: center; gap: 9px; margin: 13px 0 17px; color: #a8bedb; font-size: 13px; font-weight: 650; }
+.payment-reminder-note svg { color: #82b9ff; flex: 0 0 auto; }
+.payment-reminder-actions { display: flex; justify-content: flex-end; gap: 12px; padding-top: 16px; border-top: 1px solid rgba(126, 158, 203, .2); }
+.payment-reminder-actions .secondary-button { min-width: 116px; justify-content: center; }
+.payment-reminder-actions .primary-button { min-width: 164px; justify-content: center; }
+
+.invoice-reminder-history { padding-top: 2px; }
+.invoice-reminder-table { overflow: hidden; border: 1px solid rgba(94, 127, 170, .28); border-radius: 9px; }
+.invoice-reminder-row { display: grid; grid-template-columns: 180px 110px minmax(220px, 1fr) 150px; gap: 14px; align-items: center; padding: 13px 16px; color: var(--soft); border-top: 1px solid rgba(94, 127, 170, .17); font-size: 13px; }
+.invoice-reminder-row:first-child { border-top: 0; }
+.invoice-reminder-head { color: var(--ink); background: rgba(45, 35, 94, .38); font-size: 12px; font-weight: 850; text-transform: uppercase; letter-spacing: .025em; }
+.invoice-reminder-row span:nth-child(3) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.invoice-reminder-empty { display: flex; align-items: center; gap: 12px; padding: 18px; color: var(--muted); border: 1px dashed rgba(94, 127, 170, .35); border-radius: 9px; }
+.invoice-reminder-empty svg { color: #a673f5; }
+.invoice-reminder-empty strong { display: block; color: var(--ink); }
+.invoice-reminder-empty p { margin: 3px 0 0; font-size: 13px; }
+
+@media (max-width: 700px) {
+  .payment-reminder-page { padding: 20px 14px; }
+  .payment-reminder-form { padding: 20px; }
+  .payment-reminder-fields { grid-template-columns: 1fr; gap: 15px; }
+  .payment-reminder-summary > div { grid-template-columns: repeat(2, 1fr); gap: 16px 0; }
+  .payment-reminder-summary span { padding: 0 14px; }
+  .payment-reminder-summary span:nth-child(3) { padding-left: 0; border-left: 0; }
+  .payment-reminder-summary strong { font-size: 18px; }
+  .invoice-reminder-row { grid-template-columns: 1fr 1fr; padding: 12px; }
+  .invoice-reminder-head { display: none; }
+  .invoice-reminder-row span:nth-child(3) { grid-column: 1 / -1; white-space: normal; }
+}
+
 .invoice-preview-total {
   margin-top: 14px;
   padding-top: 14px;

@@ -7,7 +7,6 @@ import {
   CircleHelp,
   CalendarDays,
   History,
-  Landmark,
   Loader2,
   Save,
   WalletCards,
@@ -235,6 +234,7 @@ function RecordPayment() {
         payment_method: formData.paymentMethod,
         reference_number: formData.referenceNumber,
         remarks: formData.remarks,
+        bank_account_id: formData.bankAccount ? Number(formData.bankAccount) : null,
       })
       setFlow('success')
       setInvoices((current) => current.filter((invoice) => String(invoice.id) !== String(formData.invoiceId)))
@@ -304,7 +304,10 @@ function RecordPayment() {
                   <label><span>Amount Received *</span><input max={selectedInvoice?.balance_amount || undefined} min="0" onChange={(event) => setField('amountPaid', event.target.value)} placeholder="PKR amount" required step="0.01" type="number" value={formData.amountPaid} /></label>
                   <label><span>Payment Method *</span><select onChange={(event) => setField('paymentMethod', event.target.value)} value={formData.paymentMethod}><option>Bank transfer</option><option>Cash</option><option>Cheque</option><option>JazzCash</option><option>Easypaisa</option></select></label>
                   <label><span>Reference No.</span><input onChange={(event) => setField('referenceNumber', event.target.value)} placeholder="Cheque / transaction number" value={formData.referenceNumber} /></label>
-                  <label className="payment-bank-select"><span>Bank Account (Optional)</span><select onChange={(event) => setField('bankAccount', event.target.value)} value={formData.bankAccount}><option value="">Select bank account</option>{bankAccounts.map((account, index) => { const value = account.iban_number || account.account_number || ''; return <option key={`${value}-${index}`} value={value}>{[account.bank_name, account.account_holder_name, value].filter(Boolean).join(' · ') || `Bank account ${index + 1}`}</option> })}</select></label>
+                  <label className="payment-bank-select"><span>Bank Account (Optional)</span><select onChange={(event) => setField('bankAccount', event.target.value)} value={formData.bankAccount}><option value="">Select bank account</option>{bankAccounts.map((account, index) => { const reference = account.iban_number || account.account_number || ''; return <option key={account.id} value={String(account.id)}>{[account.bank_name, account.account_holder_name, account.account_number]
+  .filter(Boolean)
+  .join(' · ') || `Bank account ${index + 1}`}
+</option> })}</select></label>
                   <label className="payment-note"><span>Payment Note (Optional)</span><textarea onChange={(event) => setField('remarks', event.target.value)} placeholder="Add a note for this payment..." value={formData.remarks} /></label>
                 </div>
               </SectionCard>

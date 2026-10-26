@@ -79,6 +79,10 @@ function normalizeMoney(value) {
 function formatPayload(values = {}) {
   const rawClient = values.client ?? values.client_id ?? values.clientId
   const clientId = rawClient ? Number(rawClient) : undefined
+  const rawBankAccount = values.bank_account_id ?? values.bankAccount
+  const bankAccountId = rawBankAccount === '' || rawBankAccount === null || rawBankAccount === undefined
+    ? null
+    : Number(rawBankAccount)
 
   const items = (values.items || []).map((item) => {
     const quantity = Number(item.quantity || 1)
@@ -108,6 +112,7 @@ function formatPayload(values = {}) {
     tax_amount: Number(values.tax_amount || 0),
     total_amount: Number(values.total_amount || 0),
     paid_amount: Number(values.paid_amount || values.amountPaid || 0),
+    bank_account_id: Number.isFinite(bankAccountId) ? bankAccountId : null,
     status: values.status || 'Draft',
   }
 }
