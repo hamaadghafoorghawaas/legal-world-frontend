@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import {
   Bell,
   Bot,
@@ -18,6 +18,7 @@ import {
   UserRound,
 } from 'lucide-react'
 import { clearAccountSession, getCurrentWorkspace, getSubscriptionDetails } from '../data/workspaceAccess'
+import { fetchNotifications, markAllNotificationsRead, markNotificationRead } from '../services/notificationService'
 
 const searchResults = [
   // ['Case', 'Khan v Federation', 'Next hearing today at Sindh High Court'],
@@ -25,11 +26,15 @@ const searchResults = [
   // ['Document', 'Writ petition draft.pdf', 'AI summary ready'],
 ]
 
-const notifications = [
-  // ['Hearing in 2 hours', 'Khan v Federation'],
-  // ['Invoice overdue', 'Ahmed Khan - PKR 420,000'],
-  // ['Client uploaded document', 'Rahman Estate affidavit'],
-]
+const formatNotificationTime = (value) => {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  const seconds = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000))
+  if (seconds < 60) return 'Just now'
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`
+  return date.toLocaleDateString()
+}
 
 const getStoredTheme = () => {
   if (typeof window === 'undefined') return 'dark'
@@ -38,7 +43,11 @@ const getStoredTheme = () => {
 }
 
 function TopBar({ onMenuClick }) {
+  const navigate = useNavigate()
   const [openMenu, setOpenMenu] = useState(null)
+  const [notifications, setNotifications] = useState([])
+  const [unreadCount, setUnreadCount] = useState(0)
+  const [notificationsLoading, setNotificationsLoading] = useState(true)
   const [theme, setTheme] = useState(getStoredTheme)
   const [themePanelOpen, setThemePanelOpen] = useState(false)
   const [, refreshSubscription] = useReducer((version) => version + 1, 0)
@@ -71,6 +80,49 @@ function TopBar({ onMenuClick }) {
       document.removeEventListener('keydown', handleEscape)
     }
   }, [])
+
+  useEffect(() => {
+    let active = true
+    const loadNotifications = async () => {
+      try {
+        const data = await fetchNotifications()
+        if (!active) return
+        setNotifications(data.results || [])
+        setUnreadCount(data.unread_count || 0)
+      } catch {
+        // Keep the top bar usable when the notification endpoint is unavailable.
+      } finally {
+        if (active) setNotificationsLoading(false)
+      }
+    }
+    const refreshOnFocus = () => { if (document.visibilityState === 'visible') void loadNotifications() }
+    void loadNotifications()
+    const intervalId = window.setInterval(loadNotifications, 60_000)
+    window.addEventListener('focus', refreshOnFocus)
+    document.addEventListener('visibilitychange', refreshOnFocus)
+    return () => {
+      active = false
+      window.clearInterval(intervalId)
+      window.removeEventListener('focus', refreshOnFocus)
+      document.removeEventListener('visibilitychange', refreshOnFocus)
+    }
+  }, [])
+
+  const openNotification = (notification) => {
+    setOpenMenu(null)
+    if (!notification.is_read) {
+      setNotifications((current) => current.map((item) => item.id === notification.id ? { ...item, is_read: true } : item))
+      setUnreadCount((current) => Math.max(0, current - 1))
+      void markNotificationRead(notification.id)
+    }
+    navigate(notification.target_url || '/')
+  }
+
+  const markAllRead = () => {
+    setNotifications((current) => current.map((item) => ({ ...item, is_read: true })))
+    setUnreadCount(0)
+    void markAllNotificationsRead()
+  }
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -131,20 +183,23 @@ function TopBar({ onMenuClick }) {
           >
             <Bell size={18} />
           </button>
-          <span className="notification-dot" />
+          {unreadCount > 0 && <span className="notification-dot" title={`${unreadCount} unread notifications`} />}
           <div className={`topbar-popover notification-popover ${openMenu === 'notifications' ? 'is-open' : ''}`}>
             <div className="topbar-popover-header">
-              <strong>Needs attention</strong>
-              <Link onClick={() => setOpenMenu(null)} to="/calendar">View all</Link>
+              <strong>{unreadCount ? `${unreadCount} unread` : 'Notifications'}</strong>
+              {unreadCount > 0 && <button className="notification-mark-all" onClick={markAllRead} type="button">Mark all read</button>}
             </div>
-            {notifications.map(([title, detail]) => (
-              <Link className="topbar-result" key={title} onClick={() => setOpenMenu(null)} to="/calendar">
+            {notificationsLoading && <p className="notification-empty">Loading notifications...</p>}
+            {!notificationsLoading && notifications.length === 0 && <p className="notification-empty">You have no notifications.</p>}
+            {notifications.map((notification) => (
+              <button className={`topbar-result notification-result ${notification.is_read ? '' : 'is-unread'}`} key={notification.id} onClick={() => openNotification(notification)} type="button">
                 <Bell size={16} />
                 <div>
-                  <p>{title}</p>
-                  <small>{detail}</small>
+                  <p>{notification.title}</p>
+                  <small>{notification.message}</small>
+                  <time>{formatNotificationTime(notification.created_at)}</time>
                 </div>
-              </Link>
+              </button>
             ))}
           </div>
         </div>

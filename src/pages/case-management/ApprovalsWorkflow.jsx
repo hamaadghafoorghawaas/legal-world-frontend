@@ -1,5 +1,6 @@
 import { AlertTriangle, CheckCheck, CheckCircle2, FileCheck2, Loader2, LockKeyhole, UserCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
 import StatCard from '../../components/StatCard'
@@ -7,6 +8,8 @@ import { Badge, Tabs, Toolbar } from '../../components/UI'
 import { decideCaseApproval, fetchCaseApprovals } from '../../services/caseCollaborationService'
 
 function ApprovalsWorkflow() {
+  const [searchParams] = useSearchParams()
+  const linkedApprovalId = searchParams.get('approval')
   const [queue, setQueue] = useState([])
   const [approvedItems, setApprovedItems] = useState([])
   const [selectedIds, setSelectedIds] = useState([])
@@ -20,7 +23,15 @@ function ApprovalsWorkflow() {
   const loadApprovals = async () => {
     try {
       setError('')
-      setQueue(await fetchCaseApprovals())
+      const approvals = await fetchCaseApprovals()
+      setQueue(approvals)
+      const linkedApproval = linkedApprovalId
+        ? approvals.find((item) => String(item.id) === String(linkedApprovalId))
+        : null
+      if (linkedApproval) {
+        setSelectedIds([linkedApproval.id])
+        setFlow('confirm')
+      }
     } catch (requestError) {
       setError(requestError.message)
     }

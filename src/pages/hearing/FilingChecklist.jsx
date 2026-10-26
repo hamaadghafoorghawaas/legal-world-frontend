@@ -12,14 +12,14 @@ import {
   Save,
   Stamp,
 } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
 import useClientOptions from '../../hooks/useClientOptions'
 import useCaseOptions from '../../hooks/useCaseOptions'
 import useTeamMemberOptions, { getTeamMemberLabel } from '../../hooks/useTeamMemberOptions'
 import { COURT_OPTIONS } from '../../data/courtOptions'
-import { createFilingChecklist } from '../../services/hearingService'
+import { createFilingChecklist, fetchFilingChecklist, updateFilingChecklist } from '../../services/hearingService'
 
 const initialChecklistItems = [
   { label: 'Petition / application', checked: false },
@@ -70,6 +70,8 @@ function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, c
 function FilingChecklist() {
   const formRef = useRef(null)
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const checklistId = searchParams.get('checklist')
   const { clients, clientsLoading, clientsError } = useClientOptions()
   const { cases, casesLoading, casesError } = useCaseOptions()
   const { allMembers: teamMembers, loading: teamLoading, error: teamError } = useTeamMemberOptions({ lawyersOnly: false })
@@ -81,6 +83,36 @@ function FilingChecklist() {
   const [selectedClientId, setSelectedClientId] = useState('')
   const [selectedCaseId, setSelectedCaseId] = useState('')
   const [formValues, setFormValues] = useState({})
+
+  useEffect(() => {
+    if (!checklistId) return
+    let cancelled = false
+    fetchFilingChecklist(checklistId)
+      .then((checklist) => {
+        if (cancelled) return
+        setSelectedClientId(String(checklist.client_id || ''))
+        setSelectedCaseId(String(checklist.case_id || ''))
+        setChecklistItems(Array.isArray(checklist.checklist_items) ? checklist.checklist_items : initialChecklistItems)
+        setFormValues({
+          courtForum: checklist.court_forum || '',
+          city: checklist.city || '',
+          documentType: checklist.document_type || '',
+          filingMode: checklist.filing_mode || 'Physical',
+          expectedFilingDate: checklist.expected_filing_date || '',
+          diaryFilingNo: checklist.diary_filing_no || '',
+          shortNote: checklist.short_note || '',
+          setsRequired: checklist.sets_required || '',
+          courtFee: checklist.court_fee || '',
+          preparedBy: checklist.prepared_by?.id ? String(checklist.prepared_by.id) : '',
+          status: checklist.status || 'Preparing',
+        })
+        setOpenSection('filing-review')
+      })
+      .catch((error) => {
+        if (!cancelled) setSavingError(error.message || 'Unable to open the assigned filing checklist.')
+      })
+    return () => { cancelled = true }
+  }, [checklistId])
 
   const availableCases = useMemo(() => cases.filter((caseItem) => (
     !selectedClientId || String(caseItem.client?.id || caseItem.client || caseItem.client_id || '') === selectedClientId
@@ -160,7 +192,8 @@ function FilingChecklist() {
 
     setFlow('saving')
     try {
-      await createFilingChecklist(toPayload())
+      if (checklistId) await updateFilingChecklist(checklistId, toPayload())
+      else await createFilingChecklist(toPayload())
       setFlow('success')
     } catch (error) {
       setSavingError(error.message || 'Unable to save checklist.')
@@ -200,7 +233,8 @@ function FilingChecklist() {
   const saveAndLeave = async () => {
     setFlow('saving')
     try {
-      await createFilingChecklist(toPayload())
+      if (checklistId) await updateFilingChecklist(checklistId, toPayload())
+      else await createFilingChecklist(toPayload())
       window.setTimeout(() => navigate(leaveTarget ?? '/court-deadlines'), 650)
     } catch (error) {
       setSavingError(error.message || 'Unable to save checklist.')
