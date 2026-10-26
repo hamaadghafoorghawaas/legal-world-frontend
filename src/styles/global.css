@@ -1366,6 +1366,39 @@ input[type='week']:disabled::-webkit-calendar-picker-indicator {
   border-radius: 99px;
   background: var(--danger);
 }
+.notification-result {
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.notification-result.is-unread {
+  border-color: rgba(139, 92, 246, .55);
+  background: rgba(124, 58, 237, .14);
+}
+.notification-result time {
+  display: block;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.notification-mark-all {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #c4b5fd;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 850;
+  cursor: pointer;
+}
+.notification-empty {
+  margin: 0;
+  padding: 14px 10px;
+  color: var(--muted);
+  text-align: center;
+  font-size: 13px;
+}
 .topbar-ai-button {
   display: inline-flex;
   align-items: center;

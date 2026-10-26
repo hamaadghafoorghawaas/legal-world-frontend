@@ -23,7 +23,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { baseUrlNoApi } from '../../@utils/constants'
 import WatchGuide from '../../components/WatchGuide'
-import { isFirmWorkspace } from '../../data/workspaceAccess'
 import {
   createClient,
   fetchClient,
@@ -85,6 +84,7 @@ const initialForm = {
   practice_area: '',
   risk_level: 'Normal',
   responsible_lawyer: '',
+  responsible_lawyer_user: '',
   billing_type: '',
   opening_retainer: '',
   tax_or_withholding: 'Not applicable',
@@ -123,7 +123,7 @@ function normalizePayload(values, kycDocuments = []) {
     conflict_status: values.conflict_status,
     practice_area: values.practice_area,
     risk_level: values.risk_level,
-    responsible_lawyer: values.responsible_lawyer,
+    responsible_lawyer_user: values.responsible_lawyer_user ? Number(values.responsible_lawyer_user) : null,
     ...(billingType ? { billing_type: billingType } : {}),
     opening_retainer: values.opening_retainer ? Number(values.opening_retainer) : 0,
     tax_or_withholding: values.tax_or_withholding,
@@ -179,9 +179,7 @@ function AddClient() {
   const clientId = searchParams.get('clientId')
   const readonly = searchParams.get('readonly') === '1'
   const isEdit = Boolean(clientId)
-  const visibleSections = isFirmWorkspace()
-    ? sections
-    : sections.filter(([id]) => id !== 'profile')
+  const visibleSections = sections
 
   const [flow, setFlow] = useState('idle')
   const [clientType, setClientType] = useState(initialForm.clientType)
@@ -231,7 +229,7 @@ function AddClient() {
     profile: statusFromFields([
       formData.practice_area,
       formData.risk_level,
-      formData.responsible_lawyer,
+      formData.responsible_lawyer_user || formData.responsible_lawyer,
     ]),
     billing: statusFromFields([
       formData.billing_type,
@@ -302,6 +300,7 @@ function AddClient() {
           practice_area: data.practice_area || '',
           risk_level: data.risk_level || 'Normal',
           responsible_lawyer: data.responsible_lawyer || '',
+          responsible_lawyer_user: data.responsible_lawyer_user ? String(data.responsible_lawyer_user) : '',
           billing_type: data.billing_type || '',
           opening_retainer: data.opening_retainer ?? '',
           tax_or_withholding: data.tax_or_withholding || 'Not applicable',
@@ -712,17 +711,17 @@ function AddClient() {
                       <option>High</option>
                     </select>
                   </ClientInput>
-                  <ClientInput label="Responsible Lawyer" name="responsible_lawyer" value={formData.responsible_lawyer}>
-                    <select disabled={readonly || lawyersLoading} onChange={(event) => setField('responsible_lawyer', event.target.value)} value={formData.responsible_lawyer}>
+                  <ClientInput label="Responsible Lawyer" name="responsible_lawyer_user" value={formData.responsible_lawyer_user}>
+                    <select disabled={readonly || lawyersLoading} onChange={(event) => setField('responsible_lawyer_user', event.target.value)} value={formData.responsible_lawyer_user}>
                       <option value="">{lawyersLoading ? 'Loading lawyers...' : 'Select lawyer'}</option>
-                      {formData.responsible_lawyer && !lawyers.some((lawyer) => (lawyer.name || lawyer.full_name) === formData.responsible_lawyer) && (
-                        <option value={formData.responsible_lawyer}>{formData.responsible_lawyer}</option>
-                      )}
                       {lawyers.map((lawyer) => {
                         const lawyerName = lawyer.name || lawyer.full_name || lawyer.email
-                        return <option key={lawyer.id || lawyer.email} value={lawyerName}>{lawyerName}</option>
+                        return <option key={lawyer.id || lawyer.email} value={lawyer.id}>{lawyerName}</option>
                       })}
                     </select>
+                    {!formData.responsible_lawyer_user && formData.responsible_lawyer && (
+                      <small>Legacy assignment: {formData.responsible_lawyer}. Select a lawyer account to enable notifications.</small>
+                    )}
                     {lawyersError && <small role="alert">{lawyersError}</small>}
                   </ClientInput>
                 </div>

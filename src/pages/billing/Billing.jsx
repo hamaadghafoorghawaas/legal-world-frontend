@@ -1,6 +1,6 @@
 import { ArrowLeft, ArrowRight, BadgeDollarSign, BellRing, CheckCheck, FilePlus2, ReceiptText, TrendingUp, WalletCards, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
 import { ActionMenu, Badge, Tabs, Toolbar, ViewToggle } from '../../components/UI'
@@ -52,6 +52,8 @@ function tabFilterValue(tab) {
 
 function Billing() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const linkedInvoiceId = searchParams.get('invoiceId')
   const isLawFirmWorkspace = isFirmWorkspace()
   const [viewMode, setViewMode] = useState('list')
   const [invoices, setInvoices] = useState([])
@@ -142,6 +144,23 @@ function Billing() {
   useEffect(() => {
     loadInvoices()
   }, [payload])
+
+  useEffect(() => {
+    if (!linkedInvoiceId) return undefined
+    let active = true
+
+    fetchInvoicePreview(linkedInvoiceId)
+      .then((data) => {
+        if (active) setPreview(data)
+      })
+      .catch((errorValue) => {
+        if (active) setError(errorValue.message || 'Unable to load the linked invoice.')
+      })
+
+    return () => {
+      active = false
+    }
+  }, [linkedInvoiceId])
 
   const onFilterChange = (label, value) => {
     setFilters((current) => ({ ...current, [label]: value }))

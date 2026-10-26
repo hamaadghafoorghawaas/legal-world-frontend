@@ -210,6 +210,15 @@ export async function createFilingChecklist(payload) {
   return result
 }
 
+export async function updateFilingChecklist(id, payload) {
+  const result = await request(`/hearing/checklists/${id}/`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  })
+  clearHearingCache()
+  return result
+}
+
 export async function markChecklistReady(id) {
   const result = await request(`/hearing/checklists/${id}/ready/`, {
     method: 'POST',

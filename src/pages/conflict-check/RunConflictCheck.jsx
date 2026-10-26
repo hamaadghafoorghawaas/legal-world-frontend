@@ -13,9 +13,9 @@ import {
   Users,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
-import { createConflictCheck, fetchConflictLawyers, fetchConflictReviewers, finalizeConflictDecision } from '../../services/conflictCheckService'
+import { createConflictCheck, fetchConflictCheck, fetchConflictLawyers, fetchConflictReviewers, finalizeConflictDecision } from '../../services/conflictCheckService'
 
 const sections = [
   ['conflict-matter', 'Matter Details', FileText],
@@ -55,6 +55,8 @@ function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, c
 function RunConflictCheck() {
   const formRef = useRef(null)
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const linkedCheckId = searchParams.get('check')
   const [openSection, setOpenSection] = useState('conflict-matter')
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
@@ -124,6 +126,21 @@ function RunConflictCheck() {
       .finally(() => setLawyersLoading(false))
     setFormVersion((current) => current + 1)
   }, [])
+
+  useEffect(() => {
+    if (!linkedCheckId) return
+    let cancelled = false
+    fetchConflictCheck(linkedCheckId)
+      .then((check) => {
+        if (cancelled) return
+        setResult(check)
+        setOpenSection('conflict-result')
+      })
+      .catch((error) => {
+        if (!cancelled) setSavingError(error.message || 'Unable to open the assigned conflict review.')
+      })
+    return () => { cancelled = true }
+  }, [linkedCheckId])
 
   const toggleSection = (section) => setOpenSection((current) => (current === section ? '' : section))
   const jumpToSection = (section) => {
