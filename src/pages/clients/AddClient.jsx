@@ -30,6 +30,7 @@ import {
   uploadClientKycDocument,
   updateClient,
 } from '../../services/clientService'
+import { isFirmWorkspace } from '../../data/workspaceAccess'
 
 const sections = [
   ['identity', 'Identity & KYC', FileCheck2],
@@ -179,7 +180,9 @@ function AddClient() {
   const clientId = searchParams.get('clientId')
   const readonly = searchParams.get('readonly') === '1'
   const isEdit = Boolean(clientId)
-  const visibleSections = sections
+  const visibleSections = isFirmWorkspace()
+    ? sections
+    : sections.filter(([id]) => id !== 'profile')
 
   const [flow, setFlow] = useState('idle')
   const [clientType, setClientType] = useState(initialForm.clientType)
