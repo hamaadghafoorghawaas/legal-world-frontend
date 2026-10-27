@@ -148,6 +148,7 @@ function SettingsPage() {
   const activeSettingsTab = ['security', 'usage'].includes(requestedTab) ? requestedTab : activeTab
   const [flow, setFlow] = useState('idle')
   const [flowError, setFlowError] = useState('')
+  const [bankAccountError, setBankAccountError] = useState('')
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [profileValues, setProfileValues] = useState(profileInitialValues)
   const [profileHeader, setProfileHeader] = useState({ full_name: '', designation: '', email: '' })
@@ -222,8 +223,22 @@ function SettingsPage() {
     setLeaveTarget(target)
     setFlow('leave')
   }
+  const hasCompleteBankAccount = () => (invoiceValues.bank_accounts || []).some((account) => (
+    String(account.bank_name || '').trim()
+    && String(account.account_holder_name || '').trim()
+    && (String(account.iban_number || '').trim() || String(account.account_number || '').trim())
+  ))
   const handleSave = (event, scope = 'active') => {
     event?.preventDefault()
+    if ((scope === 'all' || activeSettingsTab === 'invoice') && !hasCompleteBankAccount()) {
+      const message = 'Enter at least one bank name, account holder, and IBAN or account number before saving invoice settings.'
+      setBankAccountError(message)
+      setSettingsState((current) => ({ ...current, error: message }))
+      window.requestAnimationFrame(() => document.querySelector('.invoice-bank-settings')?.scrollIntoView({ behavior: 'smooth', block: 'center' }))
+      return
+    }
+    setBankAccountError('')
+    setSettingsState((current) => ({ ...current, error: '' }))
     setFlowError('')
     setFlow(scope === 'all' ? 'confirm-all' : 'confirm')
   }
@@ -559,7 +574,8 @@ function SettingsPage() {
           </div>
 
           <div className="invoice-bank-settings">
-            <ContentCard action={<button className="secondary-button bank-account-add" onClick={() => setInvoiceValues((current) => ({ ...current, bank_accounts: [...(current.bank_accounts || []), createBankAccount()] }))} type="button"><Plus size={16} /> Add account</button>} title="Bank Information" description="Manage the payment accounts available to your clients on invoices.">
+            <ContentCard action={<button className="secondary-button bank-account-add" onClick={() => setInvoiceValues((current) => ({ ...current, bank_accounts: [...(current.bank_accounts || []), createBankAccount()] }))} type="button"><Plus size={16} /> Add account</button>} title="Bank Information" description="Add at least one complete payment account before saving invoice settings.">
+              {bankAccountError && <p className="bank-account-validation" role="alert"><AlertTriangle size={15} />{bankAccountError}</p>}
               <div className="bank-account-list">
                 {(invoiceValues.bank_accounts || [createBankAccount()]).map((account, accountIndex) => (
                   <section className={`bank-account-card ${accountIndex === 0 ? 'is-primary' : ''}`} key={`bank-account-${accountIndex}`}>
@@ -568,7 +584,7 @@ function SettingsPage() {
                       {bankFields.map(([name, label]) => (
                         <label key={name}>
                           <span>{label}</span>
-                          <input name={`${name}-${accountIndex}`} onChange={(event) => setInvoiceValues((current) => ({ ...current, bank_accounts: current.bank_accounts.map((currentAccount, index) => index === accountIndex ? { ...currentAccount, [name]: event.target.value } : currentAccount) }))} value={account[name] ?? ''} />
+                          <input aria-invalid={Boolean(bankAccountError)} name={`${name}-${accountIndex}`} onChange={(event) => { setBankAccountError(''); setInvoiceValues((current) => ({ ...current, bank_accounts: current.bank_accounts.map((currentAccount, index) => index === accountIndex ? { ...currentAccount, [name]: event.target.value } : currentAccount) })) }} value={account[name] ?? ''} />
                         </label>
                       ))}
                     </div>
@@ -587,13 +603,13 @@ function SettingsPage() {
             </div>
           </ContentCard>
 
-          <ContentCard title="Invoice Defaults" description="Default values for new invoices.">
+          <ContentCard title="Payment Note" description="Default values for new invoices.">
             <div className="settings-form-grid compact">
-              <label><span>Currency</span><input name="currency" onChange={(event) => setInvoiceValues((current) => ({ ...current, currency: event.target.value }))} value={invoiceValues.currency ?? ""} /></label>
+              {/* <label><span>Currency</span><input name="currency" onChange={(event) => setInvoiceValues((current) => ({ ...current, currency: event.target.value }))} value={invoiceValues.currency ?? ""} /></label>
               <label><span>Tax (%)</span><input min="0" name="default_tax" onChange={(event) => setInvoiceValues((current) => ({ ...current, default_tax: event.target.value }))} step="0.01" type="number" value={invoiceValues.default_tax ?? '0.00'} /></label>
-              <label><span>Payment Due Days</span><input min="1" name="payment_due_days" onChange={(event) => setInvoiceValues((current) => ({ ...current, payment_due_days: event.target.value }))} type="number" value={invoiceValues.payment_due_days ?? '7'} /></label>
-              {isLawFirmWorkspace && <label><span>Invoice Access</span><input name="invoice_access" onChange={(event) => setInvoiceValues((current) => ({ ...current, invoice_access: event.target.value }))} value={invoiceValues.invoice_access ?? ""} /></label>}
-              <label className="settings-wide"><span>Payment Note</span><textarea name="payment_note" onChange={(event) => { setInvoiceValues((current) => ({ ...current, payment_note: event.target.value })); resizePaymentNote(event.currentTarget) }} ref={(element) => { paymentNoteRef.current = element; resizePaymentNote(element) }} value={invoiceValues.payment_note ?? ''} /></label>
+              <label><span>Payment Due Days</span><input min="1" name="payment_due_days" onChange={(event) => setInvoiceValues((current) => ({ ...current, payment_due_days: event.target.value }))} type="number" value={invoiceValues.payment_due_days ?? '7'} /></label> */}
+              {/* {isLawFirmWorkspace && <label><span>Invoice Access</span><input name="invoice_access" onChange={(event) => setInvoiceValues((current) => ({ ...current, invoice_access: event.target.value }))} value={invoiceValues.invoice_access ?? ""} /></label>} */}
+              <textarea name="payment_note" onChange={(event) => { setInvoiceValues((current) => ({ ...current, payment_note: event.target.value })); resizePaymentNote(event.currentTarget) }} ref={(element) => { paymentNoteRef.current = element; resizePaymentNote(element) }} value={invoiceValues.payment_note ?? ''} />
             </div>
           </ContentCard>
 

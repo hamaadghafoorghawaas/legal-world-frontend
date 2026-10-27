@@ -4,8 +4,8 @@ import {
   ArrowRight,
   CheckCircle2,
   ChevronDown,
-  CircleHelp,
   CalendarDays,
+  ExternalLink,
   History,
   Loader2,
   Save,
@@ -23,6 +23,8 @@ const sections = [
 ]
 
 const hasValue = (value) => value !== null && value !== undefined && value !== false && String(value).trim().length > 0
+const todayDateValue = () => new Date().toISOString().slice(0, 10)
+const referenceRequiredMethods = new Set(['Bank transfer', 'Cheque', 'Mobile wallet', 'JazzCash', 'Easypaisa'])
 
 const statusFromFields = (fields) => {
   const filledFields = fields.filter(hasValue).length
@@ -54,8 +56,21 @@ function displayDate(value) {
   return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat('en-PK', { day: '2-digit', month: 'short', year: 'numeric' }).format(date)
 }
 
+function validatePayment(values, invoice, bankAccounts) {
+  if (!values.clientId) return 'Choose the client making this payment.'
+  if (!values.invoiceId || !invoice) return 'Choose an open invoice to pay.'
+  if (!values.paymentDate) return 'Enter the payment date.'
+  const amount = Number(values.amountPaid)
+  if (!Number.isFinite(amount) || amount <= 0) return 'Payment amount must be greater than zero.'
+  if (amount > Number(invoice.balance_amount || 0)) return `Payment amount cannot exceed the outstanding balance of ${moneyFormat(invoice.balance_amount)}.`
+  if (referenceRequiredMethods.has(values.paymentMethod) && !String(values.referenceNumber || '').trim()) return `Enter the transaction reference for this ${values.paymentMethod.toLowerCase()} payment.`
+  if (values.paymentMethod === 'Bank transfer' && bankAccounts.length > 0 && !values.bankAccount) return 'Choose the receiving bank account for this bank transfer.'
+  return ''
+}
+
 function RecordPayment() {
   const formRef = useRef(null)
+  const paymentLockRef = useRef(false)
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const invoiceId = searchParams.get('invoiceId')
@@ -71,11 +86,12 @@ function RecordPayment() {
   const [loadingClients, setLoadingClients] = useState(false)
   const [loadingInvoice, setLoadingInvoice] = useState(false)
   const [error, setError] = useState('')
+  const [recordedStatus, setRecordedStatus] = useState('')
   const [formData, setFormData] = useState({
     clientId: '',
     invoiceId: invoiceId || '',
     amountPaid: '',
-    paymentDate: '',
+    paymentDate: todayDateValue(),
     paymentMethod: 'Bank transfer',
     referenceNumber: '',
     remarks: '',
@@ -193,6 +209,11 @@ function RecordPayment() {
   }, [formData.clientId])
 
   const setField = (field, value) => {
+    if (field === 'amountPaid' && (String(value).trim().startsWith('-') || Number(value) < 0)) {
+      setError('Negative payments are not allowed.')
+      return
+    }
+    setError('')
     setFormData((current) => ({ ...current, [field]: value }))
   }
 
@@ -210,11 +231,17 @@ function RecordPayment() {
 
   const handleSubmit = (event) => {
     event.preventDefault()
+    const validationMessage = validatePayment(formData, selectedInvoice, bankAccounts)
+    if (validationMessage) {
+      setError(validationMessage)
+      formRef.current?.querySelector(':invalid')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      return
+    }
     if (!formRef.current?.reportValidity()) {
       formRef.current?.querySelector(':invalid')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       return
     }
-    setFlow('confirm')
+    processAction()
   }
 
   const requestLeave = (event, target) => {
@@ -225,10 +252,18 @@ function RecordPayment() {
   }
 
   const processAction = async () => {
+    if (paymentLockRef.current) return
+    const validationMessage = validatePayment(formData, selectedInvoice, bankAccounts)
+    if (validationMessage) {
+      setError(validationMessage)
+      setFlow('idle')
+      return
+    }
+    paymentLockRef.current = true
     setFlow('saving')
     setError('')
     try {
-      await recordInvoicePayment(formData.invoiceId, {
+      const updatedInvoice = await recordInvoicePayment(formData.invoiceId, {
         amount: Number(formData.amountPaid),
         payment_date: formData.paymentDate,
         payment_method: formData.paymentMethod,
@@ -236,12 +271,16 @@ function RecordPayment() {
         remarks: formData.remarks,
         bank_account_id: formData.bankAccount ? Number(formData.bankAccount) : null,
       })
+      setInvoiceDetail(updatedInvoice)
+      setRecordedStatus(updatedInvoice.status || 'Updated')
       setFlow('success')
       setInvoices((current) => current.filter((invoice) => String(invoice.id) !== String(formData.invoiceId)))
       setFormData((current) => ({ ...current, amountPaid: '', referenceNumber: '', remarks: '' }))
     } catch (errorValue) {
       setFlow('idle')
       setError(errorValue.message || 'Unable to record payment.')
+    } finally {
+      paymentLockRef.current = false
     }
   }
 
@@ -270,7 +309,7 @@ function RecordPayment() {
         </div>
       </header>
 
-      <nav className="add-case-progress invoice-small-progress" aria-label="Record payment progress">
+      {/* <nav className="add-case-progress invoice-small-progress" aria-label="Record payment progress">
         {sections.map(([id, title], index) => {
           const status = sectionStatuses[id]
           return <button className={[openSection === id ? 'is-active' : '', status === 'Completed' ? 'is-complete' : ''].filter(Boolean).join(' ')} key={id} onClick={() => jumpToSection(id)} type="button">
@@ -279,7 +318,7 @@ function RecordPayment() {
             <small>{status}</small>
           </button>
         })}
-      </nav>
+      </nav> */}
 
       <section className="case-create-shell">
         {(loadingClients || loadingInvoice || loading) && (
@@ -301,10 +340,10 @@ function RecordPayment() {
                 <div className="payment-invoice-facts"><div><CalendarDays size={17} /><span>Invoice Date<strong>{displayDate(selectedInvoice?.invoice_date)}</strong></span></div><div><CalendarDays size={17} /><span>Due Date<strong>{displayDate(selectedInvoice?.due_date)}</strong></span></div><div><WalletCards size={17} /><span>Outstanding Balance<strong>{moneyFormat(selectedInvoice?.balance_amount || 0)}</strong></span></div></div>
                 <div className="payment-details-grid">
                   <label><span>Payment Date *</span><input onChange={(event) => setField('paymentDate', event.target.value)} required type="date" value={formData.paymentDate} /></label>
-                  <label><span>Amount Received *</span><input max={selectedInvoice?.balance_amount || undefined} min="0" onChange={(event) => setField('amountPaid', event.target.value)} placeholder="PKR amount" required step="0.01" type="number" value={formData.amountPaid} /></label>
-                  <label><span>Payment Method *</span><select onChange={(event) => setField('paymentMethod', event.target.value)} value={formData.paymentMethod}><option>Bank transfer</option><option>Cash</option><option>Cheque</option><option>JazzCash</option><option>Easypaisa</option></select></label>
-                  <label><span>Reference No.</span><input onChange={(event) => setField('referenceNumber', event.target.value)} placeholder="Cheque / transaction number" value={formData.referenceNumber} /></label>
-                  <label className="payment-bank-select"><span>Bank Account (Optional)</span><select onChange={(event) => setField('bankAccount', event.target.value)} value={formData.bankAccount}><option value="">Select bank account</option>{bankAccounts.map((account, index) => { const reference = account.iban_number || account.account_number || ''; return <option key={account.id} value={String(account.id)}>{[account.bank_name, account.account_holder_name, account.account_number]
+                  <label><span>Amount Received *</span><input max={selectedInvoice?.balance_amount || undefined} min="0" onChange={(event) => setField('amountPaid', event.target.value)} onKeyDown={(event) => { if (['-', '+', 'e', 'E'].includes(event.key)) event.preventDefault() }} placeholder="PKR amount" required step="0.01" type="number" value={formData.amountPaid} /></label>
+                  <label><span>Payment Method *</span><select onChange={(event) => setField('paymentMethod', event.target.value)} value={formData.paymentMethod}><option>Bank transfer</option><option>Cash</option><option>Cheque</option><option>Mobile wallet</option><option>JazzCash</option><option>Easypaisa</option></select></label>
+                  <label><span>Transaction Reference {referenceRequiredMethods.has(formData.paymentMethod) ? '*' : '(Optional)'}</span><input onChange={(event) => setField('referenceNumber', event.target.value)} placeholder="Cheque, wallet, or transaction number" required={referenceRequiredMethods.has(formData.paymentMethod)} value={formData.referenceNumber} /></label>
+                  <label className="payment-bank-select"><span>Receiving Bank Account {formData.paymentMethod === 'Bank transfer' && bankAccounts.length > 0 ? '*' : '(Optional)'}</span><select onChange={(event) => setField('bankAccount', event.target.value)} required={formData.paymentMethod === 'Bank transfer' && bankAccounts.length > 0} value={formData.bankAccount}><option value="">Select bank account</option>{bankAccounts.map((account, index) => { const reference = account.iban_number || account.account_number || ''; return <option key={account.id} value={String(account.id)}>{[account.bank_name, account.account_holder_name, account.account_number]
   .filter(Boolean)
   .join(' · ') || `Bank account ${index + 1}`}
 </option> })}</select></label>
@@ -313,7 +352,7 @@ function RecordPayment() {
               </SectionCard>
             </div>
             <aside className="payment-summary" id="payment-review">
-              <section className="payment-summary-card"><header><span><WalletCards size={19} /></span><div><h2>Invoice Summary</h2><p>Details of the selected invoice.</p></div><small>{selectedInvoice?.status || 'Pending'}</small></header><div className="payment-summary-body"><div className="payment-summary-ident"><strong>{selectedInvoice?.invoice_number || 'No invoice selected'}</strong><span>{selectedInvoice?.client_name || 'Select an invoice to continue'}</span></div><div className="payment-summary-dates"><span>Invoice Date<b>{displayDate(selectedInvoice?.invoice_date)}</b></span><span>Due Date<b>{displayDate(selectedInvoice?.due_date)}</b></span></div><div className="payment-summary-totals"><div><span>Invoice Total</span><b>{moneyFormat(selectedInvoice?.total_amount || 0)}</b></div><div><span>Total Paid (Before)</span><b>{moneyFormat(selectedInvoice?.paid_amount || 0)}</b></div><div><span>Payment Amount</span><b className="is-positive">+ {moneyFormat(formData.amountPaid)}</b></div><div><span>Total Paid (After)</span><b>{moneyFormat(Number(selectedInvoice?.paid_amount || 0) + Number(formData.amountPaid || 0))}</b></div><div className="is-balance"><span>Remaining Balance</span><b>{moneyFormat(Math.max(Number(selectedInvoice?.balance_amount || 0) - Number(formData.amountPaid || 0), 0))}</b></div></div><div className="payment-recent"><h3><History size={17} />Recent Payments</h3>{selectedInvoice?.payments?.length ? selectedInvoice.payments.slice(0, 3).map((payment) => <div key={payment.id}><span>{displayDate(payment.payment_date)}</span><span>{payment.payment_method}</span><b>{moneyFormat(payment.amount)}</b></div>) : <p>No previous payments recorded.</p>}</div></div></section>
+              <section className="payment-summary-card"><header><span><WalletCards size={19} /></span><div><h2>Invoice Summary</h2><p>Details of the selected invoice.</p></div><small>{selectedInvoice?.status || 'Pending'}</small></header><div className="payment-summary-body"><div className="payment-summary-ident"><div><strong>{selectedInvoice?.invoice_number || 'No invoice selected'}</strong><span>{selectedInvoice?.client_name || 'Select an invoice to continue'}</span></div>{selectedInvoice?.id && <Link className="payment-view-invoice local-action-flow" rel="noreferrer" target="_blank" to={`/billing/detail?invoiceId=${selectedInvoice.id}&readonly=1`}>View Invoice <ExternalLink size={15} /></Link>}</div><div className="payment-summary-dates"><span>Invoice Date<b>{displayDate(selectedInvoice?.invoice_date)}</b></span><span>Due Date<b>{displayDate(selectedInvoice?.due_date)}</b></span></div><div className="payment-summary-totals"><div><span>Invoice Total</span><b>{moneyFormat(selectedInvoice?.total_amount || 0)}</b></div><div><span>Total Paid (Before)</span><b>{moneyFormat(selectedInvoice?.paid_amount || 0)}</b></div><div><span>Payment Amount</span><b className="is-positive">+ {moneyFormat(formData.amountPaid)}</b></div><div><span>Total Paid (After)</span><b>{moneyFormat(Number(selectedInvoice?.paid_amount || 0) + Number(formData.amountPaid || 0))}</b></div><div className="is-balance"><span>Remaining Balance</span><b>{moneyFormat(Math.max(Number(selectedInvoice?.balance_amount || 0) - Number(formData.amountPaid || 0), 0))}</b></div></div><div className="payment-recent"><h3><History size={17} />Recent Payments</h3>{selectedInvoice?.payments?.length ? selectedInvoice.payments.slice(0, 3).map((payment) => <div key={payment.id}><span>{displayDate(payment.payment_date)}</span><span>{payment.payment_method}</span><b>{moneyFormat(payment.amount)}</b></div>) : <p>No previous payments recorded.</p>}</div></div></section>
             </aside>
           </div>
         </form>
@@ -323,8 +362,8 @@ function RecordPayment() {
         <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/billing')} to="/billing"><ArrowLeft size={15} />Back</Link>
         <span>
           <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/billing')} to="/billing">Cancel</Link>
-          <button className="secondary-button local-action-flow" type="button" onClick={() => {}}><Save size={16} />Save Note</button>
-          <button className="primary-button local-action-flow" form="record-payment-form" type="submit">Record Payment <ArrowRight size={16} /></button>
+          {/* <button className="secondary-button local-action-flow" type="button" onClick={() => {}}><Save size={16} />Save Note</button> */}
+          <button className="primary-button local-action-flow" disabled={flow === 'saving'} form="record-payment-form" type="submit">Record Payment <ArrowRight size={16} /></button>
         </span>
       </footer>
 
@@ -332,22 +371,10 @@ function RecordPayment() {
       {flow !== 'idle' && (
         <div className="action-modal-backdrop" role="presentation">
           <section className="action-modal" aria-label="Record payment action status" aria-modal="true" role="dialog">
-            {flow === 'confirm' && (
-              <>
-                <div className="action-modal-heading">
-                  <span className="action-modal-icon"><CircleHelp size={21} /></span>
-                  <div><strong>Record Payment?</strong><p>Please confirm the payment information before recording this payment.</p></div>
-                </div>
-                <div className="action-modal-actions">
-                  <button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button>
-                  <button className="primary-button local-action-flow" onClick={processAction} type="button">Record Payment</button>
-                </div>
-              </>
-            )}
             {flow === 'saving' && <div className="action-modal-heading"><span className="action-modal-icon is-loading"><Loader2 size={21} /></span><div><strong>Recording Payment...</strong><p>Please wait while Legal World records the payment.</p></div><div className="action-loading-bar"><span /></div></div>}
             {flow === 'success' && (
               <>
-                <div className="action-modal-heading"><span className="action-modal-icon is-success"><CheckCircle2 size={21} /></span><div><strong>Payment Recorded Successfully</strong><p>The payment has been posted against the invoice.</p></div></div>
+                <div className="action-modal-heading"><span className="action-modal-icon is-success"><CheckCircle2 size={21} /></span><div><strong>Payment Recorded Successfully</strong><p>The payment has been posted and the invoice status is now {recordedStatus || 'updated'}.</p></div></div>
                 <div className="action-modal-actions">
                   <Link className="secondary-button local-action-flow" to="/billing">Open Receipt</Link>
                   <button className="secondary-button local-action-flow" onClick={() => {
