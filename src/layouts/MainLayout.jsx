@@ -49,9 +49,11 @@ function getActionIntent(element) {
     element.closest('.nav-list') ||
     element.closest('.case-step-list') ||
     element.closest('.client-accordion-head') ||
+    element.closest('.action-menu') ||
+    element.closest('.action-popover') ||
     element.closest('.topbar') ||
     element.classList.contains('add-case-back') ||
-    element.classList.contains('local-action-flow') ||
+    element.closest('.local-action-flow') ||
     element.classList.contains('mobile-close') ||
     element.classList.contains('sidebar-backdrop') ||
     element.classList.contains('action-trigger')

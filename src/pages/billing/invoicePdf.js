@@ -1,5 +1,3 @@
-import { getCurrentWorkspace } from '../../data/workspaceAccess'
-
 let jspdfLoader = null
 
 function loadJsPdf() {
@@ -58,10 +56,18 @@ function formatDate(value) {
 
 function normalizeInvoicePayload(payload = {}) {
   const downloadPayload = payload.download_payload || {}
-  const settings = payload.invoice_settings || downloadPayload.invoice_settings || {}
+  const rawSettings = payload.invoice_settings || downloadPayload.invoice_settings || {}
+  const settings = {
+    ...rawSettings,
+    law_firm_name: rawSettings.law_firm_name || rawSettings.chamber_name || '',
+    law_firm_email: rawSettings.law_firm_email || rawSettings.chamber_email || '',
+    law_firm_phone: rawSettings.law_firm_phone || rawSettings.chamber_phone || '',
+    law_firm_address: rawSettings.law_firm_address || rawSettings.chamber_address || '',
+  }
   return {
     invoiceNumber: downloadPayload.invoice_number || payload.invoice_number || `Invoice-${payload.id || ''}`,
     settings,
+    bankAccount: payload.bank_account || downloadPayload.bank_account || null,
     clientName: downloadPayload.client_name || payload.client_name || 'Client',
     caseReference: downloadPayload.case_reference || payload.case_reference || '',
     invoiceDate: downloadPayload.invoice_date || payload.invoice_date || '',
@@ -180,80 +186,79 @@ function addImageSafely(doc, image, imageName, workspaceId, ...args) {
 export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pdf') {
   const jsPDF = await loadJsPdf()
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
-  const workspace = getCurrentWorkspace()
   const invoice = normalizeInvoicePayload(invoiceResponse)
-  const workspaceId = workspace.workspaceId || workspace.tenantId || 'unknown'
+  const workspaceId = invoiceResponse.workspace_id || invoiceResponse.workspace || 'active-workspace'
   const logoData = await loadImageData(invoice.settings.chamber_logo, 'law firm logo', workspaceId)
   let signatureData = invoice.settings.auto_apply_signature ? await loadImageData(invoice.settings.e_signature, 'e-signature', workspaceId) : null
   const pageWidth = doc.internal.pageSize.getWidth()
   const pageHeight = doc.internal.pageSize.getHeight()
-  const outerX = 1
-  const outerY = 1
-  const outerW = pageWidth - 2
-  const outerH = pageHeight - 2
-  const contentX = 11
-  const contentW = pageWidth - 22
-  let y = 12
+  const contentX = 14
+  const contentW = pageWidth - 28
+  let y = 20
 
   const colors = {
     page: [255, 255, 255],
     card: [255, 255, 255],
-    cardSoft: [248, 250, 252],
+    cardSoft: [246, 247, 249],
     border: [226, 232, 240],
     divider: [203, 213, 225],
     text: [15, 23, 42],
     muted: [100, 116, 139],
     dim: [71, 85, 105],
-    accent: [137, 128, 255],
-    warning: [251, 191, 36],
-    success: [16, 185, 129],
+    accent: [31, 41, 55],
+    warning: [31, 41, 55],
+    success: [31, 41, 55],
   }
 
-  drawRoundedPanel(doc, outerX, outerY, outerW, outerH, colors.card, colors.border, 6)
-
-  const firmName = invoice.settings.law_firm_name || workspace.workspaceName || 'Legalworld Lawfirm'
-  const logoRendered = addImageSafely(doc, logoData, 'law firm logo', workspaceId, contentX, y - 8, 22, 16)
-  const firmX = logoRendered ? contentX + 27 : contentX
-  doc.setFont('times', 'bold')
-  doc.setFontSize(16)
+  const firmName = invoice.settings.law_firm_name || 'Legal World'
+  const logoRendered = addImageSafely(doc, logoData, 'law firm logo', workspaceId, contentX, y - 7, 22, 18)
+  const firmX = logoRendered ? contentX + 24 : contentX
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(15)
   doc.setTextColor(...colors.text)
   doc.text(firmName, firmX, y)
 
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(8)
   doc.setTextColor(...colors.muted)
-  const firmContact = [invoice.settings.law_firm_email, invoice.settings.law_firm_phone, invoice.settings.law_firm_address].filter(Boolean).join(' · ')
-  doc.text(firmContact || 'Generated from Legal World', firmX, y + 7)
+  const firmContacts = [
+    invoice.settings.law_firm_address,
+    [invoice.settings.law_firm_email, invoice.settings.law_firm_phone].filter(Boolean).join('  |  '),
+  ].filter(Boolean)
+  ;(firmContacts.length ? firmContacts : ['Professional legal services']).slice(0, 2).forEach((contact, index) => {
+    doc.text(contact, firmX, y + 6 + (index * 5))
+  })
 
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(8)
   doc.setTextColor(...colors.muted)
-  doc.text('INVOICE NO.', pageWidth - 30, y, { align: 'right' })
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(18)
+  doc.setTextColor(...colors.text)
+  doc.text('INVOICE', pageWidth - contentX, y, { align: 'right' })
 
-  doc.setFont('courier', 'bold')
-  doc.setFontSize(14)
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(12)
   doc.setTextColor(...colors.accent)
   doc.text(invoice.invoiceNumber, pageWidth - 12, y + 8, { align: 'right' })
 
-  drawPill(doc, pageWidth - 31, y + 12, invoice.status, statusTone(invoice.status))
-
-  y += 24
+  y += 25
   doc.setDrawColor(...colors.border)
-  doc.line(outerX + 8, y + 3, pageWidth - 9, y + 3)
+  doc.line(contentX, y, pageWidth - contentX, y)
   y += 14
 
   const topCols = [
-    { label: 'BILLED TO', value: invoice.clientName, x: contentX, width: 56 },
-    { label: 'ISSUE DATE', value: formatDate(invoice.invoiceDate), x: contentX + 64, width: 48 },
-    { label: 'DUE DATE', value: formatDate(invoice.dueDate), x: contentX + 128, width: 48 },
+    { label: 'BILLED TO', value: invoice.clientName, x: contentX, width: 62 },
+    { label: 'ISSUE DATE', value: formatDate(invoice.invoiceDate), x: contentX + 78, width: 48 },
+    { label: 'DUE DATE', value: formatDate(invoice.dueDate), x: contentX + 134, width: 48 },
   ]
 
   topCols.forEach(({ label, value, x, width }) => {
-    doc.setFont('helvetica', 'bold')
+    doc.setFont('helvetica', 'normal')
     doc.setFontSize(8)
     doc.setTextColor(...colors.muted)
     doc.text(label, x, y)
-    doc.setFont('courier', 'bold')
+    doc.setFont('helvetica', 'bold')
     doc.setFontSize(12)
     doc.setTextColor(...colors.text)
     const lines = splitParagraph(doc, value || '--', width)
@@ -262,7 +267,7 @@ export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pd
     })
   })
 
-  y += 20
+  y += 18
   doc.setDrawColor(...colors.divider)
   doc.setLineDashPattern([1, 1.5], 0)
   doc.line(contentX, y, pageWidth - contentX, y)
@@ -272,32 +277,33 @@ export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pd
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(8)
   doc.setTextColor(...colors.muted)
-  doc.text('DESCRIPTION', contentX, y)
-  doc.text('QTY', contentX + 70, y)
-  doc.text('UNIT PRICE', contentX + 112, y)
-  doc.text('AMOUNT', pageWidth - 13, y, { align: 'right' })
+  drawRoundedPanel(doc, contentX, y - 6, contentW, 12, colors.cardSoft, colors.cardSoft, 3)
+  doc.text('#', contentX + 5, y + 1)
+  doc.text('DESCRIPTION', contentX + 21, y + 1)
+  doc.text(`AMOUNT (${invoice.currency})`, pageWidth - contentX - 5, y + 1, { align: 'right' })
   y += 10
 
   doc.setFontSize(11)
   invoice.items.forEach((item, index) => {
     const rowTop = y - 4
-    const descriptionLines = splitParagraph(doc, item.description || `Item ${index + 1}`, 64)
+    const descriptionLines = splitParagraph(doc, item.description || `Item ${index + 1}`, 105)
     const rowHeight = Math.max(12, descriptionLines.length * 5 + 3)
+    const rowCenter = rowTop + (rowHeight / 2)
+    const descriptionStart = rowCenter - ((descriptionLines.length - 1) * 2.5)
 
     descriptionLines.forEach((line, lineIndex) => {
       doc.setFont('helvetica', 'normal')
       doc.setTextColor(...colors.text)
-      doc.text(line, contentX, y + (lineIndex * 5))
+      doc.text(line, contentX + 21, descriptionStart + (lineIndex * 5), { baseline: 'middle' })
     })
 
-    doc.setFont('courier', 'normal')
+    doc.setFont('helvetica', 'normal')
     doc.setTextColor(...colors.dim)
-    doc.text(String(item.quantity || 0), contentX + 76, y)
-    doc.text(formatMoney(item.unit_price, invoice.currency), contentX + 112, y)
+    doc.text(String(index + 1), contentX + 5, rowCenter, { baseline: 'middle' })
 
-    doc.setFont('courier', 'bold')
+    doc.setFont('helvetica', 'bold')
     doc.setTextColor(...colors.text)
-    doc.text(formatMoney(item.line_total, invoice.currency), pageWidth - 13, y, { align: 'right' })
+    doc.text(formatMoney(item.line_total, invoice.currency), pageWidth - contentX - 5, rowCenter, { align: 'right', baseline: 'middle' })
 
     doc.setDrawColor(...colors.border)
     doc.line(contentX, rowTop + rowHeight, pageWidth - contentX, rowTop + rowHeight)
@@ -313,8 +319,8 @@ export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pd
   }
 
   y += 8
-  const totalsLabelX = contentX + 92
-  const totalsValueX = pageWidth - 13
+  const totalsLabelX = contentX + 94
+  const totalsValueX = pageWidth - contentX - 5
   const totalRows = [
     ['Subtotal', formatMoney(invoice.subtotal, invoice.currency), colors.text],
     ['Discount', `- ${formatMoney(invoice.discountAmount, invoice.currency)}`, colors.warning],
@@ -326,7 +332,7 @@ export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pd
     doc.setFontSize(12)
     doc.setTextColor(...colors.dim)
     doc.text(label, totalsLabelX, y)
-    doc.setFont('courier', 'bold')
+    doc.setFont('helvetica', 'normal')
     doc.setTextColor(...tone)
     doc.text(value, totalsValueX, y, { align: 'right' })
     y += 10
@@ -338,8 +344,8 @@ export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pd
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(14)
   doc.setTextColor(...colors.text)
-  doc.text('Total', totalsLabelX, y + 2)
-  doc.setFont('courier', 'bold')
+  doc.text('Invoice Total', totalsLabelX, y + 2)
+  doc.setFont('helvetica', 'bold')
   doc.setTextColor(...colors.accent)
   doc.text(formatMoney(invoice.totalAmount, invoice.currency), totalsValueX, y + 2, { align: 'right' })
   y += 14
@@ -348,68 +354,63 @@ export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pd
   doc.setFontSize(12)
   doc.setTextColor(...colors.dim)
   doc.text('Paid', totalsLabelX, y)
-  doc.setFont('courier', 'bold')
+  doc.setFont('helvetica', 'normal')
   doc.setTextColor(...colors.text)
   doc.text(formatMoney(invoice.paidAmount, invoice.currency), totalsValueX, y, { align: 'right' })
   y += 10
 
-  doc.setFont('helvetica', 'normal')
+  drawRoundedPanel(doc, totalsLabelX - 4, y - 7, totalsValueX - totalsLabelX + 8, 13, colors.cardSoft, colors.cardSoft, 2)
+  doc.setFont('helvetica', 'bold')
   doc.setFontSize(12)
-  doc.setTextColor(...colors.dim)
-  doc.text('Balance Due', totalsLabelX, y)
-  doc.setFont('courier', 'bold')
-  doc.setTextColor(...colors.success)
-  doc.text(formatMoney(invoice.balanceAmount, invoice.currency), totalsValueX, y, { align: 'right' })
-  y += 12
+  doc.setTextColor(...colors.text)
+  doc.text('BALANCE DUE', totalsLabelX, y + 1)
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(14)
+  doc.text(formatMoney(invoice.balanceAmount, invoice.currency), totalsValueX, y + 1, { align: 'right' })
+  y += 14
 
-  doc.setLineDashPattern([1, 1.8], 0)
-  doc.setDrawColor(...colors.divider)
-  doc.line(outerX + 8, y, pageWidth - 9, y)
-  doc.setLineDashPattern([], 0)
-  doc.setFillColor(...colors.card)
-  doc.circle(outerX + 10, y, 2, 'F')
-  doc.circle(pageWidth - 10, y, 2, 'F')
-  y += 10
+  doc.setDrawColor(...colors.border)
+  doc.line(contentX, y, pageWidth - contentX, y)
+  y += 11
 
   const notesBoxY = y
-  const boxGap = 8
-  const boxWidth = (contentW - boxGap) / 2
-  const boxHeight = 32
 
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(8)
   doc.setTextColor(...colors.muted)
   doc.text('NOTES', contentX, notesBoxY)
-  doc.text('TERMS', contentX + boxWidth + boxGap, notesBoxY)
-
-  drawRoundedPanel(doc, contentX, notesBoxY + 4, boxWidth, boxHeight, colors.cardSoft, colors.border, 4)
-  drawRoundedPanel(doc, contentX + boxWidth + boxGap, notesBoxY + 4, boxWidth, boxHeight, colors.cardSoft, colors.border, 4)
 
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(10)
   doc.setTextColor(...colors.dim)
-  const noteLines = splitParagraph(doc, invoice.notes || 'No notes provided.', boxWidth - 8)
+  const noteText = [invoice.notes, invoice.settings.payment_note].filter(Boolean).join('\n\n') || 'No notes provided.'
+  const noteLines = splitParagraph(doc, noteText, contentW)
   noteLines.slice(0, 5).forEach((line, index) => {
-    doc.text(line, contentX + 4, notesBoxY + 12 + (index * 5))
+    doc.text(line, contentX, notesBoxY + 10 + (index * 5))
   })
 
+  const account = invoice.bankAccount || {}
   const bankLines = [
-    invoice.settings.bank_name && `Bank Name: ${invoice.settings.bank_name}`,
-    invoice.settings.account_holder_name && `Account Holder: ${invoice.settings.account_holder_name}`,
-    invoice.settings.iban_number && `IBAN: ${invoice.settings.iban_number}`,
-    invoice.settings.account_number && `Account Number: ${invoice.settings.account_number}`,
-    invoice.settings.payment_note,
-    invoice.settings.invoice_access && `Invoice Access: ${invoice.settings.invoice_access}`,
-    invoice.terms,
+    (account.bank_name || invoice.settings.bank_name) && `Bank: ${account.bank_name || invoice.settings.bank_name}`,
+    (account.account_holder_name || invoice.settings.account_holder_name) && `Account holder: ${account.account_holder_name || invoice.settings.account_holder_name}`,
+    (account.iban_number || invoice.settings.iban_number) && `IBAN: ${account.iban_number || invoice.settings.iban_number}`,
+    (account.account_number || invoice.settings.account_number) && `Account number: ${account.account_number || invoice.settings.account_number}`,
+    // invoice.terms,
   ].filter(Boolean).join('\n')
-  const termsLines = splitParagraph(doc, bankLines || 'No payment terms provided.', boxWidth - 8)
+  const paymentY = notesBoxY + Math.max(18, noteLines.length * 5 + 15)
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(8)
+  doc.setTextColor(...colors.muted)
+  doc.text('PAYMENT DETAILS', contentX, paymentY)
+  const termsLines = splitParagraph(doc, bankLines || 'No payment details provided.', contentW - 60)
   termsLines.slice(0, 5).forEach((line, index) => {
-    const isLead = line.includes(':')
-    doc.setFont('helvetica', isLead ? 'bold' : 'normal')
-    doc.text(line, contentX + boxWidth + boxGap + 4, notesBoxY + 12 + (index * 5))
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(10)
+    doc.setTextColor(...colors.text)
+    doc.text(line, contentX, paymentY + 10 + (index * 5))
   })
   if (signatureData) {
-    const signatureBlockY = notesBoxY + 4 + boxHeight + 10
+    const signatureBlockY = paymentY + 5
     const signatureX = pageWidth - contentX - 42
     const signatureRendered = addImageSafely(doc, signatureData, 'e-signature', workspaceId, signatureX, signatureBlockY, 42, 22)
     if (signatureRendered) {
@@ -420,17 +421,20 @@ export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pd
       doc.setFontSize(8)
       doc.setTextColor(...colors.muted)
       doc.text('AUTHORIZED SIGNATURE', signatureX + 21, signatureBlockY + 31, { align: 'center' })
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(8)
+      doc.text(`For ${firmName}`, signatureX + 21, signatureBlockY + 37, { align: 'center', maxWidth: 42 })
     }
   }
 
-  doc.setFillColor(...colors.cardSoft)
-  doc.rect(outerX, pageHeight - 16, outerW, 15, 'F')
+  doc.setDrawColor(...colors.border)
+  doc.line(contentX, pageHeight - 19, pageWidth - contentX, pageHeight - 19)
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(8.5)
   doc.setTextColor(...colors.muted)
-  doc.text(`${firmName} · Generated from Legal World`, contentX, pageHeight - 7)
-  doc.setFont('courier', 'normal')
-  doc.text(`Downloaded on ${formatDate(new Date().toISOString())}`, pageWidth - 12, pageHeight - 7, { align: 'right' })
+  doc.text(firmName, contentX, pageHeight - 10)
+  doc.setFont('helvetica', 'normal')
+  doc.text(`Generated via Legal World  |  ${formatDate(new Date().toISOString())}`, pageWidth - contentX, pageHeight - 10, { align: 'right' })
 
   doc.save(filename.endsWith('.pdf') ? filename : `${filename}.pdf`)
 }

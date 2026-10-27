@@ -6,7 +6,7 @@ import PageHeader from '../../components/PageHeader'
 import { ActionMenu, Badge, Tabs, Toolbar, ViewToggle } from '../../components/UI'
 import { isFirmWorkspace } from '../../data/workspaceAccess'
 import { fetchClients } from '../../services/clientService'
-import { downloadInvoice, fetchInvoicePreview, fetchInvoices, fetchInvoiceSummary } from '../../services/billingService'
+import { BILLING_UPDATED_EVENT, downloadInvoice, fetchInvoicePreview, fetchInvoices, fetchInvoiceSummary } from '../../services/billingService'
 
 const statusTone = {
   Draft: 'info',
@@ -37,6 +37,11 @@ const defaultMonthFilters = (() => {
 function parseToDateValue(value) {
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? '--' : date.toLocaleDateString('en-PK', { day: '2-digit', month: 'short', year: 'numeric' })
+}
+
+function parseToDateTimeValue(value) {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '--' : date.toLocaleString('en-PK', { dateStyle: 'medium', timeStyle: 'short' })
 }
 
 function moneyFormat(value) {
@@ -74,6 +79,7 @@ function Billing() {
     ['Drafts', '0', 'Awaiting review', '5%', 'purple', ReceiptText],
   ])
   const [preview, setPreview] = useState(null)
+  const [brandLogoFailed, setBrandLogoFailed] = useState(false)
   const [actionLoading, setActionLoading] = useState('')
 
   const clientFilterOptions = useMemo(() => ['All clients', ...clients.map((client) => client.name)], [clients])
@@ -146,6 +152,16 @@ function Billing() {
   }, [payload])
 
   useEffect(() => {
+    const refreshLinkedData = () => {
+      loadInvoices()
+      loadSummary()
+      if (preview?.id) fetchInvoicePreview(preview.id).then(setPreview).catch(() => {})
+    }
+    window.addEventListener(BILLING_UPDATED_EVENT, refreshLinkedData)
+    return () => window.removeEventListener(BILLING_UPDATED_EVENT, refreshLinkedData)
+  }, [payload, preview?.id])
+
+  useEffect(() => {
     if (!linkedInvoiceId) return undefined
     let active = true
 
@@ -161,6 +177,10 @@ function Billing() {
       active = false
     }
   }, [linkedInvoiceId])
+
+  useEffect(() => {
+    setBrandLogoFailed(false)
+  }, [preview?.id])
 
   const onFilterChange = (label, value) => {
     setFilters((current) => ({ ...current, [label]: value }))
@@ -222,9 +242,9 @@ function Billing() {
         description="Create invoices, record payments, send reminders, and view client ledgers."
         action={
           <div className="toolbar-actions">
-            <Link className="secondary-button" to="/accounting"><ReceiptText size={17} />Expenses</Link>
+            {/* <Link className="secondary-button" to="/accounting"><ReceiptText size={17} />Expenses</Link> */}
             {isLawFirmWorkspace && <Link className="secondary-button" to="/approvals"><CheckCheck size={17} />Approvals</Link>}
-            <Link className="secondary-button" to="/billing/payment"><WalletCards size={17} />Record Payment</Link>
+            <Link className="secondary-button local-action-flow" to="/billing/payment"><WalletCards size={17} />Record Payment</Link>
             <Link className="secondary-button" to="/billing/reminder"><BellRing size={17} />Reminder</Link>
             <Link className="primary-button local-action-flow" to="/billing/new"><FilePlus2 size={17} />Create Invoice</Link>
           </div>
@@ -370,9 +390,9 @@ function Billing() {
           <section className="action-modal invoice-preview-modal" aria-label={`Invoice ${preview.invoice_number || ''} preview`} aria-modal="true" role="dialog">
             <header className="invoice-preview-header">
               <div className="invoice-preview-firm">
-                <span className="invoice-preview-mark"><ReceiptText size={22} /></span>
+                {preview.invoice_settings?.chamber_logo && !brandLogoFailed && <img alt="Issuing firm logo" className="invoice-preview-logo" onError={() => setBrandLogoFailed(true)} src={preview.invoice_settings.chamber_logo} />}
                 <div>
-                  <strong>{preview.invoice_settings?.law_firm_name || 'Legal World'}</strong>
+                  <strong>{preview.invoice_settings?.law_firm_name || preview.invoice_settings?.chamber_name || 'Legal World'}</strong>
                   <small>{preview.invoice_settings?.law_firm_email || 'Professional legal services'}</small>
                 </div>
               </div>
@@ -422,6 +442,20 @@ function Billing() {
                   <div><dt>Paid</dt><dd>{moneyFormat(preview.paid_amount)}</dd></div>
                   <div className="invoice-preview-balance"><dt>Balance due</dt><dd>{moneyFormat(preview.balance_amount)}</dd></div>
                 </dl>
+              </section>
+              <section className="invoice-preview-history" aria-label="Invoice audit trail and payment history">
+                <div>
+                  <span className="invoice-preview-label">Payment history</span>
+                  {preview.payments?.length ? preview.payments.map((payment) => (
+                    <p key={payment.id || `${payment.payment_date}-${payment.amount}`}><strong>{moneyFormat(payment.amount)}</strong> · {payment.payment_method || 'Payment'} · {parseToDateValue(payment.payment_date)}{payment.reference_number ? ` · Ref. ${payment.reference_number}` : ''}</p>
+                  )) : <p>No payments recorded.</p>}
+                </div>
+                <div>
+                  <span className="invoice-preview-label">Audit trail</span>
+                  {(preview.audit_logs || preview.activity || preview.history)?.length ? (preview.audit_logs || preview.activity || preview.history).slice(0, 5).map((entry, index) => (
+                    <p key={entry.id || index}><strong>{entry.action || entry.event || 'Invoice updated'}</strong>{entry.created_at || entry.timestamp ? ` · ${parseToDateTimeValue(entry.created_at || entry.timestamp)}` : ''}{entry.actor_name || entry.user_name ? ` · ${entry.actor_name || entry.user_name}` : ''}</p>
+                  )) : <p>Invoice creation, edits, reminders, and payments are retained in the audit trail.</p>}
+                </div>
               </section>
             </div>
             <footer className="action-modal-actions invoice-preview-actions">

@@ -4,9 +4,27 @@ import { generateInvoicePdf } from '../pages/billing/invoicePdf'
 const BILLING_CACHE_MS = 30000
 const billingRequests = new Map()
 const billingCache = new Map()
+const billingMutations = new Map()
+
+// Consumers such as Clients, Cases and Payments can listen for this event and
+// refresh their linked billing data without waiting for a full page reload.
+export const BILLING_UPDATED_EVENT = 'legal-world:billing-updated'
+
+function publishBillingUpdate(detail) {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(BILLING_UPDATED_EVENT, { detail }))
+  }
+}
 
 function clearBillingCache() {
   billingCache.clear()
+}
+
+function mutationFingerprint(prefix, payload) {
+  const source = `${prefix}:${JSON.stringify(payload)}`
+  let hash = 5381
+  for (let index = 0; index < source.length; index += 1) hash = (hash * 33) ^ source.charCodeAt(index)
+  return `${prefix}-${(hash >>> 0).toString(36)}`
 }
 
 function getErrorMessage(data, fallback) {
@@ -161,6 +179,31 @@ export async function fetchInvoiceSummary() {
   return cachedRequest('/billing-invoice/invoices/summary/')
 }
 
+export async function fetchExchangeRate(currency) {
+  const base = String(currency || 'PKR').toUpperCase()
+  if (base === 'PKR') return { base: 'PKR', quote: 'PKR', rate: 1, date: '', source: 'PKR' }
+
+  const controller = new AbortController()
+  const timer = window.setTimeout(() => controller.abort(), 8000)
+  try {
+    const response = await fetch(`https://api.frankfurter.dev/v2/providers/sbp/rate/${base.toLowerCase()}/pkr`, { signal: controller.signal })
+    const data = await response.json().catch(() => ({}))
+    if (!response.ok || !data.rate) throw new Error(data.detail || 'Current PKR rate is unavailable.')
+    return {
+      base,
+      quote: 'PKR',
+      rate: data.rate,
+      date: data.date || '',
+      source: 'State Bank of Pakistan daily rate',
+    }
+  } catch (errorValue) {
+    if (errorValue.name === 'AbortError') throw new Error('Current PKR rate request timed out.')
+    throw errorValue
+  } finally {
+    window.clearTimeout(timer)
+  }
+}
+
 export async function fetchInvoices(params = {}) {
   return normalizeList(await cachedRequest(`/billing-invoice/invoices/${toQuery(params)}`))
 }
@@ -170,12 +213,21 @@ export async function fetchInvoice(invoiceId) {
 }
 
 export async function createInvoice(values) {
-  const result = await request('/billing-invoice/invoices/', {
+  const payload = formatPayload(values)
+  const mutationKey = mutationFingerprint('create', payload)
+  if (billingMutations.has(mutationKey)) return billingMutations.get(mutationKey)
+  const pending = request('/billing-invoice/invoices/', {
     method: 'POST',
-    body: JSON.stringify(formatPayload(values)),
+    body: JSON.stringify(payload),
   })
-  clearBillingCache()
-  return result
+    .then((result) => {
+      clearBillingCache()
+      publishBillingUpdate({ type: 'invoice-created', invoice: result })
+      return result
+    })
+    .finally(() => billingMutations.delete(mutationKey))
+  billingMutations.set(mutationKey, pending)
+  return pending
 }
 
 export async function updateInvoice(invoiceId, values) {
@@ -184,6 +236,7 @@ export async function updateInvoice(invoiceId, values) {
     body: JSON.stringify(formatPayload(values)),
   })
   clearBillingCache()
+  publishBillingUpdate({ type: 'invoice-updated', invoiceId, invoice: result })
   return result
 }
 
@@ -192,6 +245,7 @@ export async function deleteInvoice(invoiceId) {
     method: 'DELETE',
   })
   clearBillingCache()
+  publishBillingUpdate({ type: 'invoice-deleted', invoiceId })
   return result
 }
 
@@ -200,12 +254,20 @@ export async function fetchInvoicePreview(invoiceId) {
 }
 
 export async function recordInvoicePayment(invoiceId, payload) {
-  const result = await request(`/billing-invoice/invoices/${invoiceId}/payment/`, {
+  const mutationKey = mutationFingerprint(`payment-${invoiceId}`, payload)
+  if (billingMutations.has(mutationKey)) return billingMutations.get(mutationKey)
+  const pending = request(`/billing-invoice/invoices/${invoiceId}/payment/`, {
     method: 'POST',
     body: JSON.stringify(payload),
   })
-  clearBillingCache()
-  return result
+    .then((result) => {
+      clearBillingCache()
+      publishBillingUpdate({ type: 'payment-recorded', invoiceId, payment: result })
+      return result
+    })
+    .finally(() => billingMutations.delete(mutationKey))
+  billingMutations.set(mutationKey, pending)
+  return pending
 }
 
 export async function sendInvoiceReminder(invoiceId, payload) {
@@ -214,6 +276,7 @@ export async function sendInvoiceReminder(invoiceId, payload) {
     body: JSON.stringify(payload),
   })
   clearBillingCache()
+  publishBillingUpdate({ type: 'reminder-sent', invoiceId, reminder: result })
   return result
 }
 

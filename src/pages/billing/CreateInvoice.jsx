@@ -19,7 +19,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
 import { fetchClients } from '../../services/clientService'
-import { createInvoice, fetchInvoice, fetchInvoiceSettings, updateInvoice } from '../../services/billingService'
+import { createInvoice, fetchExchangeRate, fetchInvoice, fetchInvoiceSettings, updateInvoice } from '../../services/billingService'
 import { baseUrl, isLoggedIn } from '../../@utils/constants'
 
 const sections = [
@@ -61,6 +61,35 @@ const initialValues = {
   status: 'Draft',
 }
 
+const DRAFT_STORAGE_PREFIX = 'legal-world:invoice-draft:'
+
+function draftStorageKey(invoiceId) {
+  return `${DRAFT_STORAGE_PREFIX}${invoiceId || 'new'}`
+}
+
+function validateInvoice(values, totals) {
+  if (!values.client) return 'Choose the client to bill.'
+  if (!values.invoiceDate) return 'Enter the invoice date.'
+  if (!values.dueDate) return 'Enter the payment due date.'
+  if (values.dueDate < values.invoiceDate) return 'The due date cannot be earlier than the invoice date.'
+  if (!values.items.length) return 'Add at least one service line item.'
+  const invalidItem = values.items.find((item) => !String(item.description || '').trim() || Number(item.amount) <= 0 || Number(item.quantity || 1) <= 0)
+  if (invalidItem) return 'Each service needs a description, a quantity greater than zero, and an amount greater than zero.'
+  if (Number(values.discountAmount || 0) < 0 || Number(values.discountAmount || 0) > totals.subtotal) return 'Discount must be between zero and the invoice subtotal.'
+  if (Number(values.taxRate || 0) < 0 || Number(values.taxRate || 0) > 100) return 'Tax rate must be between 0% and 100%.'
+  if (totals.totalAmount <= 0) return 'Invoice total must be greater than zero.'
+  return ''
+}
+
+const currencies = {
+  PKR: { label: 'Pakistani Rupee', symbol: 'PKR' },
+  USD: { label: 'US Dollar', symbol: '$' },
+  GBP: { label: 'British Pound', symbol: '£' },
+  AED: { label: 'UAE Dirham', symbol: 'AED' },
+  SAR: { label: 'Saudi Riyal', symbol: 'SAR' },
+  EUR: { label: 'Euro', symbol: '€' },
+}
+
 function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, children }) {
   return (
     <section className={`case-card client-accordion add-case-ref-accordion ${isOpen ? 'is-open' : ''}`} id={id}>
@@ -81,12 +110,13 @@ function toTwoDecimal(value) {
 
 function moneyFormat(value, currency = 'PKR') {
   const num = Number(value || 0)
-  if (Number.isNaN(num)) return `${currency} 0`
-  return `${currency} ${new Intl.NumberFormat('en-PK').format(num)}`
+  const code = currencies[currency] ? currency : 'PKR'
+  if (Number.isNaN(num)) return `${currencies[code].symbol} 0`
+  return new Intl.NumberFormat('en-PK', { style: 'currency', currency: code, currencyDisplay: 'narrowSymbol', maximumFractionDigits: 2 }).format(num)
 }
 
-function amountFormat(value) {
-  return new Intl.NumberFormat('en-PK', { maximumFractionDigits: 2 }).format(toTwoDecimal(value))
+function amountFormat(value, currency = 'PKR') {
+  return moneyFormat(value, currency)
 }
 
 function displayDate(value) {
@@ -196,6 +226,7 @@ function CreateInvoice() {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
   const formRef = useRef(null)
+  const saveLockRef = useRef(false)
 
   const invoiceId = searchParams.get('invoiceId')
   const preselectedClientId = searchParams.get('clientId')
@@ -216,6 +247,13 @@ function CreateInvoice() {
   const [editingServiceId, setEditingServiceId] = useState(null)
   const [bankAccounts, setBankAccounts] = useState([])
   const [reminders, setReminders] = useState([])
+  const [draftStatus, setDraftStatus] = useState('')
+  const [invoiceSettings, setInvoiceSettings] = useState({})
+  const [previewLogoFailed, setPreviewLogoFailed] = useState(false)
+  const [exchangeRate, setExchangeRate] = useState(null)
+  const [exchangeRateError, setExchangeRateError] = useState('')
+  const previewFirmName = invoiceSettings.chamber_name || invoiceSettings.law_firm_name || 'Legal World'
+  const previewFirmContact = [invoiceSettings.chamber_email || invoiceSettings.law_firm_email, invoiceSettings.chamber_phone || invoiceSettings.law_firm_phone].filter(Boolean).join(' · ') || 'Professional legal services'
 
   const title = isEdit ? (readonly ? 'Invoice Details' : 'Edit Invoice') : 'Create New Invoice'
   const totals = useMemo(() => {
@@ -226,6 +264,7 @@ function CreateInvoice() {
     const totalAmount = Math.max(subtotal - discountAmount + taxAmount, 0)
     return { subtotal, discountAmount, taxAmount, totalAmount }
   }, [formData.items, formData.discountAmount, formData.taxRate])
+  const pkrEquivalent = useMemo(() => totals.totalAmount * Number(exchangeRate?.rate || 0), [exchangeRate?.rate, totals.totalAmount])
 
   const sectionStatuses = useMemo(() => {
     const statuses = {
@@ -258,6 +297,16 @@ function CreateInvoice() {
   }, [formData, reminders.length])
 
   const hasUnsavedChanges = useMemo(() => JSON.stringify(formData) !== JSON.stringify(initialValuesState), [formData, initialValuesState])
+
+  const saveDraftLocally = (message = 'Draft saved on this device.') => {
+    if (readonly) return
+    try {
+      localStorage.setItem(draftStorageKey(invoiceId), JSON.stringify({ savedAt: new Date().toISOString(), values: formData }))
+      setDraftStatus(message)
+    } catch {
+      setDraftStatus('Your browser could not save this draft locally.')
+    }
+  }
 
   useEffect(() => {
     let active = true
@@ -315,6 +364,7 @@ function CreateInvoice() {
     if (isEdit) return
     fetchInvoiceSettings().then((settings) => {
       if (!active) return
+      setInvoiceSettings(settings || {})
       const paymentDueDays = Number(settings.payment_due_days || 7)
       const dueDate = new Date()
       dueDate.setDate(dueDate.getDate() + paymentDueDays)
@@ -333,6 +383,7 @@ function CreateInvoice() {
     let active = true
     fetchInvoiceSettings().then((settings) => {
       if (!active) return
+      setInvoiceSettings(settings || {})
       const accounts = Array.isArray(settings.bank_accounts) && settings.bank_accounts.length > 0
         ? settings.bank_accounts
         : (settings.bank_name || settings.account_holder_name || settings.iban_number || settings.account_number)
@@ -342,6 +393,25 @@ function CreateInvoice() {
     }).catch(() => {})
     return () => { active = false }
   }, [isEdit])
+
+  useEffect(() => {
+    setPreviewLogoFailed(false)
+  }, [invoiceSettings.chamber_logo])
+
+  useEffect(() => {
+    let active = true
+    if (formData.currency === 'PKR') {
+      setExchangeRate({ base: 'PKR', quote: 'PKR', rate: 1, date: '', source: 'PKR' })
+      setExchangeRateError('')
+      return undefined
+    }
+    setExchangeRate(null)
+    setExchangeRateError('')
+    fetchExchangeRate(formData.currency)
+      .then((rate) => { if (active) setExchangeRate(rate) })
+      .catch((errorValue) => { if (active) setExchangeRateError(errorValue.message || 'Current PKR rate is unavailable.') })
+    return () => { active = false }
+  }, [formData.currency])
 
   useEffect(() => {
     let active = true
@@ -355,9 +425,20 @@ function CreateInvoice() {
         if (!active) return
         const next = mapInvoiceToValues(data)
         const parsedTerms = parseTermFromText(next.terms)
+        const serverValues = { ...next, ...parsedTerms }
+        let restoredValues = serverValues
+        try {
+          const saved = JSON.parse(localStorage.getItem(draftStorageKey(invoiceId)) || 'null')
+          if (saved?.values && saved.savedAt && Date.now() - new Date(saved.savedAt).getTime() < 14 * 24 * 60 * 60 * 1000) {
+            restoredValues = { ...serverValues, ...saved.values, items: saved.values.items?.length ? saved.values.items : serverValues.items }
+            setDraftStatus(`Restored local draft from ${new Intl.DateTimeFormat('en-PK', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(saved.savedAt))}.`)
+          }
+        } catch {
+          // Use server values if the local draft cannot be read.
+        }
         setReminders(Array.isArray(data.reminders) ? data.reminders : [])
-        setFormData({ ...next, ...parsedTerms })
-        setInitialValuesState({ ...next, ...parsedTerms })
+        setFormData(restoredValues)
+        setInitialValuesState(serverValues)
         setOpenSection('invoice-details')
       } catch (errorValue) {
         if (!active) return
@@ -372,6 +453,26 @@ function CreateInvoice() {
       active = false
     }
   }, [invoiceId, isEdit])
+
+  useEffect(() => {
+    if (isEdit || readonly) return undefined
+    try {
+      const saved = JSON.parse(localStorage.getItem(draftStorageKey()) || 'null')
+      if (saved?.values && saved.savedAt && Date.now() - new Date(saved.savedAt).getTime() < 14 * 24 * 60 * 60 * 1000) {
+        setFormData((current) => ({ ...current, ...saved.values, items: saved.values.items?.length ? saved.values.items : current.items }))
+        setDraftStatus(`Restored local draft from ${new Intl.DateTimeFormat('en-PK', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(saved.savedAt))}.`)
+      }
+    } catch {
+      // A malformed browser draft should never prevent invoice creation.
+    }
+    return undefined
+  }, [isEdit, readonly])
+
+  useEffect(() => {
+    if (isEdit || readonly || !hasUnsavedChanges) return undefined
+    const timer = window.setTimeout(() => saveDraftLocally('Draft saved automatically on this device.'), 700)
+    return () => window.clearTimeout(timer)
+  }, [formData, hasUnsavedChanges, isEdit, readonly])
 
   const setField = (field, value) => {
     setFormData((current) => ({ ...current, [field]: value }))
@@ -414,13 +515,22 @@ function CreateInvoice() {
   const requestLeave = (event, target) => {
     if (readonly || !hasUnsavedChanges) return
     event.preventDefault()
+    saveDraftLocally('Draft saved locally. You can safely return to it later.')
     setLeaveTarget(target)
     setFlow('leave')
   }
 
   const handleSubmit = (event) => {
     event.preventDefault()
+    const validationMessage = validateInvoice(formData, totals)
+    if (validationMessage) {
+      setError(validationMessage)
+      setFlow('idle')
+      scrollToFirstError()
+      return
+    }
     if (!formRef.current?.reportValidity()) {
+      setError('Complete all required invoice fields before saving.')
       scrollToFirstError()
       return
     }
@@ -434,23 +544,41 @@ function CreateInvoice() {
   }
 
   const saveInvoice = async () => {
+    if (saveLockRef.current) return false
+    const validationMessage = validateInvoice(formData, totals)
+    if (validationMessage) {
+      setError(validationMessage)
+      setFlow('idle')
+      return false
+    }
+    saveLockRef.current = true
     setFlow('saving')
     setError('')
     try {
       const payload = normalizePayload(formData)
+      let savedInvoice
       if (isEdit && invoiceId) {
-        await updateInvoice(invoiceId, payload)
+        savedInvoice = await updateInvoice(invoiceId, payload)
       } else {
-        await createInvoice(payload)
+        savedInvoice = await createInvoice(payload)
       }
+      try {
+        localStorage.removeItem(draftStorageKey(invoiceId))
+      } catch {
+        // The server save succeeded even if browser storage is unavailable.
+      }
+      setInitialValuesState(formData)
+      setDraftStatus('')
       setFlow('success')
-      return true
+      return savedInvoice || true
     } catch (errorValue) {
       setFlow('idle')
       const message = errorValue.message || 'Unable to save invoice.'
       if (/invoice date/i.test(message)) setOpenSection('invoice-details')
       setError(message)
       return false
+    } finally {
+      saveLockRef.current = false
     }
   }
 
@@ -474,6 +602,7 @@ function CreateInvoice() {
         </div>
         <div className="add-case-header-actions">
           <WatchGuide moduleKey="CreateInvoice" />
+          {!readonly && <button className="secondary-button" onClick={() => saveDraftLocally()} type="button"><Save size={16} />Save Draft</button>}
         </div>
       </header>
 
@@ -515,7 +644,7 @@ function CreateInvoice() {
               <label><span>Case (optional)</span><select disabled={readonly || loadingInvoice} onChange={(event) => setField('caseReference', event.target.value)} value={formData.caseReference}><option value="">No case selected</option>{clientCases.map((caseItem) => <option key={caseItem.id} value={caseItem.case_no || caseItem.name}>{caseItem.name} {caseItem.case_no ? `(${caseItem.case_no})` : ''}</option>)}</select></label>
               <label><span>Invoice Date *</span><input disabled={readonly || loadingInvoice} onChange={(event) => setField('invoiceDate', event.target.value)} required type="date" value={formData.invoiceDate} /></label>
               <label><span>Due Date *</span><input disabled={readonly || loadingInvoice} onChange={(event) => setField('dueDate', event.target.value)} required type="date" value={formData.dueDate} /></label>
-              <label><span>Status</span>
+              {/* <label><span>Status</span>
                 <select disabled={readonly || loadingInvoice} onChange={(event) => setField('status', event.target.value)} value={formData.status}>
                   <option>Draft</option>
                   <option>Unpaid</option>
@@ -523,19 +652,17 @@ function CreateInvoice() {
                   <option>Partially Paid</option>
                   <option>Overdue</option>
                 </select>
-              </label>
-              <label><span>Fee Arrangement</span><input disabled={readonly || loadingInvoice} onChange={(event) => setField('feeType', event.target.value)} value={formData.feeType} /></label>
+              </label> */}
+              {/* <label><span>Fee Arrangement</span><input disabled={readonly || loadingInvoice} onChange={(event) => setField('feeType', event.target.value)} value={formData.feeType} /></label> */}
               <label><span>Currency</span>
                 <select disabled={readonly || loadingInvoice} onChange={(event) => setField('currency', event.target.value)} value={formData.currency}>
-                  <option>PKR</option>
-                  <option>USD</option>
-                  <option>GBP</option>
+                  {Object.entries(currencies).map(([code, currency]) => <option key={code} value={code}>{code} - {currency.label}</option>)}
                 </select>
               </label>
             </div>
           </SectionCard>
 
-          <SectionCard icon={ReceiptText} id="invoice-services" index={2} isOpen={openSection === 'invoice-services'} onToggle={() => toggleSection('invoice-services')} status={sectionStatuses['invoice-services']} title="Services">
+          <SectionCard icon={ReceiptText} id="invoice-services" index={2} isOpen={openSection === 'invoice-services'} onToggle={() => toggleSection('invoice-services')} status={sectionStatuses['invoice-services']} title="Services & Charges">
             <div className={`invoice-services-table ${readonly ? 'is-readonly' : ''}`}>
               <div className="invoice-services-table-head" role="row">
                 <span>#</span><span>Description</span><span>Amount ({formData.currency})</span>{!readonly && <span>Action</span>}
@@ -544,7 +671,7 @@ function CreateInvoice() {
                 <div className={`invoice-services-table-row ${editingServiceId === item.id ? 'is-editing' : ''}`} key={item.id} role="row">
                   <span className="invoice-service-number">{index + 1}</span>
                   {editingServiceId === item.id && !readonly ? <label className="invoice-service-description"><span className="sr-only">Service description</span><input autoFocus disabled={loadingInvoice} id={`invoice-service-${item.id}`} onChange={(event) => updateItem(item.id, 'description', event.target.value)} placeholder="Consultation / drafting / appearance" value={item.description} /></label> : <span className="invoice-service-text">{item.description || 'Untitled service'}</span>}
-                  {editingServiceId === item.id && !readonly ? <label className="invoice-service-amount"><span className="sr-only">Service amount</span><input disabled={loadingInvoice} min="0" onChange={(event) => updateItem(item.id, 'amount', event.target.value)} placeholder="0" type="number" value={item.amount} /></label> : <span className="invoice-service-value">{amountFormat(item.amount)}</span>}
+                  {editingServiceId === item.id && !readonly ? <label className="invoice-service-amount"><span className="sr-only">Service amount</span><input disabled={loadingInvoice} min="0" onChange={(event) => updateItem(item.id, 'amount', event.target.value)} placeholder="0" type="number" value={item.amount} /></label> : <span className="invoice-service-value">{amountFormat(item.amount, formData.currency)}</span>}
                   {!readonly && <div className="invoice-service-actions">
                     <button aria-label={`Edit service ${index + 1}`} className="icon-button" disabled={loadingInvoice} onClick={() => setEditingServiceId(item.id)} type="button"><Pencil size={17} /></button>
                     <button aria-label={`Remove service ${index + 1}`} className="icon-button invoice-service-delete" disabled={loadingInvoice} onClick={() => removeItem(item.id)} type="button"><Trash2 size={17} /></button>
@@ -566,7 +693,7 @@ function CreateInvoice() {
               <div className="form-grid case-form-grid additional-charges-fields">
                 <label><span>Discount ({formData.currency})</span><input disabled={readonly || loadingInvoice} min="0" onChange={(event) => setField('discountAmount', event.target.value)} placeholder="0" type="number" value={formData.discountAmount} /></label>
                 <label><span>Tax Rate (%)</span><input disabled={readonly || loadingInvoice} min="0" onChange={(event) => setField('taxRate', event.target.value)} placeholder="0.00" step="0.01" type="number" value={formData.taxRate} /></label>
-                <label><span>Tax Amount ({formData.currency})</span><input disabled readOnly type="text" value={amountFormat(totals.taxAmount)} /></label>
+                <label><span>Tax Amount ({formData.currency})</span><input disabled readOnly type="text" value={amountFormat(totals.taxAmount, formData.currency)} /></label>
               </div>
             </div>
           </SectionCard>
@@ -586,7 +713,7 @@ function CreateInvoice() {
                   })}
                 </select>
               </label>
-              <label><span>Extra Instructions</span><input disabled={readonly || loadingInvoice} onChange={(event) => setField('instructions', event.target.value)} placeholder="Optional instructions" value={formData.instructions} /></label>
+              <label><span>Extra Instructions</span><textarea disabled={readonly || loadingInvoice} onChange={(event) => setField('instructions', event.target.value)} placeholder="Optional instructions" value={formData.instructions} /></label>
             </div>
           </SectionCard>
 
@@ -604,14 +731,14 @@ function CreateInvoice() {
             <aside className="invoice-live-preview">
               <SectionCard icon={ReceiptText} id="invoice-preview" index={readonly ? 6 : 5} isOpen onToggle={() => {}} status={sectionStatuses['invoice-preview']} title="Preview">
                 <div className="invoice-paper-preview">
-                  <header className="invoice-paper-head"><div><strong>LEGAL WORLD</strong><small>AI Powered Legal Operating System</small></div><div className="invoice-paper-meta"><b>INVOICE</b>{isEdit && formData.invoiceNumber && <span><em>Invoice No.</em>{formData.invoiceNumber}</span>}<span><em>Invoice Date</em>{displayDate(formData.invoiceDate)}</span><span><em>Due Date</em>{displayDate(formData.dueDate)}</span></div></header>
+                  <header className="invoice-paper-head"><div className="invoice-paper-brand">{invoiceSettings.chamber_logo && !previewLogoFailed && <img alt="Issuing workspace logo" className="invoice-paper-logo" onError={() => setPreviewLogoFailed(true)} src={invoiceSettings.chamber_logo} />}<div><strong>{previewFirmName}</strong><small>{previewFirmContact}</small></div></div><div className="invoice-paper-meta"><b>INVOICE</b>{isEdit && formData.invoiceNumber && <span><em>Invoice No.</em>{formData.invoiceNumber}</span>}<span><em>Invoice Date</em>{displayDate(formData.invoiceDate)}</span><span><em>Due Date</em>{displayDate(formData.dueDate)}</span></div></header>
                   <div className="invoice-paper-parties"><div><span>Bill to</span><strong>{selectedClient?.name || 'Client name'}</strong>{(selectedClient?.city || selectedClient?.province) && <small>{[selectedClient.city, selectedClient.province].filter(Boolean).join(', ')}</small>}<small>{selectedClient?.email || 'Client email'}</small><small>{selectedClient?.phone || 'Client phone'}</small></div><div><span>Matter</span><strong>{formData.caseReference || 'No case selected'}</strong><small>{formData.status || 'Draft'}</small></div></div>
-                  <div className="invoice-paper-lines"><div className="invoice-paper-line-head"><span>#</span><span>Description</span><span>Amount</span></div>{formData.items.map((item, index) => <div className="invoice-paper-line" key={item.id}><span>{index + 1}</span><span>{item.description || 'Untitled service'}</span><strong>{amountFormat(toTwoDecimal(item.quantity || 0) * toTwoDecimal(item.amount || 0))}</strong></div>)}</div>
-                  <div className="invoice-paper-totals"><div><span>Subtotal</span><strong>{moneyFormat(totals.subtotal, formData.currency)}</strong></div><div><span>Discount</span><strong>{moneyFormat(totals.discountAmount, formData.currency)}</strong></div><div><span>Tax ({amountFormat(formData.taxRate)}%)</span><strong>{moneyFormat(totals.taxAmount, formData.currency)}</strong></div><div className="is-total"><span>Total Amount</span><strong>{moneyFormat(totals.totalAmount, formData.currency)}</strong></div></div>
-                  <section className="invoice-paper-payment"><strong>Payment Instructions</strong><div><span>Account title</span><b>{selectedBankAccount.account_holder_name || '--'}</b></div><div><span>Bank name</span><b>{selectedBankAccount.bank_name || '--'}</b></div><div><span>IBAN / Account</span><b>{selectedBankAccount.iban_number || selectedBankAccount.account_number || formData.accountIban || '--'}</b></div><div><span>Payment method</span><b>Bank transfer</b></div><p>{formData.instructions || 'Please use the account details above and include your invoice number as the payment reference.'}</p></section>
+                  <div className="invoice-paper-lines"><div className="invoice-paper-line-head"><span>#</span><span>Description</span><span>Amount ({formData.currency})</span></div>{formData.items.map((item, index) => <div className="invoice-paper-line" key={item.id}><span>{index + 1}</span><span>{item.description || 'Untitled service'}</span><strong>{amountFormat(toTwoDecimal(item.quantity || 0) * toTwoDecimal(item.amount || 0), formData.currency)}</strong></div>)}</div>
+                  <div className="invoice-paper-totals"><div><span>Subtotal</span><strong>{moneyFormat(totals.subtotal, formData.currency)}</strong></div><div><span>Discount</span><strong>{moneyFormat(totals.discountAmount, formData.currency)}</strong></div><div><span>Tax ({new Intl.NumberFormat('en-PK', { maximumFractionDigits: 2 }).format(toTwoDecimal(formData.taxRate))}%)</span><strong>{moneyFormat(totals.taxAmount, formData.currency)}</strong></div><div className="is-total"><span>Total Amount</span><strong>{moneyFormat(totals.totalAmount, formData.currency)}</strong>{formData.currency !== 'PKR' && <small title={exchangeRate ? `1 ${formData.currency} = ${Number(exchangeRate.rate).toFixed(4)} PKR${exchangeRate.date ? ` on ${exchangeRate.date}` : ''}` : ''}>{exchangeRate ? `PKR equivalent: ${moneyFormat(pkrEquivalent, 'PKR')}` : exchangeRateError || 'Loading current PKR rate…'}</small>}</div></div>
+                  <section className="invoice-paper-payment"><strong>Payment Instructions</strong><div><span>Account title</span><b>{selectedBankAccount.account_holder_name || '--'}</b></div><div><span>Bank name</span><b>{selectedBankAccount.bank_name || '--'}</b></div><div><span>IBAN / Account</span><b>{selectedBankAccount.iban_number || selectedBankAccount.account_number || formData.accountIban || '--'}</b></div><p>{formData.instructions || 'Please use the account details above and include your invoice number as the payment reference.'}</p></section>
                 </div>
               </SectionCard>
-              <div className="invoice-preview-total"><span>Invoice Total</span><strong>{moneyFormat(totals.totalAmount, formData.currency)}</strong></div>
+              <div className="invoice-preview-total"><span>Invoice Total</span><strong>{moneyFormat(totals.totalAmount, formData.currency)}</strong>{formData.currency !== 'PKR' && <small>{exchangeRate ? `PKR equivalent: ${moneyFormat(pkrEquivalent, 'PKR')} · ${exchangeRate.source || 'Current rate'}` : exchangeRateError || 'Loading current PKR rate…'}</small>}</div>
             </aside>
           </div>
         </form>
@@ -621,12 +748,13 @@ function CreateInvoice() {
         <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/billing')} to="/billing"><ArrowLeft size={15} />Back</Link>
         <span>
           <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/billing')} to="/billing">Cancel</Link>
-          {!readonly && <button className="primary-button local-action-flow" form="create-invoice-form" type="submit">{isEdit ? <><Save size={16} />Update Invoice <ArrowRight size={16} /></> : <><Save size={16} />Create Invoice <ArrowRight size={16} /></>}</button>}
+          {!readonly && <button className="primary-button local-action-flow" disabled={flow === 'saving'} form="create-invoice-form" type="submit">{isEdit ? <><Save size={16} />Update Invoice <ArrowRight size={16} /></> : <><Save size={16} />Create Invoice <ArrowRight size={16} /></>}</button>}
         </span>
       </footer>
 
       {clientsError ? <div role="status" className="action-toast"><AlertTriangle size={16} />{clientsError}</div> : null}
       {error ? <div role="status" className="action-toast"><AlertTriangle size={16} />{error}</div> : null}
+      {draftStatus ? <div aria-live="polite" className="action-toast" role="status"><Save size={16} />{draftStatus}</div> : null}
 
       {flow !== 'idle' && !loading && !loadingInvoice && (
         <div className="action-modal-backdrop" role="presentation">
@@ -642,7 +770,7 @@ function CreateInvoice() {
                 </div>
                 <div className="action-modal-actions">
                   <button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button>
-                  <button className="primary-button local-action-flow" onClick={saveInvoice} type="button">{isEdit ? 'Update Invoice' : 'Create Invoice'}</button>
+                  <button className="primary-button local-action-flow" disabled={flow === 'saving'} onClick={saveInvoice} type="button">{isEdit ? 'Update Invoice' : 'Create Invoice'}</button>
                 </div>
               </>
             )}
