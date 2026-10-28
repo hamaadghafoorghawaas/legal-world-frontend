@@ -12,6 +12,7 @@ import {
   Plus,
   ReceiptText,
   Save,
+  Scale,
   Send,
   Trash2,
 } from 'lucide-react'
@@ -731,7 +732,28 @@ function CreateInvoice() {
             <aside className="invoice-live-preview">
               <SectionCard icon={ReceiptText} id="invoice-preview" index={readonly ? 6 : 5} isOpen onToggle={() => {}} status={sectionStatuses['invoice-preview']} title="Preview">
                 <div className="invoice-paper-preview">
-                  <header className="invoice-paper-head"><div className="invoice-paper-brand">{invoiceSettings.chamber_logo && !previewLogoFailed && <img alt="Issuing workspace logo" className="invoice-paper-logo" onError={() => setPreviewLogoFailed(true)} src={invoiceSettings.chamber_logo} />}<div><strong>{previewFirmName}</strong><small>{previewFirmContact}</small></div></div><div className="invoice-paper-meta"><b>INVOICE</b>{isEdit && formData.invoiceNumber && <span><em>Invoice No.</em>{formData.invoiceNumber}</span>}<span><em>Invoice Date</em>{displayDate(formData.invoiceDate)}</span><span><em>Due Date</em>{displayDate(formData.dueDate)}</span></div></header>
+                  <header className="invoice-paper-head">
+                    <div className="invoice-paper-brand">
+                      <div className="invoice-paper-logo-tile">
+                        {invoiceSettings.chamber_logo && !previewLogoFailed
+                          ? <img alt="Issuing workspace logo" className="invoice-paper-logo" onError={() => setPreviewLogoFailed(true)} src={invoiceSettings.chamber_logo} />
+                          : <Scale aria-hidden="true" size={25} />}
+                      </div>
+                      <div>
+                        <strong>{previewFirmName}</strong>
+                        <small>{invoiceSettings.chamber_email || invoiceSettings.law_firm_email || previewFirmContact}</small>
+                        {(invoiceSettings.chamber_phone || invoiceSettings.law_firm_phone) && <small>{invoiceSettings.chamber_phone || invoiceSettings.law_firm_phone}</small>}
+                      </div>
+                    </div>
+                    <div className="invoice-paper-meta">
+                      <div className="invoice-paper-title"><b>INVOICE</b><span>{formData.status || 'Draft'}</span></div>
+                      <div className="invoice-paper-dates">
+                        {isEdit && formData.invoiceNumber && <span><em>Invoice No.</em><strong>{formData.invoiceNumber}</strong></span>}
+                        <span><em>Invoice Date</em><strong>{displayDate(formData.invoiceDate)}</strong></span>
+                        <span><em>Due Date</em><strong>{displayDate(formData.dueDate)}</strong></span>
+                      </div>
+                    </div>
+                  </header>
                   <div className="invoice-paper-parties"><div><span>Bill to</span><strong>{selectedClient?.name || 'Client name'}</strong>{(selectedClient?.city || selectedClient?.province) && <small>{[selectedClient.city, selectedClient.province].filter(Boolean).join(', ')}</small>}<small>{selectedClient?.email || 'Client email'}</small><small>{selectedClient?.phone || 'Client phone'}</small></div><div><span>Matter</span><strong>{formData.caseReference || 'No case selected'}</strong><small>{formData.status || 'Draft'}</small></div></div>
                   <div className="invoice-paper-lines"><div className="invoice-paper-line-head"><span>#</span><span>Description</span><span>Amount ({formData.currency})</span></div>{formData.items.map((item, index) => <div className="invoice-paper-line" key={item.id}><span>{index + 1}</span><span>{item.description || 'Untitled service'}</span><strong>{amountFormat(toTwoDecimal(item.quantity || 0) * toTwoDecimal(item.amount || 0), formData.currency)}</strong></div>)}</div>
                   <div className="invoice-paper-totals"><div><span>Subtotal</span><strong>{moneyFormat(totals.subtotal, formData.currency)}</strong></div><div><span>Discount</span><strong>{moneyFormat(totals.discountAmount, formData.currency)}</strong></div><div><span>Tax ({new Intl.NumberFormat('en-PK', { maximumFractionDigits: 2 }).format(toTwoDecimal(formData.taxRate))}%)</span><strong>{moneyFormat(totals.taxAmount, formData.currency)}</strong></div><div className="is-total"><span>Total Amount</span><strong>{moneyFormat(totals.totalAmount, formData.currency)}</strong>{formData.currency !== 'PKR' && <small title={exchangeRate ? `1 ${formData.currency} = ${Number(exchangeRate.rate).toFixed(4)} PKR${exchangeRate.date ? ` on ${exchangeRate.date}` : ''}` : ''}>{exchangeRate ? `PKR equivalent: ${moneyFormat(pkrEquivalent, 'PKR')}` : exchangeRateError || 'Loading current PKR rate…'}</small>}</div></div>

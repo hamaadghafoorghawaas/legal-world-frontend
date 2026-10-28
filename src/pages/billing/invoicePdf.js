@@ -1,3 +1,5 @@
+import { getAuthHeaders, resolveFileUrl } from '../../@utils/constants'
+
 let jspdfLoader = null
 
 function loadJsPdf() {
@@ -54,6 +56,16 @@ function formatDate(value) {
   return parsed.toLocaleDateString('en-PK', { day: '2-digit', month: 'short', year: 'numeric' })
 }
 
+function getCurrentUserFullName() {
+  if (typeof window === 'undefined') return ''
+  try {
+    const userData = JSON.parse(window.localStorage.getItem('user_data') || '{}')
+    return String(userData?.user?.full_name || userData?.full_name || '').trim()
+  } catch {
+    return ''
+  }
+}
+
 function normalizeInvoicePayload(payload = {}) {
   const downloadPayload = payload.download_payload || {}
   const rawSettings = payload.invoice_settings || downloadPayload.invoice_settings || {}
@@ -99,41 +111,28 @@ function drawRoundedPanel(doc, x, y, w, h, fillColor, borderColor, radius = 6) {
   doc.roundedRect(x, y, w, h, radius, radius, 'FD')
 }
 
-function drawPill(doc, x, y, text, tone = 'success') {
-  const config = tone === 'paid'
-    ? { fill: [14, 60, 44], border: [22, 163, 74], text: [110, 231, 183] }
-    : tone === 'overdue'
-      ? { fill: [69, 26, 24], border: [239, 68, 68], text: [252, 165, 165] }
-      : { fill: [30, 41, 59], border: [129, 140, 248], text: [167, 139, 250] }
-
-  doc.setFillColor(...config.fill)
-  doc.setDrawColor(...config.border)
-  doc.roundedRect(x, y, 28, 10, 5, 5, 'FD')
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(8)
-  doc.setTextColor(...config.text)
-  doc.text(text, x + 14, y + 6.5, { align: 'center' })
-}
-
-function statusTone(status) {
-  const normalized = String(status || '').toLowerCase()
-  if (normalized === 'paid') return 'paid'
-  if (normalized === 'overdue') return 'overdue'
-  return 'default'
-}
-
 async function loadImageData(url, imageName, workspaceId) {
   if (!url || typeof fetch !== 'function') return null
   try {
-    console.info(`[Invoice PDF] Loading ${imageName} for workspace ${workspaceId}: ${url}`)
-    const response = await fetch(url)
+    // Media URLs can be relative when the API is deployed without BACKEND_BASE_URL.
+    // Resolve them against the API host, rather than the frontend host, and include the
+    // active session for installations that protect uploaded invoice media.
+    const imageUrl = resolveFileUrl(url)
+    console.info(`[Invoice PDF] Loading ${imageName} for workspace ${workspaceId}: ${imageUrl}`)
+    const response = await fetch(imageUrl, {
+      headers: getAuthHeaders(''),
+    })
     const contentType = (response.headers.get('content-type') || '').toLowerCase()
-    if (!response.ok || !contentType.startsWith('image/')) {
+    if (!response.ok) {
       console.error(`[Invoice PDF] Unable to load ${imageName} for workspace ${workspaceId}: HTTP ${response.status}, content-type ${contentType || 'unknown'}`)
       return null
     }
     const blob = await response.blob()
-    console.info(`[Invoice PDF] Loaded ${imageName} for workspace ${workspaceId}: ${blob.size} bytes, ${contentType}`)
+    if (!blob.size) {
+      console.error(`[Invoice PDF] Unable to load ${imageName} for workspace ${workspaceId}: empty response`)
+      return null
+    }
+    console.info(`[Invoice PDF] Loaded ${imageName} for workspace ${workspaceId}: ${blob.size} bytes, ${contentType || blob.type || 'unknown type'}`)
     const sourceData = await new Promise((resolve) => {
       const reader = new FileReader()
       reader.onload = () => resolve(reader.result)
@@ -211,6 +210,7 @@ export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pd
   }
 
   const firmName = invoice.settings.law_firm_name || 'Legal World'
+  const currentUserFullName = getCurrentUserFullName()
   const logoRendered = addImageSafely(doc, logoData, 'law firm logo', workspaceId, contentX, y - 7, 22, 18)
   const firmX = logoRendered ? contentX + 24 : contentX
   doc.setFont('helvetica', 'bold')
@@ -221,12 +221,15 @@ export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pd
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(8)
   doc.setTextColor(...colors.muted)
+  if (currentUserFullName) {
+    doc.text(currentUserFullName, firmX, y + 6)
+  }
   const firmContacts = [
     invoice.settings.law_firm_address,
     [invoice.settings.law_firm_email, invoice.settings.law_firm_phone].filter(Boolean).join('  |  '),
   ].filter(Boolean)
   ;(firmContacts.length ? firmContacts : ['Professional legal services']).slice(0, 2).forEach((contact, index) => {
-    doc.text(contact, firmX, y + 6 + (index * 5))
+    doc.text(contact, firmX, y + (currentUserFullName ? 11 : 6) + (index * 5))
   })
 
   doc.setFont('helvetica', 'bold')
