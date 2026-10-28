@@ -16,7 +16,8 @@ const statusTone = {
   Overdue: 'warning',
 }
 
-const statusTabs = ['All', 'Unpaid', 'Paid', 'Drafts', 'Overdue']
+const statusTabs = ['All', 'Unpaid', 'Drafts', 'Overdue', 'Partially Paid', 'Paid']
+const INVOICE_PAGE_SIZE = 8
 const invoiceActionRoutes = {
   Preview: '/billing',
   Edit: '/billing',
@@ -63,12 +64,10 @@ function Billing() {
   const [viewMode, setViewMode] = useState('list')
   const [invoices, setInvoices] = useState([])
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
   const [search, setSearch] = useState('')
   const [filters, setFilters] = useState({})
   const [tabIndex, setTabIndex] = useState(0)
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(8)
   const [totalPages, setTotalPages] = useState(1)
   const [totalCount, setTotalCount] = useState(0)
   const [clients, setClients] = useState([])
@@ -76,7 +75,7 @@ function Billing() {
     ['Outstanding', 'PKR 0', '0 unpaid invoices', '12%', 'blue', BadgeDollarSign],
     ['Collected', 'PKR 0', 'This month', '18%', 'teal', TrendingUp],
     ['Overdue', '0', 'Need reminder', '7%', 'orange', BellRing],
-    ['Drafts', '0', 'Awaiting review', '5%', 'purple', ReceiptText],
+    ['Drafts', '0', 'Not yet issued', '5%', 'purple', ReceiptText],
   ])
   const [preview, setPreview] = useState(null)
   const [brandLogoFailed, setBrandLogoFailed] = useState(false)
@@ -95,8 +94,8 @@ function Billing() {
     client: selectedClient && selectedClient !== 'All clients' ? clients.find((client) => client.name === selectedClient)?.id || '' : '',
     month: selectedMonth && selectedMonth !== 'All' ? selectedMonth : '',
     page,
-    page_size: pageSize,
-  }), [search, activeTab, selectedClient, clients, selectedMonth, page, pageSize])
+    page_size: INVOICE_PAGE_SIZE,
+  }), [search, activeTab, selectedClient, clients, selectedMonth, page])
 
   const loadClients = async () => {
     try {
@@ -114,7 +113,7 @@ function Billing() {
         ['Outstanding', moneyFormat(summary.total_unpaid_amount), 'Unpaid', '12%', 'blue', BadgeDollarSign],
         ['Collected', moneyFormat(summary.monthly_revenue), 'This month', '18%', 'teal', TrendingUp],
         ['Overdue', String(summary.invoices_needing_reminder || 0), 'Need reminder', '7%', 'orange', BellRing],
-        ['Drafts', String(summary.drafts_awaiting_review || 0), 'Awaiting review', '5%', 'purple', ReceiptText],
+        ['Drafts', String(summary.drafts_awaiting_review || 0), 'Not yet issued', '5%', 'purple', ReceiptText],
       ])
     } catch {
       // keep dashboard defaults
@@ -123,14 +122,12 @@ function Billing() {
 
   const loadInvoices = async () => {
     setLoading(true)
-    setError('')
     try {
       const response = await fetchInvoices(payload)
       setInvoices(response.items || [])
       setTotalCount(response.count || 0)
       setTotalPages(Math.max(1, response.total_pages || 1))
-    } catch (errorValue) {
-      setError(errorValue.message || 'Unable to load invoices.')
+    } catch {
       setInvoices([])
       setTotalCount(0)
       setTotalPages(1)
@@ -169,8 +166,8 @@ function Billing() {
       .then((data) => {
         if (active) setPreview(data)
       })
-      .catch((errorValue) => {
-        if (active) setError(errorValue.message || 'Unable to load the linked invoice.')
+      .catch(() => {
+        // The invoice list remains available when a linked preview is unavailable.
       })
 
     return () => {
@@ -264,8 +261,8 @@ function Billing() {
         ))}
       </section>
 
-      <ContentCard title="Invoice List" description="Search and manage invoices.">
-        <Tabs onChange={onTabChange} tabs={statusTabs} />
+      <ContentCard title="Invoices" description="Search and manage invoices.">
+        <Tabs active={tabIndex} onChange={onTabChange} tabs={statusTabs} />
         <Toolbar
           placeholder="Search invoice, client, case, amount..."
           searchValue={search}
@@ -278,24 +275,6 @@ function Billing() {
           onFilterChange={onFilterChange}
           actions={<ViewToggle onChange={setViewMode} value={viewMode} />}
         />
-        <div className="toolbar-inline" style={{ marginBottom: '0.75rem' }}>
-          <label className="field search-field">
-            <span>Rows</span>
-            <select
-              aria-label="Rows per page"
-              className="select-field"
-              onChange={(event) => {
-                setPageSize(Number(event.target.value))
-                setPage(1)
-              }}
-              value={pageSize}
-            >
-              {[8, 12, 24].map((value) => <option key={value} value={value}>{value}</option>)}
-            </select>
-          </label>
-          {loading && <span className="cases-pagination"><em>Loading invoices...</em></span>}
-          {error && <span role="status"><em>{error}</em></span>}
-        </div>
         {viewMode === 'list' ? (
           <div className="data-table invoice-table" aria-label="Invoice list table">
             <div className="data-row data-head">
@@ -347,7 +326,7 @@ function Billing() {
           </div>
         )}
         <div className="cases-table-footer">
-          <span>Showing {(invoices.length ? ((page - 1) * pageSize + 1) : 0)} to {Math.min(page * pageSize, totalCount)} of {totalCount} invoices</span>
+          <span>Showing {(invoices.length ? ((page - 1) * INVOICE_PAGE_SIZE + 1) : 0)} to {Math.min(page * INVOICE_PAGE_SIZE, totalCount)} of {totalCount} invoices</span>
           <div className="cases-pagination" aria-label="Invoice list pages">
             <button
               aria-label="Previous page"
