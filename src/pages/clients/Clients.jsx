@@ -1,9 +1,9 @@
-import { ArrowLeft, ArrowRight, BadgeDollarSign, BriefcaseBusiness, Plus, ShieldCheck, TrendingUp, UserRoundCheck, UsersRound } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CircleHelp, Plus, ShieldAlert, UserPlus, UserRoundCheck, UsersRound } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
-import { fetchClients, archiveClient, updateClientStatus } from '../../services/clientService'
+import { fetchClients, fetchClientSummary, archiveClient, updateClientStatus } from '../../services/clientService'
 import { ActionMenu, Badge, Tabs, Toolbar, ViewToggle } from '../../components/UI'
 
 const statusTone = {
@@ -12,15 +12,8 @@ const statusTone = {
   'KYC Due': 'purple',
   Suspended: 'warning',
 }
-const pipelineStages = ['All', 'Active', 'KYC Due', 'Review', 'High Value', 'Archived']
+const pipelineStages = ['All', 'Active',  'Review', 'High Value', 'Archived']
 const pageLimits = [8, 12, 24]
-
-const defaultClientStats = [
-  ['Total Clients', '214', 'Individuals & companies', '10%', 'blue', UsersRound],
-  ['Active Clients', '88', 'With open work', '6%', 'teal', UserRoundCheck],
-  ['Open Cases', '126', 'Linked matters', '9%', 'purple', BriefcaseBusiness],
-  ['Outstanding', 'PKR 8.1M', '31 clients', '4%', 'orange', BadgeDollarSign],
-]
 
 function moneyFormat(value) {
   const num = Number(value ?? 0)
@@ -52,25 +45,21 @@ function Clients() {
   const [totalPages, setTotalPages] = useState(1)
   const [totalCount, setTotalCount] = useState(0)
   const [clients, setClients] = useState([])
-  const [statsClients, setStatsClients] = useState(null)
+  const [clientSummary, setClientSummary] = useState(null)
+  const [pendingClientAction, setPendingClientAction] = useState(null)
+  const [clientActionLoading, setClientActionLoading] = useState(false)
 
   const stats = useMemo(() => {
-    const activeClients = statsClients
-      ? statsClients.filter((item) => item.status === 'Active').length
-      : 0
-    const openCases = statsClients ? statsClients.reduce((acc, item) => acc + Number(item.active_cases || 0), 0) : 0
-    const outstanding = statsClients ? statsClients.reduce((acc, item) => acc + Number(item.outstanding_balance || 0), 0) : 0
-
     return [
-      ['Total Clients', String(totalCount || statsClients?.length || 0), 'Individuals & companies', '10%', 'blue', UsersRound],
-      ['Active Clients', String(activeClients), 'With open work', '6%', 'teal', UserRoundCheck],
-      ['Open Cases', String(openCases), 'Linked matters', '9%', 'purple', BriefcaseBusiness],
-      ['Outstanding', moneyFormat(outstanding), '31 clients', '4%', 'orange', BadgeDollarSign],
+      ['Total Clients', String(clientSummary?.total_clients || 0), 'All registered clients', 'blue', UsersRound],
+      ['Active Clients', String(clientSummary?.active_clients || 0), 'Currently active clients', 'teal', UserRoundCheck],
+      ['New Clients This Month', String(clientSummary?.new_clients_this_month || 0), 'Registered this month', 'purple', UserPlus],
+      ['Pending KYC', String(clientSummary?.pending_kyc || 0), 'Verification pending', 'orange', ShieldAlert],
     ]
-  }, [totalCount, statsClients])
+  }, [clientSummary])
 
   const filtersPayload = useMemo(() => {
-    const activeTab = ['All', 'Individuals', 'Companies', 'KYC Due'][tabIndex] || 'All'
+    const activeTab = ['All', 'Individuals', 'Companies'][tabIndex] || 'All'
     const listStatus = pipelineFilter === 'High Value' ? 'High Value' : pipelineFilter === 'All' ? '' : pipelineFilter
     const toolbarClientType = filters['Client Type'] || ''
     const selectedClientType = activeTab === 'Individuals' ? 'Individual' : activeTab === 'Companies' ? 'Company' : toolbarClientType
@@ -80,7 +69,6 @@ function Clients() {
       client_type: selectedClientType,
       status: filters.Status || '',
       practice_tag: filters['Practice Tag'] || '',
-      ...(activeTab === 'KYC Due' ? { status: 'KYC Due' } : {}),
       ...(listStatus ? { status: listStatus } : {}),
       page,
       page_size: pageSize,
@@ -118,16 +106,16 @@ function Clients() {
 
   useEffect(() => {
     let active = true
-    const loadStats = async () => {
+    const loadClientSummary = async () => {
       try {
-        const response = await fetchClients({ page_size: 1000 })
+        const response = await fetchClientSummary()
         if (!active) return
-        setStatsClients(response.items || [])
+        setClientSummary(response)
       } catch {
-        // stats are best-effort only
+        // Summary cards remain at zero if the optional request is unavailable.
       }
     }
-    loadStats()
+    loadClientSummary()
     return () => {
       active = false
     }
@@ -156,29 +144,29 @@ function Clients() {
     setPage(1)
   }
 
-  const handleArchive = async (clientId) => {
-    try {
-      setLoading(true)
-      await archiveClient(clientId)
-      setClients((current) => current.filter((client) => client.id !== clientId))
-      setTotalCount((current) => Math.max(0, current - 1))
-    } catch (errorValue) {
-      window.alert(errorValue.message || 'Unable to archive client.')
-    } finally {
-      setLoading(false)
-    }
+  const requestClientAction = (client, type) => {
+    setError('')
+    setPendingClientAction({ client, type })
   }
 
-  const handleRestore = async (clientId) => {
+  const confirmClientAction = async () => {
+    if (!pendingClientAction) return
+
+    const { client, type } = pendingClientAction
+    setClientActionLoading(true)
     try {
-      setLoading(true)
-      await updateClientStatus(clientId, 'Active')
-      setClients((current) => current.filter((client) => client.id !== clientId))
+      if (type === 'archive') {
+        await archiveClient(client.id)
+      } else {
+        await updateClientStatus(client.id, 'Active')
+      }
+      setClients((current) => current.filter((item) => item.id !== client.id))
       setTotalCount((current) => Math.max(0, current - 1))
+      setPendingClientAction(null)
     } catch (errorValue) {
-      window.alert(errorValue.message || 'Unable to restore client.')
+      setError(errorValue.message || `Unable to ${type} client.`)
     } finally {
-      setLoading(false)
+      setClientActionLoading(false)
     }
   }
 
@@ -186,7 +174,7 @@ function Clients() {
     const isArchived = client.is_archived || client.status === 'Archived'
 
     return <div className="data-row" key={client.id}>
-      <strong className="client-cell"><span className="avatar">{safeName(client.name)}</span>{client.name}<Badge>{client.practice_area || client.practice_tag || client.client_category || 'Client'}</Badge></strong>
+      <strong className="client-cell"><span className="avatar">{safeName(client.name)}</span>{client.name}</strong>
       <span>{client.email || '--'}</span>
       <span>{client.phone || '--'}</span>
       <span>{client.active_cases || 0}</span>
@@ -204,14 +192,8 @@ function Clients() {
         items={isArchived ? ['Open', 'Edit', 'Invoice', 'Restore'] : ['Open', 'Edit', 'Invoice', 'Archive']}
         placement="left"
         onAction={(item) => {
-          if (item === 'Archive') {
-            if (!window.confirm(`Archive ${client.name}?`)) return
-            handleArchive(client.id)
-          }
-          if (item === 'Restore') {
-            if (!window.confirm(`Restore ${client.name} as an active client?`)) return
-            handleRestore(client.id)
-          }
+          if (item === 'Archive') requestClientAction(client, 'archive')
+          if (item === 'Restore') requestClientAction(client, 'restore')
         }}
       />
     </div>
@@ -234,12 +216,10 @@ function Clients() {
             Invoice: `/billing/new?clientId=${client.id}`,
             Archive: '/clients',
           }}
-          items={['Open', 'Edit', 'Invoice', 'Archive']}
+          items={client.is_archived || client.status === 'Archived' ? ['Open', 'Edit', 'Invoice', 'Restore'] : ['Open', 'Edit', 'Invoice', 'Archive']}
           onAction={(item) => {
-            if (item === 'Archive') {
-              if (!window.confirm(`Archive ${client.name}?`)) return
-              handleArchive(client.id)
-            }
+            if (item === 'Archive') requestClientAction(client, 'archive')
+            if (item === 'Restore') requestClientAction(client, 'restore')
           }}
         />
       </div>
@@ -263,7 +243,7 @@ function Clients() {
         backTo="/dashboard"
         eyebrow="Legal CRM"
         title="Clients"
-        description="Manage clients, cases, KYC, billing, and documents."
+        description="Manage client profiles, contact information, and identity verification."
         action={
           <div className="toolbar-actions">
             {/* <Link className="secondary-button" to="/client-portal"><ShieldCheck size={17} />Portal Access</Link> */}
@@ -272,23 +252,13 @@ function Clients() {
         }
       />
       <section className="cases-stat-grid clients-stat-grid" aria-label="Client summary">
-        {stats.length ? stats.map(([label, value, detail, trend, tone, Icon]) => (
+        {stats.map(([label, value, detail, tone, Icon]) => (
           <article className={`cases-stat cases-stat-${tone}`} key={label}>
             <div className="cases-stat-icon"><Icon aria-hidden="true" size={25} /></div>
-            <span className="cases-stat-trend"><TrendingUp aria-hidden="true" size={14} />{trend}</span>
+            <Icon aria-hidden="true" className="client-stat-corner" size={23} strokeWidth={2} />
             <p>{label}</p>
             <strong>{value}</strong>
             <small>{detail}</small>
-            <Icon aria-hidden="true" className="cases-stat-watermark" size={92} strokeWidth={1.1} />
-          </article>
-        )) : defaultClientStats.map(([label, value, detail, trend, tone, Icon]) => (
-          <article className={`cases-stat cases-stat-${tone}`} key={label}>
-            <div className="cases-stat-icon"><Icon aria-hidden="true" size={25} /></div>
-            <span className="cases-stat-trend"><TrendingUp aria-hidden="true" size={14} />{trend}</span>
-            <p>{label}</p>
-            <strong>{value}</strong>
-            <small>{detail}</small>
-            <Icon aria-hidden="true" className="cases-stat-watermark" size={92} strokeWidth={1.1} />
           </article>
         ))}
       </section>
@@ -297,32 +267,32 @@ function Clients() {
         <Tabs
           active={tabIndex}
           onChange={onTabChange}
-          tabs={['All', 'Individuals', 'Companies', 'KYC Due']}
+          tabs={['All', 'Individuals', 'Companies']}
         />
         <Toolbar
-          placeholder="Search name, phone, CNIC, NTN, case..."
+          placeholder="Search by name, phone, CNIC, , email or ID..."
           searchValue={search}
           onSearchChange={onSearchChange}
           filters={[
-            { label: 'Client Type', options: ['Individual', 'Company', 'Government', 'Firm'] },
-            { label: 'Practice Tag', options: ['Civil', 'Criminal', 'Family', 'Property', 'Corporate', 'Tax'] },
-            { label: 'Status', options: ['Active', 'Review', 'KYC Due'] },
+            // { label: 'Client Type', options: ['Individual', 'Company', 'Government', 'Firm'] },
+            // { label: 'Practice Tag', options: ['Civil', 'Criminal', 'Family', 'Property', 'Corporate', 'Tax'] },
+            // { label: 'Status', options: ['Active', 'Review'] },
           ]}
           filterValues={filters}
           onFilterChange={onFilterChange}
           actions={<ViewToggle onChange={setViewMode} value={viewMode} />}
         />
-        <div className="pipeline" aria-label="Client stages">
+        <div className="pipeline client-pipeline" aria-label="Client stages">
           {pipelineStages.map((stage) => (
-            <span
+            <button
+              aria-pressed={pipelineFilter === stage}
               className={pipelineFilter === stage ? 'is-active' : ''}
               key={stage}
               onClick={() => onPipelineFilter(stage)}
-              role="button"
-              tabIndex={0}
+              type="button"
             >
               {stage}
-            </span>
+            </button>
           ))}
         </div>
 
@@ -395,6 +365,28 @@ function Clients() {
           </div>
         </div>
       </ContentCard>
+      {pendingClientAction && (
+        <div className="action-modal-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget && !clientActionLoading) setPendingClientAction(null)
+        }} role="presentation">
+          <section aria-label="Confirm client action" aria-modal="true" className="action-modal" role="dialog">
+            <div className="action-modal-heading">
+              <span className={`action-modal-icon ${clientActionLoading ? 'is-loading' : ''}`}><CircleHelp size={21} /></span>
+              <div>
+                <strong>{pendingClientAction.type === 'archive' ? 'Archive client?' : 'Restore client?'}</strong>
+                <p>{pendingClientAction.type === 'archive'
+                  ? `Archive ${pendingClientAction.client.name}? You can restore this client later.`
+                  : `Restore ${pendingClientAction.client.name} as an active client?`}</p>
+              </div>
+            </div>
+            {error && <p className="action-modal-error" role="alert">{error}</p>}
+            <div className="action-modal-actions">
+              <button className="secondary-button" disabled={clientActionLoading} onClick={() => setPendingClientAction(null)} type="button">Cancel</button>
+              <button className="primary-button" disabled={clientActionLoading} onClick={confirmClientAction} type="button">{clientActionLoading ? 'Saving...' : 'Confirm'}</button>
+            </div>
+          </section>
+        </div>
+      )}
     </section>
   )
 }

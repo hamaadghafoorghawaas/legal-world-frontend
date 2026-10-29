@@ -7,6 +7,7 @@ import {
   ChevronDown,
   CircleHelp,
   Eye,
+  Files,
   FileCheck2,
   FileSignature,
   Loader2,
@@ -33,12 +34,12 @@ import {
 import { isFirmWorkspace } from '../../data/workspaceAccess'
 
 const sections = [
-  ['identity', 'Identity & KYC', FileCheck2],
   ['contact', 'Contact Information', Phone],
+  // ['identity', 'Identity & KYC', FileCheck2],
   ['conflict', 'Conflict Check', ScanSearch],
   ['profile', 'Legal Profile', ShieldCheck],
   ['billing', 'Billing Setup', FileSignature],
-  ['portal', 'Portal Access', Mail],
+  // ['portal', 'Portal Access', Mail],
 ]
 
 const hasValue = (value) => {
@@ -63,8 +64,6 @@ const getDocumentUrl = (documentItem) => {
 const initialForm = {
   clientType: 'individual',
   name: '',
-  display_name: '',
-  client_category: '',
   source: 'Referral',
   cnic_number: '',
   passport_number: '',
@@ -98,10 +97,8 @@ function normalizePayload(values, kycDocuments = []) {
   const billingType = String(values.billing_type || '').trim()
   return {
     client_type: values.clientType === 'company' ? 'Company' : 'Individual',
-    client_category: values.client_category,
     source: values.source,
     name: values.name,
-    display_name: values.display_name,
     cnic_number: values.cnic_number,
     passport_number: values.passport_number,
     ntn_number: values.ntn_number,
@@ -186,7 +183,7 @@ function AddClient() {
 
   const [flow, setFlow] = useState('idle')
   const [clientType, setClientType] = useState(initialForm.clientType)
-  const [openSection, setOpenSection] = useState('identity')
+  const [openSection, setOpenSection] = useState('')
   const [uploadedFiles, setUploadedFiles] = useState([])
   const [initialUploadedFiles, setInitialUploadedFiles] = useState([])
   const [leaveTarget, setLeaveTarget] = useState(null)
@@ -203,8 +200,6 @@ function AddClient() {
     information: statusFromFields([
       clientType,
       formData.name,
-      formData.display_name,
-      formData.client_category,
       formData.source,
     ]),
     identity: statusFromFields([
@@ -281,8 +276,6 @@ function AddClient() {
         const next = {
           clientType: data.client_type === 'Company' ? 'company' : 'individual',
           name: data.name || '',
-          display_name: data.display_name || '',
-          client_category: data.client_category || '',
           source: data.source || 'Referral',
           cnic_number: data.cnic_number || '',
           passport_number: data.passport_number || '',
@@ -321,7 +314,7 @@ function AddClient() {
         }))
         setUploadedFiles(kycDocuments)
         setInitialUploadedFiles(kycDocuments)
-        setOpenSection('identity')
+        setOpenSection('')
       } catch (errorValue) {
         if (!active) return
         setError(errorValue.message || 'Unable to load client record.')
@@ -456,7 +449,7 @@ function AddClient() {
     setClientType('individual')
     setUploadedFiles([])
     setInitialUploadedFiles([])
-    setOpenSection('identity')
+    setOpenSection('')
     setFlow('idle')
   }
 
@@ -509,7 +502,10 @@ function AddClient() {
 
         <form aria-label="Add client form" className="case-create-form client-short-form" id="add-client-form" ref={formRef} onSubmit={handleSubmit}>
           <section className="case-card add-case-ref-accordion client-type-card" id="client-information">
-            <div className="case-card-title"><span><UserRound size={18} /></span><div><h2>1. Client Type</h2><p>Select client type and basic information.</p></div></div>
+            <div className="client-type-card-head">
+              <div className="case-card-title"><span><UserRound size={18} /></span><div><h2>1. Client Type</h2><p>Select client type and basic information.</p></div></div>
+              <span className="add-case-section-actions"><small className={sectionStatuses.information === 'Completed' ? 'is-complete' : sectionStatuses.information === 'In progress' ? 'is-active' : ''}>{sectionStatuses.information}</small></span>
+            </div>
             <div className="client-type-grid">
               <label>
                 <input checked={clientType === 'individual'} disabled={readonly} name="clientType" onChange={() => { setClientType('individual'); setField('clientType', 'individual') }} type="radio" />
@@ -530,27 +526,8 @@ function AddClient() {
               >
                 <input autoComplete="off" disabled={readonly} placeholder="Full legal name" required value={formData.name} onChange={(event) => setField('name', event.target.value)} />
               </ClientInput>
-              <ClientInput
-                label="Display Name"
-                name="display_name"
-                onChange={(event) => setField('display_name', event.target.value)}
-                value={formData.display_name}
-              >
-                <input disabled={readonly} placeholder="Short name for dashboard" value={formData.display_name} onChange={(event) => setField('display_name', event.target.value)} />
-              </ClientInput>
-              <ClientInput
-                label="Client Category"
-                name="client_category"
-                required
-                value={formData.client_category}
-              >
-                <select disabled={readonly} onChange={(event) => setField('client_category', event.target.value)} required value={formData.client_category}>
-                  <option value="" disabled>Select category</option>
-                  <option>Individual</option>
-                  <option>Company</option>
-                  <option>Government</option>
-                  <option>Law firm referral</option>
-                </select>
+              <ClientInput label="CNIC Number" name="cnic_number" required value={formData.cnic_number}>
+                <input disabled={readonly} placeholder="42101-0000000-0" required value={formData.cnic_number} onChange={(event) => setField('cnic_number', event.target.value)} />
               </ClientInput>
               <ClientInput label="Client Source" name="source" value={formData.source}>
                 <select disabled={readonly} onChange={(event) => setField('source', event.target.value)} value={formData.source}>
@@ -562,6 +539,25 @@ function AddClient() {
                 </select>
               </ClientInput>
             </div>
+            <div className="client-kyc-upload">
+                    <label className="client-kyc-dropzone">
+                      <span className="client-kyc-upload-copy"><Files aria-hidden="true" size={26} /><span><strong>Documents</strong><small>Upload supporting documents when available</small></span></span>
+                      <span className="client-kyc-add-files"><Upload aria-hidden="true" size={18} />{uploadingKyc ? 'Uploading...' : 'Add Files'}</span>
+                      <input accept=".pdf,.jpg,.jpeg,.png,.docx" aria-label="Add documents" disabled={readonly || uploadingKyc} multiple onChange={handleFiles} type="file" />
+                    </label>
+                    <div className="client-file-list">
+                      {uploadedFiles.map((file) => (
+                        <div className="client-file-item" key={file.id || file.file || file.path || file.name}>
+                          <span><strong>{file.name}</strong><small>{file.size}</small></span>
+                          <div className="client-progress"><i style={{ width: `${file.progress}%` }} /></div>
+                          <div className="client-file-actions">
+                            <a aria-label={`View ${file.name}`} href={getDocumentUrl(file)} rel="noreferrer" target="_blank" title="View document"><Eye size={15} /></a>
+                            {!readonly && <button aria-label={`Remove ${file.name}`} onClick={() => removeFile(file.name)} title="Remove document" type="button"><Trash2 size={15} /></button>}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
           </section>
 
           {visibleSections.map(([id, title, Icon], index) => (
@@ -616,37 +612,7 @@ function AddClient() {
                     </ClientInput>
                   </div>
 
-                  <div className="client-kyc-upload">
-                    <div>
-                      <strong>KYC Documents</strong>
-                      <p>Upload CNIC, Passport, NTN, authority letter, registration certificate, or other verification documents.</p>
-                    </div>
-                    <label className="case-upload client-upload">
-                      <Upload size={22} />
-                      <strong>Drag & drop upload</strong>
-                      <span>PDF, JPG, PNG, DOCX supported. Multiple files allowed.</span>
-                      <input accept=".pdf,.jpg,.jpeg,.png,.docx" disabled={readonly || uploadingKyc} multiple onChange={handleFiles} type="file" />
-                      <em>{uploadingKyc ? 'Uploading...' : 'Click to upload'}</em>
-                    </label>
-                    {clientType === 'company' && (
-                      <div className="client-company-upload-hints">
-                        <span>Authority Letter upload</span>
-                        <span>Incorporation Documents upload</span>
-                      </div>
-                    )}
-                    <div className="client-file-list">
-                      {uploadedFiles.map((file) => (
-                        <div className="client-file-item" key={file.id || file.file || file.path || file.name}>
-                          <span><strong>{file.name}</strong><small>{file.size}</small></span>
-                          <div className="client-progress"><i style={{ width: `${file.progress}%` }} /></div>
-                          <div className="client-file-actions">
-                            <a aria-label={`View ${file.name}`} href={getDocumentUrl(file)} rel="noreferrer" target="_blank" title="View document"><Eye size={15} /></a>
-                            {!readonly && <button aria-label={`Remove ${file.name}`} onClick={() => removeFile(file.name)} title="Remove document" type="button"><Trash2 size={15} /></button>}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
+                  
                 </>
               )}
 

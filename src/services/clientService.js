@@ -95,6 +95,10 @@ export async function fetchClients(params = {}) {
   return pending
 }
 
+export async function fetchClientSummary() {
+  return request('/billing-invoice/clients/summary/')
+}
+
 export async function fetchClient(clientId) {
   return request(`/billing-invoice/clients/${clientId}/`)
 }

@@ -46,6 +46,7 @@ function getActionIntent(element) {
     element.closest('.tabs') ||
     element.closest('.settings-tabs') ||
     element.closest('.segmented-control') ||
+    element.closest('.client-pipeline') ||
     element.closest('.nav-list') ||
     element.closest('.case-step-list') ||
     element.closest('.client-accordion-head') ||
