@@ -1,4 +1,4 @@
-import { getAuthHeaders, resolveFileUrl } from '../../@utils/constants'
+import { baseUrlNoApi, getAuthHeaders, resolveFileUrl } from '../../@utils/constants'
 
 let jspdfLoader = null
 
@@ -111,17 +111,26 @@ function drawRoundedPanel(doc, x, y, w, h, fillColor, borderColor, radius = 6) {
   doc.roundedRect(x, y, w, h, radius, radius, 'FD')
 }
 
+function isApiMediaUrl(url) {
+  try {
+    return new URL(url).origin === new URL(baseUrlNoApi).origin
+  } catch {
+    return false
+  }
+}
+
 async function loadImageData(url, imageName, workspaceId) {
   if (!url || typeof fetch !== 'function') return null
   try {
     // Media URLs can be relative when the API is deployed without BACKEND_BASE_URL.
-    // Resolve them against the API host, rather than the frontend host, and include the
-    // active session for installations that protect uploaded invoice media.
+    // Resolve them against the API host, but only send app credentials to that API.
+    // Object-storage URLs (such as DigitalOcean Spaces) are cross-origin and must not
+    // receive the JWT: that would trigger an Authorization-header CORS preflight.
     const imageUrl = resolveFileUrl(url)
     console.info(`[Invoice PDF] Loading ${imageName} for workspace ${workspaceId}: ${imageUrl}`)
-    const response = await fetch(imageUrl, {
-      headers: getAuthHeaders(''),
-    })
+    const response = await fetch(imageUrl, isApiMediaUrl(imageUrl)
+      ? { headers: getAuthHeaders('') }
+      : undefined)
     const contentType = (response.headers.get('content-type') || '').toLowerCase()
     if (!response.ok) {
       console.error(`[Invoice PDF] Unable to load ${imageName} for workspace ${workspaceId}: HTTP ${response.status}, content-type ${contentType || 'unknown'}`)
