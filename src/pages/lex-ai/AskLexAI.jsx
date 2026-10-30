@@ -27,7 +27,9 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import ReactMarkdown from 'react-markdown'
 import { Link } from 'react-router-dom'
+import remarkGfm from 'remark-gfm'
 import { baseUrl, isLoggedIn, socketUrl } from '../../@utils/constants'
 
 const modes = [
@@ -114,24 +116,9 @@ const formatChatTime = (value) => {
 
 function MarkdownText({ text = '' }) {
   return (
-    <>
-      {String(text).split('\n').map((line, lineIndex) => {
-        if (line.startsWith('### ')) {
-          return <h3 key={`${line}-${lineIndex}`}>{line.replace(/^### /, '')}</h3>
-        }
-
-        const parts = line.split(/(\*\*.*?\*\*|\*.*?\*)/g)
-        return (
-          <p key={`${line}-${lineIndex}`}>
-            {parts.map((part, partIndex) => {
-              if (part.startsWith('**') && part.endsWith('**')) return <b key={`${part}-${partIndex}`}>{part.slice(2, -2)}</b>
-              if (part.startsWith('*') && part.endsWith('*')) return <i key={`${part}-${partIndex}`}>{part.slice(1, -1)}</i>
-              return <span key={`${part}-${partIndex}`}>{part}</span>
-            })}
-          </p>
-        )
-      })}
-    </>
+    <div className="lex-markdown">
+      <ReactMarkdown remarkPlugins={[remarkGfm]}>{String(text)}</ReactMarkdown>
+    </div>
   )
 }
 
@@ -498,23 +485,42 @@ function AskLexAI() {
     }
   }
 
-  const copyMessage = async (message) => {
+  const copyMessage = async (message, renderedElement) => {
     const text = message.token || message.data || ''
-    try {
+
+    const copyPlainText = async () => {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(text)
+        return
+      }
+
+      const copyTarget = document.createElement('textarea')
+      copyTarget.value = text
+      copyTarget.setAttribute('readonly', '')
+      copyTarget.style.cssText = 'position:fixed;opacity:0;pointer-events:none;'
+      document.body.append(copyTarget)
+      copyTarget.select()
+      const copied = document.execCommand('copy')
+      copyTarget.remove()
+      if (!copied) throw new Error('Copy was blocked by this browser.')
+    }
+
+    try {
+      const html = renderedElement?.innerHTML
+      if (html && navigator.clipboard?.write && window.ClipboardItem) {
+        try {
+          await navigator.clipboard.write([new window.ClipboardItem({
+            'text/html': new Blob([html], { type: 'text/html' }),
+            'text/plain': new Blob([text], { type: 'text/plain' }),
+          })])
+        } catch {
+          await copyPlainText()
+        }
       } else {
-        const copyTarget = document.createElement('textarea')
-        copyTarget.value = text
-        copyTarget.setAttribute('readonly', '')
-        copyTarget.style.cssText = 'position:fixed;opacity:0;pointer-events:none;'
-        document.body.append(copyTarget)
-        copyTarget.select()
-        const copied = document.execCommand('copy')
-        copyTarget.remove()
-        if (!copied) throw new Error('Copy was blocked by this browser.')
+        await copyPlainText()
       }
       setCopiedId(message.id)
+      showNotice('Copied')
       window.setTimeout(() => setCopiedId(null), 1500)
     } catch (error) {
       showNotice(error.message || 'Unable to copy this response.')
@@ -720,7 +726,11 @@ function AskLexAI() {
                       <time>{formatChatTime(message.created_at)}</time>
                     </div>
                     <div className="lex-chat-bubble">
-                      <MarkdownText text={message.token || message.data} />
+                      {message.is_question ? (
+                        <p className="lex-plain-text">{message.token || message.data}</p>
+                      ) : (
+                        <MarkdownText text={message.token || message.data} />
+                      )}
                       {message.attachments?.length > 0 && (
                         <div className="lex-message-files">
                           {message.attachments.map((item, index) => <span key={`${item.file}-${index}`}><Paperclip size={13} />{item.name || item.file}</span>)}
@@ -729,7 +739,12 @@ function AskLexAI() {
                     </div>
                     {!message.is_question && (
                       <div className="lex-message-actions">
-                        <ResponseActionButton label="Copy response" onClick={() => copyMessage(message)}>{copiedId === message.id ? <Check size={15} /> : <Copy size={15} />}</ResponseActionButton>
+                        <ResponseActionButton
+                          label={copiedId === message.id ? 'Copied' : 'Copy response'}
+                          onClick={(event) => copyMessage(message, event.currentTarget.closest('.lex-chat-message')?.querySelector('.lex-markdown'))}
+                        >
+                          {copiedId === message.id ? <Check size={15} /> : <Copy size={15} />}
+                        </ResponseActionButton>
                         <ResponseActionButton label="Good response" className={message.react === 'Like' ? 'is-active' : ''} onClick={() => reactToMessage(message, 'Like')}><ThumbsUp size={15} /></ResponseActionButton>
                         <ResponseActionButton label={message.feedback ? 'Revise feedback' : 'Bad response'} className={message.react === 'Dislike' ? 'is-active' : ''} onClick={() => openDislikeFeedback(message)}><ThumbsDown size={15} /></ResponseActionButton>
                         <ResponseActionButton label="Read aloud" className={speakingMessageId === message.id ? 'is-active' : ''} onClick={() => readMessageAloud(message)}><Volume2 size={15} /></ResponseActionButton>
