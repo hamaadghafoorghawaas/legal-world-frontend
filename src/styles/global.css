@@ -5260,6 +5260,126 @@ a.secondary-button {
   box-shadow: 0 0 0 1px rgba(124, 58, 237, .18), 0 18px 42px rgba(0,0,0,.22);
 }
 
+.add-client-page .client-details-card,
+.add-client-page .client-documents-card {
+  padding: 26px 30px;
+}
+
+.add-client-page .client-type-grid label > span {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  min-height: 86px;
+}
+
+.add-client-page .client-type-copy {
+  display: grid;
+  gap: 5px;
+}
+
+.add-client-page .client-type-copy strong {
+  font-size: 16px;
+}
+
+.add-client-page .client-type-copy small {
+  color: var(--muted);
+}
+
+.add-client-page .client-type-grid label > span > i {
+  width: 25px;
+  height: 25px;
+  border: 2px solid #475569;
+  border-radius: 50%;
+}
+
+.add-client-page .client-type-grid input:checked + span > i {
+  border-color: #a78bfa;
+  box-shadow: inset 0 0 0 5px rgba(124, 58, 237, .36), 0 0 0 3px rgba(124, 58, 237, .12);
+}
+
+.client-details-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 22px;
+}
+
+.client-details-fields > label {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  color: var(--soft);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.client-details-fields > label > span::first-letter {
+  text-transform: none;
+}
+
+.client-details-fields > label:nth-child(5) {
+  grid-column: 1 / -1;
+}
+
+.client-company-fields > label:nth-child(5) {
+  grid-column: auto;
+}
+
+.client-company-fields > label:nth-child(7) {
+  grid-column: 1 / -1;
+}
+
+.client-details-fields input,
+.client-details-fields select,
+.client-details-fields textarea {
+  width: 100%;
+  border: 1px solid rgba(148, 163, 184, .3);
+  border-radius: 8px;
+  outline: none;
+  background: rgba(21, 28, 38, .9);
+  color: var(--ink);
+  padding: 12px 14px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.025);
+}
+
+.client-details-fields textarea {
+  min-height: 82px;
+  resize: vertical;
+}
+
+.client-details-fields input:focus,
+.client-details-fields select:focus,
+.client-details-fields textarea:focus {
+  border-color: #a78bfa;
+  box-shadow: 0 0 0 3px rgba(124, 58, 237, .14);
+}
+
+.client-details-fields input:disabled,
+.client-details-fields select:disabled,
+.client-details-fields textarea:disabled {
+  cursor: default;
+  opacity: .74;
+}
+
+.phone-number-field {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 10px;
+}
+
+.client-details-fields .phone-number-field select,
+.client-details-fields .phone-number-field input {
+  min-width: 0;
+}
+
+.client-details-fields .phone-number-field select {
+  padding-right: 30px;
+}
+
+.client-documents-card {
+  margin-top: 20px;
+}
+
 .add-client-page .client-kyc-upload {
   padding-top: 6px;
 }
@@ -6666,7 +6786,7 @@ a.secondary-button {
 .invoice-reminder-row { display: grid; grid-template-columns: 180px 110px minmax(220px, 1fr) 150px; gap: 14px; align-items: center; padding: 13px 16px; color: var(--soft); border-top: 1px solid rgba(94, 127, 170, .17); font-size: 13px; }
 .invoice-reminder-row:first-child { border-top: 0; }
 .invoice-reminder-head { color: var(--ink); background: rgba(45, 35, 94, .38); font-size: 12px; font-weight: 850; text-transform: uppercase; letter-spacing: .025em; }
-.invoice-reminder-row span:nth-child(3) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.invoice-reminder-row:not(.invoice-reminder-head) span:nth-child(3) { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; line-height: 1.5; }
 .invoice-reminder-empty { display: flex; align-items: center; gap: 12px; padding: 18px; color: var(--muted); border: 1px dashed rgba(94, 127, 170, .35); border-radius: 9px; }
 .invoice-reminder-empty svg { color: #a673f5; }
 .invoice-reminder-empty strong { display: block; color: var(--ink); }
@@ -10868,6 +10988,16 @@ a.secondary-button {
 
   .client-type-grid {
     grid-template-columns: 1fr;
+  }
+
+  .client-details-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .client-details-fields > label,
+  .client-company-fields > label:nth-child(5),
+  .client-company-fields > label:nth-child(7) {
+    grid-column: auto;
   }
 }
 .briefcase-confirm-grid {

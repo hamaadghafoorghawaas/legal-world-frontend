@@ -145,7 +145,7 @@ function SettingsPage() {
   const [searchParams] = useSearchParams()
   const requestedTab = searchParams.get('tab')
   const [activeTab, setActiveTab] = useState('profile')
-  const activeSettingsTab = ['security', 'usage'].includes(requestedTab) ? requestedTab : activeTab
+  const activeSettingsTab = ['invoice', 'security', 'usage'].includes(requestedTab) ? requestedTab : activeTab
   const [flow, setFlow] = useState('idle')
   const [flowError, setFlowError] = useState('')
   const [bankAccountError, setBankAccountError] = useState('')

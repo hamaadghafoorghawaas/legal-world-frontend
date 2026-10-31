@@ -1,4 +1,4 @@
-import { baseUrlNoApi, getAuthHeaders, resolveFileUrl } from '../../@utils/constants'
+import { baseUrl, baseUrlNoApi, getAuthHeaders, resolveFileUrl } from '../../@utils/constants'
 
 let jspdfLoader = null
 
@@ -119,16 +119,22 @@ function isApiMediaUrl(url) {
   }
 }
 
-async function loadImageData(url, imageName, workspaceId) {
+async function loadImageData(url, imageName, workspaceId, invoiceAssetType) {
   if (!url || typeof fetch !== 'function') return null
   try {
+    // Do not fetch invoice branding from Spaces in the browser. Opening a Space URL
+    // in an <img> works without CORS, but PDF generation has to read it into a
+    // canvas, which CORS blocks unless the bucket explicitly permits this origin.
+    // The API endpoint serves only the active workspace's known logo/signature.
+    const imageUrl = invoiceAssetType
+      ? `${baseUrl}/billing-invoice/invoice-assets/${invoiceAssetType}/`
+      : resolveFileUrl(url)
     // Media URLs can be relative when the API is deployed without BACKEND_BASE_URL.
     // Resolve them against the API host, but only send app credentials to that API.
     // Object-storage URLs (such as DigitalOcean Spaces) are cross-origin and must not
     // receive the JWT: that would trigger an Authorization-header CORS preflight.
-    const imageUrl = resolveFileUrl(url)
     console.info(`[Invoice PDF] Loading ${imageName} for workspace ${workspaceId}: ${imageUrl}`)
-    const response = await fetch(imageUrl, isApiMediaUrl(imageUrl)
+    const response = await fetch(imageUrl, invoiceAssetType || isApiMediaUrl(imageUrl)
       ? { headers: getAuthHeaders('') }
       : undefined)
     const contentType = (response.headers.get('content-type') || '').toLowerCase()
@@ -196,8 +202,10 @@ export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pd
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
   const invoice = normalizeInvoicePayload(invoiceResponse)
   const workspaceId = invoiceResponse.workspace_id || invoiceResponse.workspace || 'active-workspace'
-  const logoData = await loadImageData(invoice.settings.chamber_logo, 'law firm logo', workspaceId)
-  let signatureData = invoice.settings.auto_apply_signature ? await loadImageData(invoice.settings.e_signature, 'e-signature', workspaceId) : null
+  const logoData = await loadImageData(invoice.settings.chamber_logo, 'law firm logo', workspaceId, 'logo')
+  let signatureData = invoice.settings.auto_apply_signature
+    ? await loadImageData(invoice.settings.e_signature, 'e-signature', workspaceId, 'signature')
+    : null
   const pageWidth = doc.internal.pageSize.getWidth()
   const pageHeight = doc.internal.pageSize.getHeight()
   const contentX = 14

@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, CircleHelp, Plus, ShieldAlert, UserPlus, UserRoundCheck, UsersRound } from 'lucide-react'
+import { Archive, ArrowLeft, ArrowRight, CircleHelp, Plus, UserPlus, UserRoundCheck, UsersRound } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
@@ -54,7 +54,7 @@ function Clients() {
       ['Total Clients', String(clientSummary?.total_clients || 0), 'All registered clients', 'blue', UsersRound],
       ['Active Clients', String(clientSummary?.active_clients || 0), 'Currently active clients', 'teal', UserRoundCheck],
       ['New Clients This Month', String(clientSummary?.new_clients_this_month || 0), 'Registered this month', 'purple', UserPlus],
-      ['Pending KYC', String(clientSummary?.pending_kyc || 0), 'Verification pending', 'orange', ShieldAlert],
+      ['Archived Clients', String(clientSummary?.archived_clients || 0), 'Archived client records', 'orange', Archive],
     ]
   }, [clientSummary])
 
@@ -270,13 +270,13 @@ function Clients() {
           tabs={['All', 'Individuals', 'Companies']}
         />
         <Toolbar
-          placeholder="Search by name, phone, CNIC, , email or ID..."
+          placeholder="Search by name, phone, email or ID..."
           searchValue={search}
           onSearchChange={onSearchChange}
           filters={[
             // { label: 'Client Type', options: ['Individual', 'Company', 'Government', 'Firm'] },
             // { label: 'Practice Tag', options: ['Civil', 'Criminal', 'Family', 'Property', 'Corporate', 'Tax'] },
-            // { label: 'Status', options: ['Active', 'Review'] },
+            { label: 'Status', options: ['Active', 'Archived'] },
           ]}
           filterValues={filters}
           onFilterChange={onFilterChange}
@@ -318,7 +318,7 @@ function Clients() {
         {viewMode === 'list' ? (
           <div className="data-table clients-table" aria-label="Client list table">
             <div className="data-row data-head">
-              <span>Client</span><span>Email</span><span>Phone</span><span>Cases</span><span>Balance</span><span>Last Activity</span><span>Status</span><span>Type</span><span>Action</span>
+              <span>Client</span><span>Email</span><span>Phone</span><span>Cases</span><span>Balance</span><span>Last Activity</span><span>Status</span><span>Type</span><span>Actions</span>
             </div>
             {emptyState ? <div className="data-row data-empty-row"><span /><strong>No clients found</strong><span>Try adjusting search or filters.</span><span /><span /><span /><span /><span /></div> : clients.map(renderClientRow)}
           </div>

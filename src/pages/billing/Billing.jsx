@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, BadgeDollarSign, BellRing, CheckCheck, FilePlus2, ReceiptText, TrendingUp, WalletCards, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BadgeDollarSign, BellRing, CheckCheck, FilePlus2, ReceiptText, Settings, TrendingUp, WalletCards, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
@@ -16,7 +16,7 @@ const statusTone = {
   Overdue: 'warning',
 }
 
-const statusTabs = ['All', 'Unpaid', 'Drafts', 'Overdue', 'Partially Paid', 'Paid']
+const statusTabs = ['All Invoices', 'Drafts', 'Unpaid', 'Overdue', 'Partially Paid', 'Paid']
 const INVOICE_PAGE_SIZE = 8
 const invoiceActionRoutes = {
   Preview: '/billing',
@@ -52,6 +52,7 @@ function moneyFormat(value) {
 }
 
 function tabFilterValue(tab) {
+  if (tab === 'All Invoices') return ''
   if (tab === 'Drafts') return 'Draft'
   return tab
 }
@@ -84,12 +85,12 @@ function Billing() {
   const clientFilterOptions = useMemo(() => ['All clients', ...clients.map((client) => client.name)], [clients])
   const monthOptions = useMemo(() => ['All', ...defaultMonthFilters], [])
 
-  const activeTab = statusTabs[tabIndex] || 'All'
+  const activeTab = statusTabs[tabIndex] || 'All Invoices'
   const selectedClient = filters.Client || ''
   const selectedMonth = filters.Month || ''
   const payload = useMemo(() => ({
     search,
-    tab: activeTab === 'All' ? '' : activeTab.toLowerCase(),
+    tab: activeTab === 'All Invoices' ? '' : activeTab.toLowerCase(),
     status: tabFilterValue(activeTab),
     client: selectedClient && selectedClient !== 'All clients' ? clients.find((client) => client.name === selectedClient)?.id || '' : '',
     month: selectedMonth && selectedMonth !== 'All' ? selectedMonth : '',
@@ -243,6 +244,7 @@ function Billing() {
             {isLawFirmWorkspace && <Link className="secondary-button" to="/approvals"><CheckCheck size={17} />Approvals</Link>}
             <Link className="secondary-button local-action-flow" to="/billing/payment"><WalletCards size={17} />Record Payment</Link>
             <Link className="secondary-button" to="/billing/reminder"><BellRing size={17} />Reminder</Link>
+            <Link className="secondary-button local-action-flow" to="/settings?tab=invoice"><Settings size={17} />Invoice Settings</Link>
             <Link className="primary-button local-action-flow" to="/billing/new"><FilePlus2 size={17} />Create Invoice</Link>
           </div>
         }

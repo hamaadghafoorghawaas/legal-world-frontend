@@ -8,13 +8,8 @@ import {
   CircleHelp,
   Eye,
   Files,
-  FileCheck2,
-  FileSignature,
   Loader2,
-  Mail,
-  Phone,
   Save,
-  ScanSearch,
   ShieldCheck,
   Trash2,
   Upload,
@@ -34,11 +29,10 @@ import {
 import { isFirmWorkspace } from '../../data/workspaceAccess'
 
 const sections = [
-  ['contact', 'Contact Information', Phone],
   // ['identity', 'Identity & KYC', FileCheck2],
-  ['conflict', 'Conflict Check', ScanSearch],
+  // ['conflict', 'Conflict Check', ScanSearch],
   ['profile', 'Legal Profile', ShieldCheck],
-  ['billing', 'Billing Setup', FileSignature],
+  // ['billing', 'Billing Setup', FileSignature],
   // ['portal', 'Portal Access', Mail],
 ]
 
@@ -61,8 +55,54 @@ const getDocumentUrl = (documentItem) => {
   return `${baseUrlNoApi.replace(/\/$/, '')}/${path.replace(/^\//, '')}`
 }
 
+const formatCnic = (value) => {
+  const digits = String(value || '').replace(/\D/g, '').slice(0, 13)
+  if (digits.length <= 5) return digits
+  if (digits.length <= 12) return `${digits.slice(0, 5)}-${digits.slice(5)}`
+  return `${digits.slice(0, 5)}-${digits.slice(5, 12)}-${digits.slice(12)}`
+}
+
+const formatPakistaniPhone = (value) => {
+  let digits = String(value || '').replace(/\D/g, '')
+  if (digits.startsWith('92')) digits = digits.slice(2)
+  if (digits.startsWith('0')) digits = digits.slice(1)
+  digits = digits.slice(0, 10)
+  if (digits.length <= 3) return digits
+  if (digits.length === 9 && ['21', '42', '51', '61', '91'].includes(digits.slice(0, 2))) {
+    return `${digits.slice(0, 2)} ${digits.slice(2)}`
+  }
+  return `${digits.slice(0, 3)} ${digits.slice(3)}`
+}
+
+function PhoneNumberInput({ disabled, label, name, required, value, onChange, placeholder = '300 1234567' }) {
+  const localNumber = formatPakistaniPhone(value)
+
+  return (
+    <ClientInput label={label} name={name} required={required} value={value}>
+      <span className="phone-number-field">
+        <select aria-label="Country code" disabled={disabled} value="+92">
+          <option value="+92">+92</option>
+        </select>
+        <input
+          autoComplete="tel-national"
+          disabled={disabled}
+          inputMode="numeric"
+          placeholder={placeholder}
+          required={required}
+          value={localNumber}
+          onChange={(event) => {
+            const formatted = formatPakistaniPhone(event.target.value)
+            onChange(formatted ? `+92 ${formatted}` : '')
+          }}
+        />
+      </span>
+    </ClientInput>
+  )
+}
+
 const initialForm = {
   clientType: 'individual',
+  client_category: 'Individual',
   name: '',
   source: 'Referral',
   cnic_number: '',
@@ -97,6 +137,7 @@ function normalizePayload(values, kycDocuments = []) {
   const billingType = String(values.billing_type || '').trim()
   return {
     client_type: values.clientType === 'company' ? 'Company' : 'Individual',
+    client_category: values.client_category,
     source: values.source,
     name: values.name,
     cnic_number: values.cnic_number,
@@ -200,6 +241,8 @@ function AddClient() {
     information: statusFromFields([
       clientType,
       formData.name,
+      formData.phone,
+      ...(clientType === 'company' ? [] : [formData.cnic_number]),
       formData.source,
     ]),
     identity: statusFromFields([
@@ -275,6 +318,7 @@ function AddClient() {
 
         const next = {
           clientType: data.client_type === 'Company' ? 'company' : 'individual',
+          client_category: data.client_category || (data.client_type === 'Company' ? 'Company' : 'Individual'),
           name: data.name || '',
           source: data.source || 'Referral',
           cnic_number: data.cnic_number || '',
@@ -466,7 +510,7 @@ function AddClient() {
         </div>
       </header>
 
-      <nav className="add-case-progress add-client-progress" aria-label="Add client progress">
+      {/* <nav className="add-case-progress add-client-progress" aria-label="Add client progress">
         {[
           ['client-information', 'Client Type', sectionStatuses.information],
           ...visibleSections.map(([id, title]) => [`client-${id}`, title, sectionStatuses[id]]),
@@ -485,7 +529,7 @@ function AddClient() {
             <small>{status}</small>
           </button>
         ))}
-      </nav>
+      </nav> */}
 
       <section className="case-create-shell">
         {loading ? (
@@ -501,63 +545,92 @@ function AddClient() {
         ) : null}
 
         <form aria-label="Add client form" className="case-create-form client-short-form" id="add-client-form" ref={formRef} onSubmit={handleSubmit}>
-          <section className="case-card add-case-ref-accordion client-type-card" id="client-information">
+          <section className="case-card add-case-ref-accordion client-type-card client-details-card" id="client-information">
             <div className="client-type-card-head">
-              <div className="case-card-title"><span><UserRound size={18} /></span><div><h2>1. Client Type</h2><p>Select client type and basic information.</p></div></div>
+              <div className="case-card-title"><span><UserRound size={18} /></span><div><h2>Client details</h2><p>Register an individual or company/firm as your client.</p></div></div>
               <span className="add-case-section-actions"><small className={sectionStatuses.information === 'Completed' ? 'is-complete' : sectionStatuses.information === 'In progress' ? 'is-active' : ''}>{sectionStatuses.information}</small></span>
             </div>
             <div className="client-type-grid">
               <label>
-                <input checked={clientType === 'individual'} disabled={readonly} name="clientType" onChange={() => { setClientType('individual'); setField('clientType', 'individual') }} type="radio" />
-                <span><UserRound size={18} /><strong>Individual</strong><small>Person, family member, complainant, accused, employee</small></span>
+                <input checked={clientType === 'individual'} disabled={readonly} name="clientType" onChange={() => { setClientType('individual'); setField('clientType', 'individual'); setField('client_category', 'Individual') }} type="radio" />
+                <span><UserRound size={22} /><span className="client-type-copy"><strong>Individual</strong><small>A single person as a client</small></span><i aria-hidden="true" /></span>
               </label>
               <label>
-                <input checked={clientType === 'company'} disabled={readonly} name="clientType" onChange={() => { setClientType('company'); setField('clientType', 'company') }} type="radio" />
-                <span><Building2 size={18} /><strong>Company / Firm</strong><small>Private company, partnership, NGO, government body</small></span>
+                <input checked={clientType === 'company'} disabled={readonly} name="clientType" onChange={() => { setClientType('company'); setField('clientType', 'company'); setField('client_category', 'Company') }} type="radio" />
+                <span><Building2 size={22} /><span className="client-type-copy"><strong>Company / Firm</strong><small>A business or organization</small></span><i aria-hidden="true" /></span>
               </label>
             </div>
-            <div className="form-grid case-form-grid">
-              <ClientInput
-                label="Client Name"
-                name="name"
-                onChange={(event) => setField('name', event.target.value)}
-                required
-                value={formData.name}
-              >
-                <input autoComplete="off" disabled={readonly} placeholder="Full legal name" required value={formData.name} onChange={(event) => setField('name', event.target.value)} />
-              </ClientInput>
-              <ClientInput label="CNIC Number" name="cnic_number" required value={formData.cnic_number}>
-                <input disabled={readonly} placeholder="42101-0000000-0" required value={formData.cnic_number} onChange={(event) => setField('cnic_number', event.target.value)} />
-              </ClientInput>
-              <ClientInput label="Client Source" name="source" value={formData.source}>
-                <select disabled={readonly} onChange={(event) => setField('source', event.target.value)} value={formData.source}>
-                  <option>Referral</option>
-                  <option>Walk-in</option>
-                  <option>Website</option>
-                  <option>Existing client</option>
-                  <option>Court reference</option>
-                </select>
-              </ClientInput>
-            </div>
+            {clientType === 'individual' ? (
+              <div className="client-details-fields">
+                <ClientInput label="Full Name" name="name" required value={formData.name}>
+                  <input autoComplete="name" disabled={readonly} placeholder="Ahmed Raza" required value={formData.name} onChange={(event) => setField('name', event.target.value)} />
+                </ClientInput>
+                <ClientInput label="CNIC / Passport Number" name="cnic_number" required value={formData.cnic_number}>
+                  <input disabled={readonly} inputMode="numeric" placeholder="35202-1234567-1" required value={formatCnic(formData.cnic_number)} onChange={(event) => setField('cnic_number', formatCnic(event.target.value))} />
+                </ClientInput>
+                <PhoneNumberInput disabled={readonly} label="Mobile Number" name="phone" onChange={(value) => setField('phone', value)} required value={formData.phone} />
+                <ClientInput label="Email Address" name="email" required value={formData.email}>
+                  <input autoComplete="email" disabled={readonly} placeholder="ahmed.raza@email.com" required type="email" value={formData.email} onChange={(event) => setField('email', event.target.value)} />
+                </ClientInput>
+                <ClientInput label="Residential Address" name="address" value={formData.address}>
+                  <textarea disabled={readonly} placeholder="House No. 123, Street 5, Islamabad" value={formData.address} onChange={(event) => setField('address', event.target.value)} />
+                </ClientInput>
+                <ClientInput label="Client Source" name="source" value={formData.source}>
+                  <select disabled={readonly} onChange={(event) => setField('source', event.target.value)} value={formData.source}>
+                    <option>Referral</option><option>Walk-in</option><option>Website</option><option>Existing client</option><option>Court reference</option>
+                  </select>
+                </ClientInput>
+              </div>
+            ) : (
+              <div className="client-details-fields client-company-fields">
+                <ClientInput label="Company / Firm Name" name="name" required value={formData.name}>
+                  <input autoComplete="organization" disabled={readonly} placeholder="Raza & Co. (Pvt.) Ltd." required value={formData.name} onChange={(event) => setField('name', event.target.value)} />
+                </ClientInput>
+                <ClientInput label="Organization Type" name="client_category" required value={formData.client_category}>
+                  <select disabled={readonly} onChange={(event) => setField('client_category', event.target.value)} value={formData.client_category}>
+                    <option value="Company">Company</option><option value="Law firm referral">Law firm</option><option value="Government">Government body</option>
+                  </select>
+                </ClientInput>
+                <ClientInput label="Registration Number" name="registration_number" value={formData.registration_number}>
+                  <input disabled={readonly} placeholder="SECP registration no." value={formData.registration_number} onChange={(event) => setField('registration_number', event.target.value)} />
+                </ClientInput>
+                <ClientInput label="NTN / Tax ID" name="ntn_number" value={formData.ntn_number}>
+                  <input disabled={readonly} placeholder="1234567-8" value={formData.ntn_number} onChange={(event) => setField('ntn_number', event.target.value)} />
+                </ClientInput>
+                <ClientInput label="Official Email" name="email" required value={formData.email}>
+                  <input autoComplete="email" disabled={readonly} placeholder="info@company.com" required type="email" value={formData.email} onChange={(event) => setField('email', event.target.value)} />
+                </ClientInput>
+                <PhoneNumberInput disabled={readonly} label="Office Number" name="phone" onChange={(value) => setField('phone', value)} required value={formData.phone} placeholder="51 1234567" />
+                <ClientInput label="Business Address" name="address" value={formData.address}>
+                  <textarea disabled={readonly} placeholder="Office No. 4, 3rd Floor, Islamabad" value={formData.address} onChange={(event) => setField('address', event.target.value)} />
+                </ClientInput>
+                <ClientInput label="Client Source" name="source" value={formData.source}>
+                  <select disabled={readonly} onChange={(event) => setField('source', event.target.value)} value={formData.source}>
+                    <option>Referral</option><option>Walk-in</option><option>Website</option><option>Existing client</option><option>Court reference</option>
+                  </select>
+                </ClientInput>
+              </div>
+            )}
+
             <div className="client-kyc-upload">
-                    <label className="client-kyc-dropzone">
-                      <span className="client-kyc-upload-copy"><Files aria-hidden="true" size={26} /><span><strong>Documents</strong><small>Upload supporting documents when available</small></span></span>
-                      <span className="client-kyc-add-files"><Upload aria-hidden="true" size={18} />{uploadingKyc ? 'Uploading...' : 'Add Files'}</span>
-                      <input accept=".pdf,.jpg,.jpeg,.png,.docx" aria-label="Add documents" disabled={readonly || uploadingKyc} multiple onChange={handleFiles} type="file" />
-                    </label>
-                    <div className="client-file-list">
-                      {uploadedFiles.map((file) => (
-                        <div className="client-file-item" key={file.id || file.file || file.path || file.name}>
-                          <span><strong>{file.name}</strong><small>{file.size}</small></span>
-                          <div className="client-progress"><i style={{ width: `${file.progress}%` }} /></div>
-                          <div className="client-file-actions">
-                            <a aria-label={`View ${file.name}`} href={getDocumentUrl(file)} rel="noreferrer" target="_blank" title="View document"><Eye size={15} /></a>
-                            {!readonly && <button aria-label={`Remove ${file.name}`} onClick={() => removeFile(file.name)} title="Remove document" type="button"><Trash2 size={15} /></button>}
-                          </div>
-                        </div>
-                      ))}
+              <label className="client-kyc-dropzone">
+                <span className="client-kyc-upload-copy"><Files aria-hidden="true" size={26} /><span><strong>Supporting documents</strong><small>PDF, JPG, PNG, or DOCX files</small></span></span>
+                <span className="client-kyc-add-files"><Upload aria-hidden="true" size={18} />{uploadingKyc ? 'Uploading...' : 'Add Files'}</span>
+                <input accept=".pdf,.jpg,.jpeg,.png,.docx" aria-label="Add documents" disabled={readonly || uploadingKyc} multiple onChange={handleFiles} type="file" />
+              </label>
+              <div className="client-file-list">
+                {uploadedFiles.map((file) => (
+                  <div className="client-file-item" key={file.id || file.file || file.path || file.name}>
+                    <span><strong>{file.name}</strong><small>{file.size}</small></span>
+                    <div className="client-progress"><i style={{ width: `${file.progress}%` }} /></div>
+                    <div className="client-file-actions">
+                      <a aria-label={`View ${file.name}`} href={getDocumentUrl(file)} rel="noreferrer" target="_blank" title="View document"><Eye size={15} /></a>
+                      {!readonly && <button aria-label={`Remove ${file.name}`} onClick={() => removeFile(file.name)} title="Remove document" type="button"><Trash2 size={15} /></button>}
                     </div>
                   </div>
+                ))}
+              </div>
+            </div>
           </section>
 
           {visibleSections.map(([id, title, Icon], index) => (
@@ -747,8 +820,34 @@ function AddClient() {
                   </ClientInput>
                 </div>
               )}
+
             </SectionCard>
           ))}
+
+          {/* <section className="case-card add-case-ref-accordion client-documents-card" id="client-documents">
+            <div className="client-type-card-head">
+              <div className="case-card-title"><span><Files size={18} /></span><div><h2>Documents</h2><p>Upload supporting identity, registration, or other client documents.</p></div></div>
+            </div>
+            <div className="client-kyc-upload">
+              <label className="client-kyc-dropzone">
+                <span className="client-kyc-upload-copy"><Files aria-hidden="true" size={26} /><span><strong>Supporting documents</strong><small>PDF, JPG, PNG, or DOCX files</small></span></span>
+                <span className="client-kyc-add-files"><Upload aria-hidden="true" size={18} />{uploadingKyc ? 'Uploading...' : 'Add Files'}</span>
+                <input accept=".pdf,.jpg,.jpeg,.png,.docx" aria-label="Add documents" disabled={readonly || uploadingKyc} multiple onChange={handleFiles} type="file" />
+              </label>
+              <div className="client-file-list">
+                {uploadedFiles.map((file) => (
+                  <div className="client-file-item" key={file.id || file.file || file.path || file.name}>
+                    <span><strong>{file.name}</strong><small>{file.size}</small></span>
+                    <div className="client-progress"><i style={{ width: `${file.progress}%` }} /></div>
+                    <div className="client-file-actions">
+                      <a aria-label={`View ${file.name}`} href={getDocumentUrl(file)} rel="noreferrer" target="_blank" title="View document"><Eye size={15} /></a>
+                      {!readonly && <button aria-label={`Remove ${file.name}`} onClick={() => removeFile(file.name)} title="Remove document" type="button"><Trash2 size={15} /></button>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section> */}
         </form>
       </section>
 
