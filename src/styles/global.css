@@ -3181,13 +3181,149 @@ a.secondary-button {
   background: rgba(34, 197, 94, .1);
 }
 
-.lex-chat-bubble p,
-.lex-chat-bubble h3 {
+.lex-chat-bubble > .lex-plain-text {
   margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
-.lex-chat-bubble h3 {
+.lex-markdown {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.lex-markdown > :first-child {
+  margin-top: 0;
+}
+
+.lex-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.lex-markdown h1,
+.lex-markdown h2,
+.lex-markdown h3 {
+  margin: 1.2em 0 .5em;
+  color: var(--ink);
+  line-height: 1.25;
+}
+
+.lex-markdown h1 {
+  font-size: 24px;
+}
+
+.lex-markdown h2 {
+  font-size: 21px;
+}
+
+.lex-markdown h3 {
   font-size: 18px;
+}
+
+.lex-markdown p,
+.lex-markdown ul,
+.lex-markdown ol,
+.lex-markdown blockquote,
+.lex-markdown pre,
+.lex-markdown table {
+  margin: 0 0 12px;
+}
+
+.lex-markdown strong {
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.lex-markdown em {
+  font-style: italic;
+}
+
+.lex-markdown ul,
+.lex-markdown ol {
+  padding-left: 24px;
+}
+
+.lex-markdown li {
+  padding-left: 3px;
+}
+
+.lex-markdown li + li {
+  margin-top: 4px;
+}
+
+.lex-markdown li > ul,
+.lex-markdown li > ol {
+  margin-top: 4px;
+  margin-bottom: 0;
+}
+
+.lex-markdown blockquote {
+  padding: 10px 14px;
+  border-left: 3px solid #60a5fa;
+  border-radius: 0 6px 6px 0;
+  background: rgba(96, 165, 250, .09);
+  color: var(--soft);
+}
+
+.lex-markdown blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+.lex-markdown code {
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: rgba(148, 163, 184, .16);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: .9em;
+}
+
+.lex-markdown pre {
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 13px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  white-space: pre;
+}
+
+.lex-markdown pre code {
+  padding: 0;
+  background: transparent;
+  font-size: 13px;
+}
+
+.lex-markdown table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+.lex-markdown th,
+.lex-markdown td {
+  min-width: 110px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.lex-markdown th {
+  background: var(--panel-2);
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.lex-markdown a {
+  color: #60a5fa;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+:root[data-theme='light'] .lex-markdown a {
+  color: #2563eb;
 }
 
 .lex-message-files,
