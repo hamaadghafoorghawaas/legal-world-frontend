@@ -38,7 +38,6 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
-
 * { box-sizing: border-box; }
 .sr-only {
   position: absolute;
@@ -4358,51 +4357,6 @@ a.secondary-button {
   box-shadow: 0 0 0 1px rgba(167, 139, 250, .24), 0 8px 22px rgba(76, 29, 149, .24);
 }
 
-.clients-stat-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.clients-stat-grid .cases-stat {
-  min-height: 180px;
-  padding: 14px;
-  border-radius: 16px;
-  box-shadow: none;
-}
-
-.clients-stat-grid .cases-stat::after {
-  display: none;
-}
-
-.clients-stat-grid .cases-stat-icon {
-  width: 48px;
-  height: 48px;
-  margin-bottom: 12px;
-  border-radius: 13px;
-  box-shadow: none;
-}
-
-.clients-stat-grid .cases-stat p {
-  margin-bottom: 12px;
-  font-size: 14px;
-}
-
-.clients-stat-grid .cases-stat strong {
-  font-size: 27px;
-}
-
-.clients-stat-grid .cases-stat small {
-  margin-top: 12px;
-  font-size: 13px;
-}
-
-.client-stat-corner {
-  position: absolute;
-  top: 26px;
-  right: 16px;
-  color: var(--stat-accent);
-}
-
 .clients-page .data-row {
   min-width: 100%;
   min-height: 58px;
@@ -4734,6 +4688,17 @@ a.secondary-button {
   gap: 14px;
 }
 
+.briefcase-share-status {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid rgba(45, 212, 191, .38);
+  border-radius: 10px;
+  background: rgba(20, 184, 166, .1);
+  color: #99f6e4;
+  font-size: 13px;
+  font-weight: 700;
+}
+
 .briefcase-form-page .case-card {
   min-height: 100%;
 }
@@ -4744,6 +4709,10 @@ a.secondary-button {
 
 .briefcase-form-progress {
   grid-template-columns: repeat(4, minmax(150px, 1fr));
+}
+
+.briefcase-form-progress--two {
+  grid-template-columns: repeat(2, minmax(180px, 1fr));
 }
 
 .upload-documents-progress {
@@ -4766,6 +4735,268 @@ a.secondary-button {
   height: 16px;
   margin: 0;
   accent-color: #0ea5e9;
+}
+
+.briefcase-form-page .case-form-grid label span em {
+  margin-left: 5px;
+  color: var(--muted);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.briefcase-advanced-section {
+  display: grid;
+  gap: 18px;
+}
+
+.briefcase-advanced-description {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.briefcase-advanced-options {
+  margin-top: 2px;
+}
+
+.upload-details-section {
+  display: grid;
+  gap: 18px;
+}
+
+.briefcase-upload-single-card {
+  display: grid;
+  gap: 24px;
+  padding: 0;
+  overflow: hidden;
+}
+
+.briefcase-upload-card-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 24px 26px;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(105deg, rgba(124, 58, 237, .16), rgba(14, 165, 233, .06) 58%, transparent);
+}
+
+.briefcase-upload-card-icon {
+  display: grid;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 1px solid rgba(167, 139, 250, .45);
+  border-radius: 13px;
+  background: rgba(124, 58, 237, .22);
+  color: #ddd6fe;
+}
+
+.briefcase-upload-card-header h2,
+.briefcase-upload-card-header p {
+  margin: 0;
+}
+
+.briefcase-upload-card-header h2 {
+  color: var(--ink);
+  font-size: 19px;
+  line-height: 1.25;
+}
+
+.briefcase-upload-card-header p {
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.briefcase-upload-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(320px, .9fr);
+  align-items: start;
+  gap: 24px;
+  padding: 0 26px 26px;
+}
+
+.briefcase-upload-files,
+.briefcase-upload-details {
+  min-width: 0;
+}
+
+.briefcase-upload-dropzone {
+  min-height: 270px;
+  border-color: rgba(139, 92, 246, .5);
+  background: radial-gradient(circle at 50% 0, rgba(124, 58, 237, .17), transparent 62%), #0d1219;
+}
+
+.briefcase-upload-preview {
+  width: 100%;
+  max-height: 170px;
+  overflow: auto;
+}
+
+.briefcase-upload-details {
+  align-self: start;
+  align-content: start;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(9, 14, 23, .7);
+}
+
+.briefcase-upload-details-heading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #e2e8f0;
+}
+
+.briefcase-upload-details-heading svg {
+  color: #a78bfa;
+}
+
+.briefcase-upload-details .case-form-grid {
+  grid-template-columns: 1fr;
+}
+
+.briefcase-upload-details .case-form-grid .case-wide {
+  grid-column: auto;
+}
+
+.briefcase-portal-share {
+  position: relative;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 76px;
+  padding: 12px 14px;
+  border: 1px solid rgba(100, 116, 139, .42);
+  border-radius: 12px;
+  background: rgba(15, 23, 42, .62);
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color .16s, background-color .16s, box-shadow .16s;
+}
+
+.briefcase-portal-share:hover {
+  border-color: rgba(167, 139, 250, .68);
+  background: rgba(76, 29, 149, .13);
+}
+
+.briefcase-portal-share.is-enabled {
+  border-color: rgba(139, 92, 246, .68);
+  background: linear-gradient(100deg, rgba(109, 40, 217, .22), rgba(14, 165, 233, .08));
+}
+
+.briefcase-portal-share > input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.briefcase-portal-share-icon {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 1px solid rgba(148, 163, 184, .32);
+  border-radius: 10px;
+  background: rgba(30, 41, 59, .7);
+  color: #cbd5e1;
+}
+
+.briefcase-portal-share.is-enabled .briefcase-portal-share-icon {
+  border-color: rgba(196, 181, 253, .46);
+  background: rgba(124, 58, 237, .3);
+  color: #ddd6fe;
+}
+
+.briefcase-portal-share-copy {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.briefcase-portal-share-copy strong {
+  color: #e5e7eb;
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+.briefcase-portal-share-copy small {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.briefcase-portal-share-control {
+  display: inline-flex;
+  align-items: center;
+  width: 38px;
+  height: 22px;
+  padding: 2px;
+  border: 1px solid rgba(148, 163, 184, .52);
+  border-radius: 999px;
+  background: #334155;
+  transition: background-color .16s, border-color .16s;
+}
+
+.briefcase-portal-share-control i {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #e2e8f0;
+  transition: transform .16s;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .35);
+}
+
+.briefcase-portal-share.is-enabled .briefcase-portal-share-control {
+  border-color: #8b5cf6;
+  background: #7c3aed;
+}
+
+.briefcase-portal-share.is-enabled .briefcase-portal-share-control i {
+  transform: translateX(16px);
+}
+
+.briefcase-portal-share > input:focus-visible + .briefcase-portal-share-icon {
+  outline: 3px solid rgba(167, 139, 250, .55);
+  outline-offset: 3px;
+}
+
+@media (max-width: 900px) {
+  .briefcase-upload-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .briefcase-upload-dropzone {
+    min-height: 220px;
+  }
+}
+
+@media (max-width: 600px) {
+  .briefcase-upload-card-header,
+  .briefcase-upload-layout {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .briefcase-upload-card-header {
+    padding-top: 18px;
+    padding-bottom: 18px;
+  }
+
+  .briefcase-upload-details {
+    padding: 16px;
+  }
 }
 
 .briefcase-simple-review {
@@ -9570,10 +9801,6 @@ a.secondary-button {
 
   .clients-page .toolbar {
     grid-template-columns: 1fr 1fr;
-  }
-
-  .clients-stat-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .client-grid-view {

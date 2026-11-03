@@ -93,7 +93,7 @@ function DocumentDetails() {
         description={`${file.folder_name} · ${file.document_type || 'Document'} · ${file.size_label}`}
         action={(
           <div className="toolbar-actions">
-            {file.file_url && <a className="secondary-button" href={file.file_url} rel="noreferrer" target="_blank"><ExternalLink size={16} />Open Document</a>}
+            {/* {file.file_url && <a className="secondary-button" href={file.file_url} rel="noreferrer" target="_blank"><ExternalLink size={16} />Open Document</a>} */}
             <button className="primary-button" onClick={handleDownload} type="button"><Download size={16} />Download</button>
           </div>
         )}
@@ -117,13 +117,13 @@ function DocumentDetails() {
             )}
           </ContentCard>
 
-          <ContentCard title="AI summary" description="Generated from the uploaded document.">
+          {/* <ContentCard title="AI summary" description="Generated from the uploaded document.">
             {file.ai_summary
               ? <p className="document-ai-summary">{file.ai_summary}</p>
               : <p className="document-empty-copy">{file.create_ai_summary ? (file.ai_processing_error || 'No summary is available yet.') : 'AI summary was not selected during upload.'}</p>}
-          </ContentCard>
+          </ContentCard> */}
 
-          <div className="document-extraction-grid">
+          {/* <div className="document-extraction-grid">
             <ContentCard title="Extracted dates" description="Material dates found in the document.">
               {file.extracted_dates?.length ? (
                 <div className="document-result-list">
@@ -143,7 +143,16 @@ function DocumentDetails() {
                 </div>
               ) : <p className="document-empty-copy">{file.extract_dates_and_parties ? 'No parties were extracted.' : 'Party extraction was not selected during upload.'}</p>}
             </ContentCard>
-          </div>
+          </div> */}
+          <ContentCard title="Client share link" description="Anyone with this private link can open the document.">
+            {file.share_url ? (
+              <div className="document-share-link">
+                <Link2 size={18} />
+                <input aria-label="Shareable document link" readOnly value={file.share_url} />
+                <button className="icon-button" onClick={copyShareLink} title="Copy share link" type="button">{copied ? <Check size={16} /> : <Clipboard size={16} />}</button>
+              </div>
+            ) : <p className="document-empty-copy">Client sharing was not selected for this document.</p>}
+          </ContentCard>
         </div>
 
         <aside className="document-detail-sidebar">
@@ -160,15 +169,7 @@ function DocumentDetails() {
             </dl>
           </ContentCard>
 
-          <ContentCard title="Client share link" description="Anyone with this private link can open the document.">
-            {file.share_url ? (
-              <div className="document-share-link">
-                <Link2 size={18} />
-                <input aria-label="Shareable document link" readOnly value={file.share_url} />
-                <button className="icon-button" onClick={copyShareLink} title="Copy share link" type="button">{copied ? <Check size={16} /> : <Clipboard size={16} />}</button>
-              </div>
-            ) : <p className="document-empty-copy">Client sharing was not selected for this document.</p>}
-          </ContentCard>
+          
         </aside>
       </div>
     </section>

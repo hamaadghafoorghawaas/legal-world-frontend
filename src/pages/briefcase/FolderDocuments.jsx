@@ -77,7 +77,6 @@ function FolderDocuments() {
         document_type: file.document_type || '',
         tags: file.tags || '',
         create_ai_summary: Boolean(file.create_ai_summary),
-        extract_dates_and_parties: Boolean(file.extract_dates_and_parties),
         share_with_client_portal: Boolean(file.share_with_client_portal),
       })
     } else if (action === 'Delete') {
@@ -202,7 +201,6 @@ function FolderDocuments() {
               <label><span>Tags</span><input name="tags" onChange={updateEditField} placeholder="urgent, affidavit, exhibit A" value={editForm.tags} /></label>
               <div className="document-edit-options">
                 <label><input checked={editForm.create_ai_summary} name="create_ai_summary" onChange={updateEditField} type="checkbox" />Create AI summary</label>
-                <label><input checked={editForm.extract_dates_and_parties} name="extract_dates_and_parties" onChange={updateEditField} type="checkbox" />Extract dates and parties</label>
                 <label><input checked={editForm.share_with_client_portal} name="share_with_client_portal" onChange={updateEditField} type="checkbox" />Create client share link</label>
               </div>
               <p className="document-edit-note">The uploaded file and AI-generated results cannot be edited manually.</p>

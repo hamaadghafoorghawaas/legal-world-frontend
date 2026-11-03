@@ -96,6 +96,15 @@ export async function renameBriefcaseFolder(folderId, name) {
   return result
 }
 
+export async function updateBriefcaseFolder(folderId, payload) {
+  const result = await request(`/briefcase/folders/${folderId}/`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  })
+  clearBriefcaseCache()
+  return result
+}
+
 export async function moveBriefcaseFolder(folderId, payload) {
   const result = await request(`/briefcase/folders/${folderId}/move/`, {
     method: 'PATCH',

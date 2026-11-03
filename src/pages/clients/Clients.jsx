@@ -1,4 +1,4 @@
-import { Archive, ArrowLeft, ArrowRight, CircleHelp, Plus, UserPlus, UserRoundCheck, UsersRound } from 'lucide-react'
+import { Archive, ArrowLeft, ArrowRight, CircleHelp, Plus, TrendingUp, UserPlus, UserRoundCheck, UsersRound } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
@@ -12,7 +12,7 @@ const statusTone = {
   'KYC Due': 'purple',
   Suspended: 'warning',
 }
-const pipelineStages = ['All', 'Active',  'Review', 'High Value', 'Archived']
+const pipelineStages = ['All', 'Active', 'Archived']
 const pageLimits = [8, 12, 24]
 
 function moneyFormat(value) {
@@ -51,10 +51,10 @@ function Clients() {
 
   const stats = useMemo(() => {
     return [
-      ['Total Clients', String(clientSummary?.total_clients || 0), 'All registered clients', 'blue', UsersRound],
-      ['Active Clients', String(clientSummary?.active_clients || 0), 'Currently active clients', 'teal', UserRoundCheck],
-      ['New Clients This Month', String(clientSummary?.new_clients_this_month || 0), 'Registered this month', 'purple', UserPlus],
-      ['Archived Clients', String(clientSummary?.archived_clients || 0), 'Archived client records', 'orange', Archive],
+      ['Total Clients', String(clientSummary?.total_clients || 0), 'All registered clients', 'Live', 'blue', UsersRound],
+      ['Active Clients', String(clientSummary?.active_clients || 0), 'Currently active clients', 'Live', 'teal', UserRoundCheck],
+      ['New Clients This Month', String(clientSummary?.new_clients_this_month || 0), 'Registered this month', 'Live', 'purple', UserPlus],
+      ['Archived Clients', String(clientSummary?.archived_clients || 0), 'Archived client records', 'Live', 'orange', Archive],
     ]
   }, [clientSummary])
 
@@ -252,13 +252,14 @@ function Clients() {
         }
       />
       <section className="cases-stat-grid clients-stat-grid" aria-label="Client summary">
-        {stats.map(([label, value, detail, tone, Icon]) => (
+        {stats.map(([label, value, detail, trend, tone, Icon]) => (
           <article className={`cases-stat cases-stat-${tone}`} key={label}>
             <div className="cases-stat-icon"><Icon aria-hidden="true" size={25} /></div>
-            <Icon aria-hidden="true" className="client-stat-corner" size={23} strokeWidth={2} />
+            <span className="cases-stat-trend"><TrendingUp aria-hidden="true" size={14} />{trend}</span>
             <p>{label}</p>
-            <strong>{value}</strong>
+            <strong>{loading ? '...' : value}</strong>
             <small>{detail}</small>
+            <Icon aria-hidden="true" className="cases-stat-watermark" size={92} strokeWidth={1.1} />
           </article>
         ))}
       </section>

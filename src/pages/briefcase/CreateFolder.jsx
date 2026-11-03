@@ -7,23 +7,18 @@ import {
   CircleHelp,
   FolderPlus,
   Loader2,
-  LockKeyhole,
   Save,
-  Users,
+  Settings,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
 import useCaseOptions from '../../hooks/useCaseOptions'
 import useClientOptions from '../../hooks/useClientOptions'
-import { fetchResponsibleLawyers } from '../../services/clientService'
 import { createBriefcaseFolder } from '../../services/briefcaseService'
-import { isIndividualWorkspace } from '../../data/workspaceAccess'
 const sections = [
-  ['folder-details', 'Folder Details', FolderPlus],
-  ['folder-matter', 'Link Matter', Users],
-  ['folder-access', 'Access', LockKeyhole],
-  ['folder-review', 'Review', CheckCircle2],
+  ['folder-details', 'Create / Update Folder', FolderPlus],
+  ['folder-advanced', 'Advanced Settings', Settings],
 ]
 
 const hasValue = (value) => value !== null && value !== undefined && value !== false && String(value).trim().length > 0
@@ -38,15 +33,13 @@ const statusFromFields = (fields) => {
 const initialFolderForm = {
   name: '',
   folder_type: '',
-  confidentiality: 'Assigned team only',
   notes: '',
   client: '',
   case: '',
-  responsible_lawyer: '',
-  court_forum: '',
-  assigned_team_can_view: true,
-  assigned_team_can_upload: true,
   share_with_client_portal: false,
+  is_pinned: false,
+  label_color: 'Purple',
+  is_important: false,
 }
 
 function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, children }) {
@@ -70,7 +63,6 @@ function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, c
 function CreateFolder() {
   const formRef = useRef(null)
   const navigate = useNavigate()
-  const isIndividualUser = isIndividualWorkspace()
   const { clients, clientsLoading, clientsError } = useClientOptions()
   const { cases, casesLoading, casesError } = useCaseOptions()
   const [openSection, setOpenSection] = useState('folder-details')
@@ -79,72 +71,20 @@ function CreateFolder() {
   const [pendingPayload, setPendingPayload] = useState(null)
   const [error, setError] = useState('')
   const [folderForm, setFolderForm] = useState(initialFolderForm)
-  const [lawyers, setLawyers] = useState([])
-  const [lawyersLoading, setLawyersLoading] = useState(true)
-  const [lawyersError, setLawyersError] = useState('')
 
   const availableCases = useMemo(() => {
     if (!folderForm.client) return cases
     return cases.filter((caseItem) => String(caseItem.client?.id || caseItem.client || caseItem.client_id || '') === String(folderForm.client))
   }, [cases, folderForm.client])
-  const selectedClient = clients.find((client) => String(client.id) === String(folderForm.client))
-  const selectedCase = cases.find((caseItem) => String(caseItem.id) === String(folderForm.case))
-  const selectedLawyer = lawyers.find((lawyer) => String(lawyer.id) === String(folderForm.responsible_lawyer))
-
-  const reviewItems = [
-    ['Folder details', [folderForm.name, folderForm.folder_type].filter(Boolean).join(' · ') || 'Not completed'],
-    ['Matter link', [selectedClient?.name || selectedClient?.display_name, selectedCase?.name || selectedCase?.case_no].filter(Boolean).join(' · ') || 'Not selected'],
-    ['Responsible lawyer', selectedLawyer?.name || selectedLawyer?.full_name || selectedLawyer?.email || 'Not selected'],
-    ['Access', [
-      !isIndividualUser && (folderForm.assigned_team_can_view ? 'View' : 'No view'),
-      !isIndividualUser && (folderForm.assigned_team_can_upload ? 'Upload' : 'No upload'),
-      folderForm.share_with_client_portal ? 'Client shared' : 'Internal',
-    ].filter(Boolean).join(' · ')],
-  ]
-
-  useEffect(() => {
-    let active = true
-    fetchResponsibleLawyers()
-      .then((items) => {
-        if (active) setLawyers(items)
-      })
-      .catch((errorValue) => {
-        if (active) setLawyersError(errorValue.message || 'Unable to load lawyers.')
-      })
-      .finally(() => {
-        if (active) setLawyersLoading(false)
-      })
-    return () => {
-      active = false
-    }
-  }, [])
-
   const sectionStatuses = useMemo(() => {
     const statuses = {
       'folder-details': statusFromFields([
         folderForm.name,
-        folderForm.notes,
-        ...(!isIndividualUser ? [folderForm.confidentiality] : []),
       ]),
-      'folder-matter': statusFromFields([
-        folderForm.client,
-        folderForm.case,
-        folderForm.responsible_lawyer,
-        folderForm.court_forum,
-      ]),
-      'folder-access': statusFromFields([
-        ...(!isIndividualUser ? [folderForm.assigned_team_can_view, folderForm.assigned_team_can_upload] : []),
-        folderForm.share_with_client_portal,
-      ]),
+      'folder-advanced': 'Optional',
     }
-    const reviewStatuses = Object.values(statuses)
-    statuses['folder-review'] = reviewStatuses.every((status) => status === 'Completed')
-      ? 'Completed'
-      : reviewStatuses.some((status) => status !== 'Not started')
-        ? 'In progress'
-        : 'Not started'
     return statuses
-  }, [folderForm, isIndividualUser])
+  }, [folderForm])
 
   const updateFolderField = (field, value) => {
     setFolderForm((current) => ({ ...current, [field]: value }))
@@ -208,21 +148,12 @@ function CreateFolder() {
     const {
       client,
       case: caseId,
-      responsible_lawyer: responsibleLawyer,
-      court_forum: courtForum,
       ...folderFields
     } = folderForm
     const payload = {
       ...folderFields,
       ...(client ? { client: Number(client) } : {}),
       ...(caseId ? { case: Number(caseId) } : {}),
-      ...(responsibleLawyer ? { responsible_lawyer: Number(responsibleLawyer) } : {}),
-      ...(courtForum.trim() ? { court_forum: courtForum.trim() } : {}),
-    }
-    if (isIndividualUser) {
-      delete payload.assigned_team_can_view
-      delete payload.assigned_team_can_upload
-      delete payload.confidentiality
     }
     setPendingPayload(payload)
     setFlow('confirm')
@@ -281,7 +212,7 @@ function CreateFolder() {
         </div>
       </header>
 
-      <nav className="add-case-progress briefcase-form-progress" aria-label="Create folder progress">
+      <nav className="add-case-progress briefcase-form-progress briefcase-form-progress--two" aria-label="Create folder progress">
         {sections.map(([id, title], index) => {
           const status = sectionStatuses[id]
           return <button className={[openSection === id ? 'is-active' : '', status === 'Completed' ? 'is-complete' : ''].filter(Boolean).join(' ')} key={id} onClick={() => jumpToSection(id)} type="button">
@@ -307,33 +238,23 @@ function CreateFolder() {
             >
               {id === 'folder-details' && (
                 <div className="form-grid case-form-grid">
-                  <label className="case-wide"><span>Folder Name *</span><input name="name" onChange={updateFolderInput} placeholder="Evidence Bundle - June Hearing" required value={folderForm.name} /></label>
-                  <label><span>Folder Type</span><select name="folder_type" onChange={updateFolderInput} value={folderForm.folder_type}><option value="">Select type</option><option>Pleadings</option><option>Evidence</option><option>Court Orders</option><option>Client KYC</option><option>Contracts</option></select></label>
-                  {!isIndividualUser && <label><span>Confidentiality</span><select name="confidentiality" onChange={updateFolderInput} value={folderForm.confidentiality}><option>Assigned team only</option><option>Firm internal</option><option>Client shareable</option><option>Highly confidential</option></select></label>}
+                  <label><span>Folder Name *</span><input name="name" onChange={updateFolderInput} placeholder="Evidence Bundle" required value={folderForm.name} /></label>
+                  <label><span>Folder Type <em>Optional</em></span><select name="folder_type" onChange={updateFolderInput} value={folderForm.folder_type}><option value="">Select type</option><option>Pleadings</option><option>Evidence</option><option>Court Orders</option><option>Client KYC</option><option>Contracts</option></select></label>
+                  <label><span>Link to Client <em>Optional</em></span><select disabled={clientsLoading} name="client" onChange={updateFolderInput} value={folderForm.client}><option value="">{clientsLoading ? 'Loading clients...' : 'No client selected'}</option>{clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name || client.display_name || `Client ${client.id}`}</option>)}</select>{clientsError && <small role="alert">{clientsError}</small>}</label>
+                  <label><span>Link to Case <em>Optional</em></span><select disabled={casesLoading} name="case" onChange={updateFolderInput} value={folderForm.case}><option value="">{casesLoading ? 'Loading cases...' : 'No case selected'}</option>{availableCases.map((caseItem) => <option key={caseItem.id} value={String(caseItem.id)}>{caseItem.name || caseItem.case_no || `Case ${caseItem.id}`}</option>)}</select>{casesError && <small role="alert">{casesError}</small>}</label>
                   <label className="case-wide"><span>Notes</span><textarea name="notes" onChange={updateFolderInput} placeholder="Short note about this folder..." value={folderForm.notes} /></label>
                 </div>
               )}
 
-              {id === 'folder-matter' && (
-                <div className="form-grid case-form-grid">
-                  <label><span>Client</span><select disabled={clientsLoading} name="client" onChange={updateFolderInput} value={folderForm.client}><option value="">{clientsLoading ? 'Loading clients...' : 'Select client'}</option>{clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name || client.display_name || `Client ${client.id}`}</option>)}</select>{clientsError && <small role="alert">{clientsError}</small>}</label>
-                  <label><span>Case</span><select disabled={casesLoading} name="case" onChange={updateFolderInput} value={folderForm.case}><option value="">{casesLoading ? 'Loading cases...' : 'Select case'}</option>{availableCases.map((caseItem) => <option key={caseItem.id} value={String(caseItem.id)}>{caseItem.name || caseItem.case_no || `Case ${caseItem.id}`}</option>)}</select>{casesError && <small role="alert">{casesError}</small>}</label>
-                  <label><span>Responsible Lawyer</span><select disabled={lawyersLoading} name="responsible_lawyer" onChange={updateFolderInput} value={folderForm.responsible_lawyer}><option value="">{lawyersLoading ? 'Loading lawyers...' : 'Select lawyer'}</option>{lawyers.map((lawyer) => <option key={lawyer.id || lawyer.email} value={String(lawyer.id)}>{lawyer.name || lawyer.full_name || lawyer.email}</option>)}</select>{lawyersError && <small role="alert">{lawyersError}</small>}</label>
-                  <label><span>Court / Forum</span><input name="court_forum" onChange={updateFolderInput} placeholder="High Court, District Court..." value={folderForm.court_forum} /></label>
-                </div>
-              )}
-
-              {id === 'folder-access' && (
-                <div className="option-grid">
-                  {!isIndividualUser && <label><input checked={folderForm.assigned_team_can_view} name="assigned_team_can_view" onChange={updateFolderInput} type="checkbox" />Assigned team can view</label>}
-                  {!isIndividualUser && <label><input checked={folderForm.assigned_team_can_upload} name="assigned_team_can_upload" onChange={updateFolderInput} type="checkbox" />Assigned team can upload</label>}
-                  <label><input checked={folderForm.share_with_client_portal} name="share_with_client_portal" onChange={updateFolderInput} type="checkbox" />Share with client portal</label>
-                </div>
-              )}
-
-              {id === 'folder-review' && (
-                <div className="briefcase-simple-review">
-                  {reviewItems.map(([titleText, detail]) => <div key={titleText}><strong>{titleText}</strong><span>{detail}</span></div>)}
+              {id === 'folder-advanced' && (
+                <div className="briefcase-advanced-section">
+                  <p className="briefcase-advanced-description">Optional preferences for this folder. You can change these later.</p>
+                  <div className="option-grid briefcase-advanced-options">
+                    <label><input checked={folderForm.is_pinned} name="is_pinned" onChange={updateFolderInput} type="checkbox" />Pin this folder</label>
+                    <label><input checked={folderForm.share_with_client_portal} name="share_with_client_portal" onChange={updateFolderInput} type="checkbox" />Client portal visibility</label>
+                    <label><input checked={folderForm.is_important} name="is_important" onChange={updateFolderInput} type="checkbox" />Mark as important</label>
+                    <label className="briefcase-color-select"><span>Folder label / color tag</span><select name="label_color" onChange={updateFolderInput} value={folderForm.label_color}><option>Purple</option><option>Blue</option><option>Green</option><option>Orange</option><option>Red</option></select></label>
+                  </div>
                 </div>
               )}
             </SectionCard>

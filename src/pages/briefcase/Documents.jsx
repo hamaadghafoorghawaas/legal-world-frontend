@@ -13,7 +13,29 @@ import {
   fetchBriefcaseSummary,
   moveBriefcaseFolder,
   renameBriefcaseFolder,
+  updateBriefcaseFolder,
 } from '../../services/briefcaseService'
+
+async function copyText(text) {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text)
+      return
+    } catch {
+      // Some browsers deny Clipboard API access on non-secure local origins.
+    }
+  }
+
+  const textarea = document.createElement('textarea')
+  textarea.value = text
+  textarea.setAttribute('readonly', '')
+  textarea.style.cssText = 'position:fixed;opacity:0;pointer-events:none;'
+  document.body.appendChild(textarea)
+  textarea.select()
+  const copied = document.execCommand('copy')
+  textarea.remove()
+  if (!copied) throw new Error('Unable to copy the folder link. Please copy it manually.')
+}
 
 function Documents() {
   const navigate = useNavigate()
@@ -25,6 +47,7 @@ function Documents() {
   const [filterValues, setFilterValues] = useState({})
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const { cases } = useCaseOptions()
 
   const caseOptions = useMemo(() => (
@@ -122,6 +145,20 @@ function Documents() {
         return
       }
 
+      if (action === 'Share with Client' || action === 'Stop Sharing') {
+        await updateBriefcaseFolder(folder.id, {
+          share_with_client_portal: action === 'Share with Client',
+        })
+      }
+
+      if (action === 'Copy Folder Link') {
+        if (!folder.share_url) throw new Error('Share this folder before copying its client link.')
+        await copyText(folder.share_url)
+        setNotice('Folder link copied. You can now send it to the client.')
+        window.setTimeout(() => setNotice(''), 2800)
+        return
+      }
+
       if (action === 'Delete') {
         if (!window.confirm(`Delete ${folder.name}?`)) return
         await deleteBriefcaseFolder(folder.id)
@@ -139,6 +176,22 @@ function Documents() {
     Move: '/documents',
     Download: '/documents',
     Delete: '/documents',
+    'Share with Client': '/documents',
+    'Stop Sharing': '/documents',
+    'Copy Folder Link': '/documents',
+  }
+
+  const folderActions = (folder) => {
+    const hasActiveShareLink = Boolean(folder.share_url)
+    return [
+      'Open',
+      'Rename',
+      'Move',
+      hasActiveShareLink ? 'Stop Sharing' : 'Share with Client',
+      ...(hasActiveShareLink ? ['Copy Folder Link'] : []),
+      'Download',
+      'Delete',
+    ]
   }
 
   return (
@@ -186,6 +239,7 @@ function Documents() {
           actions={<ViewToggle onChange={setViewMode} value={viewMode} />}
         />
         {error && <p className="form-error">{error}</p>}
+        {notice && <p className="briefcase-share-status" role="status">{notice}</p>}
         {isLoading ? (
           <EmptyState icon={FolderOpen} title="Loading folders" description="Fetching your briefcase folders." />
         ) : !folders.length ? (
@@ -209,7 +263,7 @@ function Documents() {
                 <span>{folder.modified}</span>
                 <span>{folder.linked_case}</span>
                 <Badge tone={folder.status === 'Indexed' ? 'success' : 'warning'}>{folder.status}</Badge>
-                <ActionMenu itemRoutes={actionRoutes} items={['Open', 'Rename', 'Move', 'Download', 'Delete']} onAction={(action) => handleFolderAction(folder, action)} />
+                <ActionMenu itemRoutes={actionRoutes} items={folderActions(folder)} onAction={(action) => handleFolderAction(folder, action)} />
               </div>
             ))}
           </div>
@@ -219,7 +273,7 @@ function Documents() {
               <article className="folder-grid-card" key={folder.id}>
                 <div className="folder-grid-card-head">
                   <div className="folder-grid-icon"><FolderOpen aria-hidden="true" size={20} /></div>
-                  <ActionMenu itemRoutes={actionRoutes} items={['Open', 'Rename', 'Move', 'Download', 'Delete']} onAction={(action) => handleFolderAction(folder, action)} />
+                  <ActionMenu itemRoutes={actionRoutes} items={folderActions(folder)} onAction={(action) => handleFolderAction(folder, action)} />
                 </div>
                 <strong>{folder.name}</strong>
                 <div className="folder-grid-card-meta">
