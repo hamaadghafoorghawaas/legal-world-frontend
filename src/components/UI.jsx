@@ -81,7 +81,7 @@ export function ActionMenu({ items, onAction, itemRoutes = {}, placement = 'left
     Archive: location.pathname,
     Preview: '/billing/new',
     'Record Payment': '/billing/payment',
-    'Send Reminder': '/billing/reminder',
+    'Send Reminder': '/billing',
     Download: location.pathname,
     'Export PDF': location.pathname,
     'Assign Reviewer': '/team/assign-work',

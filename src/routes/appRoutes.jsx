@@ -65,7 +65,6 @@ import Feedback from '../pages/Feedback'
 import FilingChecklist from '../pages/hearing/FilingChecklist'
 import IntakeEngagement from '../pages/IntakeEngagement'
 import PartnerReports from '../pages/reports/PartnerReports'
-import PaymentReminder from '../pages/billing/PaymentReminder'
 import OtpVerification from '../pages/OtpVerification'
 import PublicWebsite from '../pages/PublicWebsite'
 import RecordPayment from '../pages/billing/RecordPayment'
@@ -685,13 +684,6 @@ export const appRoutes = [
     icon: BadgeDollarSign,
     hidden: true,
     element: <RecordPayment />,
-  },
-  {
-    path: 'billing/reminder',
-    label: 'Payment Reminder',
-    icon: BadgeDollarSign,
-    hidden: true,
-    element: <PaymentReminder />,
   },
   {
     path: 'billing/ledger',

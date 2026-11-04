@@ -4,6 +4,7 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-
 import MainLayout from './layouts/MainLayout'
 import { appRoutes } from './routes/appRoutes'
 import { canAccessRoute } from './data/workspaceAccess'
+import PublicInvoicePdf from './pages/billing/PublicInvoicePdf'
 import PublicWebsite from './pages/PublicWebsite'
 import NotFound from './pages/NotFound'
 import { initializeAnalytics, subscribeAnalyticsSettings, trackPageView } from './utils/analytics'
@@ -13,15 +14,18 @@ function App() {
   const location = useLocation()
   const navigate = useNavigate()
   const [sessionExpiredMessage, setSessionExpiredMessage] = useState('')
+  const isPublicInvoicePath = location.pathname.startsWith('/invoice/view/')
 
   useEffect(() => {
+    if (isPublicInvoicePath) return undefined
     initializeAnalytics()
     return subscribeAnalyticsSettings(() => initializeAnalytics())
-  }, [])
+  }, [isPublicInvoicePath])
 
   useEffect(() => {
+    if (isPublicInvoicePath) return
     trackPageView(`${location.pathname}${location.search}`)
-  }, [location.pathname, location.search])
+  }, [isPublicInvoicePath, location.pathname, location.search])
 
   useEffect(() => {
     const handleSessionExpired = (event) => {
@@ -38,6 +42,7 @@ function App() {
   return (
     <>
       <Routes>
+        <Route path="invoice/view/:token" element={<PublicInvoicePdf />} />
         <Route element={<MainLayout />}>
           <Route index element={<PublicWebsite page="home" />} />
           {appRoutes.map(({ path, element }) => (

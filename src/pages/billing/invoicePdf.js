@@ -78,6 +78,7 @@ function normalizeInvoicePayload(payload = {}) {
   }
   return {
     invoiceNumber: downloadPayload.invoice_number || payload.invoice_number || `Invoice-${payload.id || ''}`,
+    issuerName: payload.issued_by_name || payload.created_by_name || downloadPayload.created_by_name || '',
     settings,
     bankAccount: payload.bank_account || downloadPayload.bank_account || null,
     clientName: downloadPayload.client_name || payload.client_name || 'Client',
@@ -119,24 +120,23 @@ function isApiMediaUrl(url) {
   }
 }
 
-async function loadImageData(url, imageName, workspaceId, invoiceAssetType) {
+async function loadImageData(url, imageName, workspaceId, invoiceAssetType, publicAssetUrl = '', omitAuth = false) {
   if (!url || typeof fetch !== 'function') return null
   try {
-    // Do not fetch invoice branding from Spaces in the browser. Opening a Space URL
-    // in an <img> works without CORS, but PDF generation has to read it into a
-    // canvas, which CORS blocks unless the bucket explicitly permits this origin.
-    // The API endpoint serves only the active workspace's known logo/signature.
-    const imageUrl = invoiceAssetType
+    // Authenticated downloads use the protected asset proxy. Public invoice links
+    // use the storage URL returned by the public API and never attach credentials;
+    // cross-origin storage must allow this frontend origin so jsPDF can read it.
+    const imageUrl = publicAssetUrl || (invoiceAssetType
       ? `${baseUrl}/billing-invoice/invoice-assets/${invoiceAssetType}/`
-      : resolveFileUrl(url)
+      : resolveFileUrl(url))
     // Media URLs can be relative when the API is deployed without BACKEND_BASE_URL.
     // Resolve them against the API host, but only send app credentials to that API.
     // Object-storage URLs (such as DigitalOcean Spaces) are cross-origin and must not
     // receive the JWT: that would trigger an Authorization-header CORS preflight.
     console.info(`[Invoice PDF] Loading ${imageName} for workspace ${workspaceId}: ${imageUrl}`)
-    const response = await fetch(imageUrl, invoiceAssetType || isApiMediaUrl(imageUrl)
+    const response = await fetch(imageUrl, !omitAuth && !publicAssetUrl && (invoiceAssetType || isApiMediaUrl(imageUrl))
       ? { headers: getAuthHeaders('') }
-      : undefined)
+      : { credentials: 'omit', referrerPolicy: 'no-referrer' })
     const contentType = (response.headers.get('content-type') || '').toLowerCase()
     if (!response.ok) {
       console.error(`[Invoice PDF] Unable to load ${imageName} for workspace ${workspaceId}: HTTP ${response.status}, content-type ${contentType || 'unknown'}`)
@@ -197,14 +197,16 @@ function addImageSafely(doc, image, imageName, workspaceId, ...args) {
   }
 }
 
-export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pdf') {
+export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pdf', options = {}) {
   const jsPDF = await loadJsPdf()
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
   const invoice = normalizeInvoicePayload(invoiceResponse)
   const workspaceId = invoiceResponse.workspace_id || invoiceResponse.workspace || 'active-workspace'
-  const logoData = await loadImageData(invoice.settings.chamber_logo, 'law firm logo', workspaceId, 'logo')
+  const publicAssets = invoiceResponse.public_asset_urls || {}
+  const publicAccess = options.publicAccess === true
+  const logoData = await loadImageData(invoice.settings.chamber_logo, 'law firm logo', workspaceId, publicAccess ? '' : 'logo', publicAssets.logo, publicAccess)
   let signatureData = invoice.settings.auto_apply_signature
-    ? await loadImageData(invoice.settings.e_signature, 'e-signature', workspaceId, 'signature')
+    ? await loadImageData(invoice.settings.e_signature, 'e-signature', workspaceId, publicAccess ? '' : 'signature', publicAssets.signature, publicAccess)
     : null
   const pageWidth = doc.internal.pageSize.getWidth()
   const pageHeight = doc.internal.pageSize.getHeight()
@@ -227,7 +229,7 @@ export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pd
   }
 
   const firmName = invoice.settings.law_firm_name || 'Legal World'
-  const currentUserFullName = getCurrentUserFullName()
+  const currentUserFullName = invoice.issuerName || getCurrentUserFullName()
   const logoRendered = addImageSafely(doc, logoData, 'law firm logo', workspaceId, contentX, y - 7, 22, 18)
   const firmX = logoRendered ? contentX + 24 : contentX
   doc.setFont('helvetica', 'bold')
@@ -456,5 +458,7 @@ export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pd
   doc.setFont('helvetica', 'normal')
   doc.text(`Generated via Legal World  |  ${formatDate(new Date().toISOString())}`, pageWidth - contentX, pageHeight - 10, { align: 'right' })
 
+  if (options.output === 'blob') return doc.output('blob')
   doc.save(filename.endsWith('.pdf') ? filename : `${filename}.pdf`)
+  return doc
 }

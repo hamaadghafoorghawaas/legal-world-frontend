@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
 import { ActionMenu, Badge, Tabs, Toolbar, ViewToggle } from '../../components/UI'
+import PaymentReminder from './PaymentReminder'
 import { isFirmWorkspace } from '../../data/workspaceAccess'
 import { fetchClients } from '../../services/clientService'
 import { BILLING_UPDATED_EVENT, downloadInvoice, fetchInvoicePreview, fetchInvoices, fetchInvoiceSummary } from '../../services/billingService'
@@ -61,6 +62,7 @@ function Billing() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const linkedInvoiceId = searchParams.get('invoiceId')
+  const linkedReminderInvoiceId = searchParams.get('reminderInvoiceId')
   const isLawFirmWorkspace = isFirmWorkspace()
   const [viewMode, setViewMode] = useState('list')
   const [invoices, setInvoices] = useState([])
@@ -81,6 +83,7 @@ function Billing() {
   const [preview, setPreview] = useState(null)
   const [brandLogoFailed, setBrandLogoFailed] = useState(false)
   const [actionLoading, setActionLoading] = useState('')
+  const [reminderInvoiceId, setReminderInvoiceId] = useState(linkedReminderInvoiceId)
 
   const clientFilterOptions = useMemo(() => ['All clients', ...clients.map((client) => client.name)], [clients])
   const monthOptions = useMemo(() => ['All', ...defaultMonthFilters], [])
@@ -207,7 +210,7 @@ function Billing() {
     }
 
     if (item === 'Send Reminder') {
-      navigate(`/billing/reminder?invoiceId=${invoice.id}`)
+      setReminderInvoiceId(String(invoice.id))
       return
     }
 
@@ -243,7 +246,7 @@ function Billing() {
             {/* <Link className="secondary-button" to="/accounting"><ReceiptText size={17} />Expenses</Link> */}
             {isLawFirmWorkspace && <Link className="secondary-button" to="/approvals"><CheckCheck size={17} />Approvals</Link>}
             <Link className="secondary-button local-action-flow" to="/billing/payment"><WalletCards size={17} />Record Payment</Link>
-            <Link className="secondary-button" to="/billing/reminder"><BellRing size={17} />Reminder</Link>
+            <button className="secondary-button" onClick={() => setReminderInvoiceId('')} type="button"><BellRing size={17} />Reminder</button>
             <Link className="secondary-button local-action-flow" to="/settings?tab=invoice"><Settings size={17} />Invoice Settings</Link>
             <Link className="primary-button local-action-flow" to="/billing/new"><FilePlus2 size={17} />Create Invoice</Link>
           </div>
@@ -366,6 +369,7 @@ function Billing() {
         </div>
       </ContentCard>
       {actionLoading && <p className="action-toast" role="status">Working...</p>}
+      {reminderInvoiceId !== null && <PaymentReminder invoiceId={reminderInvoiceId} onClose={() => setReminderInvoiceId(null)} />}
       {preview && (
         <div className="action-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setPreview(null)} role="presentation">
           <section className="action-modal invoice-preview-modal" aria-label={`Invoice ${preview.invoice_number || ''} preview`} aria-modal="true" role="dialog">

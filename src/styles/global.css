@@ -7237,6 +7237,50 @@ a.secondary-button {
   margin: 0 auto;
 }
 
+.action-modal.payment-reminder-modal {
+  width: min(940px, calc(100vw - 32px));
+  max-width: 940px;
+  padding: 0;
+  overflow: auto;
+}
+
+.payment-reminder-modal .payment-reminder-form {
+  border: 0;
+  border-radius: inherit;
+  box-shadow: none;
+}
+
+.payment-reminder-close {
+  align-self: start;
+  margin-left: auto;
+}
+
+.payment-reminder-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 16px;
+  color: #fca5a5;
+}
+
+.payment-reminder-success {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 28px;
+}
+
+.payment-reminder-success h2,
+.payment-reminder-success p {
+  margin: 0;
+}
+
+.payment-reminder-success p {
+  margin-top: 5px;
+  color: var(--soft);
+}
+
 .payment-reminder-form {
   padding: 32px;
   border: 1px solid #203858;
@@ -7347,6 +7391,8 @@ a.secondary-button {
   .payment-reminder-summary span { padding: 0 14px; }
   .payment-reminder-summary span:nth-child(3) { padding-left: 0; border-left: 0; }
   .payment-reminder-summary strong { font-size: 18px; }
+  .payment-reminder-success { grid-template-columns: auto 1fr; }
+  .payment-reminder-success .primary-button { grid-column: 1 / -1; justify-content: center; }
   .invoice-reminder-row { grid-template-columns: 1fr 1fr; padding: 12px; }
   .invoice-reminder-head { display: none; }
   .invoice-reminder-row span:nth-child(3) { grid-column: 1 / -1; white-space: normal; }
@@ -25960,3 +26006,17 @@ canvas {
     line-height: 1.08 !important;
   }
 }
+.public-invoice-pdf-page { min-height:100vh; background:#e9eef4; color:#17263a; display:flex; flex-direction:column; }
+.public-invoice-pdf-header { min-height:70px; padding:14px 24px; background:#0d1d30; color:#fff; display:flex; align-items:center; justify-content:space-between; gap:18px; }
+.public-invoice-pdf-header > div { display:flex; align-items:center; gap:11px; }
+.public-invoice-pdf-header span { display:flex; flex-direction:column; gap:2px; }
+.public-invoice-pdf-header strong { font-size:16px; }
+.public-invoice-pdf-header small { color:#aab6c5; font-size:11px; }
+.public-invoice-pdf-header .primary-button { text-decoration:none; }
+.public-invoice-pdf-frame { width:100%; flex:1; min-height:calc(100vh - 70px); border:0; background:#d9e0e8; }
+.public-invoice-pdf-state { margin:auto; padding:36px 24px; display:flex; flex-direction:column; align-items:center; gap:10px; text-align:center; }
+.public-invoice-pdf-state span { max-width:520px; color:#64748b; }
+.public-invoice-pdf-state.is-error { color:#9f2d2d; }
+.public-invoice-pdf-state.is-error span { color:#7f1d1d; }
+.public-invoice-pdf-state .is-spinning { animation:action-spin .9s linear infinite; }
+@media (max-width:600px) { .public-invoice-pdf-header { padding:12px 14px; } .public-invoice-pdf-header small { display:none; } }
