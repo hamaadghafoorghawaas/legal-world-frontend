@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { getCurrentWorkspace, isFirmWorkspace, ROLES } from '../data/workspaceAccess'
+import { getCurrentWorkspace, isFirmWorkspace } from '../data/workspaceAccess'
 import { fetchLawFirmTeamMembers } from '../services/lawFirmService'
 
 export function getTeamMemberLabel(member) {
@@ -18,7 +18,7 @@ export function isLawyerTeamMember(member) {
 
 export function shouldShowLawyerFilter(workspace = getCurrentWorkspace()) {
   if (!isFirmWorkspace(workspace)) return false
-  return workspace.roleKey !== ROLES.lawyer
+  return true
 }
 
 export default function useTeamMemberOptions({ lawyersOnly = true } = {}) {

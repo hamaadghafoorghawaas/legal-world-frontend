@@ -5,6 +5,7 @@ import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
 import { ActionMenu, Badge, Tabs, Toolbar, ViewToggle } from '../../components/UI'
 import { COURT_OPTIONS } from '../../data/courtOptions'
+import { getCurrentWorkspace, isFirmWorkspace, ROLES } from '../../data/workspaceAccess'
 import useTeamMemberOptions from '../../hooks/useTeamMemberOptions'
 import {
   fetchHearingDashboard,
@@ -91,6 +92,10 @@ function CourtDeadlines() {
   const [recordLoading, setRecordLoading] = useState(false)
   const latestLoadRef = useRef(0)
   const { lawyerNames, showLawyerFilter } = useTeamMemberOptions({ lawyersOnly: true })
+  const workspace = getCurrentWorkspace()
+  // Individual lawyer accounts only see their own hearings, so this frontend hides Lawyer Wise.
+  const showLawyerWiseTab = isFirmWorkspace(workspace) && String(workspace.roleKey || '').trim().toLowerCase() !== ROLES.lawyer
+  const outcomesTabIndex = showLawyerWiseTab ? 4 : 3
 
   const causeListFilters = useMemo(() => {
     const filters = [
@@ -108,10 +113,12 @@ function CourtDeadlines() {
       search: searchValue || undefined,
       court: filterValues.Court || undefined,
       lawyer: showLawyerFilter ? (filterValues.Lawyer || undefined) : undefined,
-      status: activeTab === 4 ? undefined : filterValues.Status || undefined,
+      status: activeTab === outcomesTabIndex ? undefined : filterValues.Status || undefined,
     }
 
-    const tab = workspaceMode === 'agenda' ? '' : ['today', 'this_week', 'court_wise', 'lawyer_wise', 'outcomes'][activeTab] || 'today'
+    const tab = workspaceMode === 'agenda' ? '' : (showLawyerWiseTab
+      ? ['today', 'this_week', 'court_wise', 'lawyer_wise', 'outcomes']
+      : ['today', 'this_week', 'court_wise', 'outcomes'])[activeTab] || 'today'
     if (tab === 'today') payload.tab = 'today'
     if (tab === 'this_week') payload.tab = 'this_week'
     if (tab === 'outcomes') payload.tab = 'outcomes'
@@ -187,7 +194,7 @@ function CourtDeadlines() {
 
   useEffect(() => {
     loadData()
-  }, [activeTab, workspaceMode, searchValue, filterValues.Court, filterValues.Lawyer, filterValues.Status, showLawyerFilter])
+  }, [activeTab, workspaceMode, searchValue, filterValues.Court, filterValues.Lawyer, filterValues.Status, showLawyerFilter, showLawyerWiseTab])
 
   const clearNotice = () => {
     window.setTimeout(() => setNotice(''), 2200)
@@ -195,7 +202,7 @@ function CourtDeadlines() {
 
   const handleTabChange = (index) => {
     setActiveTab(index)
-    if (index === 4) {
+    if (index === outcomesTabIndex) {
       setFilterValues((current) => ({ ...current, Status: '' }))
     }
   }
@@ -331,7 +338,7 @@ function CourtDeadlines() {
   }
 
   const hearingRows = hearings
-    .filter((item) => activeTab !== 4 || String(item.outcome || '').trim())
+    .filter((item) => activeTab !== outcomesTabIndex || String(item.outcome || '').trim())
     .map((item) => ({
     id: item.id,
     time: item.time || '--',
@@ -408,7 +415,7 @@ function CourtDeadlines() {
     }
   }) */
 
-  const tabs = ['Today', 'This Week', 'Court Wise', 'Lawyer Wise', 'Outcomes']
+  const tabs = ['Today', 'This Week', 'Court Wise', ...(showLawyerWiseTab ? ['Lawyer Wise'] : []), 'Outcomes']
 
   return (
     <section className="hearings-page" aria-label="Hearings and Calendar workspace">
@@ -474,7 +481,7 @@ function CourtDeadlines() {
           </div>
         ) : <>
         <Tabs active={activeTab} tabs={tabs} onChange={handleTabChange} />
-        {activeTab === 4 && <p className="hearing-outcomes-intro">Hearings with a recorded court outcome. Open a record to review the result, next date, and change history.</p>}
+        {activeTab === outcomesTabIndex && <p className="hearing-outcomes-intro">Hearings with a recorded court outcome. Open a record to review the result, next date, and change history.</p>}
         <Toolbar
           placeholder="Search court, judge, case, lawyer..."
           filters={causeListFilters}
@@ -485,7 +492,7 @@ function CourtDeadlines() {
           actions={<ViewToggle onChange={setViewMode} value={viewMode} />}
         />
         {viewMode === 'list' ? (
-          activeTab === 4 ? (
+          activeTab === outcomesTabIndex ? (
             <div className="hearing-outcome-list" aria-label="Hearing outcomes">
               {loading && <p className="cases-table-placeholder">Loading outcomes...</p>}
               {!loading && hearingRows.length === 0 && <div className="hearing-outcome-empty"><ClipboardCheck size={22} /><strong>No outcomes recorded yet</strong><span>Use a hearing’s action menu and choose Add Outcome. Saved results will appear here.</span></div>}
@@ -530,7 +537,7 @@ function CourtDeadlines() {
                 <div className="module-grid-card-meta">
                   <span><b>Time</b>{item.time}</span><span><b>Court</b>{item.court}</span><span><b>Purpose</b>{item.purpose}</span><span><b>Lawyer</b>{item.lawyer}</span>
                   <span><b>Status</b><Badge tone="info">{item.status}</Badge></span>
-                  {activeTab === 4 && <><span><b>Outcome</b>{item.outcome}</span><span><b>Next Date</b>{toDisplayDateTime(item.nextDate)}</span></>}
+                  {activeTab === outcomesTabIndex && <><span><b>Outcome</b>{item.outcome}</span><span><b>Next Date</b>{toDisplayDateTime(item.nextDate)}</span></>}
                 </div>
               </article>
             ))}
