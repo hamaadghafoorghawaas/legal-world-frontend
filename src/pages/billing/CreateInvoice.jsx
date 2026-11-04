@@ -59,7 +59,7 @@ const initialValues = {
   bankAccount: null,
   instructions: '',
   amountPaid: '',
-  status: 'Draft',
+  status: 'Unpaid',
 }
 
 const DRAFT_STORAGE_PREFIX = 'legal-world:invoice-draft:'
@@ -150,7 +150,7 @@ function normalizePayload(values) {
     tax_amount: toTwoDecimal(taxAmount),
     total_amount: toTwoDecimal(totalAmount),
     paid_amount: toTwoDecimal(values.amountPaid),
-    status: values.status || 'Draft',
+    status: values.status || 'Unpaid',
     notes: values.notes,
     bank_account_id: values.bankAccount ? Number(values.bankAccount) : null,
     terms: [
@@ -191,7 +191,7 @@ function mapInvoiceToValues(data) {
     bankAccount: data.bank_account?.id ? String(data.bank_account.id) : '',
     instructions: '',
     amountPaid: String(data.paid_amount || ''),
-    status: data.status || 'Draft',
+    status: data.status || 'Unpaid',
   }
 }
 
@@ -544,7 +544,7 @@ function CreateInvoice() {
     setFlow('confirm')
   }
 
-  const saveInvoice = async () => {
+  const saveInvoice = async (statusOverride = '') => {
     if (saveLockRef.current) return false
     const validationMessage = validateInvoice(formData, totals)
     if (validationMessage) {
@@ -557,6 +557,7 @@ function CreateInvoice() {
     setError('')
     try {
       const payload = normalizePayload(formData)
+      if (statusOverride) payload.status = statusOverride
       let savedInvoice
       if (isEdit && invoiceId) {
         savedInvoice = await updateInvoice(invoiceId, payload)
@@ -568,7 +569,9 @@ function CreateInvoice() {
       } catch {
         // The server save succeeded even if browser storage is unavailable.
       }
-      setInitialValuesState(formData)
+      const savedValues = statusOverride ? { ...formData, status: statusOverride } : formData
+      setFormData(savedValues)
+      setInitialValuesState(savedValues)
       setDraftStatus('')
       setFlow('success')
       return savedInvoice || true
@@ -580,6 +583,13 @@ function CreateInvoice() {
       return false
     } finally {
       saveLockRef.current = false
+    }
+  }
+
+  const saveAsDraft = async () => {
+    const savedInvoice = await saveInvoice('Draft')
+    if (savedInvoice?.id && !isEdit) {
+      navigate(`/billing/new?invoiceId=${savedInvoice.id}`, { replace: true })
     }
   }
 
@@ -603,7 +613,7 @@ function CreateInvoice() {
         </div>
         <div className="add-case-header-actions">
           <WatchGuide moduleKey="CreateInvoice" />
-          {!readonly && <button className="secondary-button" onClick={() => saveDraftLocally()} type="button"><Save size={16} />Save Draft</button>}
+          {!readonly && (!isEdit || formData.status === 'Draft') && <button className="secondary-button" disabled={flow === 'saving'} onClick={saveAsDraft} type="button"><Save size={16} />Save as Draft</button>}
         </div>
       </header>
 
@@ -792,7 +802,7 @@ function CreateInvoice() {
                 </div>
                 <div className="action-modal-actions">
                   <button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button>
-                  <button className="primary-button local-action-flow" disabled={flow === 'saving'} onClick={saveInvoice} type="button">{isEdit ? 'Update Invoice' : 'Create Invoice'}</button>
+                  <button className="primary-button local-action-flow" disabled={flow === 'saving'} onClick={() => saveInvoice()} type="button">{isEdit ? 'Update Invoice' : 'Create Invoice'}</button>
                 </div>
               </>
             )}

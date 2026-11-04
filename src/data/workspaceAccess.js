@@ -381,6 +381,7 @@ export const firmOnlyRoutes = new Set([
 ])
 
 const publicRoutePrefixes = [
+  'invoice/view',
   'website',
   'home',
   'blog',

@@ -133,7 +133,6 @@ function MainLayout() {
     location.pathname === '/calendar/new' ||
     location.pathname === '/billing/new' ||
     location.pathname === '/billing/payment' ||
-    location.pathname === '/billing/reminder' ||
     location.pathname === '/billing/ledger' ||
     location.pathname === '/accounting/expense' ||
     location.pathname === '/team/new' ||

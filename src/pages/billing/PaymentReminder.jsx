@@ -1,13 +1,5 @@
-import {
-  AlertTriangle,
-  CheckCircle2,
-  CircleHelp,
-  Info,
-  Loader2,
-  Send,
-} from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Loader2, Send, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { fetchClients } from '../../services/clientService'
 import { fetchInvoice, fetchInvoices, sendInvoiceReminder } from '../../services/billingService'
 
@@ -18,276 +10,173 @@ const displayDate = (value) => {
   return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat('en-PK', { day: '2-digit', month: 'short', year: 'numeric' }).format(date)
 }
 
-function PaymentReminder() {
+function PaymentReminder({ invoiceId = '', onClose }) {
   const formRef = useRef(null)
-  const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
-  const invoiceParam = searchParams.get('invoiceId')
-  const isInvoiceLocked = Boolean(invoiceParam)
-
+  const isInvoiceLocked = Boolean(invoiceId)
   const [clients, setClients] = useState([])
   const [invoices, setInvoices] = useState([])
   const [loadedInvoice, setLoadedInvoice] = useState(null)
-  const [flow, setFlow] = useState('idle')
-  const [leaveTarget, setLeaveTarget] = useState(null)
-  const [loadingClients, setLoadingClients] = useState(false)
-  const [loadingInvoice, setLoadingInvoice] = useState(false)
+  const [clientId, setClientId] = useState('')
+  const [selectedInvoiceId, setSelectedInvoiceId] = useState(invoiceId ? String(invoiceId) : '')
+  const [loadingClients, setLoadingClients] = useState(true)
+  const [loadingInvoices, setLoadingInvoices] = useState(Boolean(invoiceId))
+  const [sending, setSending] = useState(false)
+  const [sent, setSent] = useState(false)
   const [error, setError] = useState('')
-  const [formData, setFormData] = useState({
-    clientId: '',
-    invoiceId: invoiceParam || '',
-    channel: 'Email',
-    recipient: '',
-    message: 'Dear Client, this is a gentle reminder that the invoice balance is due. Kindly arrange payment at your earliest convenience.',
-  })
 
   const selectedClient = useMemo(
-    () => clients.find((client) => String(client.id) === String(formData.clientId)) || null,
-    [clients, formData.clientId],
+    () => clients.find((client) => String(client.id) === String(clientId)) || null,
+    [clients, clientId],
   )
-
   const selectedInvoice = useMemo(() => {
-    const listedInvoice = invoices.find((invoice) => String(invoice.id) === String(formData.invoiceId))
+    const listedInvoice = invoices.find((invoice) => String(invoice.id) === String(selectedInvoiceId))
     if (listedInvoice) return listedInvoice
-    return String(loadedInvoice?.id) === String(formData.invoiceId) ? loadedInvoice : null
-  }, [formData.invoiceId, invoices, loadedInvoice])
-
-  const messagePreview = useMemo(() => {
-    const invoiceLabel = selectedInvoice
-      ? `${selectedInvoice.invoice_number || `#${selectedInvoice.id}`}`
-      : 'Invoice'
-    return `${formData.message || ''}`.replace('{invoice_number}', invoiceLabel)
-  }, [selectedInvoice, formData.message])
-
+    return String(loadedInvoice?.id) === String(selectedInvoiceId) ? loadedInvoice : null
+  }, [invoices, loadedInvoice, selectedInvoiceId])
   const invoiceOptions = useMemo(() => {
-    if (!selectedInvoice || invoices.some((invoice) => String(invoice.id) === String(selectedInvoice.id))) {
-      return invoices
-    }
-    return [selectedInvoice, ...invoices]
-  }, [invoices, selectedInvoice])
+    if (!loadedInvoice || invoices.some((invoice) => String(invoice.id) === String(loadedInvoice.id))) return invoices
+    return [loadedInvoice, ...invoices]
+  }, [invoices, loadedInvoice])
 
   useEffect(() => {
-    let mounted = true
-
-    const loadClients = async () => {
-      setLoadingClients(true)
-      try {
-        const response = await fetchClients({ page_size: 1000 })
-        if (!mounted) return
-        setClients(response.items || [])
-      } catch (errorValue) {
-        if (!mounted) return
-        setError(errorValue.message || 'Unable to load clients.')
-      } finally {
-        if (mounted) setLoadingClients(false)
-      }
-    }
-
-    loadClients()
-    return () => {
-      mounted = false
-    }
+    let active = true
+    fetchClients({ page_size: 1000 })
+      .then((response) => {
+        if (active) setClients(response.items || [])
+      })
+      .catch((errorValue) => {
+        if (active) setError(errorValue.message || 'Unable to load clients.')
+      })
+      .finally(() => {
+        if (active) setLoadingClients(false)
+      })
+    return () => { active = false }
   }, [])
 
   useEffect(() => {
-    if (!formData.clientId) return
+    let active = true
+    if (!invoiceId) return () => { active = false }
+    fetchInvoice(invoiceId)
+      .then((invoice) => {
+        if (!active) return
+        setLoadedInvoice(invoice)
+        setSelectedInvoiceId(String(invoice.id))
+        setClientId(String(invoice.client || ''))
+      })
+      .catch((errorValue) => {
+        if (active) setError(errorValue.message || 'Unable to load the invoice.')
+      })
+      .finally(() => {
+        if (active) setLoadingInvoices(false)
+      })
+    return () => { active = false }
+  }, [invoiceId])
 
-    const loadInvoices = async () => {
-      setLoadingInvoice(true)
-      try {
-        const params = { client: formData.clientId, page_size: 200, status: 'unpaid' }
-        const response = await fetchInvoices(params)
-        setInvoices(response.items || [])
-      } catch (errorValue) {
-        setError(errorValue.message || 'Unable to load invoices.')
+  useEffect(() => {
+    let active = true
+    if (!clientId || isInvoiceLocked) return () => { active = false }
+    fetchInvoices({ client: clientId, page_size: 200 })
+      .then((response) => {
+        if (!active) return
+        setInvoices((response.items || []).filter((invoice) => Number(invoice.balance_amount || 0) > 0 && invoice.status !== 'Draft'))
+      })
+      .catch((errorValue) => {
+        if (!active) return
         setInvoices([])
-      } finally {
-        setLoadingInvoice(false)
-      }
-    }
-    loadInvoices()
-  }, [formData.clientId])
+        setError(errorValue.message || 'Unable to load invoices.')
+      })
+      .finally(() => {
+        if (active) setLoadingInvoices(false)
+      })
+    return () => { active = false }
+  }, [clientId, isInvoiceLocked])
 
   useEffect(() => {
-    let mounted = true
-    if (!invoiceParam) return
-
-    const loadInvoice = async () => {
-      setLoadingInvoice(true)
-      try {
-        const data = await fetchInvoice(invoiceParam)
-        if (!mounted) return
-        setLoadedInvoice(data)
-        setFormData((current) => ({
-          ...current,
-          invoiceId: String(data.id),
-          clientId: String(data.client || ''),
-        }))
-      } catch (errorValue) {
-        if (!mounted) return
-        setError(errorValue.message || 'Unable to load invoice for reminder.')
-      } finally {
-        if (mounted) setLoadingInvoice(false)
-      }
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape' && !sending) onClose?.()
     }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [onClose, sending])
 
-    loadInvoice()
-    return () => {
-      mounted = false
-    }
-  }, [invoiceParam])
-
-  useEffect(() => {
-    if (!selectedClient) return
-    const recipient = formData.channel === 'Email'
-      ? selectedClient.email || ''
-      : selectedClient.whatsapp || selectedClient.phone || ''
-    setFormData((current) => current.recipient === recipient ? current : { ...current, recipient })
-  }, [selectedClient, formData.channel])
-
-  const setField = (field, value) => {
-    setFormData((current) => ({ ...current, [field]: value }))
-  }
-
-  const hasUnsavedChanges = useMemo(() => {
-    const meaningful = { ...formData, message: formData.message.trim() }
-    return Object.values(meaningful).some((value) => value)
-  }, [formData])
-
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
-    if (!formRef.current?.reportValidity()) {
-      formRef.current?.querySelector(':invalid')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-      return
-    }
-    setFlow('confirm')
-  }
-
-  const requestLeave = (event, target) => {
-    if (!hasUnsavedChanges) return
-    event.preventDefault()
-    setLeaveTarget(target)
-    setFlow('leave')
-  }
-
-  const processAction = async () => {
-    setFlow('saving')
+    if (!formRef.current?.reportValidity()) return
+    setSending(true)
     setError('')
     try {
-      await sendInvoiceReminder(formData.invoiceId, {
-        channel: formData.channel,
-        message: messagePreview,
-      })
-      setFlow('success')
+      await sendInvoiceReminder(selectedInvoiceId, { channel: 'Email' })
+      setSent(true)
     } catch (errorValue) {
-      setFlow('idle')
       setError(errorValue.message || 'Unable to send reminder.')
+    } finally {
+      setSending(false)
     }
   }
 
-  const saveAndLeave = async () => {
-    await processAction()
-    if (flow === 'success') {
-      navigate(leaveTarget ?? '/billing')
-    } else {
-      setFlow('leave')
-    }
+  const handleClientChange = (event) => {
+    setClientId(event.target.value)
+    setSelectedInvoiceId('')
+    setLoadingInvoices(true)
+    setError('')
+  }
+
+  const closeOnBackdrop = (event) => {
+    if (event.target === event.currentTarget && !sending) onClose?.()
   }
 
   return (
-    <section className="payment-reminder-page" aria-label="Payment reminder workspace">
-      <section className="payment-reminder-shell">
-        {(loadingClients || loadingInvoice) && (
-          <div className="action-modal-backdrop" role="presentation">
-            <section className="action-modal" aria-label="Loading reminder form">
-              <div className="action-modal-heading"><span className="action-modal-icon is-loading"><Loader2 size={21} /></span><div><strong>Loading reminder workspace</strong><p>Preparing client and invoice options.</p></div><div className="action-loading-bar"><span /></div></div>
-            </section>
+    <div className="action-modal-backdrop" onMouseDown={closeOnBackdrop} role="presentation">
+      <section aria-label="Send payment reminder" aria-modal="true" className="action-modal payment-reminder-modal" role="dialog">
+        {sent ? (
+          <div className="payment-reminder-success">
+            <span className="action-modal-icon is-success"><CheckCircle2 size={24} /></span>
+            <div><h2>Reminder Sent Successfully</h2><p>The payment reminder was emailed to the client.</p></div>
+            <button className="primary-button" onClick={onClose} type="button">Done</button>
           </div>
+        ) : (
+          <form aria-label="Payment reminder form" className="payment-reminder-form local-action-flow" ref={formRef} onSubmit={handleSubmit}>
+            <header className="payment-reminder-heading">
+              <span><Send size={28} /></span>
+              <div><h1>Send Payment Reminder</h1><p>Review the invoice details and send the standard reminder email.</p></div>
+              <button aria-label="Close payment reminder" className="icon-button payment-reminder-close" disabled={sending} onClick={onClose} type="button"><X size={19} /></button>
+            </header>
+
+            <div className="payment-reminder-fields">
+              <label><span>Client *</span>
+                <select disabled={isInvoiceLocked || loadingClients || sending} required value={clientId} onChange={handleClientChange}>
+                  <option value="" disabled>Select client</option>
+                  {clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name}</option>)}
+                </select>
+              </label>
+              <label><span>Invoice *</span>
+                <select disabled={isInvoiceLocked || loadingInvoices || sending} required value={selectedInvoiceId} onChange={(event) => setSelectedInvoiceId(event.target.value)}>
+                  <option value="" disabled>{loadingInvoices ? 'Loading invoices...' : 'Select invoice'}</option>
+                  {invoiceOptions.map((invoice) => <option key={invoice.id} value={String(invoice.id)}>{invoice.invoice_number || `#${invoice.id}`}</option>)}
+                </select>
+              </label>
+              <label><span>Send By</span><input readOnly value="Email" /></label>
+              <label><span>Recipient *</span><input readOnly required value={selectedClient?.email || ''} placeholder="Client email address" /></label>
+            </div>
+
+            <section aria-label="Invoice summary" className="payment-reminder-summary"><h2>Invoice Summary</h2><div>
+              <span>Invoice Total<strong>{moneyFormat(selectedInvoice?.total_amount, selectedInvoice?.currency)}</strong></span>
+              <span>Paid<strong>{moneyFormat(selectedInvoice?.paid_amount, selectedInvoice?.currency)}</strong></span>
+              <span>Outstanding<strong>{moneyFormat(selectedInvoice?.balance_amount, selectedInvoice?.currency)}</strong></span>
+              <span>Due Date<strong>{displayDate(selectedInvoice?.due_date)}</strong></span>
+            </div></section>
+
+            {error && <p className="payment-reminder-error" role="alert"><AlertTriangle size={17} />{error}</p>}
+            <footer className="payment-reminder-actions">
+              <button className="secondary-button" disabled={sending} onClick={onClose} type="button">Cancel</button>
+              <button className="primary-button" disabled={sending || loadingClients || loadingInvoices} type="submit">
+                {sending ? <Loader2 className="spin" size={16} /> : <Send size={16} />}{sending ? 'Sending...' : 'Send Reminder'}
+              </button>
+            </footer>
+          </form>
         )}
-
-        <form aria-label="Payment reminder form" className="payment-reminder-form" id="payment-reminder-form" ref={formRef} onSubmit={handleSubmit}>
-          <header className="payment-reminder-heading"><span><Send size={28} /></span><div><h1>Send Payment Reminder</h1><p>Review the details and send a reminder to your client.</p></div></header>
-          <div className="payment-reminder-fields">
-                  <label><span>Client *</span>
-                    <select disabled={isInvoiceLocked} required value={formData.clientId} onChange={(event) => setField('clientId', event.target.value)}>
-                      <option value="" disabled>Select client</option>
-                      {clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name}</option>)}
-                    </select>
-                  </label>
-                  <label><span>Invoice *</span>
-                    <select disabled={isInvoiceLocked} required value={formData.invoiceId} onChange={(event) => setField('invoiceId', event.target.value)} title={isInvoiceLocked ? 'This invoice was selected from Billing and cannot be changed here.' : undefined}>
-                      <option value="" disabled>Select invoice</option>
-                      {invoiceOptions.map((invoice) => <option key={invoice.id} value={String(invoice.id)}>{invoice.invoice_number || `#${invoice.id}`}</option>)}
-                    </select>
-                  </label>
-                  <label><span>Send By</span>
-                    <select onChange={(event) => setField('channel', event.target.value)} value={formData.channel}>
-                      <option>Email</option>
-                      <option>WhatsApp</option>
-                      <option>SMS</option>
-                    </select>
-                  </label>
-                  <label><span>Recipient *</span><input readOnly required value={formData.recipient} placeholder={formData.channel === 'Email' ? 'Client email address' : 'Client phone number'} /></label>
-          </div>
-          <section className="payment-reminder-summary" aria-label="Invoice summary"><h2>Invoice Summary</h2><div>
-            <span>Invoice Total<strong>{moneyFormat(selectedInvoice?.total_amount, selectedInvoice?.currency)}</strong></span>
-            <span>Paid<strong>{moneyFormat(selectedInvoice?.paid_amount, selectedInvoice?.currency)}</strong></span>
-            <span>Outstanding<strong>{moneyFormat(selectedInvoice?.balance_amount, selectedInvoice?.currency)}</strong></span>
-            <span>Due Date<strong>{displayDate(selectedInvoice?.due_date)}</strong></span>
-          </div></section>
-          <label className="payment-reminder-message"><span>Message (editable) *</span><textarea required onChange={(event) => setField('message', event.target.value)} value={formData.message} /></label>
-          <p className="payment-reminder-note"><Info size={18} />Please verify recipient and message before sending.</p>
-          <footer className="payment-reminder-actions"><Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/billing')} to="/billing">Cancel</Link><button className="primary-button local-action-flow" type="submit"><Send size={16} />Send Reminder</button></footer>
-        </form>
       </section>
-
-      {error && <div role="status" className="action-toast"><AlertTriangle size={16} />{error}</div>}
-      {flow !== 'idle' && (
-        <div className="action-modal-backdrop" role="presentation">
-          <section className="action-modal" aria-label="Payment reminder action status" aria-modal="true" role="dialog">
-            {flow === 'confirm' && (
-              <>
-                <div className="action-modal-heading">
-                  <span className="action-modal-icon"><CircleHelp size={21} /></span>
-                  <div><strong>Send Reminder?</strong><p>Please confirm the reminder before sending it.</p></div>
-                </div>
-                <div className="action-modal-actions">
-                  <button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button>
-                  <button className="primary-button local-action-flow" onClick={processAction} type="button">Send Reminder</button>
-                </div>
-              </>
-            )}
-            {flow === 'saving' && <div className="action-modal-heading"><span className="action-modal-icon is-loading"><Loader2 size={21} /></span><div><strong>Sending Reminder...</strong><p>Please wait while the reminder is being sent.</p></div><div className="action-loading-bar"><span /></div></div>}
-            {flow === 'success' && (
-              <>
-                <div className="action-modal-heading"><span className="action-modal-icon is-success"><CheckCircle2 size={21} /></span><div><strong>Reminder Sent Successfully</strong><p>The payment reminder has been sent.</p></div></div>
-                <div className="action-modal-actions">
-                  <Link className="secondary-button local-action-flow" to="/billing">Open Invoice</Link>
-                  <button className="secondary-button local-action-flow" onClick={() => {
-                    if (!isInvoiceLocked) {
-                      setLoadedInvoice(null)
-                      setFormData((current) => ({ ...current, invoiceId: '' }))
-                    }
-                    setFlow('idle')
-                  }} type="button">Send Another Reminder</button>
-                  <Link className="primary-button local-action-flow" to="/billing">Go to Billing</Link>
-                </div>
-              </>
-            )}
-            {flow === 'leave' && (
-              <>
-                <div className="action-modal-heading"><span className="action-modal-icon is-warning"><AlertTriangle size={21} /></span><div><strong>Unsaved Payment Reminder</strong><p>You have unsaved payment reminder details.</p></div></div>
-                <div className="action-modal-actions">
-                  <button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button>
-                  <button className="secondary-button local-action-flow" onClick={() => navigate(leaveTarget ?? '/billing')} type="button">Leave Without Saving</button>
-                  <button className="primary-button local-action-flow" onClick={saveAndLeave} type="button">Save & Leave</button>
-                </div>
-              </>
-            )}
-          </section>
-        </div>
-      )}
-    </section>
+    </div>
   )
 }
 
