@@ -5547,6 +5547,111 @@ a.secondary-button {
   gap: 22px 34px;
 }
 
+.case-new-client-action {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+}
+
+.case-new-client-action > span {
+  color: var(--soft);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.case-new-client-action .secondary-button {
+  width: 100%;
+  min-height: 54px;
+  justify-content: flex-start;
+  padding-inline: 18px;
+}
+
+.case-new-client-action small {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.case-review-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px;
+}
+
+.case-review-item {
+  display: grid;
+  align-content: center;
+  gap: 14px;
+  min-height: 146px;
+  padding: 28px 34px;
+  border: 1px solid rgba(71, 85, 105, .72);
+  border-radius: 18px;
+  background: rgba(8, 14, 22, .72);
+}
+
+.case-review-item span {
+  color: #9cb2d0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.case-review-item strong {
+  color: var(--ink);
+  font-size: 20px;
+}
+
+.hearing-quick-entry-note {
+  grid-column: 1 / -1;
+  margin: 2px 0 0;
+  padding: 20px;
+  border: 1px solid rgba(71, 85, 105, .72);
+  border-radius: 12px;
+  background: rgba(30, 41, 59, .4);
+  color: #c2d5f0;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.task-type-picker {
+  display: grid;
+  gap: 8px;
+}
+
+.task-type-picker > span {
+  color: var(--soft);
+  font-size: 12px;
+  font-weight: 850;
+}
+
+.task-type-picker > div,
+.task-reminder-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.task-type-picker button,
+.task-reminder-options button {
+  min-height: 42px;
+  padding: 0 18px;
+  border: 1px solid rgba(71, 85, 105, .9);
+  border-radius: 11px;
+  background: rgba(15, 23, 42, .8);
+  color: var(--soft);
+  font-weight: 800;
+}
+
+.task-type-picker button.is-selected,
+.task-reminder-options button.is-selected {
+  border-color: #a855f7;
+  background: rgba(126, 34, 206, .28);
+  color: #f3e8ff;
+}
+
+.task-reminder-schedule {
+  gap: 12px !important;
+}
+
 .add-case-ref-accordion input,
 .add-case-ref-accordion select,
 .add-case-ref-accordion textarea {
@@ -6337,6 +6442,81 @@ a.secondary-button {
 .hearings-page .card-header h3 {
   font-size: 24px;
 }
+
+.hearing-workspace-switch {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+}
+
+.hearing-workspace-switch button,
+.hearing-calendar-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid #29405a;
+  border-radius: 9px;
+  background: #0a111b;
+  color: #d9e5f7;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.hearing-workspace-switch button.is-active {
+  border-color: #eef3ff;
+  background: #f4f6fb;
+  color: #111827;
+}
+
+.hearing-agenda {
+  border: 1px solid #22364d;
+  border-radius: 12px;
+  overflow: hidden;
+  background: rgba(5, 12, 20, .55);
+}
+
+.hearing-calendar-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 18px 20px;
+  border-bottom: 1px solid #22364d;
+}
+
+.hearing-calendar-toolbar h3,
+.hearing-agenda-details h3 { margin: 0; color: #f1f5ff; font-size: 18px; }
+.hearing-calendar-toolbar p { margin: 4px 0 0; color: #93aac7; font-size: 13px; }
+.hearing-calendar-actions { display: flex; gap: 7px; }
+.hearing-calendar-actions button { min-height: 34px; padding: 0 10px; }
+
+.hearing-calendar-weekdays,
+.hearing-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.hearing-calendar-weekdays { border-bottom: 1px solid #22364d; background: rgba(12, 24, 38, .76); }
+.hearing-calendar-weekdays span { padding: 10px 8px; color: #9cb0cc; font-size: 11px; font-weight: 800; text-align: center; text-transform: uppercase; }
+.hearing-calendar-grid { min-width: 620px; }
+.hearing-calendar-day,
+.hearing-calendar-empty { min-height: 94px; border: 0; border-right: 1px solid rgba(34, 54, 77, .72); border-bottom: 1px solid rgba(34, 54, 77, .72); background: rgba(8, 16, 26, .5); }
+.hearing-calendar-day { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; padding: 10px; color: #dfe9fa; text-align: left; font: inherit; cursor: pointer; }
+.hearing-calendar-day:hover, .hearing-calendar-day.is-selected { background: rgba(59, 130, 246, .14); box-shadow: inset 0 0 0 1px #5f9cff; }
+.hearing-calendar-day.is-today > span { display: grid; place-items: center; width: 25px; height: 25px; border-radius: 50%; background: #296ee9; color: #fff; }
+.hearing-calendar-day small { max-width: 100%; overflow: hidden; color: #9fc5ff; font-size: 11px; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+.hearing-calendar-day.has-hearings::after { width: 6px; height: 6px; margin-top: auto; border-radius: 50%; background: #60a5fa; content: ''; }
+
+.hearing-agenda-details { padding: 18px 20px; }
+.hearing-agenda-details > div:first-child > span { display: block; margin-bottom: 4px; color: #8ca4c3; font-size: 11px; font-weight: 800; text-transform: uppercase; }
+.hearing-agenda-details > p { margin: 18px 0 2px; color: #9db2ce; }
+.hearing-agenda-items { display: grid; gap: 8px; margin-top: 14px; }
+.hearing-agenda-items button { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; align-items: center; gap: 14px; width: 100%; padding: 12px; border: 1px solid #29405a; border-radius: 9px; background: #0a111b; color: #e6eefb; text-align: left; font: inherit; cursor: pointer; }
+.hearing-agenda-items button:hover { border-color: #5f9cff; }
+.hearing-agenda-items time { color: #8ec2ff; font-weight: 850; }
+.hearing-agenda-items strong, .hearing-agenda-items small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hearing-agenda-items small { margin-top: 3px; color: #92a7c2; font-size: 12px; }
 
 .hearings-page .toolbar {
   display: grid;

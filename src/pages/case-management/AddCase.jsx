@@ -2,28 +2,21 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
-  CalendarClock,
   CheckCircle2,
   ChevronDown,
   CircleHelp,
-  Eye,
-  FileText,
-  Landmark,
   Loader2,
   Plus,
   Save,
-  Trash2,
-  Upload,
   Users,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { baseUrl, isLoggedIn, resolveFileUrl } from '../../@utils/constants'
+import { baseUrl, isLoggedIn } from '../../@utils/constants'
 import WatchGuide from '../../components/WatchGuide'
 import { isFirmWorkspace } from '../../data/workspaceAccess'
 
 const caseTypes = ['Civil', 'Criminal', 'Family', 'Property', 'Constitutional', 'Corporate', 'Banking', 'Tax', 'Labor', 'Service', 'Rent', 'Consumer', 'Customs', 'NAB/FIA', 'Other']
-const courts = ['Supreme Court of Pakistan', 'High Court', 'District & Sessions Court', 'Civil Court', 'Family Court', 'Banking Court', 'Anti-Terrorism Court', 'Labor Court', 'Consumer Court', 'SECP Tribunal', 'FBR/Tax Tribunal', 'NAB Court', 'Other Tribunal']
 const teamRoles = [
   ['responsible_lawyer', 'Responsible lawyer'],
   ['partner', 'Partner'],
@@ -43,22 +36,13 @@ const partyRoleKeys = {
 const getMemberRoleKey = (member) => String(member?.role_key || '').trim().toLowerCase()
 
 const sections = [
-  ['case-conflict', 'Client & Conflict Check', 'Search and select client and check for conflicts of interest.', Users],
-  ['case-info', 'Case Information', 'Matter title, dates, team, and description.', Landmark],
-  ['case-court', 'Court, Police & Filing', 'Court, forum, city, and case reference fields.', Users],
-  ['case-parties', 'Parties & Team', 'Opposing parties and internal case team.', Users],
-  ['case-hearing', 'Hearings & Tasks', 'Initial hearing and task assignment.', CalendarClock],
-  ['case-documents', 'Documents & Files', 'Upload case files and supporting documents.', Upload],
-  ['case-billing', 'Billing & Approval', 'Fee setup and matter status.', Save],
+  ['case-conflict', 'Basic Case Details', 'Only the essential information is required.', Users],
+  ['case-court', 'Court & Parties', 'Court details can be added later if not yet filed.', Users],
+  ['case-review', 'Review & Create Case', 'Please confirm the details before creating the case.', CheckCircle2],
 ]
 
 const emptyTask = () => ({ fId: Date.now(), description: '', assigned: '', file: null })
 const emptyDocument = () => ({ fId: Date.now(), description: '', file: null })
-
-const uploadedFileName = (file) => {
-  const value = file?.name || file?.original_name || file?.file_name || file?.path || file?.full_url || 'Uploaded file'
-  return String(value).split('/').pop()
-}
 
 const initialValues = {
   assigned: '',
@@ -99,10 +83,6 @@ const getAuthHeaders = () => ({
   Authorization: `Bearer ${isLoggedIn()}`,
 })
 
-const getFileAuthHeaders = () => ({
-  Authorization: `Bearer ${isLoggedIn()}`,
-})
-
 const normalizeList = (payload) => {
   if (Array.isArray(payload)) return payload
   if (Array.isArray(payload?.results)) return payload.results
@@ -130,6 +110,17 @@ const normalizeDate = (value) => {
   return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10)
 }
 
+const formatReviewDate = (value) => {
+  if (!value) return 'Not added'
+  const [year, month, day] = String(value).split('-').map(Number)
+  const date = new Date(year, month - 1, day)
+  return Number.isNaN(date.getTime()) ? 'Not added' : new Intl.DateTimeFormat('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  }).format(date)
+}
+
 const hasValue = (value) => {
   if (typeof value === 'boolean') return true
   if (value === null || value === undefined) return false
@@ -145,17 +136,10 @@ const statusFromFields = (fields) => {
 
 const getSectionProgress = (sectionId, values) => {
   if (sectionId === 'case-conflict') {
-    return statusFromFields([values.client, values.opposing_party])
-  }
-
-  if (sectionId === 'case-info') {
     return statusFromFields([
+      values.client,
       values.name,
       values.case_type,
-      values.priority,
-      values.start_date,
-      values.responsible_lawyer,
-      values.description,
     ])
   }
 
@@ -164,40 +148,13 @@ const getSectionProgress = (sectionId, values) => {
       values.court,
       values.city,
       values.case_number,
-      values.fir_diary,
       values.judge_bench_officer,
-      values.police_station,
-    ])
-  }
-
-  if (sectionId === 'case-parties') {
-    return statusFromFields([
       values.opposing_party,
       values.opposing_counsel,
-      ...teamRoles.map(([role]) => values[role]),
     ])
   }
 
-  if (sectionId === 'case-hearing') {
-    return statusFromFields(
-      (values.tasks || []).flatMap((task) => [task.description, task.assigned, task.file]),
-    )
-  }
-
-  if (sectionId === 'case-documents') {
-    return statusFromFields(
-      (values.documents || []).flatMap((documentItem) => [documentItem.description, documentItem.file]),
-    )
-  }
-
-  if (sectionId === 'case-billing') {
-    return statusFromFields([
-      values.fee_arrangement,
-      values.advance_retainer,
-      values.approval_required,
-      values.matter_status,
-    ])
-  }
+  if (sectionId === 'case-review') return 'Ready'
 
   return 'Not started'
 }
@@ -233,11 +190,7 @@ function AddCase() {
   const [teamUsers, setTeamUsers] = useState([])
   const isLawFirmWorkspace = isFirmWorkspace()
   const [values, setValues] = useState(initialValues)
-  const workspaceSections = useMemo(() => sections.map((section) => (
-    section[0] === 'case-billing' && !isLawFirmWorkspace
-      ? [section[0], 'Billing & Matter Status', section[2], section[3]]
-      : section
-  )), [isLawFirmWorkspace])
+  const workspaceSections = useMemo(() => sections, [])
 
   const selectedClient = useMemo(() => clients.find((client) => String(client.id) === String(values.client)), [clients, values.client])
   const sectionStatuses = useMemo(() => Object.fromEntries(
@@ -266,10 +219,6 @@ function AddCase() {
 
   const setField = (field, value) => {
     setValues((current) => ({ ...current, [field]: value }))
-  }
-
-  const setPartyTeamMember = (role, memberId) => {
-    setField(role, memberId)
   }
 
   const toggleSection = (section) => {
@@ -347,54 +296,6 @@ function AddCase() {
       client_phone: selectedClient.phone || current.client_phone,
     }))
   }, [selectedClient])
-
-  const uploadFile = async (file, folder = 'CaseDocument') => {
-    if (!file) return null
-    const payload = new FormData()
-    payload.append('folder', folder)
-    payload.append('file', file)
-    const response = await fetch(`${baseUrl}/account/uploadfile/`, {
-      body: payload,
-      headers: getFileAuthHeaders(),
-      method: 'POST',
-    })
-    const data = await response.json().catch(() => ({}))
-    if (!response.ok) throw new Error(data.detail || data.message || 'File upload failed.')
-    return data
-  }
-
-  const updateCollection = (collection, fId, field, value) => {
-    setValues((current) => ({
-      ...current,
-      [collection]: current[collection].map((item) => item.fId === fId ? { ...item, [field]: value } : item),
-    }))
-  }
-
-  const uploadCollectionFile = async (collection, fId, file) => {
-    setLoading(true)
-    try {
-      const uploaded = await uploadFile(file)
-      updateCollection(collection, fId, 'file', uploaded)
-    } catch (error) {
-      showNotice(error.message)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const addCollectionRow = (collection) => {
-    setValues((current) => ({
-      ...current,
-      [collection]: [...current[collection], collection === 'tasks' ? emptyTask() : emptyDocument()],
-    }))
-  }
-
-  const removeCollectionRow = (collection, fId) => {
-    setValues((current) => ({
-      ...current,
-      [collection]: current[collection].filter((item) => item.fId !== fId),
-    }))
-  }
 
   const buildPayload = () => ({
     assigned: values.assigned || '',
@@ -518,26 +419,20 @@ function AddCase() {
             <SectionCard description={description} icon={Icon} id={sectionId} index={index + 1} isOpen={openSections.includes(sectionId)} key={sectionId} onToggle={() => toggleSection(sectionId)} status={sectionStatuses[sectionId]} title={title}>
               {sectionId === 'case-conflict' && (
                 <div className="form-grid case-form-grid">
-                  <label className="case-client-select"><span>Select Client</span>
-                    <select onChange={(event) => setField('client', event.target.value)} value={values.client}>
+                  <label className="case-client-select"><span>Client *</span>
+                    <select onChange={(event) => setField('client', event.target.value)} required value={values.client}>
                       <option value="">Select existing client</option>
                       {clients.map((client) => <option key={client.id} value={client.id}>{client.display_name || client.name || `Client ${client.id}`}</option>)}
                     </select>
                   </label>
-                  {/* <label><span>Client Name </span><input disabled placeholder="Client name"  value={values.client?.display_name || ''} /></label>{values.client?.display_name || ''}
-                  <label><span>Phone</span><input onChange={(event) => setField('client_phone', event.target.value)} placeholder="+92 300 1234567" value={values.client_phone || ''} /></label>
-                  <label className="case-wide"><span>Email</span><input onChange={(event) => setField('client_email', event.target.value)} placeholder="client@example.com" type="email" value={values.client_email || ''} /></label> */}
-                  <label className="case-wide"><span>Conflict Parties</span><input onChange={(event) => setField('opposing_party', event.target.value)} placeholder="Add opposing party, companies, directors, etc." value={values.opposing_party || ''} /></label>
-                </div>
-              )}
-
-              {sectionId === 'case-info' && (
-                <div className="form-grid case-form-grid">
-                  <label className="case-wide"><span>Case Title *</span><input onChange={(event) => setField('name', event.target.value)} placeholder="Enter case title" required value={values.name || ''} /></label>
-                  <label><span>Case Type</span><select onChange={(event) => setField('case_type', event.target.value)} value={values.case_type || ''}><option value="">Select case type</option>{caseTypes.map((type) => <option key={type}>{type}</option>)}</select></label>
-                  <label><span>Priority</span><select onChange={(event) => setField('priority', event.target.value)} value={values.priority || 'Normal'}><option>Urgent</option><option>High</option><option>Normal</option><option>Low</option></select></label>
-                  <label><span>Opening Date *</span><input onChange={(event) => setField('start_date', event.target.value)} required type="date" value={values.start_date || ''} /></label>
-                  <label><span>End Date</span><input onChange={(event) => setField('end_date', event.target.value)} type="date" value={values.end_date || ''} /></label>
+                  <div className="case-new-client-action">
+                    <span>New Client</span>
+                    <button className="secondary-button" onClick={() => navigate('/clients/new')} type="button"><Plus size={17} />Quick Add Client</button>
+                    {/* <small>Create a client without leaving this page</small> */}
+                  </div>
+                  <label><span>Case Title *</span><input onChange={(event) => setField('name', event.target.value)} placeholder="Enter case title" required value={values.name || ''} /></label>
+                  <label><span>Case Type *</span><select onChange={(event) => setField('case_type', event.target.value)} required value={values.case_type || ''}><option value="">Select case type</option>{caseTypes.map((type) => <option key={type}>{type}</option>)}</select></label>
+                  <label><span>Opening Date</span><input onChange={(event) => setField('start_date', event.target.value)} type="date" value={values.start_date || ''} /></label>
                   {isLawFirmWorkspace && (
                     <label>
                       <span>Assigned Team</span>
@@ -549,101 +444,44 @@ function AddCase() {
                       </select>
                     </label>
                   )}
-                  <label className="case-wide"><span>Summary *</span><textarea onChange={(event) => setField('description', event.target.value)} placeholder="Brief facts, relief required, urgent risks, and client instructions..." required value={values.description || ''} /></label>
+                  <label><span>Priority</span><select onChange={(event) => setField('priority', event.target.value)} value={values.priority || 'Normal'}><option>Urgent</option><option>High</option><option>Normal</option><option>Low</option></select></label>
+                  <label><span>End Date</span><input onChange={(event) => setField('end_date', event.target.value)} type="date" value={values.end_date || ''} /></label>
+                  <label className="case-wide"><span>Case Summary</span><textarea onChange={(event) => setField('description', event.target.value)} placeholder="Short description of the case (optional)" value={values.description || ''} /></label>
                 </div>
               )}
 
               {sectionId === 'case-court' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Court / Forum</span><select onChange={(event) => setField('court', event.target.value)} value={values.court || ''}><option value="">Select forum</option>{courts.map((court) => <option key={court}>{court}</option>)}</select></label>
-                  <label><span>City</span><input onChange={(event) => setField('city', event.target.value)} placeholder="Select city" value={values.city || ''} /></label>
-                  <label><span>Case Number</span><input onChange={(event) => setField('case_number', event.target.value)} placeholder="CP-148/2026" value={values.case_number || ''} /></label>
-                  <label><span>FIR / Diary Number</span><input onChange={(event) => setField('fir_diary', event.target.value)} placeholder="Enter if applicable" value={values.fir_diary || ''} /></label>
-                  <label><span>Judge / Bench / Officer</span><input onChange={(event) => setField('judge_bench_officer', event.target.value)} placeholder="Enter name" value={values.judge_bench_officer || ''} /></label>
-                  <label><span>Police Station</span><input onChange={(event) => setField('police_station', event.target.value)} placeholder="Enter police station (if any)" value={values.police_station || ''} /></label>
+                  <label><span>Court / Forum</span><input onChange={(event) => setField('court', event.target.value)} placeholder="e.g. Civil Court, Islamabad" value={values.court || ''} /></label>
+                  {/* <small>Leave blank if the case has not been filed yet</small> */}
+                  <label><span>City / District</span><input onChange={(event) => setField('city', event.target.value)} placeholder="e.g. Islamabad" value={values.city || ''} /></label>
+                  <label><span>Case Number</span><input onChange={(event) => setField('case_number', event.target.value)} placeholder="Leave blank if not assigned" value={values.case_number || ''} /></label>
+                  <label><span>Judge / Bench</span><input onChange={(event) => setField('judge_bench_officer', event.target.value)} placeholder="Optional" value={values.judge_bench_officer || ''} /></label>
+                  <label><span>Opposing Party</span><input onChange={(event) => setField('opposing_party', event.target.value)} placeholder="Person, company or department" value={values.opposing_party || ''} /></label>
+                  <label><span>Opposing Counsel</span><input onChange={(event) => setField('opposing_counsel', event.target.value)} placeholder="Optional" value={values.opposing_counsel || ''} /></label>
                 </div>
               )}
 
-              {sectionId === 'case-parties' && (
-                <div className="form-grid case-parties-grid">
-                  <label><span>Opposing Party</span><input onChange={(event) => setField('opposing_party', event.target.value)} placeholder="Name / company / department" value={values.opposing_party || ''} /></label>
-                  <label><span>Opposing Counsel</span><input onChange={(event) => setField('opposing_counsel', event.target.value)} placeholder="Advocate name" value={values.opposing_counsel || ''} /></label>
-                  {teamRoles
-                    .filter(([role]) => isLawFirmWorkspace || role === 'responsible_lawyer')
-                    .map(([role, label]) => {
-                      const eligibleMembers = isLawFirmWorkspace
-                        ? teamUsers.filter((member) => partyRoleKeys[role].has(getMemberRoleKey(member)))
-                        : teamUsers
-                      const isSoloResponsibleLawyer = !isLawFirmWorkspace && role === 'responsible_lawyer'
-
-                      return (
-                        <label key={role}>
-                          <span>{label}</span>
-                          <select disabled={isSoloResponsibleLawyer} onChange={(event) => setPartyTeamMember(role, event.target.value)} value={values[role] || ''}>
-                            <option value="">{isSoloResponsibleLawyer ? 'Signed-in lawyer' : 'Select team member'}</option>
-                            {eligibleMembers.map((member) => <option key={member.id} value={member.id}>{member.full_name || member.name || `Team ${member.id}`}</option>)}
-                          </select>
-                        </label>
-                      )
-                    })}
-                </div>
-              )}
-
-              {sectionId === 'case-hearing' && (
-                <div className="case-integration-list">
-                  {values.tasks.map((task, index) => (
-                    <article className="case-integration-card" key={task.fId}>
-                      <header className="case-integration-card-head">
-                        <div><span>Task {index + 1}</span><strong>Task details and attachment</strong></div>
-                        {values.tasks.length > 1 && <button aria-label={`Remove task ${index + 1}`} className="case-integration-remove" onClick={() => removeCollectionRow('tasks', task.fId)} type="button"><Trash2 size={15} />Remove</button>}
-                      </header>
-                      <div className="case-integration-fields">
-                        <label className="case-wide"><span>Task Description</span><input onChange={(event) => updateCollection('tasks', task.fId, 'description', event.target.value)} placeholder="Prepare vakalatnama / draft petition" value={task.description || ''} /></label>
-                        <label><span>Assigned to</span><select onChange={(event) => updateCollection('tasks', task.fId, 'assigned', event.target.value)} value={task.assigned || ''}><option value="">Select assignee</option>{teamUsers.map((member) => <option key={member.id} value={member.id}>{member.full_name || member.name || `Team ${member.id}`}</option>)}</select></label>
-                        <div className="case-attachment-field">
-                          <span>Attachment <em>Optional</em></span>
-                          <input id={`task-file-${task.fId}`} onChange={(event) => uploadCollectionFile('tasks', task.fId, event.target.files?.[0])} type="file" />
-                          <label className="case-file-picker" htmlFor={`task-file-${task.fId}`}><Upload size={16} />{task.file ? 'Replace file' : 'Upload file'}</label>
-                          {task.file && <div className="case-uploaded-file"><FileText size={16} /><span title={uploadedFileName(task.file)}>{uploadedFileName(task.file)}</span><a aria-label={`View ${uploadedFileName(task.file)}`} href={resolveFileUrl(task.file.full_url || task.file.path)} rel="noreferrer" target="_blank"><Eye size={15} />View</a></div>}
-                        </div>
-                      </div>
+              {sectionId === 'case-review' && (
+                <div className="case-review-grid">
+                  {[
+                    ['Client', selectedClient?.display_name || selectedClient?.name || values.client_name || 'Not selected'],
+                    ['Case Title', values.name || 'Not added'],
+                    ['Case Type', values.case_type || 'Not added'],
+                    ['Opening Date', formatReviewDate(values.start_date)],
+                    ['Court', values.court || 'Pending filing'],
+                    ['Case Number', values.case_number || 'Not assigned'],
+                    ['Opposing Party', values.opposing_party || 'Not added'],
+                    ['Case Stage', values.court || values.case_number ? 'Filed' : 'Not Filed'],
+                  ].map(([label, value]) => (
+                    <article className="case-review-item" key={label}>
+                      <span>{label}</span>
+                      <strong>{value}</strong>
                     </article>
                   ))}
-                  <button className="case-integration-add" onClick={() => addCollectionRow('tasks')} type="button"><Plus size={16} />Add another task</button>
                 </div>
               )}
 
-              {sectionId === 'case-documents' && (
-                <div className="case-integration-list">
-                  {values.documents.map((documentItem, index) => (
-                    <article className="case-integration-card" key={documentItem.fId}>
-                      <header className="case-integration-card-head">
-                        <div><span>Document {index + 1}</span><strong>Document details and upload</strong></div>
-                        {values.documents.length > 1 && <button aria-label={`Remove document ${index + 1}`} className="case-integration-remove" onClick={() => removeCollectionRow('documents', documentItem.fId)} type="button"><Trash2 size={15} />Remove</button>}
-                      </header>
-                      <div className="case-integration-fields case-document-fields">
-                        <label className="case-wide"><span>Document Description</span><input onChange={(event) => updateCollection('documents', documentItem.fId, 'description', event.target.value)} placeholder="E.g. Vakalatnama, petition, affidavit" value={documentItem.description || ''} /></label>
-                        <div className="case-attachment-field">
-                          <span>Document file <em>Optional</em></span>
-                          <input id={`document-file-${documentItem.fId}`} onChange={(event) => uploadCollectionFile('documents', documentItem.fId, event.target.files?.[0])} type="file" />
-                          <label className="case-file-picker" htmlFor={`document-file-${documentItem.fId}`}><Upload size={16} />{documentItem.file ? 'Replace file' : 'Choose document'}</label>
-                          {documentItem.file && <div className="case-uploaded-file"><FileText size={16} /><span title={uploadedFileName(documentItem.file)}>{uploadedFileName(documentItem.file)}</span><a aria-label={`View ${uploadedFileName(documentItem.file)}`} href={resolveFileUrl(documentItem.file.full_url || documentItem.file.path)} rel="noreferrer" target="_blank"><Eye size={15} />View</a></div>}
-                        </div>
-                      </div>
-                    </article>
-                  ))}
-                  <button className="case-integration-add" onClick={() => addCollectionRow('documents')} type="button"><Plus size={16} />Add another document</button>
-                </div>
-              )}
-
-              {sectionId === 'case-billing' && (
-                <div className="form-grid case-form-grid">
-                  <label><span>Fee Arrangement</span><select onChange={(event) => setField('fee_arrangement', event.target.value)} value={values.fee_arrangement || ''}><option value="">Select fee type</option><option>Fixed fee</option><option>Hourly</option><option>Retainer</option><option>Stage-based</option><option>Pro bono</option></select></label>
-                  <label><span>Advance / Retainer</span><input type="number" onChange={(event) => setField('advance_retainer', event.target.value)} placeholder="PKR amount" value={values.advance_retainer || ''} /></label>
-                  {isLawFirmWorkspace && <label><span>Approval Required?</span><select onChange={(event) => setField('approval_required', event.target.value === 'Yes')} value={values.approval_required ? 'Yes' : 'No'}><option>Yes</option><option>No</option></select></label>}
-                  <label><span>Matter Status</span><select onChange={(event) => setField('matter_status', event.target.value)} value={values.matter_status || ''}><option>Draft</option>{isLawFirmWorkspace && <option>Ready for approval</option>}<option>Open matter</option></select></label>
-                </div>
-              )}
             </SectionCard>
           ))}
         </form>

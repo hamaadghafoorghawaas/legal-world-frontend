@@ -1,4 +1,4 @@
-import { AlarmClock, CalendarDays, ClipboardCheck, Gavel, Plus, TrendingUp } from 'lucide-react'
+import { AlarmClock, CalendarDays, ChevronLeft, ChevronRight, ClipboardCheck, Gavel, List, Plus, TrendingUp } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
@@ -10,15 +10,9 @@ import {
   fetchHearingDashboard,
   fetchHearing,
   fetchHearingActivity,
-  fetchHearingDeadline,
-  fetchHearingDeadlineActivity,
-  fetchHearingDeadlines,
   fetchHearings,
-  fetchFilingChecklists,
-  markDeadlineFiled,
   saveHearingOutcome,
   updateHearing,
-  updateHearingDeadline,
 } from '../../services/hearingService'
 
 const statFallback = [
@@ -60,14 +54,29 @@ function todayInputValue() {
   return `${today.getFullYear()}-${month}-${day}`
 }
 
+function dateKey(value) {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+function monthLabel(month) {
+  return month.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
+}
+
 function CourtDeadlines() {
   const navigate = useNavigate()
   const location = useLocation()
   const [viewMode, setViewMode] = useState('list')
+  const [workspaceMode, setWorkspaceMode] = useState('hearings')
+  const [calendarMonth, setCalendarMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1))
+  const [selectedCalendarDate, setSelectedCalendarDate] = useState(todayInputValue())
   const [activeTab, setActiveTab] = useState(0)
   const [hearings, setHearings] = useState([])
-  const [deadlines, setDeadlines] = useState([])
-  const [checklists, setChecklists] = useState([])
+  // Deadlines and filing checklists are temporarily hidden while this page shows hearing data only.
+  // const [deadlines, setDeadlines] = useState([])
+  // const [checklists, setChecklists] = useState([])
   const [stats, setStats] = useState(statFallback)
   const [loading, setLoading] = useState(false)
   const [loadingSummary, setLoadingSummary] = useState(false)
@@ -102,7 +111,7 @@ function CourtDeadlines() {
       status: activeTab === 4 ? undefined : filterValues.Status || undefined,
     }
 
-    const tab = ['today', 'this_week', 'court_wise', 'lawyer_wise', 'outcomes'][activeTab] || 'today'
+    const tab = workspaceMode === 'agenda' ? '' : ['today', 'this_week', 'court_wise', 'lawyer_wise', 'outcomes'][activeTab] || 'today'
     if (tab === 'today') payload.tab = 'today'
     if (tab === 'this_week') payload.tab = 'this_week'
     if (tab === 'outcomes') payload.tab = 'outcomes'
@@ -110,10 +119,10 @@ function CourtDeadlines() {
     return payload
   }
 
-  const getDeadlineQuery = () => ({
-    search: searchValue || undefined,
-    court: filterValues.Court || undefined,
-  })
+  // const getDeadlineQuery = () => ({
+  //   search: searchValue || undefined,
+  //   court: filterValues.Court || undefined,
+  // })
 
   const loadData = async () => {
     const requestId = ++latestLoadRef.current
@@ -121,11 +130,11 @@ function CourtDeadlines() {
     setError('')
 
     try {
-      const [summary, hearingData, deadlineData, checklistData] = await Promise.all([
+      const [summary, hearingData] = await Promise.all([
         fetchHearingDashboard(),
         fetchHearings(getHearingQuery()),
-        fetchHearingDeadlines(getDeadlineQuery()),
-        fetchFilingChecklists({ limit: 20 }),
+        // fetchHearingDeadlines(getDeadlineQuery()),
+        // fetchFilingChecklists({ limit: 20 }),
       ])
 
       if (requestId !== latestLoadRef.current) return
@@ -140,14 +149,14 @@ function CourtDeadlines() {
       }
 
       setHearings(Array.isArray(hearingData) ? hearingData : [])
-      setDeadlines(Array.isArray(deadlineData) ? deadlineData : [])
-      setChecklists(Array.isArray(checklistData) ? checklistData : [])
+      // setDeadlines(Array.isArray(deadlineData) ? deadlineData : [])
+      // setChecklists(Array.isArray(checklistData) ? checklistData : [])
     } catch (err) {
       if (requestId !== latestLoadRef.current) return
       setError(err.message || 'Unable to load hearing section data.')
       setHearings([])
-      setDeadlines([])
-      setChecklists([])
+      // setDeadlines([])
+      // setChecklists([])
     } finally {
       if (requestId === latestLoadRef.current) setLoading(false)
     }
@@ -178,7 +187,7 @@ function CourtDeadlines() {
 
   useEffect(() => {
     loadData()
-  }, [activeTab, searchValue, filterValues.Court, filterValues.Lawyer, filterValues.Status, showLawyerFilter])
+  }, [activeTab, workspaceMode, searchValue, filterValues.Court, filterValues.Lawyer, filterValues.Status, showLawyerFilter])
 
   const clearNotice = () => {
     window.setTimeout(() => setNotice(''), 2200)
@@ -229,9 +238,15 @@ function CourtDeadlines() {
     setRecordLoading(true)
     setError('')
     try {
-      const [details, activity] = await Promise.all(type === 'hearing'
-        ? [fetchHearing(item.id), fetchHearingActivity(item.id)]
-        : [fetchHearingDeadline(item.id), fetchHearingDeadlineActivity(item.id)])
+      const [details, activity] = await Promise.all([
+        fetchHearing(item.id),
+        fetchHearingActivity(item.id),
+      ])
+      // Deadline record calls are temporarily disabled with the Deadline section.
+      // const [details, activity] = await Promise.all([
+      //   fetchHearingDeadline(item.id),
+      //   fetchHearingDeadlineActivity(item.id),
+      // ])
       setRecordDialog({ type, item, details, activity: Array.isArray(activity) ? activity : [] })
     } catch (apiError) {
       setError(apiError.message || 'Unable to load the complete record.')
@@ -269,38 +284,8 @@ function CourtDeadlines() {
     }
   }
 
-  const handleDeadlineAction = (action, id) => {
-    const item = deadlineRows.find((row) => row.id === id)
-    if (!item) return
-    if (action === 'Open') {
-      openRecord('deadline', item)
-      return
-    }
-    if (action === 'Review Filing') {
-      openRecord('filing', item)
-      return
-    }
-    if (action === 'Edit') {
-      navigate(`/court-deadlines/deadline/${id}`)
-      return
-    }
-    if (action === 'Add Reminder') {
-      openActionDialog('reminder', item, { reminder: item.reminder || '7 days before' })
-      return
-    }
-    if (action === 'Assign Task') {
-      navigate(taskUrl(item, `Deadline — ${item.deadline}`, 'Court filing'))
-      return
-    }
-    if (action === 'Mark Filed') {
-      openActionDialog('filed', item, {
-        filingDate: todayInputValue(),
-        filingReference: '',
-        filingMethod: 'Physical filing',
-        evidenceReference: '',
-      })
-    }
-  }
+  // Deadline actions are temporarily disabled with the Deadline section.
+  // const handleDeadlineAction = (action, id) => { ... }
 
   const submitActionDialog = async (event) => {
     event.preventDefault()
@@ -324,16 +309,10 @@ function CourtDeadlines() {
           next_hearing_datetime: `${actionValues.nextDate}:00`,
           outcome: [item.outcome, note].filter(Boolean).join('\n'),
         })
-      } else if (type === 'reminder') {
-        await updateHearingDeadline(item.id, { reminder: actionValues.reminder })
-      } else if (type === 'filed') {
-        await markDeadlineFiled(item.id, {
-          filing_date: actionValues.filingDate,
-          filing_reference: actionValues.filingReference,
-          filing_method: actionValues.filingMethod,
-          filing_evidence_reference: actionValues.evidenceReference,
-        })
       }
+      // Deadline update calls are temporarily disabled with the Deadline section.
+      // else if (type === 'reminder') await updateHearingDeadline(item.id, { reminder: actionValues.reminder })
+      // else if (type === 'filed') await markDeadlineFiled(item.id, { ... })
       setNotice(type === 'filed' ? 'Filing evidence saved and deadline marked filed.' : 'Record updated successfully.')
       setActionDialog(null)
       if (updatedHearing) {
@@ -371,7 +350,28 @@ function CourtDeadlines() {
     notes: item.notes || '',
     }))
 
-  const deadlineRows = deadlines.map((item) => ({
+  const hearingsByDate = useMemo(() => hearingRows.reduce((grouped, hearing) => {
+    const key = dateKey(hearing.rawDate)
+    if (key) grouped[key] = [...(grouped[key] || []), hearing]
+    return grouped
+  }, {}), [hearingRows])
+
+  const calendarDays = useMemo(() => {
+    const year = calendarMonth.getFullYear()
+    const month = calendarMonth.getMonth()
+    const firstWeekday = (new Date(year, month, 1).getDay() + 6) % 7
+    const totalDays = new Date(year, month + 1, 0).getDate()
+    return Array.from({ length: Math.ceil((firstWeekday + totalDays) / 7) * 7 }, (_, index) => {
+      const day = index - firstWeekday + 1
+      if (day < 1 || day > totalDays) return null
+      const date = new Date(year, month, day)
+      return { day, key: dateKey(date), isToday: dateKey(date) === todayInputValue() }
+    })
+  }, [calendarMonth])
+
+  const selectedDayHearings = hearingsByDate[selectedCalendarDate] || []
+
+  /* const deadlineRows = deadlines.map((item) => ({
     id: item.id,
     deadline: item.title || item.deadline_type || '--',
     matter: item.case_detail?.name || item.case_title || '--',
@@ -406,7 +406,7 @@ function CourtDeadlines() {
       label: item.case_title || item.document_type || `Checklist ${item.id}`,
       meta: [item.document_type, item.court_forum, progress].filter(Boolean).join(' · '),
     }
-  })
+  }) */
 
   const tabs = ['Today', 'This Week', 'Court Wise', 'Lawyer Wise', 'Outcomes']
 
@@ -420,8 +420,8 @@ function CourtDeadlines() {
         description="Manage court dates, cause list, deadlines, and filing checklists."
         action={
           <div className="toolbar-actions">
-            <Link className="secondary-button" to="/court-deadlines/checklist"><ClipboardCheck size={17} />Checklist</Link>
-            <Link className="secondary-button" to="/court-deadlines/deadline"><AlarmClock size={17} />Add Deadline</Link>
+            {/* <Link className="secondary-button" to="/court-deadlines/checklist"><ClipboardCheck size={17} />Checklist</Link> */}
+            {/* <Link className="secondary-button" to="/court-deadlines/deadline"><AlarmClock size={17} />Add Deadline</Link> */}
             <Link className="primary-button" to="/court-deadlines/new"><Plus size={17} />Add Hearing</Link>
           </div>
         }
@@ -440,7 +440,39 @@ function CourtDeadlines() {
         ))}
       </section>
 
-      <ContentCard title="Cause List" description="Today's court appearances.">
+      <ContentCard
+        title="Cause List"
+        description="Today's court appearances."
+        action={<div className="hearing-workspace-switch" role="tablist" aria-label="Hearing view">
+          <button className={workspaceMode === 'hearings' ? 'is-active' : ''} onClick={() => setWorkspaceMode('hearings')} role="tab" aria-selected={workspaceMode === 'hearings'} type="button"><List size={17} />My Hearings</button>
+          <button className={workspaceMode === 'agenda' ? 'is-active' : ''} onClick={() => setWorkspaceMode('agenda')} role="tab" aria-selected={workspaceMode === 'agenda'} type="button"><CalendarDays size={17} />Agenda</button>
+        </div>}
+      >
+        {workspaceMode === 'agenda' ? (
+          <div className="hearing-agenda" aria-label="Hearing agenda calendar">
+            <div className="hearing-calendar-toolbar">
+              <div><h3>{monthLabel(calendarMonth)}</h3><p>Select a marked date to view its hearings.</p></div>
+              <div className="hearing-calendar-actions">
+                <button aria-label="Previous month" onClick={() => setCalendarMonth((month) => new Date(month.getFullYear(), month.getMonth() - 1, 1))} type="button"><ChevronLeft size={19} /></button>
+                <button onClick={() => { const today = new Date(); setCalendarMonth(new Date(today.getFullYear(), today.getMonth(), 1)); setSelectedCalendarDate(todayInputValue()) }} type="button">Today</button>
+                <button aria-label="Next month" onClick={() => setCalendarMonth((month) => new Date(month.getFullYear(), month.getMonth() + 1, 1))} type="button"><ChevronRight size={19} /></button>
+              </div>
+            </div>
+            <div className="hearing-calendar-weekdays">{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => <span key={day}>{day}</span>)}</div>
+            <div className="hearing-calendar-grid">
+              {calendarDays.map((calendarDay, index) => !calendarDay ? <span className="hearing-calendar-empty" key={`empty-${index}`} /> : (
+                <button className={`hearing-calendar-day${calendarDay.isToday ? ' is-today' : ''}${selectedCalendarDate === calendarDay.key ? ' is-selected' : ''}${hearingsByDate[calendarDay.key]?.length ? ' has-hearings' : ''}`} key={calendarDay.key} onClick={() => setSelectedCalendarDate(calendarDay.key)} type="button">
+                  <span>{calendarDay.day}</span>
+                  {hearingsByDate[calendarDay.key]?.length ? <small>{hearingsByDate[calendarDay.key].length} hearing{hearingsByDate[calendarDay.key].length > 1 ? 's' : ''}</small> : null}
+                </button>
+              ))}
+            </div>
+            <section className="hearing-agenda-details" aria-live="polite">
+              <div><span>Selected date</span><h3>{toDisplayDate(selectedCalendarDate)}</h3></div>
+              {loading ? <p>Loading hearings...</p> : selectedDayHearings.length ? <div className="hearing-agenda-items">{selectedDayHearings.map((item) => <button key={item.id} onClick={() => openRecord('hearing', item)} type="button"><time>{item.time}</time><span><strong>{item.matter}</strong><small>{item.court} · {item.purpose}</small></span><Badge tone="info">{item.status}</Badge></button>)}</div> : <p>No hearings scheduled for this date.</p>}
+            </section>
+          </div>
+        ) : <>
         <Tabs active={activeTab} tabs={tabs} onChange={handleTabChange} />
         {activeTab === 4 && <p className="hearing-outcomes-intro">Hearings with a recorded court outcome. Open a record to review the result, next date, and change history.</p>}
         <Toolbar
@@ -504,8 +536,10 @@ function CourtDeadlines() {
             ))}
           </div>
         )}
+        </>}
       </ContentCard>
 
+      {/* Deadlines and Filing Checklist are temporarily hidden while this page displays hearing data only.
       <section className="hearings-lower-grid">
         <ContentCard title="Deadlines" description="Limitation, replies, evidence, and filing dates.">
           <div className="data-table deadline-table" aria-label="Deadline table">
@@ -539,7 +573,7 @@ function CourtDeadlines() {
           </div>
           <Link className="primary-button" to="/court-deadlines/checklist">Open Checklist</Link>
         </ContentCard>
-      </section>
+      </section> */}
 
       {recordDialog && (
         <div className="action-modal-backdrop" role="presentation">

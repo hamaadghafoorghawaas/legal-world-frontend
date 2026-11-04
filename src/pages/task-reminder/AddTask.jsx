@@ -1,5 +1,4 @@
 import {
-  AlarmClock,
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
@@ -7,33 +6,29 @@ import {
   ChevronDown,
   CircleHelp,
   FileText,
-  Gavel,
   Loader2,
   Save,
-  UserRound,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
 import { isFirmWorkspace } from '../../data/workspaceAccess'
 import useCaseOptions from '../../hooks/useCaseOptions'
-import useClientOptions from '../../hooks/useClientOptions'
 import { createTask, fetchTask, fetchTaskUsers, updateTask } from '../../services/taskReminderService'
 
 const sections = [
   ['task-basic', 'Task Details', FileText],
-  ['task-matter', 'Client & Case', Gavel],
-  ['task-schedule', 'Date & Reminder', AlarmClock],
-  ['task-assign', 'Assign', UserRound],
-  // ['task-review', 'Final Review', CheckCircle2],
 ]
 
-const reviewItems = [
-  ['Task Details', 'task-basic', FileText],
-  ['Matter Link', 'task-matter', Gavel],
-  ['Reminder', 'task-schedule', AlarmClock],
-  ['Assignee', 'task-assign', UserRound],
+const taskTypeOptions = [
+  ['General Task', 'Document review'],
+  ['Hearing Preparation', 'Hearing preparation'],
+  ['Filing Deadline', 'Court filing'],
+  ['Personal Reminder', 'Payment follow-up'],
 ]
+
+const validTaskTypes = new Set(taskTypeOptions.map(([, value]) => value))
+const toValidTaskType = (value) => validTaskTypes.has(value) ? value : 'Document review'
 
 const hasValue = (value) => value !== null && value !== undefined && String(value).trim().length > 0
 
@@ -46,7 +41,7 @@ const statusFromFields = (fields) => {
 
 const initialTaskForm = {
   title: '',
-  taskType: '',
+  taskType: 'Document review',
   priority: 'Medium',
   notes: '',
   client: '',
@@ -56,6 +51,7 @@ const initialTaskForm = {
   dueDate: '',
   dueTime: '',
   reminder: '1 day before',
+  repeat: 'None',
   assignedLawyer: '',
   supportStaff: '',
   status: 'Pending',
@@ -66,7 +62,7 @@ const initialTaskForm = {
 const taskFormFromParams = (searchParams) => ({
   ...initialTaskForm,
   title: searchParams.get('title') || '',
-  taskType: searchParams.get('taskType') || '',
+  taskType: toValidTaskType(searchParams.get('taskType')),
   client: searchParams.get('client') || '',
   case: searchParams.get('case') || '',
   courtForum: searchParams.get('courtForum') || '',
@@ -106,8 +102,7 @@ function AddTask() {
   const isViewMode = taskId && searchParams.get('mode') === 'view'
   const isEditMode = Boolean(taskId) && !isViewMode
   const isLawFirmWorkspace = isFirmWorkspace()
-  const visibleSections = isLawFirmWorkspace ? sections : sections.filter(([id]) => id !== 'task-assign')
-  const { clients, clientsLoading, clientsError } = useClientOptions()
+  const visibleSections = sections
   const { cases, casesLoading, casesError } = useCaseOptions()
   const [openSection, setOpenSection] = useState('task-basic')
   const [flow, setFlow] = useState('idle')
@@ -118,20 +113,10 @@ function AddTask() {
   const [recordLoading, setRecordLoading] = useState(Boolean(taskId))
 
   const sectionStatuses = useMemo(() => {
-    const statuses = {
-      'task-basic': statusFromFields([taskForm.title, taskForm.taskType, taskForm.priority, taskForm.notes]),
-      'task-matter': statusFromFields([taskForm.client, taskForm.case, taskForm.courtForum, taskForm.caseNo]),
-      'task-schedule': statusFromFields([taskForm.dueDate, taskForm.dueTime, taskForm.reminder]),
-      ...(isLawFirmWorkspace ? { 'task-assign': statusFromFields([taskForm.assignedLawyer, taskForm.supportStaff, taskForm.status, taskForm.notify]) } : {}),
+    return {
+      'task-basic': statusFromFields([taskForm.title, taskForm.taskType, taskForm.dueDate]),
     }
-    const reviewStatuses = Object.values(statuses)
-    statuses['task-review'] = reviewStatuses.every((status) => status === 'Completed')
-      ? 'Completed'
-      : reviewStatuses.some((status) => status !== 'Not started')
-        ? 'In progress'
-        : 'Not started'
-    return statuses
-  }, [isLawFirmWorkspace, taskForm])
+  }, [taskForm])
 
   useEffect(() => {
     if (!isLawFirmWorkspace) return
@@ -146,7 +131,7 @@ function AddTask() {
       .then((task) => setTaskForm({
         title: task.title || '', taskType: task.task_type || '', priority: task.priority || 'Medium', notes: task.description || '',
         client: task.client_id ? String(task.client_id) : '', case: task.case_id ? String(task.case_id) : '', courtForum: task.court_forum || '', caseNo: task.case_number || '',
-        dueDate: task.due_date || '', dueTime: task.due_time ? String(task.due_time).slice(0, 5) : '', reminder: ['Daily', 'Weekly', 'Monthly'].includes(task.repeat) ? task.repeat : task.reminder || '1 day before',
+        dueDate: task.due_date || '', dueTime: task.due_time ? String(task.due_time).slice(0, 5) : '', reminder: task.reminder || '1 day before', repeat: task.repeat || 'None',
         assignedLawyer: task.assigned?.id || task.assigned_lawyer?.id || task.assigned_id || task.assigned ? String(task.assigned?.id || task.assigned_lawyer?.id || task.assigned_id || task.assigned) : '', supportStaff: task.support?.id || task.support_staff?.id || task.support_id || task.support ? String(task.support?.id || task.support_staff?.id || task.support_id || task.support) : '',
         status: task.status || 'Pending', notify: task.notify || 'Lawyer only', internalNote: task.internal_note || '',
       }))
@@ -187,7 +172,7 @@ function AddTask() {
 
   const getTaskPayload = () => ({
     title: taskForm.title.trim() || 'Task',
-    task_type: taskForm.taskType || 'Document review',
+    task_type: toValidTaskType(taskForm.taskType),
     description: taskForm.notes.trim(),
     client_id: toNullableId(taskForm.client),
     case_id: toNullableId(taskForm.case),
@@ -196,6 +181,7 @@ function AddTask() {
     due_date: taskForm.dueDate.trim(),
     due_time: taskForm.dueTime.trim() || null,
     reminder: taskForm.reminder || '1 day before',
+    repeat: taskForm.repeat || 'None',
     priority: taskForm.priority || 'Medium',
     status: taskForm.status || 'Pending',
     assigned: isLawFirmWorkspace ? toNullableId(taskForm.assignedLawyer) : null,
@@ -205,10 +191,7 @@ function AddTask() {
   })
 
   const getMissingRequiredSection = () => {
-    if (!taskForm.title || !taskForm.taskType) return 'task-basic'
-    if (!taskForm.client) return 'task-matter'
-    if (!taskForm.dueDate) return 'task-schedule'
-    if (isLawFirmWorkspace && !taskForm.assignedLawyer) return 'task-assign'
+    if (!taskForm.title || !taskForm.taskType || !taskForm.dueDate) return 'task-basic'
     return ''
   }
 
@@ -290,17 +273,6 @@ function AddTask() {
         </div>
       </header>
 
-      <nav className="add-case-progress add-task-progress" aria-label="Add task progress">
-        {visibleSections.map(([id, title], index) => {
-          const status = sectionStatuses[id]
-          return <button className={[openSection === id ? 'is-active' : '', status === 'Completed' ? 'is-complete' : ''].filter(Boolean).join(' ')} key={id} onClick={() => jumpToSection(id)} type="button">
-            <span>{status === 'Completed' ? <CheckCircle2 size={14} /> : index + 1}</span>
-            <strong>{title}</strong>
-            <small>{status}</small>
-          </button>
-        })}
-      </nav>
-
       <section className="case-create-shell">
         {recordLoading && <p className="cases-table-placeholder">Loading task...</p>}
         <form aria-label="Task form" className="case-create-form client-short-form" id="add-task-form" ref={formRef} onSubmit={handleSubmit}>
@@ -318,63 +290,21 @@ function AddTask() {
             >
               {id === 'task-basic' && (
                 <div className="form-grid case-form-grid">
-                  <label className="case-wide"><span>Task Title *</span><input name="title" onChange={updateTaskInput} placeholder="Prepare interim application" required value={taskForm.title} /></label>
-                  <label><span>Task Type *</span><select name="taskType" onChange={updateTaskInput} required value={taskForm.taskType}><option value="" disabled>Select type</option><option>Legal drafting</option><option>Client meeting</option><option>Court filing</option><option>Hearing preparation</option><option>Document review</option><option>Payment follow-up</option></select></label>
+                  <label className="case-wide"><span>Task Title *</span><input name="title" onChange={updateTaskInput} placeholder="e.g. Prepare interim application" required value={taskForm.title} /></label>
+                  <div className="case-wide task-type-picker"><span>Task Type</span><div>{taskTypeOptions.map(([label, value]) => <button className={taskForm.taskType === value ? 'is-selected' : ''} key={value} onClick={() => setTaskForm((current) => ({ ...current, taskType: value }))} type="button">{label}</button>)}</div></div>
+                  <label><span>Related Case <em>(Optional)</em></span><select disabled={casesLoading} name="case" onChange={updateTaskInput} value={taskForm.case}><option value="">{casesLoading ? 'Loading cases...' : 'Select case'}</option>{cases.map((item) => <option key={item.id} value={String(item.id)}>{item.name || item.case_no || `Case ${item.id}`}</option>)}</select>
+                  {casesError && <small role="alert">{casesError}</small>}</label>
                   <label><span>Priority</span><select name="priority" onChange={updateTaskInput} value={taskForm.priority}><option>High</option><option>Medium</option><option>Low</option></select></label>
-                  <label className="case-wide"><span>Notes</span><textarea name="notes" onChange={updateTaskInput} placeholder="Short instructions for the lawyer or team..." value={taskForm.notes} /></label>
-                </div>
-              )}
-
-              {id === 'task-matter' && (
-                <div className="form-grid case-form-grid">
-                  <label><span>Client *</span><select disabled={clientsLoading} name="client" onChange={updateTaskInput} required value={taskForm.client}><option value="" disabled>{clientsLoading ? 'Loading clients...' : 'Select client'}</option>{clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name || client.display_name || `Client ${client.id}`}</option>)}</select>{clientsError && <small role="alert">{clientsError}</small>}</label>
-                  <label><span>Case</span><select disabled={casesLoading} name="case" onChange={updateTaskInput} value={taskForm.case}><option value="">{casesLoading ? 'Loading cases...' : 'Select case'}</option>{cases.map((item) => <option key={item.id} value={String(item.id)}>{item.name || item.case_no || `Case ${item.id}`}</option>)}</select>{casesError && <small role="alert">{casesError}</small>}</label>
-                  <label><span>Court / Forum</span><input name="courtForum" onChange={updateTaskInput} placeholder="High Court, Sessions Court..." value={taskForm.courtForum} /></label>
-                  <label><span>Case No.</span><input name="caseNo" onChange={updateTaskInput} placeholder="CP-148/2026" value={taskForm.caseNo} /></label>
-                </div>
-              )}
-
-              {id === 'task-schedule' && (
-                <div className="form-grid case-form-grid">
+                  {isLawFirmWorkspace && <><label><span>Assigned Lawyer *</span><select name="assignedLawyer" onChange={updateTaskInput} required value={taskForm.assignedLawyer}><option value="" disabled>Select lawyer</option>{users.map((user) => <option key={user.id} value={String(user.id)}>{user.name || user.full_name || user.email}</option>)}</select></label><label><span>Support Staff</span><select name="supportStaff" onChange={updateTaskInput} value={taskForm.supportStaff}><option value="">Select staff</option>{users.map((user) => <option key={user.id} value={String(user.id)}>{user.name || user.full_name || user.email}</option>)}</select></label></>}
                   <label><span>Due Date *</span><input name="dueDate" onChange={updateTaskInput} required type="date" value={taskForm.dueDate} /></label>
-                  <label><span>Due Time</span><input name="dueTime" onChange={updateTaskInput} type="time" value={taskForm.dueTime} /></label>
+                  <label><span>Due Time <em>(Optional)</em></span><input name="dueTime" onChange={updateTaskInput} type="time" value={taskForm.dueTime} /></label>
+                  <label className="case-wide"><span>Notes <em>(Optional)</em></span><textarea name="notes" onChange={updateTaskInput} placeholder="Any additional instructions..." value={taskForm.notes} /></label>
                   <label className="case-wide task-reminder-schedule">
-                    <span>Reminder schedule</span>
-                    <select name="reminder" onChange={updateTaskInput} value={taskForm.reminder}>
-                      <option value="Same day">On the due date</option>
-                      <option value="1 day before">Once, 1 day before</option>
-                      <option value="3 days before">Once, 3 days before</option>
-                      <option value="7 days before">Once, 7 days before</option>
-                      <option value="Daily">Daily until the due date</option>
-                      <option value="Weekly">Weekly until the due date</option>
-                      <option value="Monthly">Monthly until the due date</option>
-                    </select>
-                    <small>Legal World will send reminders on this schedule and stop after the due date.</small>
+                    <span>Reminder Schedule</span><small>Receive alerts before your task is due. Times use Pakistan Standard Time.</small>
+                    <div className="task-reminder-options">{[['None', 'None'], ['1 day before', '1 day before'], ['On due date', 'Same day'], ['3 days + 1 day + due date', '3 days before'], ['Custom', '7 days before']].map(([label, value]) => <button className={taskForm.reminder === value ? 'is-selected' : ''} key={label} onClick={() => setTaskForm((current) => ({ ...current, reminder: value }))} type="button">{label}</button>)}</div>
                   </label>
+                  <label><span>Repeat</span><select name="repeat" onChange={updateTaskInput} value={taskForm.repeat}><option>None</option><option>Daily</option><option>Weekly</option><option>Monthly</option></select></label>
                 </div>
-              )}
-
-              {id === 'task-assign' && (
-                <div className="form-grid case-form-grid">
-                  <label><span>Assigned Lawyer *</span><select name="assignedLawyer" onChange={updateTaskInput} required value={taskForm.assignedLawyer}><option value="" disabled>Select lawyer</option>{users.map((user) => <option key={user.id} value={String(user.id)}>{user.name || user.full_name || user.email}</option>)}</select></label>
-                  <label><span>Support Staff</span><select name="supportStaff" onChange={updateTaskInput} value={taskForm.supportStaff}><option value="">Select staff</option>{users.map((user) => <option key={user.id} value={String(user.id)}>{user.name || user.full_name || user.email}</option>)}</select></label>
-                  <label><span>Status</span><select name="status" onChange={updateTaskInput} value={taskForm.status}><option>Pending</option><option>Scheduled</option><option>In Progress</option></select></label>
-                  <label><span>Notify</span><select name="notify" onChange={updateTaskInput} value={taskForm.notify}><option>Lawyer only</option><option>Team</option><option>Client also</option></select></label>
-                </div>
-              )}
-
-              {id === 'task-review' && (
-                <>
-                  <div className="case-final-checks task-final-checks">
-                    {reviewItems.map(([label, sectionId, ReviewIcon]) => (
-                      <div key={label}><span><ReviewIcon size={16} /></span><strong>{label}</strong><small>{sectionStatuses[sectionId]}</small></div>
-                    ))}
-                  </div>
-                  <label className="case-final-notes">
-                    <span>Internal Note (Optional)</span>
-                    <textarea name="internalNote" onChange={updateTaskInput} placeholder="Add any note for your team..." value={taskForm.internalNote} />
-                  </label>
-                </>
               )}
             </SectionCard>
           ))}

@@ -145,6 +145,7 @@ function Tasks() {
       .filter((name, index, names) => name && names.indexOf(name) === index)
       .join(' · ') || '--',
     due: item.due || item.due_date || '--',
+    taskType: item.task_type || '--',
     priority: item.priority || 'Medium',
     status: item.status || 'Pending',
   }))
@@ -203,7 +204,7 @@ function Tasks() {
         {viewMode === 'list' ? (
           <div className="data-table tasks-table" aria-label="Task list table">
             <div className="data-row data-head">
-              <span>Task</span><span>Case</span><span>Client</span><span>Assigned To</span><span>Due</span><span>Priority</span><span>Status</span><span>Action</span>
+              <span>Task</span><span>Related Case</span><span>Due</span><span>Type</span><span>Priority</span><span>Status</span><span>Action</span>
             </div>
             {loading && <p className="cases-table-placeholder">Loading tasks...</p>}
             {!loading && rows.length === 0 && <p className="cases-table-placeholder">No tasks found.</p>}
@@ -211,9 +212,10 @@ function Tasks() {
               <div className="data-row" key={item.id}>
                 <strong>{item.title}</strong>
                 <span>{item.caseName}</span>
-                <span>{item.client}</span>
-                <span>{item.assignedTo}</span>
+                {/* <span>{item.client}</span> */}
+                {/* <span>{item.assignedTo}</span> */}
                 <span>{item.due}</span>
+                <span>{item.taskType}</span>
                 <Badge tone={priorityTone[item.priority] || 'neutral'}>{item.priority}</Badge>
                 <Badge tone={statusTone[item.status] || 'neutral'}>{item.status}</Badge>
                 <ActionMenu itemRoutes={{ Open: `/calendar/new?task=${item.id}&mode=view`, Edit: `/calendar/new?task=${item.id}&mode=edit` }} items={['Open', 'Edit', 'Complete', 'Reassign', 'Delete']} onAction={(action) => handleAction(action, item.id)} />
