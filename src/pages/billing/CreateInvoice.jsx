@@ -556,8 +556,8 @@ function CreateInvoice() {
     setFlow('saving')
     setError('')
     try {
-      const payload = normalizePayload(formData)
-      if (statusOverride) payload.status = statusOverride
+      const status = statusOverride || (!isEdit ? 'Unpaid' : formData.status)
+      const payload = normalizePayload({ ...formData, status })
       let savedInvoice
       if (isEdit && invoiceId) {
         savedInvoice = await updateInvoice(invoiceId, payload)
@@ -569,7 +569,7 @@ function CreateInvoice() {
       } catch {
         // The server save succeeded even if browser storage is unavailable.
       }
-      const savedValues = statusOverride ? { ...formData, status: statusOverride } : formData
+      const savedValues = { ...formData, status }
       setFormData(savedValues)
       setInitialValuesState(savedValues)
       setDraftStatus('')

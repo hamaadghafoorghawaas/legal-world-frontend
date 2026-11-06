@@ -14,7 +14,7 @@ function App() {
   const location = useLocation()
   const navigate = useNavigate()
   const [sessionExpiredMessage, setSessionExpiredMessage] = useState('')
-  const isPublicInvoicePath = location.pathname.startsWith('/invoice/view/')
+  const isPublicInvoicePath = location.pathname === '/invoice/view' || location.pathname.startsWith('/invoice/view/')
 
   useEffect(() => {
     if (isPublicInvoicePath) return undefined
@@ -42,6 +42,7 @@ function App() {
   return (
     <>
       <Routes>
+        <Route path="invoice/view" element={<PublicInvoicePdf />} />
         <Route path="invoice/view/:token" element={<PublicInvoicePdf />} />
         <Route element={<MainLayout />}>
           <Route index element={<PublicWebsite page="home" />} />
