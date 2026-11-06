@@ -199,7 +199,7 @@ export function ActionMenu({ items, onAction, itemRoutes = {}, placement = 'left
       </button>
       {isOpen && createPortal(
         <div
-          className="action-popover action-popover--portal"
+          className={`action-popover action-popover--portal ${items.some((item) => item === 'Analyze with Ask Lex AI' || item === 'View Details & Activity') ? 'action-popover--wide' : ''}`}
           onFocus={keepOpen}
           onMouseEnter={keepOpen}
           onMouseLeave={closeSoon}

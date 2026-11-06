@@ -2,20 +2,27 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  Check,
   CheckCircle2,
   ChevronDown,
   CircleHelp,
+  Folder,
   FolderPlus,
   Loader2,
+  Pin,
+  Plus,
   Save,
   Settings,
+  Star,
 } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
 import useCaseOptions from '../../hooks/useCaseOptions'
 import useClientOptions from '../../hooks/useClientOptions'
-import { createBriefcaseFolder } from '../../services/briefcaseService'
+import { createBriefcaseFolder, createBriefcaseFolderType, deleteBriefcaseFolderType, fetchBriefcaseFolder, fetchBriefcaseFolderTypes, renameBriefcaseFolderType, updateBriefcaseFolder } from '../../services/briefcaseService'
+
+const sharedFolderTypes = ['Evidence', 'Court Orders', 'Contracts', 'Client Documents', 'KYC', 'Templates', 'General']
 const sections = [
   ['folder-details', 'Create / Update Folder', FolderPlus],
   ['folder-advanced', 'Advanced Settings', Settings],
@@ -63,6 +70,8 @@ function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, c
 function CreateFolder() {
   const formRef = useRef(null)
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const editingFolderId = searchParams.get('edit')
   const { clients, clientsLoading, clientsError } = useClientOptions()
   const { cases, casesLoading, casesError } = useCaseOptions()
   const [openSection, setOpenSection] = useState('folder-details')
@@ -71,6 +80,46 @@ function CreateFolder() {
   const [pendingPayload, setPendingPayload] = useState(null)
   const [error, setError] = useState('')
   const [folderForm, setFolderForm] = useState(initialFolderForm)
+  const [customFolderTypes, setCustomFolderTypes] = useState([])
+  const [folderTypesLoading, setFolderTypesLoading] = useState(true)
+  const [folderTypeDialogOpen, setFolderTypeDialogOpen] = useState(false)
+  const [newFolderTypeName, setNewFolderTypeName] = useState('')
+  const [folderTypeError, setFolderTypeError] = useState('')
+  const [folderTypeSaving, setFolderTypeSaving] = useState(false)
+  const [manageFolderTypesOpen, setManageFolderTypesOpen] = useState(false)
+  const [editingFolderType, setEditingFolderType] = useState(null)
+
+  useEffect(() => {
+    let active = true
+    fetchBriefcaseFolderTypes()
+      .then((types) => {
+        if (active) setCustomFolderTypes(Array.isArray(types) ? types : types.results || [])
+      })
+      .catch((err) => {
+        if (active) setFolderTypeError(err.message || 'Unable to load your folder types.')
+      })
+      .finally(() => {
+        if (active) setFolderTypesLoading(false)
+      })
+    return () => { active = false }
+  }, [])
+
+  useEffect(() => {
+    if (!editingFolderId) return undefined
+    let active = true
+    fetchBriefcaseFolder(editingFolderId)
+      .then((folder) => {
+        if (!active) return
+        setFolderForm({
+          name: folder.name || '', folder_type: folder.folder_type || '', notes: folder.notes || '',
+          client: folder.client ? String(folder.client) : '', case: folder.case ? String(folder.case) : '',
+          share_with_client_portal: Boolean(folder.share_with_client_portal), is_pinned: Boolean(folder.is_pinned),
+          label_color: folder.label_color || 'Purple', is_important: Boolean(folder.is_important),
+        })
+      })
+      .catch((err) => { if (active) setError(err.message || 'Unable to load this folder.') })
+    return () => { active = false }
+  }, [editingFolderId])
 
   const availableCases = useMemo(() => {
     if (!folderForm.client) return cases
@@ -92,6 +141,12 @@ function CreateFolder() {
 
   const updateFolderInput = (event) => {
     const { name, type, checked, value } = event.target
+    if (name === 'folder_type' && value === '__add_new_type__') {
+      setFolderTypeError('')
+      setNewFolderTypeName('')
+      setFolderTypeDialogOpen(true)
+      return
+    }
     if (name === 'client') {
       setFolderForm((current) => ({ ...current, client: value, case: '' }))
       return
@@ -106,6 +161,57 @@ function CreateFolder() {
       return
     }
     updateFolderField(name, type === 'checkbox' ? checked : value)
+  }
+
+  const closeFolderTypeDialog = () => {
+    if (folderTypeSaving) return
+    setFolderTypeDialogOpen(false)
+    setFolderTypeError('')
+  }
+
+  const addFolderType = async (event) => {
+    event.preventDefault()
+    const name = newFolderTypeName.trim().replace(/\s+/g, ' ')
+    if (!name) {
+      setFolderTypeError('Enter a folder type name.')
+      return
+    }
+    setFolderTypeSaving(true)
+    setFolderTypeError('')
+    try {
+      const folderType = await createBriefcaseFolderType(name)
+      setCustomFolderTypes((current) => [...current, folderType].sort((a, b) => a.name.localeCompare(b.name)))
+      updateFolderField('folder_type', folderType.name)
+      setFolderTypeDialogOpen(false)
+      setNewFolderTypeName('')
+    } catch (err) {
+      setFolderTypeError(err.message || 'Unable to add this folder type.')
+    } finally {
+      setFolderTypeSaving(false)
+    }
+  }
+
+  const renameFolderType = async (event) => {
+    event.preventDefault()
+    const name = newFolderTypeName.trim().replace(/\s+/g, ' ')
+    if (!name || !editingFolderType) return
+    setFolderTypeSaving(true)
+    try {
+      const updated = await renameBriefcaseFolderType(editingFolderType.id, name)
+      setCustomFolderTypes((items) => items.map((item) => item.id === updated.id ? updated : item))
+      if (folderForm.folder_type === editingFolderType.name) updateFolderField('folder_type', updated.name)
+      setEditingFolderType(null)
+    } catch (err) { setFolderTypeError(err.message || 'Unable to rename this folder type.') } finally { setFolderTypeSaving(false) }
+  }
+
+  const removeFolderType = async (folderType) => {
+    if (!window.confirm(`Remove “${folderType.name}”? Existing folders will keep their label.`)) return
+    setFolderTypeSaving(true)
+    try {
+      await deleteBriefcaseFolderType(folderType.id)
+      setCustomFolderTypes((items) => items.filter((item) => item.id !== folderType.id))
+      if (folderForm.folder_type === folderType.name) updateFolderField('folder_type', '')
+    } catch (err) { setFolderTypeError(err.message || 'Unable to remove this folder type.') } finally { setFolderTypeSaving(false) }
   }
 
   const toggleSection = (section) => {
@@ -162,7 +268,8 @@ function CreateFolder() {
   const handleConfirm = async () => {
     setFlow('saving')
     try {
-      await createBriefcaseFolder(pendingPayload)
+      if (editingFolderId) await updateBriefcaseFolder(editingFolderId, pendingPayload)
+      else await createBriefcaseFolder(pendingPayload)
       setFlow('success')
     } catch (err) {
       setError(err.message || 'Unable to create folder.')
@@ -204,8 +311,8 @@ function CreateFolder() {
       <header className="add-case-header">
         <div>
           <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, '/documents')} to="/documents"><ArrowLeft size={14} />Back to Briefcase</Link>
-          <h1>Create Folder</h1>
-          <p>Create a folder for case papers, evidence, orders, contracts, or client KYC.</p>
+          <h1>{editingFolderId ? 'Edit Folder' : 'Create Folder'}</h1>
+          <p>{editingFolderId ? 'Update this folder’s details and preferences.' : 'Create a folder for case papers, evidence, orders, contracts, or client KYC.'}</p>
         </div>
         <div className="add-case-header-actions">
           <WatchGuide moduleKey="CreateFolder" />
@@ -239,7 +346,7 @@ function CreateFolder() {
               {id === 'folder-details' && (
                 <div className="form-grid case-form-grid">
                   <label><span>Folder Name *</span><input name="name" onChange={updateFolderInput} placeholder="Evidence Bundle" required value={folderForm.name} /></label>
-                  <label><span>Folder Type <em>Optional</em></span><select name="folder_type" onChange={updateFolderInput} value={folderForm.folder_type}><option value="">Select type</option><option>Pleadings</option><option>Evidence</option><option>Court Orders</option><option>Client KYC</option><option>Contracts</option></select></label>
+                  <label><span>Folder Type <em>Optional</em></span><span className="briefcase-type-control"><select disabled={folderTypesLoading} name="folder_type" onChange={updateFolderInput} value={folderForm.folder_type}><option value="">{folderTypesLoading ? 'Loading types...' : 'Select type (optional)'}</option>{sharedFolderTypes.map((folderType) => <option key={folderType} value={folderType}>{folderType}</option>)}{customFolderTypes.map((folderType) => <option key={folderType.id} value={folderType.name}>{folderType.name}</option>)}<option value="__add_new_type__">+ Add New Type...</option></select></span></label>
                   <label><span>Link to Client <em>Optional</em></span><select disabled={clientsLoading} name="client" onChange={updateFolderInput} value={folderForm.client}><option value="">{clientsLoading ? 'Loading clients...' : 'No client selected'}</option>{clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name || client.display_name || `Client ${client.id}`}</option>)}</select>{clientsError && <small role="alert">{clientsError}</small>}</label>
                   <label><span>Link to Case <em>Optional</em></span><select disabled={casesLoading} name="case" onChange={updateFolderInput} value={folderForm.case}><option value="">{casesLoading ? 'Loading cases...' : 'No case selected'}</option>{availableCases.map((caseItem) => <option key={caseItem.id} value={String(caseItem.id)}>{caseItem.name || caseItem.case_no || `Case ${caseItem.id}`}</option>)}</select>{casesError && <small role="alert">{casesError}</small>}</label>
                   <label className="case-wide"><span>Notes</span><textarea name="notes" onChange={updateFolderInput} placeholder="Short note about this folder..." value={folderForm.notes} /></label>
@@ -248,13 +355,30 @@ function CreateFolder() {
 
               {id === 'folder-advanced' && (
                 <div className="briefcase-advanced-section">
-                  <p className="briefcase-advanced-description">Optional preferences for this folder. You can change these later.</p>
-                  <div className="option-grid briefcase-advanced-options">
-                    <label><input checked={folderForm.is_pinned} name="is_pinned" onChange={updateFolderInput} type="checkbox" />Pin this folder</label>
-                    <label><input checked={folderForm.share_with_client_portal} name="share_with_client_portal" onChange={updateFolderInput} type="checkbox" />Client portal visibility</label>
-                    <label><input checked={folderForm.is_important} name="is_important" onChange={updateFolderInput} type="checkbox" />Mark as important</label>
-                    <label className="briefcase-color-select"><span>Folder label / color tag</span><select name="label_color" onChange={updateFolderInput} value={folderForm.label_color}><option>Purple</option><option>Blue</option><option>Green</option><option>Orange</option><option>Red</option></select></label>
+                  <p className="briefcase-advanced-description">Pin, highlight and color-code folders. Changes appear immediately in the folder list.</p>
+                  <div className="briefcase-advanced-options">
+                    <label className="briefcase-preference-card">
+                      <span className="briefcase-checkbox"><input checked={folderForm.is_pinned} name="is_pinned" onChange={updateFolderInput} type="checkbox" /><Check size={21} strokeWidth={4} /></span>
+                      <span className="briefcase-preference-icon"><Pin size={25} /></span>
+                      <span><strong>Pin Folder</strong><small>Keep at the top of your folders</small></span>
+                    </label>
+                    <label className="briefcase-preference-card">
+                      <span className="briefcase-checkbox"><input checked={folderForm.is_important} name="is_important" onChange={updateFolderInput} type="checkbox" /><Check size={21} strokeWidth={4} /></span>
+                      <span className="briefcase-preference-icon"><Star size={25} /></span>
+                      <span><strong>Mark as Important</strong><small>Highlight priority documents</small></span>
+                    </label>
+                    <section className="briefcase-color-card" aria-label="Folder color">
+                      <span className={`briefcase-folder-swatch is-${folderForm.label_color.toLowerCase()}`}><Folder size={28} /></span>
+                      <div>
+                        <strong>Folder Color</strong>
+                        <div className="briefcase-color-options" role="radiogroup" aria-label="Choose folder color">
+                          {['Purple', 'Blue', 'Green', 'Orange', 'Red'].map((color) => <button aria-checked={folderForm.label_color === color} aria-label={`${color}${folderForm.label_color === color ? ', selected' : ''}`} className={`is-${color.toLowerCase()} ${folderForm.label_color === color ? 'is-selected' : ''}`} key={color} onClick={() => updateFolderField('label_color', color)} role="radio" type="button">{folderForm.label_color === color && <Check size={19} />}</button>)}
+                        </div>
+                        <small>{folderForm.label_color} selected</small>
+                      </div>
+                    </section>
                   </div>
+                  <p className="briefcase-sharing-note">To share, save the folder first and select Share with Client from its actions.</p>
                 </div>
               )}
             </SectionCard>
@@ -268,7 +392,7 @@ function CreateFolder() {
         <span>
           <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/documents')} to="/documents">Cancel</Link>
           <button className="secondary-button" type="button"><Save size={16} />Save Draft</button>
-          <button className="primary-button local-action-flow" form="create-folder-form" type="submit">Create Folder <ArrowRight size={16} /></button>
+          <button className="primary-button local-action-flow" form="create-folder-form" type="submit">{editingFolderId ? 'Save Changes' : 'Create Folder'} <ArrowRight size={16} /></button>
         </span>
       </footer>
 
@@ -279,18 +403,18 @@ function CreateFolder() {
               <>
                 <div className="action-modal-heading">
                   <span className="action-modal-icon"><CircleHelp size={21} /></span>
-                  <div><strong>Create Folder?</strong><p>Please confirm the folder information before creating this folder.</p></div>
+                  <div><strong>{editingFolderId ? 'Save Folder Changes?' : 'Create Folder?'}</strong><p>Please confirm the folder information before continuing.</p></div>
                 </div>
                 <div className="action-modal-actions">
                   <button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button>
-                  <button className="primary-button local-action-flow" onClick={handleConfirm} type="button">Create Folder</button>
+                  <button className="primary-button local-action-flow" onClick={handleConfirm} type="button">{editingFolderId ? 'Save Changes' : 'Create Folder'}</button>
                 </div>
               </>
             )}
             {flow === 'saving' && (
               <div className="action-modal-heading">
                 <span className="action-modal-icon is-loading"><Loader2 size={21} /></span>
-                <div><strong>Creating Folder...</strong><p>Please wait while Legal World creates the folder.</p></div>
+                  <div><strong>{editingFolderId ? 'Saving Folder...' : 'Creating Folder...'}</strong><p>Please wait while Legal World saves the folder.</p></div>
                 <div className="action-loading-bar"><span /></div>
               </div>
             )}
@@ -298,7 +422,7 @@ function CreateFolder() {
               <>
                 <div className="action-modal-heading">
                   <span className="action-modal-icon is-success"><CheckCircle2 size={21} /></span>
-                  <div><strong>Folder Created Successfully</strong><p>The folder has been created and is ready for documents.</p></div>
+                  <div><strong>{editingFolderId ? 'Folder Updated Successfully' : 'Folder Created Successfully'}</strong><p>The folder is ready for documents.</p></div>
                 </div>
                 <div className="action-modal-actions">
                   <Link className="secondary-button local-action-flow" to="/documents">Open Folder</Link>
@@ -323,6 +447,28 @@ function CreateFolder() {
           </section>
         </div>
       )}
+
+      {folderTypeDialogOpen && (
+        <div className="action-modal-backdrop" onClick={(event) => event.target === event.currentTarget && closeFolderTypeDialog()} role="presentation">
+          <section aria-labelledby="add-folder-type-title" aria-modal="true" className="action-modal folder-type-modal" role="dialog">
+            <form onSubmit={addFolderType}>
+              <div className="action-modal-heading">
+                <span className="action-modal-icon"><Plus size={21} /></span>
+                <div><strong id="add-folder-type-title">Add Folder Type</strong><p>Create a reusable type for your document folders.</p></div>
+              </div>
+              <label className="folder-type-input"><span>Folder type name</span><input autoFocus maxLength="80" onChange={(event) => setNewFolderTypeName(event.target.value)} placeholder="e.g. Affidavits, Tax Records, Property Documents" value={newFolderTypeName} /></label>
+              <p className="folder-type-help">Names must be unique. This type will appear in Create Folder and the Type filter.</p>
+              {folderTypeError && <p className="form-error" role="alert">{folderTypeError}</p>}
+              <div className="action-modal-actions">
+                <button className="secondary-button" disabled={folderTypeSaving} onClick={closeFolderTypeDialog} type="button">Cancel</button>
+                <button className="primary-button" disabled={folderTypeSaving} type="submit">{folderTypeSaving ? <><Loader2 size={16} />Adding...</> : 'Add Type'}</button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+      {manageFolderTypesOpen && <div className="action-modal-backdrop" role="presentation"><section aria-modal="true" className="action-modal folder-type-modal" role="dialog"><div className="action-modal-heading"><span className="action-modal-icon"><Settings size={21} /></span><div><strong>Manage Folder Types</strong><p>Add, rename or remove your reusable folder types.</p></div></div><div className="folder-type-list">{customFolderTypes.length ? customFolderTypes.map((folderType) => <div className="folder-type-list-item" key={folderType.id}><span><strong>{folderType.name}</strong><small>{folderType.usage_count || 0} folders using this type</small></span><span><button className="secondary-button" disabled={folderTypeSaving} onClick={() => { setEditingFolderType(folderType); setNewFolderTypeName(folderType.name) }} type="button">Rename</button><button className="secondary-button" disabled={folderTypeSaving} onClick={() => removeFolderType(folderType)} type="button">Delete</button></span></div>) : <p className="folder-type-help">No custom types yet.</p>}</div><div className="action-modal-actions"><button className="secondary-button" onClick={() => setManageFolderTypesOpen(false)} type="button">Close</button><button className="primary-button" onClick={() => { setManageFolderTypesOpen(false); setFolderTypeDialogOpen(true) }} type="button"><Plus size={16} />Add New Type</button></div></section></div>}
+      {editingFolderType && <div className="action-modal-backdrop" role="presentation"><section aria-modal="true" className="action-modal folder-type-modal" role="dialog"><form onSubmit={renameFolderType}><div className="action-modal-heading"><span className="action-modal-icon"><Settings size={21} /></span><div><strong>Rename Folder Type</strong><p>Existing folders using this type will be updated.</p></div></div><label className="folder-type-input"><span>Folder type name</span><input autoFocus maxLength="80" onChange={(event) => setNewFolderTypeName(event.target.value)} value={newFolderTypeName} /></label>{folderTypeError && <p className="form-error">{folderTypeError}</p>}<div className="action-modal-actions"><button className="secondary-button" onClick={() => setEditingFolderType(null)} type="button">Cancel</button><button className="primary-button" disabled={folderTypeSaving} type="submit">Save Name</button></div></form></section></div>}
     </section>
   )
 }

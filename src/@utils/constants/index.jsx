@@ -8,7 +8,12 @@ const resolveFileUrl = (value) => {
   if (!fileUrl) return ''
 
   try {
-    return new URL(fileUrl, `${baseUrlNoApi.replace(/\/$/, '')}/`).toString()
+    const resolved = new URL(fileUrl, `${baseUrlNoApi.replace(/\/$/, '')}/`)
+    const apiOrigin = new URL(baseUrlNoApi)
+    if (['127.0.0.1', 'localhost'].includes(resolved.hostname) && resolved.host !== apiOrigin.host) {
+      return new URL(`${resolved.pathname}${resolved.search}`, `${baseUrlNoApi.replace(/\/$/, '')}/`).toString()
+    }
+    return resolved.toString()
   } catch {
     return fileUrl
   }

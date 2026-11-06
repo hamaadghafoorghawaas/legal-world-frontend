@@ -1,4 +1,4 @@
-import { Bot, CheckCheck, Download, FileText, Folder, FolderOpen, Plus, TrendingUp, UploadCloud } from 'lucide-react'
+import { Bot, CheckCheck, Download, FileText, Folder, FolderOpen, Plus, Recycle, RotateCcw, TrendingUp, UploadCloud } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
@@ -10,11 +10,16 @@ import {
   deleteBriefcaseFolder,
   downloadBriefcaseFolder,
   fetchBriefcaseFolders,
+  fetchBriefcaseFolderTypes,
+  fetchBriefcaseRecycleBin,
   fetchBriefcaseSummary,
   moveBriefcaseFolder,
   renameBriefcaseFolder,
+  restoreBriefcaseRecycleItem,
   updateBriefcaseFolder,
 } from '../../services/briefcaseService'
+
+const sharedFolderTypes = ['Evidence', 'Court Orders', 'Contracts', 'Client Documents', 'KYC', 'Templates', 'General']
 
 async function copyText(text) {
   if (navigator.clipboard?.writeText) {
@@ -48,6 +53,13 @@ function Documents() {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [customFolderTypes, setCustomFolderTypes] = useState([])
+  const [folderPendingRecycle, setFolderPendingRecycle] = useState(null)
+  const [isRecyclingFolder, setIsRecyclingFolder] = useState(false)
+  const [recycleBinOpen, setRecycleBinOpen] = useState(false)
+  const [recycleBin, setRecycleBin] = useState({ folders: [], files: [] })
+  const [recycleTab, setRecycleTab] = useState('all')
+  const [isRecycleLoading, setIsRecycleLoading] = useState(false)
   const { cases } = useCaseOptions()
 
   const caseOptions = useMemo(() => (
@@ -60,7 +72,7 @@ function Documents() {
     search: searchValue,
     type: filterValues.Type,
     case: filterValues.Case,
-    status: filterValues.Status,
+    access: filterValues.Access,
   }), [filterValues, searchValue])
 
   const stats = [
@@ -111,6 +123,18 @@ function Documents() {
     }
   }, [params])
 
+  useEffect(() => {
+    let mounted = true
+    fetchBriefcaseFolderTypes()
+      .then((types) => {
+        if (mounted) setCustomFolderTypes(Array.isArray(types) ? types : types.results || [])
+      })
+      .catch(() => {
+        // The folder list still works if custom type options cannot be loaded.
+      })
+    return () => { mounted = false }
+  }, [])
+
   const handleFilterChange = (label, value) => {
     setIsLoading(true)
     setFilterValues((current) => ({ ...current, [label]: value }))
@@ -160,13 +184,50 @@ function Documents() {
       }
 
       if (action === 'Delete') {
-        if (!window.confirm(`Delete ${folder.name}?`)) return
-        await deleteBriefcaseFolder(folder.id)
+        setFolderPendingRecycle(folder)
+        return
       }
 
       await loadBriefcase()
     } catch (err) {
       setError(err.message || 'Unable to complete action.')
+    }
+  }
+
+  const openRecycleBin = async () => {
+    setRecycleBinOpen(true)
+    setIsRecycleLoading(true)
+    try {
+      setRecycleBin(await fetchBriefcaseRecycleBin())
+    } catch (err) {
+      setError(err.message || 'Unable to load the Recycle Bin.')
+    } finally {
+      setIsRecycleLoading(false)
+    }
+  }
+
+  const recycleFolder = async () => {
+    if (!folderPendingRecycle) return
+    setIsRecyclingFolder(true)
+    try {
+      await deleteBriefcaseFolder(folderPendingRecycle.id)
+      setFolderPendingRecycle(null)
+      await loadBriefcase()
+    } catch (err) {
+      setError(err.message || 'Unable to move folder to Recycle Bin.')
+    } finally {
+      setIsRecyclingFolder(false)
+    }
+  }
+
+  const restoreItem = async (item) => {
+    try {
+      await restoreBriefcaseRecycleItem(item.kind, item.id)
+      const data = await fetchBriefcaseRecycleBin()
+      setRecycleBin(data)
+      await loadBriefcase(false)
+    } catch (err) {
+      setError(err.message || 'Unable to restore this item.')
     }
   }
 
@@ -207,6 +268,7 @@ function Documents() {
             {isLawFirmWorkspace && <Link className="secondary-button" to="/approvals"><CheckCheck size={17} />Approvals</Link>}
             <Link className="secondary-button local-action-flow" to="/documents/create-folder"><Plus size={17} />Create Folder</Link>
             <Link className="primary-button local-action-flow" to="/documents/upload"><UploadCloud size={17} />Upload</Link>
+            <button className="secondary-button local-action-flow" onClick={openRecycleBin} type="button"><Recycle size={17} />Recycle Bin</button>
           </div>
         }
       />
@@ -229,9 +291,9 @@ function Documents() {
           filterValues={filterValues}
           placeholder="Search folders, files, case, client..."
           filters={[
-            { label: 'Type', options: ['Pleadings', 'Evidence', 'Orders', 'KYC', 'Contracts'] },
+            { label: 'Type', options: [...sharedFolderTypes, ...customFolderTypes.map((folderType) => folderType.name)] },
             { label: 'Case', options: caseOptions },
-            { label: 'Status', options: ['Indexed', 'Pending'] },
+            { label: 'Access', options: ['Private', 'Shared'] },
           ]}
           onFilterChange={handleFilterChange}
           onSearchChange={handleSearchChange}
@@ -256,8 +318,8 @@ function Documents() {
               <span>Action</span>
             </div>
             {folders.map((folder) => (
-              <div className="data-row" key={folder.id}>
-                <strong><FolderOpen aria-hidden="true" size={17} />{folder.name}</strong>
+              <div className={`data-row briefcase-folder-row is-${(folder.label_color || 'Purple').toLowerCase()}`} key={folder.id}>
+                <strong><i aria-hidden="true" className="briefcase-folder-color" /><FolderOpen aria-hidden="true" size={17} />{folder.name}</strong>
                 <span>{folder.files_label}</span>
                 <span>{folder.size_label}</span>
                 <span>{folder.modified}</span>
@@ -270,7 +332,7 @@ function Documents() {
         ) : (
           <div className="folder-grid-view" aria-label="Document folder grid">
             {folders.map((folder) => (
-              <article className="folder-grid-card" key={folder.id}>
+              <article className={`folder-grid-card is-${(folder.label_color || 'Purple').toLowerCase()}`} key={folder.id}>
                 <div className="folder-grid-card-head">
                   <div className="folder-grid-icon"><FolderOpen aria-hidden="true" size={20} /></div>
                   <ActionMenu itemRoutes={actionRoutes} items={folderActions(folder)} onAction={(action) => handleFolderAction(folder, action)} />
@@ -288,6 +350,16 @@ function Documents() {
           </div>
         )}
       </ContentCard>
+      {folderPendingRecycle && <div className="action-modal-backdrop" role="presentation"><section aria-modal="true" className="action-modal recycle-confirm-modal" role="dialog"><h2>Move Folder to Recycle Bin</h2><p>Move <strong>{folderPendingRecycle.name}</strong> to Recycle Bin?</p><div className="recycle-folder-callout"><strong>{folderPendingRecycle.file_count} document(s)</strong> inside this folder will remain together and can be restored with the folder.</div><p className="modal-note">The folder and documents will be recoverable for 30 days.</p><div className="modal-actions"><button className="secondary-button" disabled={isRecyclingFolder} onClick={() => setFolderPendingRecycle(null)} type="button">Cancel</button><button className="danger-button" disabled={isRecyclingFolder} onClick={recycleFolder} type="button">{isRecyclingFolder ? 'Moving…' : 'Move Folder to Recycle Bin'}</button></div></section></div>}
+      {recycleBinOpen && (() => {
+        const foldersInBin = recycleBin.folders || []
+        const filesInBin = recycleBin.files || []
+        const items = [
+          ...foldersInBin.map((item) => ({ ...item, kind: 'folder', type: 'Folder', location: `${item.file_count} document(s)` })),
+          ...filesInBin.map((item) => ({ ...item, kind: 'file', type: 'Document', location: `From ${item.folder_name}` })),
+        ].filter((item) => recycleTab === 'all' || recycleTab === `${item.kind}s`)
+        return <div className="action-modal-backdrop" role="presentation"><section aria-modal="true" className="action-modal recycle-bin-modal" role="dialog"><h2>Recycle Bin — My Briefcase</h2><p>Restore deleted folders and documents from one place.</p><div className="detail-tabs recycle-tabs"><button className={recycleTab === 'all' ? 'is-active' : ''} onClick={() => setRecycleTab('all')} type="button">All ({foldersInBin.length + filesInBin.length})</button><button className={recycleTab === 'folders' ? 'is-active' : ''} onClick={() => setRecycleTab('folders')} type="button">Folders ({foldersInBin.length})</button><button className={recycleTab === 'files' ? 'is-active' : ''} onClick={() => setRecycleTab('files')} type="button">Documents ({filesInBin.length})</button></div>{isRecycleLoading ? <p className="modal-note">Loading deleted items…</p> : <div className="recycle-bin-table"><div className="recycle-bin-head"><span>Name</span><span>Type</span><span>Contents / Location</span><span>Deleted</span><span>Action</span></div>{items.length ? items.map((item) => <div className="recycle-bin-row" key={`${item.kind}-${item.id}`}><strong>{item.name}</strong><span><Badge tone="neutral">{item.type}</Badge></span><span>{item.location}</span><span>{new Date(item.deleted_at).toLocaleString()}</span><span><button className="secondary-button" onClick={() => restoreItem(item)} type="button"><RotateCcw size={16} />Restore</button></span></div>) : <p className="modal-note">There are no deleted {recycleTab === 'all' ? 'items' : recycleTab}.</p>}</div>}<p className="modal-note">Items are kept for up to 30 days before permanent removal.</p><div className="modal-actions"><button className="secondary-button" onClick={() => setRecycleBinOpen(false)} type="button">Cancel</button><button className="primary-button" onClick={() => setRecycleBinOpen(false)} type="button">Done</button></div></section></div>
+      })()}
     </section>
   )
 }
