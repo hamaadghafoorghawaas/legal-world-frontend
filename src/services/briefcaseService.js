@@ -66,6 +66,33 @@ export function fetchBriefcaseFolders(params) {
   return cachedRequest(`/briefcase/folders/${toQuery(params)}`)
 }
 
+export function fetchBriefcaseFolderTypes() {
+  return cachedRequest('/briefcase/folder-types/')
+}
+
+export async function createBriefcaseFolderType(name) {
+  const result = await request('/briefcase/folder-types/', {
+    method: 'POST',
+    body: JSON.stringify({ name }),
+  })
+  clearBriefcaseCache()
+  return result
+}
+
+export async function renameBriefcaseFolderType(typeId, name) {
+  const result = await request(`/briefcase/folder-types/${typeId}/`, {
+    method: 'PATCH',
+    body: JSON.stringify({ name }),
+  })
+  clearBriefcaseCache()
+  return result
+}
+
+export async function deleteBriefcaseFolderType(typeId) {
+  await request(`/briefcase/folder-types/${typeId}/`, { method: 'DELETE' })
+  clearBriefcaseCache()
+}
+
 export function fetchBriefcaseFolder(folderId) {
   return cachedRequest(`/briefcase/folders/${folderId}/`)
 }
@@ -134,11 +161,42 @@ export async function deleteBriefcaseFile(fileId) {
   clearBriefcaseCache()
 }
 
+export function fetchBriefcaseRecycleBin() {
+  return request('/briefcase/recycle-bin/')
+}
+
+export async function restoreBriefcaseRecycleItem(itemType, itemId) {
+  const result = await request(`/briefcase/recycle-bin/${itemType}/${itemId}/restore/`, { method: 'PATCH' })
+  clearBriefcaseCache()
+  return result
+}
+
 export async function updateBriefcaseFile(fileId, payload) {
   const result = await request(`/briefcase/files/${fileId}/`, {
     method: 'PATCH',
     body: JSON.stringify(payload),
   })
+  clearBriefcaseCache()
+  return result
+}
+
+export async function moveBriefcaseFile(fileId, payload) {
+  const result = await request(`/briefcase/files/${fileId}/move/`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  })
+  clearBriefcaseCache()
+  return result
+}
+
+export function fetchBriefcaseFileVersions(fileId) {
+  return request(`/briefcase/files/${fileId}/versions/`)
+}
+
+export async function uploadBriefcaseFileVersion(fileId, file) {
+  const payload = new FormData()
+  payload.append('file', file)
+  const result = await request(`/briefcase/files/${fileId}/versions/`, { method: 'POST', body: payload })
   clearBriefcaseCache()
   return result
 }
