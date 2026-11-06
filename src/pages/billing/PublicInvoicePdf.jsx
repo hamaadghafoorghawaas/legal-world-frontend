@@ -1,11 +1,14 @@
 import { AlertTriangle, Download, FileText, Loader2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
-import { fetchPublicInvoice, PUBLIC_INVOICE_ERROR } from '../../services/publicInvoiceService'
+import { useParams, useSearchParams } from 'react-router-dom'
+import { fetchLegacyPublicInvoice, fetchPublicInvoice, PUBLIC_INVOICE_ERROR } from '../../services/publicInvoiceService'
 import { generateInvoicePdf } from './invoicePdf'
 
 function PublicInvoicePdf() {
   const { token = '' } = useParams()
+  const [searchParams] = useSearchParams()
+  const legacyInvoiceId = searchParams.get('invoiceId') || ''
+  const legacyAccessToken = searchParams.get('access') || ''
   const [pdfUrl, setPdfUrl] = useState('')
   const [filename, setFilename] = useState('invoice.pdf')
   const [error, setError] = useState('')
@@ -45,13 +48,16 @@ function PublicInvoicePdf() {
     let objectUrl = ''
 
     const openInvoice = async () => {
-      if (!token) {
+      const hasLegacyLink = Boolean(legacyInvoiceId && legacyAccessToken)
+      if (!token && !hasLegacyLink) {
         setError(PUBLIC_INVOICE_ERROR)
         return
       }
       try {
-        const invoice = await fetchPublicInvoice(token)
-        const nextFilename = `${invoice.invoice_number || 'invoice'}.pdf`
+        const invoice = token
+          ? await fetchPublicInvoice(token)
+          : await fetchLegacyPublicInvoice(legacyInvoiceId, legacyAccessToken)
+        const nextFilename = `${invoice.invoice_number || invoice.download_payload?.invoice_number || 'invoice'}.pdf`
         const blob = await generateInvoicePdf(invoice, nextFilename, { output: 'blob', publicAccess: true })
         if (!active) return
         objectUrl = URL.createObjectURL(blob)
@@ -67,7 +73,7 @@ function PublicInvoicePdf() {
       active = false
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
-  }, [token])
+  }, [legacyAccessToken, legacyInvoiceId, token])
 
   return (
     <section className="public-invoice-pdf-page" style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', width: '100%', height: '100dvh', minHeight: 0, overflow: 'hidden' }}>
