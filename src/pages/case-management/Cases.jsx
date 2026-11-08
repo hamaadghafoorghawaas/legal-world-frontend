@@ -160,7 +160,7 @@ function Cases() {
     ['Total Cases', String(displayRows.length), 'All your cases', 'Live', 'blue', BriefcaseBusiness],
     ['Active Matters', String(displayRows.filter((item) => item.status !== 'Closed').length), 'Open and ongoing', 'Live', 'teal', Gavel],
     ['Upcoming Dates', String(displayRows.filter((item) => item.hearing && item.hearing !== '--').length), 'Tracked dates', 'Live', 'purple', CalendarDays],
-    ['Tasks', String(caseList.reduce((sum, item) => sum + (item.tasks?.length || 0), 0) || 0), 'Case tasks', 'Live', 'orange', ClipboardCheck],
+    ['Pending Tasks', String(caseList.reduce((sum, item) => sum + (item.tasks?.length || 0), 0) || 0), 'Case tasks', 'Live', 'orange', ClipboardCheck],
   ]
 
   const archiveCase = async (item) => {
@@ -206,7 +206,7 @@ function Cases() {
         backTo="/dashboard"
         eyebrow="Case workspace"
         title="Case Management"
-        description="Track cases, hearings, status, and lawyers."
+        description="Manage your cases, hearings, and tasks."
         action={
           <div className="toolbar-actions">
             {isLawFirmWorkspace && <Link className="secondary-button" state={{ source: 'case', preserveListState: true }} to="/communications"><MessageSquareText size={17} />Notes</Link>}

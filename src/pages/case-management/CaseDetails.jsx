@@ -1,16 +1,50 @@
-import { CalendarDays, Edit3, Eye, FileText, ReceiptText, CheckSquare, Gavel, Landmark, MapPin, Phone, Users } from 'lucide-react'
+import { CalendarDays, Check, Edit3, Eye, FileText, Landmark, MapPin, Phone, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { baseUrl, isLoggedIn, resolveFileUrl } from '../../@utils/constants'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
-import { fetchHearings } from '../../services/hearingService'
+import { COURT_OPTIONS } from '../../data/courtOptions'
+import { fetchBriefcaseFolders, uploadBriefcaseFiles } from '../../services/briefcaseService'
+import { createHearing, fetchHearings } from '../../services/hearingService'
+
+const formatDate = (value) => {
+  if (!value) return '—'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('en-PK', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+const todayInputValue = () => {
+  const date = new Date()
+  const timezoneOffset = date.getTimezoneOffset() * 60000
+  return new Date(date.getTime() - timezoneOffset).toISOString().slice(0, 10)
+}
+
+const caseStatuses = ['New', 'Drafting', 'Filed', 'Under Hearing', 'Awaiting Order', 'Closed']
+const hearingPurposes = ['Notice', 'Arguments', 'Evidence', 'Order', 'Bail', 'Reconciliation', 'Adjournment']
 
 function CaseDetails() {
   const { id } = useParams()
   const [caseItem, setCaseItem] = useState(null)
   const [hearings, setHearings] = useState([])
+  const [activeTab, setActiveTab] = useState('Overview')
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [showCloseModal, setShowCloseModal] = useState(false)
+  const [showHearingModal, setShowHearingModal] = useState(false)
+  const [showTaskModal, setShowTaskModal] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
+  const [closeForm, setCloseForm] = useState({ closingDate: todayInputValue(), reason: '', outcome: '', notes: '' })
+  const [hearingForm, setHearingForm] = useState({ date: '', court: '', purpose: '', notes: '' })
+  const [hearingError, setHearingError] = useState('')
+  const [taskForm, setTaskForm] = useState({ description: '', dueDate: '' })
+  const [taskError, setTaskError] = useState('')
+  const [showDocumentModal, setShowDocumentModal] = useState(false)
+  const [briefcaseFolders, setBriefcaseFolders] = useState([])
+  const [documentForm, setDocumentForm] = useState({ folderId: '', file: null })
+  const [documentError, setDocumentError] = useState('')
+  const [historyFilter, setHistoryFilter] = useState('All')
+  const [historySearch, setHistorySearch] = useState('')
 
   useEffect(() => {
     fetch(`${baseUrl}/case-management/cases/${id}/`, { headers: { Authorization: `Bearer ${isLoggedIn()}` } })
@@ -29,50 +63,211 @@ function CaseDetails() {
 
   if (error) return <p role="alert">{error}</p>
   if (!caseItem) return <p>Loading case details...</p>
-  const matterDetails = [
-    ['Case number', caseItem.case_no || '—'], ['Case type', caseItem.case_type || '—'], ['Matter status', caseItem.matter_status || '—'],
-    ['FIR / Diary', caseItem.fir_diary || '—'], ['Judge / Bench', caseItem.judge_bench_officer || '—'], ['End date', caseItem.end_date || 'Ongoing'],
-  ]
-  const teamAssignments = [['Responsible lawyer', caseItem.responsible_lawyer], ['Partner', caseItem.partner], ['Associate', caseItem.associate], ['Paralegal', caseItem.paralegal], ['Clerk', caseItem.clerk]].filter(([, member]) => member)
-  const formatDate = (value) => value ? new Date(value).toLocaleDateString('en-PK', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
+
+  const updateCase = async (payload) => {
+    const response = await fetch(`${baseUrl}/case-management/cases/${id}/`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${isLoggedIn()}` },
+      body: JSON.stringify(payload),
+    })
+    const data = await response.json().catch(() => ({}))
+    if (!response.ok) throw new Error(data.detail || data.message || 'Unable to update this case.')
+    setCaseItem(data)
+    return data
+  }
+
+  const changeStatus = async (status) => {
+    if (status === 'Closed') {
+      setShowCloseModal(true)
+      return
+    }
+    setIsSaving(true)
+    setNotice('')
+    try {
+      await updateCase({ status })
+      setNotice('Case status updated.')
+    } catch (requestError) {
+      setNotice(requestError.message)
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  const closeCase = async (event) => {
+    event.preventDefault()
+    setIsSaving(true)
+    setNotice('')
+    try {
+      await updateCase({
+        status: 'Closed',
+        end_date: closeForm.closingDate,
+        closing_reason: closeForm.reason,
+        final_outcome: closeForm.outcome,
+        closing_notes: closeForm.notes,
+      })
+      setShowCloseModal(false)
+      setNotice('Case closed successfully. Its records have been preserved.')
+    } catch (requestError) {
+      setNotice(requestError.message)
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  const saveHearing = async (event) => {
+    event.preventDefault()
+    setIsSaving(true)
+    setNotice('')
+    setHearingError('')
+    try {
+      const createdHearing = await createHearing({
+        case_id: Number(caseItem.id),
+        client_id: caseItem.client || null,
+        case_title: caseItem.name,
+        case_number: caseItem.case_number || '',
+        court_forum: hearingForm.court.trim(),
+        city: caseItem.city || '',
+        hearing_datetime: `${hearingForm.date}T12:00:00`,
+        purpose: hearingForm.purpose,
+        notes: hearingForm.notes.trim(),
+        reminder: '1 day before',
+        preparation_status: 'Pending',
+      })
+      setHearings((current) => [...current.filter((hearing) => hearing.id !== createdHearing.id), createdHearing].sort((first, second) => new Date(first.hearing_datetime) - new Date(second.hearing_datetime)))
+      const refreshedHearings = await fetchHearings({ case: caseItem.name })
+      setHearings(refreshedHearings)
+      setHearingForm({ date: '', court: '', purpose: '', notes: '' })
+      setShowHearingModal(false)
+      setNotice('Hearing added to this case.')
+    } catch (requestError) {
+      setHearingError(requestError.message || 'Unable to save this hearing.')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  const openHearingModal = () => {
+    setHearingError('')
+    setHearingForm({ date: '', court: '', purpose: '', notes: '' })
+    setShowHearingModal(true)
+  }
+
+  const openTaskModal = () => {
+    setTaskError('')
+    setTaskForm({ description: '', dueDate: '' })
+    setShowTaskModal(true)
+  }
+
+  const saveTask = async (event) => {
+    event.preventDefault()
+    setIsSaving(true)
+    setTaskError('')
+    try {
+      const response = await fetch(`${baseUrl}/case-management/cases/${id}/tasks/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${isLoggedIn()}` },
+        body: JSON.stringify({ description: taskForm.description.trim(), due_date: taskForm.dueDate }),
+      })
+      const task = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(task.detail || task.message || 'Unable to create this task.')
+      setCaseItem((current) => ({ ...current, tasks: [...(current.tasks || []), task] }))
+      setShowTaskModal(false)
+      setNotice('Task added to this case.')
+    } catch (requestError) {
+      setTaskError(requestError.message || 'Unable to create this task.')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  const completeTask = async (taskId) => {
+    setIsSaving(true)
+    setNotice('')
+    try {
+      const response = await fetch(`${baseUrl}/case-management/tasks/${taskId}/`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${isLoggedIn()}` }, body: JSON.stringify({ is_completed: true }) })
+      const task = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(task.detail || 'Unable to update this task.')
+      setCaseItem((current) => ({ ...current, tasks: (current.tasks || []).map((item) => item.id === task.id ? task : item) }))
+      setNotice('Task marked as done.')
+    } catch (requestError) { setNotice(requestError.message) } finally { setIsSaving(false) }
+  }
+
+  const openDocumentModal = async () => {
+    setDocumentError('')
+    setDocumentForm({ folderId: '', file: null })
+    setShowDocumentModal(true)
+    try {
+      const folderData = await fetchBriefcaseFolders({ case: caseItem.name })
+      const folders = Array.isArray(folderData?.results) ? folderData.results : Array.isArray(folderData) ? folderData : []
+      setBriefcaseFolders(folders)
+    } catch (requestError) {
+      setDocumentError(requestError.message || 'Unable to load case folders.')
+    }
+  }
+
+  const saveDocument = async (event) => {
+    event.preventDefault()
+    setIsSaving(true)
+    setDocumentError('')
+    try {
+      const payload = new FormData()
+      payload.append('folder', documentForm.folderId)
+      payload.append('files', documentForm.file)
+      const result = await uploadBriefcaseFiles(payload)
+      const uploadedFiles = Array.isArray(result) ? result : [result]
+      const newDocuments = uploadedFiles.map((file) => ({ description: file.original_name, file: file.file_url || file.file }))
+      await updateCase({ documents: [...(caseItem.documents || []), ...newDocuments] })
+      setShowDocumentModal(false)
+      setNotice('Document uploaded and linked to this case.')
+    } catch (requestError) {
+      setDocumentError(requestError.message || 'Unable to upload this document.')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
   const statusTone = String(caseItem.status || '').toLowerCase().replace(/\s+/g, '-')
+  const tabs = ['Overview', 'Hearings', 'Tasks', 'Documents', 'History', 'Parties', 'Notes']
+  const caseInformation = [
+    ['Client', caseItem.client_name || 'Not assigned'], ['Case type', caseItem.case_type || '—'], ['Court / Forum', caseItem.court || 'Not assigned'],
+    ['City / District', caseItem.city || 'Not specified'], ['Case number', caseItem.case_no || caseItem.case_number || '—'], ['Opposing party', caseItem.opposing_party || 'Not recorded'],
+    ['Opposing counsel', caseItem.opposing_counsel || '—'], ['Case stage', caseItem.matter_status || caseItem.status || 'Open'], ['Opening date', formatDate(caseItem.start_date)],
+  ]
+  const historyEntries = [
+    ...hearings.map((hearing) => ({ id: `hearing-${hearing.id}`, type: 'Hearings', title: hearing.status === 'Completed' ? 'Hearing Completed' : 'Hearing Scheduled', detail: `${hearing.purpose || 'Hearing'} · ${hearing.status || 'Scheduled'}`, date: hearing.hearing_datetime, tab: 'Hearings' })),
+    ...(caseItem.tasks || []).map((task) => ({ id: `task-${task.id}`, type: 'Tasks', title: task.is_completed ? 'Task Completed' : 'Task Created', detail: task.description || 'Untitled task', date: task.due_date || task.created_at || caseItem.updated_at, tab: 'Tasks' })),
+    ...(caseItem.documents || []).map((document) => ({ id: `document-${document.id}`, type: 'Documents', title: 'Document Linked', detail: document.description || document.file || 'Case document', date: document.created_at || caseItem.updated_at, tab: 'Documents' })),
+    { id: 'created', type: 'Case Updates', title: 'Case Record Created', detail: caseItem.status ? `Status: ${caseItem.status}` : 'Case record opened', date: caseItem.created_at || caseItem.start_date, tab: 'Overview' },
+    ...(caseItem.status === 'Closed' ? [{ id: 'closed', type: 'Case Updates', title: 'Case Closed', detail: caseItem.final_outcome || caseItem.closing_reason || 'Case closed', date: caseItem.end_date || caseItem.updated_at, tab: 'Overview' }] : []),
+  ].filter((item) => item.date).sort((first, second) => new Date(second.date) - new Date(first.date))
+  const visibleHistory = historyEntries.filter((item) => (historyFilter === 'All' || item.type === historyFilter) && `${item.title} ${item.detail}`.toLowerCase().includes(historySearch.toLowerCase()))
+  const renderEmpty = (title, description) => <div className="case-detail-empty"><strong>{title}</strong><span>{description}</span></div>
+  const renderTab = () => {
+    if (activeTab === 'Overview') return <>
+      <div className="case-detail-overview-grid">
+        <ContentCard title="Case information" description="Core court and matter details."><dl className="case-detail-info-list">{caseInformation.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>{caseItem.description && <p className="case-detail-summary">{caseItem.description}</p>}</ContentCard>
+        <ContentCard title="At a glance" description="Key activity for this matter."><dl className="case-detail-glance-list"><div><dt>Next hearing</dt><dd>{hearings.length ? formatDate(hearings[0]?.hearing_datetime) : 'Not scheduled'}</dd></div><div><dt>Pending tasks</dt><dd>{caseItem.tasks?.length || 0}</dd></div><div><dt>Documents</dt><dd>{caseItem.documents?.length || 0}</dd></div></dl><button className="primary-button case-detail-full-action" onClick={openHearingModal} type="button"><Plus size={16} />Add Hearing</button></ContentCard>
+      </div>
+      <ContentCard title="Filing & case references" description="Keep filing, diary and assigned case numbers together."><div className="case-reference-card"><span className="case-reference-icon"><FileText size={18} /></span><div><small>Case number</small><strong>{caseItem.case_no || caseItem.case_number || 'No case number recorded'}</strong><span>{[caseItem.court, caseItem.city].filter(Boolean).join(' · ') || 'Court and city not recorded'}</span></div></div><p className="case-reference-note">References are optional. Adding or removing a reference is recorded in Case History.</p></ContentCard>
+    </>
+    if (activeTab === 'Hearings') return <ContentCard title="Hearing Tracker" description="Record past and upcoming court hearings." action={<button className="primary-button" onClick={openHearingModal} type="button"><Plus size={17} />Add Hearing</button>}><div className="case-hearing-tracker">{hearings.length ? hearings.map((hearing) => <article key={hearing.id}><div><strong>{formatDate(hearing.hearing_datetime)} · {hearing.purpose || 'Hearing'}</strong><small>{hearing.court_forum || caseItem.court || 'Court not specified'}{hearing.notes ? ` · ${hearing.notes}` : ''}</small></div><span>{hearing.status || 'Scheduled'}</span></article>) : renderEmpty('No hearings scheduled', 'Add the next court date to keep this matter on track.')}</div></ContentCard>
+    if (activeTab === 'Tasks') return <ContentCard title="Case Tasks" description="Track your own work and deadlines." action={<button className="primary-button" onClick={openTaskModal} type="button"><Plus size={17} />Add Task</button>}><div className="case-task-tracker">{caseItem.tasks?.length ? caseItem.tasks.map((task) => <article className={task.is_completed ? 'is-done' : ''} key={task.id}><div><strong>{task.description || 'Untitled task'}</strong><small>{task.due_date ? `Due ${formatDate(task.due_date)}` : 'No due date'}</small></div>{task.is_completed ? <span className="case-task-complete"><Check size={15} />Done</span> : <button className="secondary-button local-action-flow" disabled={isSaving} onClick={() => completeTask(task.id)} type="button"><Check size={15} />Done</button>}</article>) : renderEmpty('No tasks linked', 'Add a task to keep this matter moving.')}</div></ContentCard>
+    if (activeTab === 'Documents') return <ContentCard title="Case Documents" description="Link files from My Briefcase or add document references." action={<button className="primary-button" onClick={openDocumentModal} type="button"><Plus size={17} />Add Document</button>}><div className="case-document-tracker">{caseItem.documents?.length ? caseItem.documents.map((document) => <article key={document.id}><span className="case-detail-row-icon"><FileText size={17} /></span><div><strong>{document.description || document.file}</strong><small>Linked to this case</small></div>{document.file && <a className="case-detail-view-link" href={resolveFileUrl(document.file)} rel="noreferrer" target="_blank"><Eye size={15} />View</a>}</article>) : renderEmpty('No linked documents yet', 'Choose a case folder and upload a document to link it here.')}</div></ContentCard>
+    if (activeTab === 'Parties') return <div className="case-detail-overview-grid"><ContentCard title="Client" description="Primary client contact."><div className="case-detail-contact"><span>{caseItem.client_name?.charAt(0) || 'C'}</span><div><strong>{caseItem.client_name || 'No client assigned'}</strong><small>{caseItem.client_email || 'No email recorded'}</small></div></div>{caseItem.client_phone && <p className="case-detail-phone"><Phone size={15} />{caseItem.client_phone}</p>}</ContentCard><ContentCard title="Opposition" description="Other side of the matter."><dl className="case-detail-glance-list"><div><dt>Party</dt><dd>{caseItem.opposing_party || 'Not recorded'}</dd></div><div><dt>Counsel</dt><dd>{caseItem.opposing_counsel || 'Not recorded'}</dd></div></dl></ContentCard></div>
+    if (activeTab === 'Notes') return <ContentCard title="Case notes" description="Internal notes and communications.">{renderEmpty('No notes yet', 'Notes and communications connected to this matter will appear here.')}</ContentCard>
+    return <ContentCard title="Case History & Activity Timeline" description="Automatic record of case progress, hearings, tasks, documents and updates." action={<span className="case-history-count">{historyEntries.length} activit{historyEntries.length === 1 ? 'y' : 'ies'}</span>}><div className="case-history-controls"><div className="case-history-filters">{['All', 'Hearings', 'Tasks', 'Documents', 'Case Updates'].map((filter) => <button className={historyFilter === filter ? 'is-active' : ''} key={filter} onClick={() => setHistoryFilter(filter)} type="button">{filter}</button>)}</div><label className="case-history-search"><span className="sr-only">Search case history</span><input onChange={(event) => setHistorySearch(event.target.value)} placeholder="Search case history..." value={historySearch} /></label></div><div className="case-history-timeline">{visibleHistory.length ? visibleHistory.map((item) => <article key={item.id}><span className="case-history-dot" /><div className="case-history-card"><div><small>{formatDate(item.date)}</small><strong>{item.title}</strong><p>{item.detail}</p><button onClick={() => setActiveTab(item.tab)} type="button">Open {item.type} →</button></div><span className={`case-history-type is-${item.type.toLowerCase().replace(/\s+/g, '-')}`}>{item.type}</span></div></article>) : renderEmpty('No matching activity', 'Try another filter or search term.')}</div></ContentCard>
+  }
 
   return <section className="add-case-page add-case-page--clean add-case-entry-page case-details-page" aria-label="Case details">
-    <PageHeader backLabel="Back to Cases" backTo="/cases" eyebrow="Case details" title={caseItem.name} description="Read-only case record, documents, tasks, and billing information." action={<Link className="primary-button" to={`/cases/edit/${caseItem.id}`}><Edit3 size={17} />Edit Case</Link>} />
-    <section className="case-details-hero">
-      <div className="case-details-hero-main">
-        <div className="case-details-label">Matter overview</div>
-        <div className="case-details-badges"><span className={`case-details-status is-${statusTone}`}>{caseItem.status || 'Open'}</span>{caseItem.priority && <span className="case-details-priority">{caseItem.priority} priority</span>}</div>
-        <p>{caseItem.description || 'No matter summary has been added yet.'}</p>
-      </div>
-      <div className="case-details-hero-meta">
-        <div><Landmark size={18} /><span>Court</span><strong>{caseItem.court || 'Not assigned'}</strong></div>
-        <div><MapPin size={18} /><span>City</span><strong>{caseItem.city || 'Not specified'}</strong></div>
-        <div><CalendarDays size={18} /><span>Opened</span><strong>{formatDate(caseItem.start_date)}</strong></div>
-      </div>
-    </section>
-
-    <section className="case-details-layout">
-      <div className="case-details-main-column">
-        <ContentCard title="Matter details" description="Core court and case information."><div className="case-details-data-grid">{matterDetails.map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}</div></ContentCard>
-        <ContentCard title="Case activity" description="Documents, hearings, and tasks connected to this matter.">
-          <div className="case-details-activity-grid">
-            <div className="case-details-activity"><span className="case-details-activity-icon"><FileText size={18} /></span><div><strong>Documents</strong><small>{caseItem.documents?.length || 0} linked file{caseItem.documents?.length === 1 ? '' : 's'}</small></div></div>
-            <div className="case-details-activity"><span className="case-details-activity-icon"><Gavel size={18} /></span><div><strong>Hearings</strong><small>{hearings.length} scheduled</small></div></div>
-            <div className="case-details-activity"><span className="case-details-activity-icon"><CheckSquare size={18} /></span><div><strong>Tasks</strong><small>{caseItem.tasks?.length || 0} assigned</small></div></div>
-          </div>
-        </ContentCard>
-        <ContentCard title="Documents" description="Files linked to this case."><div className="case-details-list">{caseItem.documents?.length ? caseItem.documents.map((document) => <div className="case-uploaded-file" key={document.id}><FileText size={16} /><span>{document.description || document.file}</span>{document.file && <a aria-label={`View ${document.description || 'document'}`} href={resolveFileUrl(document.file)} rel="noreferrer" target="_blank"><Eye size={15} />View</a>}</div>) : <p>No documents linked to this matter.</p>}</div></ContentCard>
-        <ContentCard title="Hearings" description="Scheduled court dates for this case."><div className="case-details-list">{hearings.length ? hearings.map((hearing) => <div key={hearing.id}><Gavel size={16} /><span><strong>{formatDate(hearing.hearing_datetime)}</strong>{hearing.court_forum || 'Court not specified'} · {hearing.purpose || 'Hearing'}</span></div>) : <p>No hearings scheduled for this matter.</p>}</div></ContentCard>
-      </div>
-      <aside className="case-details-side-column">
-        <ContentCard title="Client" description="Primary client contact."><div className="case-details-contact"><span>{caseItem.client_name?.charAt(0) || 'C'}</span><div><strong>{caseItem.client_name || 'No client assigned'}</strong><small>{caseItem.client_email || 'No email recorded'}</small></div></div>{caseItem.client_phone && <div className="case-details-contact-line"><Phone size={15} />{caseItem.client_phone}</div>}</ContentCard>
-        <ContentCard title="Opposition" description="Other side of the matter."><div className="case-details-stack"><div><span>Party</span><strong>{caseItem.opposing_party || 'Not recorded'}</strong></div><div><span>Counsel</span><strong>{caseItem.opposing_counsel || 'Not recorded'}</strong></div></div></ContentCard>
-        <ContentCard title="Team" description="Internal case assignments."><div className="case-details-list case-details-team-list">{teamAssignments.length ? teamAssignments.map(([role, member]) => <div key={role}><Users size={16} /><span><small>{role}</small><strong>{member}</strong></span></div>) : <p>No team members assigned.</p>}</div></ContentCard>
-        <ContentCard title="Billing" description="Fee arrangement for this matter."><div className="case-details-billing"><ReceiptText size={18} /><div><strong>{caseItem.fee_arrangement || 'No fee arrangement'}</strong><small>{caseItem.advance_retainer ? `Advance retainer: PKR ${caseItem.advance_retainer}` : 'No retainer recorded'}</small></div></div></ContentCard>
-        <ContentCard title="Tasks" description="Current tasks and assignments."><div className="case-details-list">{caseItem.tasks?.length ? caseItem.tasks.map((task) => <div key={task.id}><CheckSquare size={16} /><span><strong>{task.description || 'Untitled task'}</strong>{task.assigned && <small>Assigned to {task.assigned}</small>}</span></div>) : <p>No tasks linked to this matter.</p>}</div></ContentCard>
-      </aside>
-    </section>
+    <PageHeader backLabel="Back to Cases" backTo="/cases" eyebrow={`${caseItem.case_no || caseItem.case_number || `LW-C-${caseItem.id}`} · Case Details`} title={caseItem.name} description="" action={<div className="case-detail-header-actions"><label className="case-detail-status-select"><span className="sr-only">Case status</span><select disabled={isSaving} onChange={(event) => changeStatus(event.target.value)} value={caseItem.status || 'New'}>{caseStatuses.map((status) => <option key={status}>{status}</option>)}</select></label><button className="primary-button case-detail-close-button" disabled={isSaving || caseItem.status === 'Closed'} onClick={() => setShowCloseModal(true)} type="button"><Check size={17} />{caseItem.status === 'Closed' ? 'Case Closed' : 'Close Case'}</button><Link className="secondary-button" to={`/cases/edit/${caseItem.id}`}><Edit3 size={17} />Edit Case</Link></div>} />
+    <div className="case-detail-meta-strip"><span className={`case-details-status is-${statusTone}`}>{caseItem.status || 'Open'}</span><span className="case-detail-stage">{caseItem.matter_status || 'Matter in progress'}</span><span><Landmark size={15} />{caseItem.court || 'Court not assigned'}</span><span><MapPin size={15} />{caseItem.city || 'City not specified'}</span><span><CalendarDays size={15} />Opened {formatDate(caseItem.start_date)}</span></div>
+    <nav className="case-detail-tabs" aria-label="Case detail sections" role="tablist">{tabs.map((tab) => <button aria-selected={activeTab === tab} className={activeTab === tab ? 'is-active' : ''} key={tab} onClick={() => setActiveTab(tab)} role="tab" type="button">{tab}</button>)}</nav>
+    <div className="case-detail-tab-panel" role="tabpanel">{renderTab()}</div>
+    {notice && <div className="action-toast" role="status">{notice}</div>}
+    {showHearingModal && <div className="action-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !isSaving) setShowHearingModal(false) }} role="presentation"><section aria-labelledby="add-hearing-title" aria-modal="true" className="action-modal add-hearing-modal" role="dialog"><form onSubmit={saveHearing}><h2 id="add-hearing-title">Add Hearing</h2><label className="close-case-field"><span className="close-case-label">Court <b>*</b></span><select onChange={(event) => setHearingForm((current) => ({ ...current, court: event.target.value }))} required value={hearingForm.court}><option value="" disabled>Select court</option>{COURT_OPTIONS.map((court) => <option key={court}>{court}</option>)}</select></label><label className="close-case-field"><span className="close-case-label">Hearing Date <b>*</b></span><input min={todayInputValue()} onChange={(event) => setHearingForm((current) => ({ ...current, date: event.target.value }))} required type="date" value={hearingForm.date} /></label><label className="close-case-field"><span className="close-case-label">Purpose <b>*</b></span><select onChange={(event) => setHearingForm((current) => ({ ...current, purpose: event.target.value }))} required value={hearingForm.purpose}><option value="" disabled>Select purpose</option>{hearingPurposes.map((purpose) => <option key={purpose}>{purpose}</option>)}</select></label><label className="close-case-field"><span className="close-case-label">Notes <em>(Optional)</em></span><textarea onChange={(event) => setHearingForm((current) => ({ ...current, notes: event.target.value }))} placeholder="Optional notes" rows="3" value={hearingForm.notes} /></label>{hearingError && <p className="hearing-form-error" role="alert">{hearingError}</p>}<div className="action-modal-actions"><button className="secondary-button" disabled={isSaving} onClick={() => setShowHearingModal(false)} type="button">Cancel</button><button className="primary-button local-action-flow" disabled={isSaving} type="submit">{isSaving ? 'Saving…' : 'Save'}</button></div></form></section></div>}
+    {showTaskModal && <div className="action-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !isSaving) setShowTaskModal(false) }} role="presentation"><section aria-labelledby="add-task-title" aria-modal="true" className="action-modal add-hearing-modal add-task-modal" role="dialog"><form onSubmit={saveTask}><h2 id="add-task-title">Add Task</h2><label className="close-case-field"><span className="close-case-label">Task <b>*</b></span><input onChange={(event) => setTaskForm((current) => ({ ...current, description: event.target.value }))} placeholder="e.g. Prepare written arguments" required value={taskForm.description} /></label><label className="close-case-field"><span className="close-case-label">Due Date <b>*</b></span><input onChange={(event) => setTaskForm((current) => ({ ...current, dueDate: event.target.value }))} required type="date" value={taskForm.dueDate} /></label>{taskError && <p className="hearing-form-error" role="alert">{taskError}</p>}<div className="action-modal-actions"><button className="secondary-button" disabled={isSaving} onClick={() => setShowTaskModal(false)} type="button">Cancel</button><button className="primary-button local-action-flow" disabled={isSaving} type="submit">{isSaving ? 'Saving…' : 'Save Task'}</button></div></form></section></div>}
+    {showDocumentModal && <div className="action-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !isSaving) setShowDocumentModal(false) }} role="presentation"><section aria-labelledby="add-document-title" aria-modal="true" className="action-modal add-hearing-modal add-document-modal" role="dialog"><form onSubmit={saveDocument}><h2 id="add-document-title">Add Document</h2><p className="close-case-intro">Upload a document into one of this case’s Briefcase folders. It will be linked to this case automatically.</p><label className="close-case-field"><span className="close-case-label">Folder <b>*</b></span><select onChange={(event) => setDocumentForm((current) => ({ ...current, folderId: event.target.value }))} required value={documentForm.folderId}><option value="" disabled>{briefcaseFolders.length ? 'Select folder' : 'No case folders available'}</option>{briefcaseFolders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}</select></label><label className="close-case-field"><span className="close-case-label">Document <b>*</b></span><input accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.xlsx,.xls" onChange={(event) => setDocumentForm((current) => ({ ...current, file: event.target.files?.[0] || null }))} required type="file" /></label>{documentError && <p className="hearing-form-error" role="alert">{documentError}</p>}<div className="action-modal-actions"><button className="secondary-button" disabled={isSaving} onClick={() => setShowDocumentModal(false)} type="button">Cancel</button><button className="primary-button local-action-flow" disabled={isSaving || !briefcaseFolders.length} type="submit">{isSaving ? 'Uploading…' : 'Upload & Link'}</button></div></form></section></div>}
+    {showCloseModal && <div className="action-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !isSaving) setShowCloseModal(false) }} role="presentation"><section aria-labelledby="close-case-title" aria-modal="true" className="action-modal close-case-modal" role="dialog"><form onSubmit={closeCase}><header className="close-case-heading"><h2 id="close-case-title">Close Case</h2><p className="close-case-intro">Record how this case ended. Its documents, hearings, notes and history will be preserved.</p></header><label className="close-case-field"><span className="close-case-label">Closing Date <b>*</b></span><input max={todayInputValue()} onChange={(event) => setCloseForm((current) => ({ ...current, closingDate: event.target.value }))} required type="date" value={closeForm.closingDate} /></label><label className="close-case-field"><span className="close-case-label">Closing Reason <b>*</b></span><select onChange={(event) => setCloseForm((current) => ({ ...current, reason: event.target.value }))} required value={closeForm.reason}><option value="" disabled>Select closing reason</option><option>Decided</option><option>Settled</option><option>Withdrawn</option><option>Dismissed</option><option>Transferred</option><option>Other</option></select></label><label className="close-case-field"><span className="close-case-label">Final Outcome <b>*</b></span><select onChange={(event) => setCloseForm((current) => ({ ...current, outcome: event.target.value }))} required value={closeForm.outcome}><option value="" disabled>Select final outcome</option><option>Allowed</option><option>Dismissed</option><option>Settled</option><option>Withdrawn</option><option>Partly Allowed</option><option>Other</option></select></label><label className="close-case-field"><span className="close-case-label">Closing Notes <em>(Optional)</em></span><textarea onChange={(event) => setCloseForm((current) => ({ ...current, notes: event.target.value }))} placeholder="Final remarks or instructions..." rows="3" value={closeForm.notes} /></label><div className="action-modal-actions"><button className="secondary-button" disabled={isSaving} onClick={() => setShowCloseModal(false)} type="button">Cancel</button><button className="primary-button case-detail-close-button" disabled={isSaving} type="submit"><Check size={18} />{isSaving ? 'Closing Case…' : 'Confirm & Close Case'}</button></div></form></section></div>}
   </section>
 }
 
