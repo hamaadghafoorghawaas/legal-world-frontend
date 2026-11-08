@@ -6,6 +6,7 @@ import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
 import { ActionMenu, Badge, Tabs, Toolbar, ViewToggle } from '../../components/UI'
 import { isFirmWorkspace } from '../../data/workspaceAccess'
+import { fetchHearings } from '../../services/hearingService'
 
 const filters = [
   { label: 'Status', options: ['All', 'New', 'Drafting', 'Filed', 'Under Hearing', 'Awaiting Order', 'Closed'] },
@@ -42,16 +43,26 @@ const formatDate = (value) => {
   return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
 }
 
-const getCaseValue = (item, key, fallback = '--') => item?.[key] || fallback
-
-const getCurrentUserId = () => {
-  try {
-    const stored = JSON.parse(window.localStorage.getItem('user_data') || '{}')
-    return stored?.user?.id || stored?.id || null
-  } catch {
-    return null
-  }
+const localDateValue = (date = new Date()) => {
+  const timezoneOffset = date.getTimezoneOffset() * 60000
+  return new Date(date.getTime() - timezoneOffset).toISOString().slice(0, 10)
 }
+
+const isClosedCase = (item) => String(item.status || '').trim().toLowerCase() === 'closed'
+const isActiveCase = (item) => !isClosedCase(item)
+
+const isUpcomingHearing = (hearing) => {
+  const status = String(hearing?.status || '').trim().toLowerCase()
+  const hearingDate = new Date(hearing?.hearing_datetime)
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+
+  return !['completed', 'cancelled'].includes(status)
+    && !Number.isNaN(hearingDate.getTime())
+    && hearingDate >= today
+}
+
+const getCaseValue = (item, key, fallback = '--') => item?.[key] || fallback
 
 const CASE_LIST_CACHE_MS = 30000
 const caseListRequests = new Map()
@@ -88,13 +99,13 @@ const loadCaseList = (query, force = false) => {
 function Cases() {
   const isLawFirmWorkspace = isFirmWorkspace()
   const [caseList, setCaseList] = useState([])
+  const [upcomingHearings, setUpcomingHearings] = useState([])
   const [filterValues, setFilterValues] = useState({})
   const [loading, setLoading] = useState(false)
   const [notice, setNotice] = useState('')
   const [searchValue, setSearchValue] = useState('')
   const [viewMode, setViewMode] = useState('list')
   const [activeCaseTab, setActiveCaseTab] = useState(0)
-  const currentUserId = getCurrentUserId()
 
   const showNotice = (text) => {
     setNotice(text)
@@ -127,6 +138,23 @@ function Cases() {
     fetchCases()
   }, [filterValues, searchValue])
 
+  useEffect(() => {
+    if (!isLoggedIn()) return undefined
+
+    let isCurrent = true
+    fetchHearings({ from: localDateValue() })
+      .then((hearings) => {
+        if (isCurrent) setUpcomingHearings(hearings.filter(isUpcomingHearing))
+      })
+      .catch(() => {
+        if (isCurrent) setUpcomingHearings([])
+      })
+
+    return () => {
+      isCurrent = false
+    }
+  }, [])
+
   const liveRows = useMemo(() => caseList.map((item) => ({
     id: item.id,
     title: getCaseValue(item, 'name'),
@@ -142,24 +170,38 @@ function Cases() {
 
   const displayRows = liveRows
 
+  const upcomingHearingsByCaseId = useMemo(
+    () => upcomingHearings.reduce((hearingsByCase, hearing) => {
+      if (!hearing.case_id) return hearingsByCase
+
+      const caseId = String(hearing.case_id)
+      const existing = hearingsByCase.get(caseId)
+      if (!existing || new Date(hearing.hearing_datetime) < new Date(existing.hearing_datetime)) {
+        hearingsByCase.set(caseId, hearing)
+      }
+      return hearingsByCase
+    }, new Map()),
+    [upcomingHearings],
+  )
+
   const filteredRows = displayRows.filter((item) => {
     const haystack = [item.title, item.client, item.type, item.court, item.number, item.status, item.lawyer].join(' ').toLowerCase()
     const matchesSearch = !searchValue || haystack.includes(searchValue.toLowerCase())
     const matchesStatus = !filterValues.Status || filterValues.Status === 'All' || item.status === filterValues.Status
     const matchesType = !filterValues['Case Type'] || item.type === filterValues['Case Type']
     const matchesCourt = !filterValues.Court || item.court.includes(filterValues.Court)
-    const assignedToCurrentUser = String(item.raw?.responsible_lawyer || '') === String(currentUserId || '')
+    const hasUpcomingHearing = upcomingHearingsByCaseId.has(String(item.id))
     const matchesTab = activeCaseTab === 0
-      || (activeCaseTab === 1 && assignedToCurrentUser)
-      || (activeCaseTab === 2 && item.status !== 'Closed')
-      || (activeCaseTab === 3 && item.status === 'Closed')
+      || (activeCaseTab === 1 && isActiveCase(item))
+      || (activeCaseTab === 2 && hasUpcomingHearing)
+      || (activeCaseTab === 3 && isClosedCase(item))
     return matchesSearch && matchesStatus && matchesType && matchesCourt && matchesTab
   })
 
   const stats = [
     ['Total Cases', String(displayRows.length), 'All your cases', 'Live', 'blue', BriefcaseBusiness],
-    ['Active Matters', String(displayRows.filter((item) => item.status !== 'Closed').length), 'Open and ongoing', 'Live', 'teal', Gavel],
-    ['Upcoming Dates', String(displayRows.filter((item) => item.hearing && item.hearing !== '--').length), 'Tracked dates', 'Live', 'purple', CalendarDays],
+    ['Active Cases', String(displayRows.filter(isActiveCase).length), 'Open and ongoing', 'Live', 'teal', Gavel],
+    ['Upcoming Hearings', String(upcomingHearings.length), 'Scheduled hearings', 'Live', 'purple', CalendarDays],
     ['Pending Tasks', String(caseList.reduce((sum, item) => sum + (item.tasks?.length || 0), 0) || 0), 'Case tasks', 'Live', 'orange', ClipboardCheck],
   ]
 
@@ -230,7 +272,7 @@ function Cases() {
       </section>
 
       <ContentCard title="Case list" description={isLoggedIn() ? 'Search and manage matters.' : 'Showing design defaults until you sign in.'}>
-        <Tabs active={activeCaseTab} onChange={setActiveCaseTab} tabs={['All', 'My Cases', 'Active', 'Closed']} />
+        <Tabs active={activeCaseTab} onChange={setActiveCaseTab} tabs={['All', 'Active', 'Upcoming Hearings', 'Closed']} />
         <Toolbar
           filterValues={filterValues}
           filters={filters}
@@ -240,18 +282,18 @@ function Cases() {
           searchValue={searchValue}
           actions={<ViewToggle onChange={setViewMode} value={viewMode} />}
         />
-        <div className="pipeline" aria-label="Case stages">
+        {/* <div className="pipeline" aria-label="Case stages">
           {['All', 'Under Hearing', 'Drafting', 'Awaiting Order', 'Filed', 'Closed'].map((stage) => <span key={stage}>{stage}</span>)}
-        </div>
+        </div> */}
         {viewMode === 'list' ? (
           <div className="data-table case-table" aria-label="Case list table">
             <div className="data-row data-head">
-              <span>Case Title</span><span>Client</span><span>Type</span><span>Court</span><span>Case No.</span><span>Next Date</span><span>Status</span><span>Lawyer</span><span>Action</span>
+              <span>Case Title</span><span>Client</span><span>Type</span><span>Court</span><span>Case No.</span><span>Next Date</span><span>Status</span><span>Action</span>
             </div>
             {filteredRows.map((item) => (
               <div className="data-row" key={item.id}>
-                <strong>{item.title}</strong><span>{item.client}</span><span>{item.type}</span><span>{item.court}</span><span>{item.number}</span><span>{item.hearing}</span>
-                <Badge tone={statusTone[item.status] || 'neutral'}>{item.status}</Badge><span>{item.lawyer}</span>{renderActions(item)}
+                <strong>{item.title}</strong><span>{item.client}</span><span>{item.type}</span><span>{item.court}</span><span>{item.number}</span><span>{formatDate(upcomingHearingsByCaseId.get(String(item.id))?.hearing_datetime || item.raw?.next_hearing || item.raw?.end_date)}</span>
+                <Badge tone={statusTone[item.status] || 'neutral'}>{item.status}</Badge>{renderActions(item)}
               </div>
             ))}
           </div>
@@ -261,8 +303,8 @@ function Cases() {
               <article className="case-grid-card" key={item.id}>
                 <div className="case-grid-card-head"><div><strong>{item.title}</strong><span>{item.client}</span></div>{renderActions(item)}</div>
                 <div className="case-grid-card-meta">
-                  <span><b>Type</b>{item.type}</span><span><b>Court</b>{item.court}</span><span><b>Case No.</b>{item.number}</span><span><b>Next Date</b>{item.hearing}</span>
-                  <span><b>Lawyer</b>{item.lawyer}</span><span><b>Status</b><Badge tone={statusTone[item.status] || 'neutral'}>{item.status}</Badge></span>
+                  <span><b>Type</b>{item.type}</span><span><b>Court</b>{item.court}</span><span><b>Case No.</b>{item.number}</span><span><b>Next Date</b>{formatDate(upcomingHearingsByCaseId.get(String(item.id))?.hearing_datetime || item.raw?.next_hearing || item.raw?.end_date)}</span>
+                  <span><b>Status</b><Badge tone={statusTone[item.status] || 'neutral'}>{item.status}</Badge></span>
                 </div>
               </article>
             ))}

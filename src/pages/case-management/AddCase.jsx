@@ -55,7 +55,6 @@ const initialValues = {
   client_phone: '',
   court: '',
   description: '',
-  end_date: '',
   name: '',
   opposing_party: '',
   priority: 'Normal',
@@ -266,7 +265,6 @@ function AddCase() {
         opposing_counsel: data.opposing_counsel || '',
         ...Object.fromEntries(teamRoles.map(([role]) => [role, data[role]?.id || data[role] || ''])),
         documents: data.documents?.length ? data.documents.map((item) => ({ ...item, fId: item.id || Date.now(), file: item.file ? { path: item.file, full_url: item.file } : null })) : [emptyDocument()],
-        end_date: normalizeDate(data.end_date),
         start_date: normalizeDate(data.start_date),
         fee_arrangement: data.fee_arrangement || '',
         advance_retainer: data.advance_retainer ? Number(data.advance_retainer) : 0,
@@ -323,9 +321,6 @@ function AddCase() {
     documents: values.documents
       .filter((item) => item.description || item.file)
       .map((item) => ({ description: item.description, file: item.file?.path || item.file?.full_url || item.file || null })),
-    // Ongoing matters do not have a closing date yet. Send null (not an empty
-    // string) so the optional backend date field stores a real database NULL.
-    end_date: values.end_date || null,
     name: values.name,
     start_date: values.start_date,
     tasks: values.tasks
@@ -445,7 +440,6 @@ function AddCase() {
                     </label>
                   )}
                   <label><span>Priority</span><select onChange={(event) => setField('priority', event.target.value)} value={values.priority || 'Normal'}><option>Urgent</option><option>High</option><option>Normal</option><option>Low</option></select></label>
-                  <label><span>End Date</span><input onChange={(event) => setField('end_date', event.target.value)} type="date" value={values.end_date || ''} /></label>
                   <label className="case-wide"><span>Case Summary</span><textarea onChange={(event) => setField('description', event.target.value)} placeholder="Short description of the case (optional)" value={values.description || ''} /></label>
                 </div>
               )}
