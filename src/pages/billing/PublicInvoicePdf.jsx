@@ -1,4 +1,4 @@
-import { AlertTriangle, Download, FileText, Loader2 } from 'lucide-react'
+import { AlertTriangle, Loader2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { fetchLegacyPublicInvoice, fetchPublicInvoice, PUBLIC_INVOICE_ERROR } from '../../services/publicInvoiceService'
@@ -77,11 +77,7 @@ function PublicInvoicePdf() {
 
   return (
     <section className="public-invoice-pdf-page" style={{ display: 'flex', flexDirection: 'column', width: '100%', height: '100dvh', minHeight: '100dvh', margin: 0, padding: 0 }}>
-      <header className="public-invoice-pdf-header" style={{ flexShrink: 0 }}>
-        <div><FileText size={22} /><span><strong>Invoice PDF</strong><small>Secure invoice access provided by Legal World</small></span></div>
-        {pdfUrl && <a className="primary-button" download={filename} href={pdfUrl}><Download size={16} />Download PDF</a>}
-      </header>
-      {!pdfUrl && !error && <div className="public-invoice-pdf-state"><Loader2 className="is-spinning" size={28} /><strong>Preparing your invoice PDF…</strong><span>This uses the same invoice design as the Legal World billing workspace.</span></div>}
+      {!pdfUrl && !error && <div className="public-invoice-pdf-state"><Loader2 className="is-spinning" size={28} /><strong>Preparing your invoice PDF…</strong></div>}
       {error && <div className="public-invoice-pdf-state is-error"><AlertTriangle size={28} /><strong>Invoice unavailable</strong><span>{error}</span></div>}
       {pdfUrl && (
         <iframe
