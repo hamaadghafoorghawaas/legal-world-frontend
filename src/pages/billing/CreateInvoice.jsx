@@ -150,7 +150,7 @@ function normalizePayload(values) {
     tax_amount: toTwoDecimal(taxAmount),
     total_amount: toTwoDecimal(totalAmount),
     paid_amount: toTwoDecimal(values.amountPaid),
-    status: values.status || 'Unpaid',
+    ...(values.status ? { status: values.status } : {}),
     notes: values.notes,
     bank_account_id: values.bankAccount ? Number(values.bankAccount) : null,
     terms: [
@@ -249,6 +249,8 @@ function CreateInvoice() {
   const [bankAccounts, setBankAccounts] = useState([])
   const [reminders, setReminders] = useState([])
   const [draftStatus, setDraftStatus] = useState('')
+  const [editedThisVisit, setEditedThisVisit] = useState(false)
+  const [successDetail, setSuccessDetail] = useState('')
   const [invoiceSettings, setInvoiceSettings] = useState({})
   const [previewLogoFailed, setPreviewLogoFailed] = useState(false)
   const [exchangeRate, setExchangeRate] = useState(null)
@@ -297,7 +299,7 @@ function CreateInvoice() {
     return statuses
   }, [formData, reminders.length])
 
-  const hasUnsavedChanges = useMemo(() => JSON.stringify(formData) !== JSON.stringify(initialValuesState), [formData, initialValuesState])
+  const hasUnsavedChanges = editedThisVisit
 
   const saveDraftLocally = (message = 'Draft saved on this device.') => {
     if (readonly) return
@@ -439,7 +441,8 @@ function CreateInvoice() {
         }
         setReminders(Array.isArray(data.reminders) ? data.reminders : [])
         setFormData(restoredValues)
-        setInitialValuesState(serverValues)
+        setInitialValuesState(restoredValues)
+        setEditedThisVisit(false)
         setOpenSection('invoice-details')
       } catch (errorValue) {
         if (!active) return
@@ -475,11 +478,15 @@ function CreateInvoice() {
     return () => window.clearTimeout(timer)
   }, [formData, hasUnsavedChanges, isEdit, readonly])
 
+  const markEdited = () => setEditedThisVisit(true)
+
   const setField = (field, value) => {
+    markEdited()
     setFormData((current) => ({ ...current, [field]: value }))
   }
 
   const updateItem = (id, field, value) => {
+    markEdited()
     setFormData((current) => ({
       ...current,
       items: current.items.map((item) => (item.id === id ? { ...item, [field]: value } : item)),
@@ -487,6 +494,7 @@ function CreateInvoice() {
   }
 
   const addItem = () => {
+    markEdited()
     const id = Date.now()
     setFormData((current) => ({
       ...current,
@@ -496,6 +504,7 @@ function CreateInvoice() {
   }
 
   const removeItem = (id) => {
+    markEdited()
     setFormData((current) => ({
       ...current,
       items: current.items.filter((item) => item.id !== id),
@@ -536,7 +545,9 @@ function CreateInvoice() {
       return
     }
 
-    if (hasUnsavedChanges === false && isEdit) {
+    if (isEdit && !editedThisVisit) {
+      setError('')
+      setSuccessDetail('No changes to save.')
       setFlow('success')
       return
     }
@@ -556,7 +567,7 @@ function CreateInvoice() {
     setFlow('saving')
     setError('')
     try {
-      const status = statusOverride || (!isEdit ? 'Unpaid' : formData.status)
+      const status = statusOverride || (isEdit ? '' : 'Unpaid')
       const payload = normalizePayload({ ...formData, status })
       let savedInvoice
       if (isEdit && invoiceId) {
@@ -569,10 +580,12 @@ function CreateInvoice() {
       } catch {
         // The server save succeeded even if browser storage is unavailable.
       }
-      const savedValues = { ...formData, status }
+      const savedValues = { ...formData, status: savedInvoice?.status || status || formData.status }
       setFormData(savedValues)
       setInitialValuesState(savedValues)
+      setEditedThisVisit(false)
       setDraftStatus('')
+      setSuccessDetail(isEdit ? 'The invoice was updated successfully.' : 'Your invoice has been created successfully.')
       setFlow('success')
       return savedInvoice || true
     } catch (errorValue) {
@@ -714,6 +727,7 @@ function CreateInvoice() {
               <label><span>Bank Account</span>
                 <select disabled={readonly || loadingInvoice || bankAccounts.length === 0} onChange={(event) => {
                   const account = bankAccounts.find((item) => String(item.id) === event.target.value)
+                  markEdited()
                   setFormData((current) => ({ ...current, accountIban: account ? (account.iban_number || account.account_number || '') : '', bankAccount: event.target.value }))
                 }} value={formData.bankAccount}>
                   <option value="">{bankAccounts.length === 0 ? 'No bank accounts configured' : 'Select bank account'}</option>
@@ -821,14 +835,14 @@ function CreateInvoice() {
                 <div className="action-modal-heading">
                   <span className="action-modal-icon is-success"><CheckCircle2 size={21} /></span>
                   <div>
-                    <strong>{isEdit ? 'Invoice Updated' : 'Invoice Created'}</strong>
-                    <p>{isEdit ? 'The invoice was updated successfully.' : 'Your invoice has been created successfully.'}</p>
+                    <strong>{isEdit ? (successDetail === 'No changes to save.' ? 'No Changes' : 'Invoice Updated') : 'Invoice Created'}</strong>
+                    <p>{successDetail}</p>
                   </div>
                 </div>
                 <div className="action-modal-actions">
                   <button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Close</button>
                   <Link className="secondary-button local-action-flow" to="/billing">Open Billing</Link>
-                  <button className="primary-button local-action-flow" onClick={() => { setOpenSection('invoice-details'); setFlow('idle'); setFormData(initialValuesState); }} type="button">New Invoice</button>
+                  <button className="primary-button local-action-flow" onClick={() => { setOpenSection('invoice-details'); setFlow('idle'); setEditedThisVisit(false); setFormData(initialValuesState); }} type="button">New Invoice</button>
                 </div>
               </>
             )}
