@@ -131,7 +131,7 @@ function formatPayload(values = {}) {
     total_amount: Number(values.total_amount || 0),
     paid_amount: Number(values.paid_amount || values.amountPaid || 0),
     bank_account_id: Number.isFinite(bankAccountId) ? bankAccountId : null,
-    status: values.status || 'Unpaid',
+    ...(values.status ? { status: values.status } : {}),
   }
 }
 

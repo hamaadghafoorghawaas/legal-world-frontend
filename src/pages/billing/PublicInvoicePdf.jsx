@@ -76,22 +76,20 @@ function PublicInvoicePdf() {
   }, [legacyAccessToken, legacyInvoiceId, token])
 
   return (
-    <section className="public-invoice-pdf-page" style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', width: '100%', height: '100dvh', minHeight: 0, overflow: 'hidden' }}>
-      <header className="public-invoice-pdf-header" style={{ flex: '0 0 auto' }}>
+    <section className="public-invoice-pdf-page" style={{ display: 'flex', flexDirection: 'column', width: '100%', height: '100dvh', minHeight: '100dvh', margin: 0, padding: 0 }}>
+      <header className="public-invoice-pdf-header" style={{ flexShrink: 0 }}>
         <div><FileText size={22} /><span><strong>Invoice PDF</strong><small>Secure invoice access provided by Legal World</small></span></div>
         {pdfUrl && <a className="primary-button" download={filename} href={pdfUrl}><Download size={16} />Download PDF</a>}
       </header>
       {!pdfUrl && !error && <div className="public-invoice-pdf-state"><Loader2 className="is-spinning" size={28} /><strong>Preparing your invoice PDF…</strong><span>This uses the same invoice design as the Legal World billing workspace.</span></div>}
       {error && <div className="public-invoice-pdf-state is-error"><AlertTriangle size={28} /><strong>Invoice unavailable</strong><span>{error}</span></div>}
       {pdfUrl && (
-        <div style={{ position: 'relative', flex: '1 1 0', width: '100%', minHeight: 0, overflow: 'hidden' }}>
-          <iframe
-            className="public-invoice-pdf-frame"
-            src={pdfUrl}
-            style={{ position: 'absolute', inset: 0, display: 'block', width: '100%', height: '100%', minHeight: 0, border: 0 }}
-            title={`Invoice ${filename}`}
-          />
-        </div>
+        <iframe
+          className="public-invoice-pdf-frame"
+          src={pdfUrl}
+          style={{ display: 'block', flex: '1 1 0', width: '100%', minHeight: 0, border: 0 }}
+          title={`Invoice ${filename}`}
+        />
       )}
     </section>
   )
