@@ -5533,6 +5533,45 @@ a.secondary-button {
 .case-detail-contact div { display: grid; gap: 3px; }
 .case-detail-contact strong { color: var(--ink); }
 .case-detail-contact small, .case-detail-phone { color: var(--muted); font-size: 12px; }
+.case-parties-layout { display:grid; gap:16px; }
+.case-opposing-party-list { display:grid; gap:12px; grid-template-columns:repeat(2,minmax(0,1fr)); margin-bottom:18px; }
+.case-opposing-party-list article { align-items:center; background:var(--surface-soft); border:1px solid var(--line); border-radius:10px; display:flex; gap:14px; min-height:80px; padding:12px 16px; }
+.case-opposing-party-list article div { display:grid; flex:1; gap:3px; min-width:0; }
+.case-opposing-party-list article strong { color:var(--ink); font-size:14px; }
+.case-opposing-party-list article small { color:var(--muted); font-size:12px; }
+.case-party-icon { align-items:center; background:#48237d; border-radius:10px; color:#c4b5fd; display:flex; height:44px; justify-content:center; width:44px; }
+.case-party-remove { align-items:center; background:transparent; border:1px solid var(--line); border-radius:8px; color:var(--muted); cursor:pointer; display:flex; height:36px; justify-content:center; width:36px; }
+.case-party-remove:hover { color:var(--ink); border-color:#8b5cf6; }
+.case-party-count { background:#2a184a; border:1px solid #5b348b; border-radius:999px; color:#c4b5fd; font-size:12px; font-weight:800; padding:8px 14px; }
+.case-add-party-button { padding:0 16px; }
+.case-opposing-party-form { background:rgba(76,29,149,.10); border:1px solid #59358c; border-radius:12px; display:grid; gap:12px; grid-template-columns:1.25fr .8fr; margin-top:8px; padding:22px; }
+.case-opposing-party-form h3 { color:var(--ink); font-size:16px; grid-column:1 / -1; margin:0; }
+.case-opposing-party-form label { display:grid; gap:6px; }
+.case-opposing-party-form label span { color:var(--muted); font-size:12px; font-weight:800; }
+.case-opposing-party-form input, .case-opposing-party-form select { background:var(--surface); border:1px solid var(--line); border-radius:8px; color:var(--ink); font:inherit; min-height:42px; padding:0 11px; }
+.case-opposing-party-form .case-party-contact, .case-opposing-party-form .case-party-form-actions { grid-column:1 / -1; }
+.case-party-form-actions { align-items:center; display:flex; gap:12px; }
+.case-party-form-actions small { color:#b45309; font-weight:700; }
+.case-note-count { background:#102d58; border:1px solid #245399; border-radius:999px; color:#93c5fd; font-size:12px; font-weight:800; padding:7px 13px; }
+.case-notes-list { display:grid; gap:12px; margin-bottom:18px; }
+.case-notes-list article { background:var(--surface-soft); border:1px solid var(--line); border-radius:12px; padding:18px 20px; }
+.case-note-heading { align-items:start; display:flex; gap:16px; justify-content:space-between; }
+.case-note-heading strong { align-items:center; color:var(--ink); display:flex; gap:5px; }
+.case-note-heading small { color:var(--muted); display:block; font-size:12px; margin-top:7px; }
+.case-note-heading>div:first-child { min-width:0; }
+.case-note-actions,.case-note-form-actions { display:flex; gap:9px; }
+.case-notes-list p { color:var(--ink); line-height:1.55; margin:16px 0 0; white-space:pre-wrap; }
+.case-add-note-button { margin-bottom:4px; }
+.case-note-form { background:rgba(76,29,149,.10); border:1px solid #59358c; border-radius:12px; display:grid; gap:14px; margin-top:10px; padding:22px; }
+.case-note-form h3 { color:var(--ink); font-size:17px; margin:0; }
+.case-note-form label { display:grid; gap:7px; }
+.case-note-form label span { color:var(--muted); font-size:12px; font-weight:800; }
+.case-note-form input,.case-note-form textarea { background:var(--surface); border:1px solid var(--line); border-radius:8px; color:var(--ink); font:inherit; padding:12px; }
+.case-note-form input { min-height:44px; }
+.case-note-form textarea { min-height:110px; resize:vertical; }
+.case-note-form-actions { align-items:center; }
+.case-note-form-actions small { color:#b45309; font-weight:700; }
+@media (max-width: 720px) { .case-opposing-party-list,.case-opposing-party-form { grid-template-columns:1fr; } }
 .case-detail-phone { display: flex; align-items: center; gap: 7px; margin: 14px 0 0; padding-top: 13px; border-top: 1px solid var(--line); }
 .case-detail-phone svg, .case-detail-history > div > svg { color: #a78bfa; }
 .case-hearing-tracker { display: grid; gap: 10px; margin-top: 10px; }

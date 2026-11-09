@@ -1,4 +1,4 @@
-import { CalendarDays, Check, Edit3, Eye, FileText, Landmark, MapPin, Phone, Plus } from 'lucide-react'
+import { CalendarDays, Check, Edit3, Eye, FileText, Landmark, MapPin, Phone, Plus, UserRound, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { baseUrl, isLoggedIn, resolveFileUrl } from '../../@utils/constants'
@@ -12,6 +12,12 @@ const formatDate = (value) => {
   if (!value) return '—'
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('en-PK', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+const formatDateTime = (value) => {
+  if (!value) return '—'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('en-PK', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
 }
 
 const todayInputValue = () => {
@@ -45,6 +51,14 @@ function CaseDetails() {
   const [documentError, setDocumentError] = useState('')
   const [historyFilter, setHistoryFilter] = useState('All')
   const [historySearch, setHistorySearch] = useState('')
+  const [partyForm, setPartyForm] = useState({ name: '', role: 'Respondent', contact_details: '' })
+  const [partyError, setPartyError] = useState('')
+  const [showPartyForm, setShowPartyForm] = useState(false)
+  const [notes, setNotes] = useState([])
+  const [showNoteForm, setShowNoteForm] = useState(false)
+  const [editingNoteId, setEditingNoteId] = useState(null)
+  const [noteForm, setNoteForm] = useState({ subject: '', body: '' })
+  const [noteError, setNoteError] = useState('')
 
   useEffect(() => {
     fetch(`${baseUrl}/case-management/cases/${id}/`, { headers: { Authorization: `Bearer ${isLoggedIn()}` } })
@@ -61,6 +75,17 @@ function CaseDetails() {
     fetchHearings({ case: caseItem.name }).then(setHearings).catch(() => setHearings([]))
   }, [caseItem?.name])
 
+  useEffect(() => {
+    if (!caseItem?.id) return
+    fetch(`${baseUrl}/case-management/notes/?case=${caseItem.id}`, { headers: { Authorization: `Bearer ${isLoggedIn()}` } })
+      .then(async (response) => {
+        const data = await response.json().catch(() => [])
+        if (!response.ok) throw new Error('Unable to load case notes.')
+        setNotes(Array.isArray(data) ? data : data.results || [])
+      })
+      .catch((requestError) => setNoteError(requestError.message))
+  }, [caseItem?.id])
+
   if (error) return <p role="alert">{error}</p>
   if (!caseItem) return <p>Loading case details...</p>
 
@@ -74,6 +99,96 @@ function CaseDetails() {
     if (!response.ok) throw new Error(data.detail || data.message || 'Unable to update this case.')
     setCaseItem(data)
     return data
+  }
+
+  const saveOpposingParty = async (event) => {
+    event.preventDefault()
+    const name = partyForm.name.trim()
+    if (!name) {
+      setPartyError('Enter the party name.')
+      return
+    }
+    setIsSaving(true)
+    setPartyError('')
+    try {
+      await updateCase({
+        opposing_parties: [...(caseItem.opposing_parties || []), { ...partyForm, name }],
+      })
+      setPartyForm({ name: '', role: 'Respondent', contact_details: '' })
+      setShowPartyForm(false)
+      setNotice('Party added to the other side of this case.')
+    } catch (requestError) {
+      setPartyError(requestError.message || 'Unable to add this party.')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  const removeOpposingParty = async (partyId) => {
+    setIsSaving(true)
+    setPartyError('')
+    try {
+      await updateCase({ opposing_parties: (caseItem.opposing_parties || []).filter((party) => party.id !== partyId) })
+      setNotice('Party removed from this case.')
+    } catch (requestError) {
+      setPartyError(requestError.message || 'Unable to remove this party.')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  const openNoteForm = (note = null) => {
+    setEditingNoteId(note?.id || null)
+    setNoteForm({ subject: note?.subject || '', body: note?.body || '' })
+    setNoteError('')
+    setShowNoteForm(true)
+  }
+
+  const closeNoteForm = () => {
+    setShowNoteForm(false)
+    setEditingNoteId(null)
+    setNoteForm({ subject: '', body: '' })
+    setNoteError('')
+  }
+
+  const saveNote = async (event) => {
+    event.preventDefault()
+    if (!noteForm.subject.trim() || !noteForm.body.trim()) {
+      setNoteError('Enter both a note title and details.')
+      return
+    }
+    setIsSaving(true)
+    setNoteError('')
+    try {
+      const payload = editingNoteId
+        ? { subject: noteForm.subject.trim(), body: noteForm.body.trim() }
+        : { case: caseItem.id, subject: noteForm.subject.trim(), body: noteForm.body.trim(), note_type: 'Internal', visibility: 'internal', communication_at: new Date().toISOString() }
+      const response = await fetch(`${baseUrl}/case-management/notes/${editingNoteId ? `${editingNoteId}/` : ''}`, { method: editingNoteId ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${isLoggedIn()}` }, body: JSON.stringify(payload) })
+      const note = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(note.detail || 'Unable to save this note.')
+      setNotes((current) => editingNoteId ? current.map((item) => item.id === note.id ? note : item) : [note, ...current])
+      setNotice(editingNoteId ? 'Case note updated.' : 'Case note added.')
+      closeNoteForm()
+    } catch (requestError) {
+      setNoteError(requestError.message || 'Unable to save this note.')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  const deleteNote = async (noteId) => {
+    setIsSaving(true)
+    setNoteError('')
+    try {
+      const response = await fetch(`${baseUrl}/case-management/notes/${noteId}/`, { method: 'DELETE', headers: { Authorization: `Bearer ${isLoggedIn()}` } })
+      if (!response.ok) throw new Error('Unable to delete this note.')
+      setNotes((current) => current.filter((note) => note.id !== noteId))
+      setNotice('Case note deleted.')
+    } catch (requestError) {
+      setNoteError(requestError.message || 'Unable to delete this note.')
+    } finally {
+      setIsSaving(false)
+    }
   }
 
   const changeStatus = async (status) => {
@@ -253,8 +368,8 @@ function CaseDetails() {
     if (activeTab === 'Hearings') return <ContentCard title="Hearing Tracker" description="Record past and upcoming court hearings." action={<button className="primary-button" onClick={openHearingModal} type="button"><Plus size={17} />Add Hearing</button>}><div className="case-hearing-tracker">{hearings.length ? hearings.map((hearing) => <article key={hearing.id}><div><strong>{formatDate(hearing.hearing_datetime)} · {hearing.purpose || 'Hearing'}</strong><small>{hearing.court_forum || caseItem.court || 'Court not specified'}{hearing.notes ? ` · ${hearing.notes}` : ''}</small></div><span>{hearing.status || 'Scheduled'}</span></article>) : renderEmpty('No hearings scheduled', 'Add the next court date to keep this matter on track.')}</div></ContentCard>
     if (activeTab === 'Tasks') return <ContentCard title="Case Tasks" description="Track your own work and deadlines." action={<button className="primary-button" onClick={openTaskModal} type="button"><Plus size={17} />Add Task</button>}><div className="case-task-tracker">{caseItem.tasks?.length ? caseItem.tasks.map((task) => <article className={task.is_completed ? 'is-done' : ''} key={task.id}><div><strong>{task.description || 'Untitled task'}</strong><small>{task.due_date ? `Due ${formatDate(task.due_date)}` : 'No due date'}</small></div>{task.is_completed ? <span className="case-task-complete"><Check size={15} />Done</span> : <button className="secondary-button local-action-flow" disabled={isSaving} onClick={() => completeTask(task.id)} type="button"><Check size={15} />Done</button>}</article>) : renderEmpty('No tasks linked', 'Add a task to keep this matter moving.')}</div></ContentCard>
     if (activeTab === 'Documents') return <ContentCard title="Case Documents" description="Link files from My Briefcase or add document references." action={<button className="primary-button" onClick={openDocumentModal} type="button"><Plus size={17} />Add Document</button>}><div className="case-document-tracker">{caseItem.documents?.length ? caseItem.documents.map((document) => <article key={document.id}><span className="case-detail-row-icon"><FileText size={17} /></span><div><strong>{document.description || document.file}</strong><small>Linked to this case</small></div>{document.file && <a className="case-detail-view-link" href={resolveFileUrl(document.file)} rel="noreferrer" target="_blank"><Eye size={15} />View</a>}</article>) : renderEmpty('No linked documents yet', 'Choose a case folder and upload a document to link it here.')}</div></ContentCard>
-    if (activeTab === 'Parties') return <div className="case-detail-overview-grid"><ContentCard title="Client" description="Primary client contact."><div className="case-detail-contact"><span>{caseItem.client_name?.charAt(0) || 'C'}</span><div><strong>{caseItem.client_name || 'No client assigned'}</strong><small>{caseItem.client_email || 'No email recorded'}</small></div></div>{caseItem.client_phone && <p className="case-detail-phone"><Phone size={15} />{caseItem.client_phone}</p>}</ContentCard><ContentCard title="Opposition" description="Other side of the matter."><dl className="case-detail-glance-list"><div><dt>Party</dt><dd>{caseItem.opposing_party || 'Not recorded'}</dd></div><div><dt>Counsel</dt><dd>{caseItem.opposing_counsel || 'Not recorded'}</dd></div></dl></ContentCard></div>
-    if (activeTab === 'Notes') return <ContentCard title="Case notes" description="Internal notes and communications.">{renderEmpty('No notes yet', 'Notes and communications connected to this matter will appear here.')}</ContentCard>
+    if (activeTab === 'Parties') { const parties = caseItem.opposing_parties || []; return <ContentCard title="Case Parties" description="Manage everyone involved in this case. Add more than one party in the same role." action={<span className="case-party-count">{parties.length} {parties.length === 1 ? 'Party' : 'Parties'}</span>}><div className="case-opposing-party-list">{parties.length ? parties.map((party) => <article key={party.id}><span className="case-party-icon"><UserRound size={17} /></span><div><strong>{party.name}</strong><small>{party.role || 'Respondent'}{party.contact_details ? ` · ${party.contact_details}` : ''}</small></div><button aria-label={`Remove ${party.name}`} className="case-party-remove" disabled={isSaving} onClick={() => removeOpposingParty(party.id)} type="button"><X size={17} /></button></article>) : renderEmpty('No parties recorded', 'Add a party from this page when needed.')}</div>{!showPartyForm && <button className="secondary-button case-add-party-button" onClick={() => { setPartyError(''); setShowPartyForm(true) }} type="button"><Plus size={17} />Add Another Party</button>}{showPartyForm && <form className="case-opposing-party-form" onSubmit={saveOpposingParty}><h3>Add Case Party</h3><label><span>Party Name *</span><input autoFocus onChange={(event) => setPartyForm((current) => ({ ...current, name: event.target.value }))} placeholder="Person, company or department" value={partyForm.name} /></label><label><span>Party Role *</span><select onChange={(event) => setPartyForm((current) => ({ ...current, role: event.target.value }))} value={partyForm.role}><option>Respondent</option><option>Defendant</option><option>Opposite party</option><option>Department</option><option>Other</option></select></label><label className="case-party-contact"><span>Contact Details (Optional)</span><input onChange={(event) => setPartyForm((current) => ({ ...current, contact_details: event.target.value }))} placeholder="Phone number or email" value={partyForm.contact_details} /></label><div className="case-party-form-actions"><button className="primary-button" disabled={isSaving} type="submit">Add Party</button><button className="secondary-button" disabled={isSaving} onClick={() => { setPartyError(''); setShowPartyForm(false) }} type="button">Cancel</button>{partyError && <small role="alert">{partyError}</small>}</div></form>}</ContentCard> }
+    if (activeTab === 'Notes') return <ContentCard title="Case Notes" description="Personal observations, client instructions and important case remarks." action={<span className="case-note-count">{notes.length} {notes.length === 1 ? 'Note' : 'Notes'}</span>}><div className="case-notes-list">{notes.length ? notes.map((note) => <article key={note.id}><div className="case-note-heading"><div><strong><FileText size={14} /> {note.subject}</strong><small>{formatDateTime(note.communication_at || note.created_at)}{note.author_name ? ` · ${note.author_name}` : ''}</small></div><div className="case-note-actions"><button className="secondary-button local-action-flow" disabled={isSaving} onClick={() => openNoteForm(note)} type="button">Edit</button><button className="secondary-button local-action-flow" disabled={isSaving} onClick={() => deleteNote(note.id)} type="button">Delete</button></div></div><p>{note.body}</p></article>) : renderEmpty('No notes yet', 'Add a note to preserve observations and instructions for this case.')}</div>{!showNoteForm && <button className="primary-button case-add-note-button local-action-flow" onClick={() => openNoteForm()} type="button"><Plus size={17} />Add New Note</button>}{showNoteForm && <form className="case-note-form local-action-flow" onSubmit={saveNote}><h3>{editingNoteId ? 'Edit Case Note' : 'Add New Note'}</h3><label><span>Note Title</span><input autoFocus onChange={(event) => setNoteForm((current) => ({ ...current, subject: event.target.value }))} placeholder="e.g. Client Meeting" value={noteForm.subject} /></label><label><span>Note Details *</span><textarea onChange={(event) => setNoteForm((current) => ({ ...current, body: event.target.value }))} placeholder="Write your observations or instructions..." rows="4" value={noteForm.body} /></label><div className="case-note-form-actions"><button className="primary-button local-action-flow" disabled={isSaving} type="submit">{editingNoteId ? 'Save Changes' : 'Save Note'}</button><button className="secondary-button local-action-flow" disabled={isSaving} onClick={closeNoteForm} type="button">Cancel</button>{noteError && <small role="alert">{noteError}</small>}</div></form>}</ContentCard>
     return <ContentCard title="Case History & Activity Timeline" description="Automatic record of case progress, hearings, tasks, documents and updates." action={<span className="case-history-count">{historyEntries.length} activit{historyEntries.length === 1 ? 'y' : 'ies'}</span>}><div className="case-history-controls"><div className="case-history-filters">{['All', 'Hearings', 'Tasks', 'Documents', 'Case Updates'].map((filter) => <button className={historyFilter === filter ? 'is-active' : ''} key={filter} onClick={() => setHistoryFilter(filter)} type="button">{filter}</button>)}</div><label className="case-history-search"><span className="sr-only">Search case history</span><input onChange={(event) => setHistorySearch(event.target.value)} placeholder="Search case history..." value={historySearch} /></label></div><div className="case-history-timeline">{visibleHistory.length ? visibleHistory.map((item) => <article key={item.id}><span className="case-history-dot" /><div className="case-history-card"><div><small>{formatDate(item.date)}</small><strong>{item.title}</strong><p>{item.detail}</p><button onClick={() => setActiveTab(item.tab)} type="button">Open {item.type} →</button></div><span className={`case-history-type is-${item.type.toLowerCase().replace(/\s+/g, '-')}`}>{item.type}</span></div></article>) : renderEmpty('No matching activity', 'Try another filter or search term.')}</div></ContentCard>
   }
 
