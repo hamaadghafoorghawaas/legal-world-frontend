@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router-dom'
 import { MoreHorizontal, Search } from 'lucide-react'
@@ -191,7 +191,6 @@ export function ActionMenu({ items, onAction, itemRoutes = {}, placement = 'left
         aria-label="Open actions"
         className="icon-button action-trigger"
         onClick={() => setIsOpen((open) => !open)}
-        onFocus={keepOpen}
         ref={triggerRef}
         type="button"
       >
@@ -231,6 +230,16 @@ export function EmptyState({ icon: Icon, title, description, action }) {
 }
 
 export function ViewToggle({ value = 'list', onChange }) {
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 760px)')
+    const enforceGridOnMobile = () => {
+      if (media.matches && value !== 'grid') onChange?.('grid')
+    }
+    enforceGridOnMobile()
+    media.addEventListener('change', enforceGridOnMobile)
+    return () => media.removeEventListener('change', enforceGridOnMobile)
+  }, [onChange, value])
+
   return (
     <div className="segmented-control" aria-label="View mode">
       <button

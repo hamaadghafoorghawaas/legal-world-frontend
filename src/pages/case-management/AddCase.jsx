@@ -398,7 +398,7 @@ function AddCase() {
         </div>
       </header>
 
-      <nav className="add-case-progress" aria-label="Add case progress">
+      <nav className="add-case-progress add-case-mobile-progress" aria-label="Add case progress">
         {workspaceSections.map((section, index) => (
           <button className={`${openSections.includes(section[0]) ? 'is-active' : ''} ${sectionStatuses[section[0]] === 'Completed' ? 'is-complete' : ''}`.trim()} key={section[0]} onClick={() => toggleSection(section[0])} type="button">
             <span>{sectionStatuses[section[0]] === 'Completed' ? <CheckCircle2 size={14} /> : index + 1}</span>

@@ -5643,6 +5643,100 @@ a.secondary-button {
 @media (max-width: 880px) { .case-detail-overview-grid { grid-template-columns: 1fr; } }
 @media (max-width: 680px) { .case-details-page .page-header { align-items: flex-start; } .case-detail-header-actions { width: 100%; flex-wrap: wrap; } .case-detail-status-select { flex: 1 1 150px; } .case-detail-header-actions .primary-button, .case-detail-header-actions .secondary-button { flex: 1; justify-content: center; } .close-case-modal form { padding: 28px 22px 22px; } .close-case-modal h2 { font-size: 32px; } .close-case-modal .action-modal-actions { bottom: -22px; flex-direction: column-reverse; margin: 3px -22px -22px; padding: 15px 22px 18px; } .close-case-modal .action-modal-actions button { width: 100%; } }
 @media (max-width: 560px) { .case-detail-info-list > div { grid-template-columns: 1fr; gap: 3px; padding: 10px 0; } .case-detail-info-list dd { text-align: left; } .case-detail-meta-strip { align-items: flex-start; flex-direction: column; gap: 7px; } }
+@media (max-width: 760px) { .segmented-control[aria-label="View mode"] { display:none; } }
+
+/* Add Case is a three-step workflow.  Keep its navigation and actions within
+   the viewport on phones rather than inheriting the wider shared form wizard. */
+@media (max-width: 760px) {
+  .add-case-reference-page.add-case-entry-page {
+    padding-bottom: 178px;
+  }
+
+  .add-case-reference-page .add-case-mobile-progress {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    margin: 4px 0 18px;
+    overflow: visible;
+    padding: 2px 0;
+  }
+
+  .add-case-mobile-progress::before {
+    left: 16.66%;
+    right: 16.66%;
+    top: 19px;
+  }
+
+  .add-case-mobile-progress button {
+    min-width: 0;
+    gap: 5px;
+  }
+
+  .add-case-mobile-progress button > span {
+    width: 30px;
+    height: 30px;
+  }
+
+  .add-case-mobile-progress strong {
+    font-size: 11px;
+    overflow-wrap: anywhere;
+  }
+
+  .add-case-mobile-progress small {
+    display: none;
+  }
+
+  .add-case-ref-accordion .client-accordion-head {
+    align-items: center;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 16px;
+  }
+
+  .add-case-ref-accordion .case-card-title {
+    min-width: 0;
+  }
+
+  .add-case-ref-accordion .case-card-title p {
+    overflow-wrap: anywhere;
+  }
+
+  .add-case-reference-footer {
+    left: 14px;
+    right: 14px;
+    width: auto;
+  }
+
+  .add-case-reference-footer > .secondary-button,
+  .add-case-reference-footer > span,
+  .add-case-reference-footer > span > * {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .add-case-ref-accordion .case-review-grid {
+    gap: 10px;
+  }
+
+  .add-case-ref-accordion .case-review-item {
+    align-items: center;
+    display: grid;
+    gap: 12px;
+    grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+    min-height: 76px;
+    padding: 15px 16px;
+  }
+
+  .add-case-ref-accordion .case-review-item span {
+    font-size: 12px;
+    line-height: 1.3;
+  }
+
+  .add-case-ref-accordion .case-review-item strong {
+    font-size: 15px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+    text-align: right;
+  }
+}
 @media (max-width: 880px) {
   .case-details-hero, .case-details-layout { grid-template-columns: 1fr; }
   .case-details-data-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -7557,6 +7651,237 @@ a.secondary-button {
   .billing-page .toolbar-actions { width: 100%; }
   .billing-page .toolbar-actions > * { flex: 1 1 145px; justify-content: center; }
   .invoice-preview-history { grid-template-columns: 1fr; }
+}
+
+/* Add/Edit Client narrow-screen layout */
+@media (max-width: 860px) {
+  .add-client-page {
+    padding-bottom: 168px;
+  }
+
+  .add-client-page .add-case-header {
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+
+  .add-client-page .add-case-header h1 {
+    font-size: clamp(34px, 9vw, 44px);
+    line-height: 1.04;
+    margin-top: 10px;
+  }
+
+  .add-client-page .add-case-header p {
+    font-size: 16px;
+    line-height: 1.42;
+    margin-top: 10px;
+  }
+
+  .add-client-page .add-case-header-actions,
+  .add-client-page .add-case-header-actions > * {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .add-client-page .watch-guide-button,
+  .add-client-page .add-case-header-actions .secondary-button {
+    justify-content: center;
+    min-height: 48px;
+  }
+
+  .client-type-card.add-case-ref-accordion,
+  .add-client-page .client-details-card,
+  .add-client-page .client-documents-card {
+    padding: 18px;
+  }
+
+  .client-type-card-head {
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .client-type-card-head .case-card-title {
+    align-items: flex-start;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .client-type-card-head .case-card-title > span {
+    flex: 0 0 50px;
+    height: 50px;
+    width: 50px;
+  }
+
+  .client-type-card-head .case-card-title h2 {
+    font-size: 24px;
+  }
+
+  .client-type-card-head .case-card-title p {
+    font-size: 15px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
+  .add-client-page .client-type-grid {
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+
+  .add-client-page .client-type-grid label > span {
+    gap: 12px;
+    min-height: 94px;
+    padding: 16px;
+  }
+
+  .add-client-page .client-type-copy strong {
+    font-size: 18px;
+  }
+
+  .add-client-page .client-type-copy small {
+    font-size: 14px;
+    line-height: 1.35;
+  }
+
+  .client-details-fields {
+    gap: 14px;
+  }
+
+  .client-details-fields input,
+  .client-details-fields select,
+  .client-details-fields textarea {
+    min-height: 50px;
+    font-size: 16px;
+  }
+
+  .client-sticky-footer {
+    left: 14px;
+    right: 14px;
+    width: auto;
+  }
+}
+
+/* Create/Update Folder narrow-screen layout */
+@media (max-width: 860px) {
+  .briefcase-form-page {
+    padding-bottom: 168px;
+  }
+
+  .briefcase-form-page .add-case-header h1 {
+    font-size: clamp(34px, 9vw, 44px);
+    line-height: 1.04;
+  }
+
+  .briefcase-form-page .add-case-header p {
+    font-size: 16px;
+    line-height: 1.42;
+  }
+
+  .briefcase-form-page .briefcase-form-progress {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    overflow: visible;
+  }
+
+  .briefcase-form-page .briefcase-form-progress button {
+    min-width: 0;
+  }
+
+  .briefcase-form-page .client-accordion-head {
+    align-items: flex-start;
+    gap: 12px;
+    min-height: 0;
+    padding: 18px;
+  }
+
+  .briefcase-form-page .case-card-title {
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .briefcase-form-page .case-card-title > span {
+    flex: 0 0 50px;
+    height: 50px;
+    width: 50px;
+  }
+
+  .briefcase-form-page .case-card-title h2 {
+    font-size: 24px;
+    line-height: 1.12;
+  }
+
+  .briefcase-form-page .case-card-title p {
+    font-size: 15px;
+  }
+
+  .briefcase-form-page .client-accordion-body {
+    padding-inline: 18px;
+  }
+
+  .briefcase-advanced-section {
+    gap: 16px;
+    min-width: 0;
+  }
+
+  .briefcase-advanced-description {
+    font-size: 15px;
+    overflow-wrap: anywhere;
+  }
+
+  .briefcase-advanced-options {
+    gap: 12px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .briefcase-preference-card,
+  .briefcase-color-card {
+    box-sizing: border-box;
+    gap: 12px;
+    min-width: 0;
+    padding: 16px;
+    width: 100%;
+  }
+
+  .briefcase-checkbox {
+    height: 30px;
+    width: 30px;
+  }
+
+  .briefcase-preference-icon {
+    border-radius: 12px;
+    height: 48px;
+    width: 48px;
+  }
+
+  .briefcase-preference-card > span:last-child,
+  .briefcase-color-card > div {
+    min-width: 0;
+  }
+
+  .briefcase-preference-card strong,
+  .briefcase-color-card strong {
+    font-size: 16px;
+  }
+
+  .briefcase-preference-card small,
+  .briefcase-color-card small {
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+
+  .briefcase-folder-swatch {
+    border-radius: 11px;
+    height: 58px;
+    width: 58px;
+  }
+
+  .briefcase-color-options {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .briefcase-color-options button {
+    height: 34px;
+    width: 34px;
+  }
 }
 
 .invoice-form-page.add-case-reference-page .case-card {
@@ -26585,3 +26910,280 @@ canvas {
 .public-invoice-pdf-state.is-error span { color:#7f1d1d; }
 .public-invoice-pdf-state .is-spinning { animation:action-spin .9s linear infinite; }
 @media (max-width:600px) { .public-invoice-pdf-header { padding:12px 14px; } .public-invoice-pdf-header small { display:none; } }
+
+/* Case details narrow-screen layout */
+@media (max-width: 860px) {
+  .case-details-page {
+    gap: 12px;
+  }
+
+  .case-details-page .page-header h2 {
+    font-size: 28px;
+    overflow-wrap: anywhere;
+  }
+
+  .case-details-page .page-header .eyebrow {
+    font-size: 11px;
+    letter-spacing: .07em;
+    overflow-wrap: anywhere;
+  }
+
+  .case-detail-header-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .case-detail-status-select,
+  .case-detail-close-button,
+  .case-detail-header-actions .secondary-button {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .case-detail-header-actions .secondary-button {
+    grid-column: 1 / -1;
+  }
+
+  .case-detail-meta-strip {
+    align-items: flex-start;
+    display: grid;
+    gap: 8px;
+    grid-template-columns: 1fr;
+    padding: 2px 0;
+  }
+
+  .case-detail-tabs {
+    margin-inline: -2px;
+  }
+
+  .case-detail-tabs button {
+    padding: 11px 13px 13px;
+    font-size: 13px;
+  }
+
+  .case-detail-tab-panel {
+    gap: 12px;
+    min-height: 0;
+  }
+
+  .case-details-page .content-card {
+    padding: 16px;
+  }
+
+  .case-details-page .card-header {
+    align-items: flex-start;
+    gap: 10px;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .case-details-page .card-header h3 {
+    font-size: 19px;
+  }
+
+  .case-history-count,
+  .case-note-count,
+  .case-party-count {
+    justify-self: end;
+    white-space: nowrap;
+  }
+
+  .case-hearing-tracker article,
+  .case-task-tracker article {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+    padding: 15px;
+  }
+
+  .case-hearing-tracker small,
+  .case-task-tracker small {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+  }
+
+  .case-hearing-tracker article > span,
+  .case-task-tracker .secondary-button,
+  .case-task-complete {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .case-document-tracker article {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    min-height: 0;
+    padding: 14px;
+  }
+
+  .case-document-tracker article > div {
+    flex: 1 1 calc(100% - 50px);
+  }
+
+  .case-detail-view-link {
+    margin-left: 46px;
+  }
+
+  .case-opposing-party-list {
+    grid-template-columns: 1fr;
+  }
+
+  .case-opposing-party-list article,
+  .case-notes-list article {
+    min-height: 0;
+    padding: 14px;
+  }
+
+  .case-note-heading {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .case-note-actions,
+  .case-note-actions button,
+  .case-note-form-actions,
+  .case-note-form-actions button {
+    width: 100%;
+  }
+
+  .case-note-actions,
+  .case-note-form-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .case-note-form-actions small {
+    grid-column: 1 / -1;
+  }
+
+  .case-opposing-party-form,
+  .case-note-form {
+    padding: 16px;
+  }
+
+  .case-history-controls {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
+    margin: 18px 0;
+  }
+
+  .case-history-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    overflow: visible;
+  }
+
+  .case-history-filters button {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .case-history-search {
+    width: 100%;
+  }
+
+  .case-history-timeline {
+    gap: 12px;
+    margin-left: 6px;
+    padding-left: 21px;
+  }
+
+  .case-history-dot {
+    left: -29px;
+  }
+
+  .case-history-card {
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+    padding: 16px;
+  }
+
+  .case-history-card > div {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .case-history-card p,
+  .case-history-card strong {
+    overflow-wrap: anywhere;
+  }
+
+  .case-history-type {
+    align-self: flex-start;
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  .case-history-card button {
+    min-height: 34px;
+    padding: 6px 0;
+  }
+
+  .case-details-page ~ .action-modal-backdrop,
+  .action-modal-backdrop:has(.add-hearing-modal),
+  .action-modal-backdrop:has(.close-case-modal) {
+    align-items: end;
+    padding: 10px;
+  }
+
+  .add-hearing-modal,
+  .close-case-modal {
+    width: 100%;
+    max-height: calc(100dvh - 20px);
+    border-radius: 16px;
+  }
+
+  .add-hearing-modal form,
+  .close-case-modal form {
+    gap: 16px;
+    padding: 24px 18px 18px;
+  }
+
+  .add-hearing-modal h2,
+  .close-case-modal h2 {
+    font-size: 28px;
+  }
+
+  .add-hearing-modal .close-case-intro,
+  .close-case-modal .close-case-intro {
+    font-size: 14px;
+    line-height: 1.45;
+  }
+
+  .add-hearing-modal .close-case-field input,
+  .add-hearing-modal .close-case-field select,
+  .add-hearing-modal .close-case-field textarea,
+  .close-case-modal .close-case-field input,
+  .close-case-modal .close-case-field select,
+  .close-case-modal .close-case-field textarea {
+    min-height: 50px;
+    font-size: 16px;
+  }
+
+  .add-hearing-modal .close-case-field textarea,
+  .close-case-modal .close-case-field textarea {
+    min-height: 96px;
+  }
+
+  .add-hearing-modal .action-modal-actions,
+  .close-case-modal .action-modal-actions {
+    display: grid;
+    gap: 9px;
+    grid-template-columns: 1fr;
+    margin: 2px 0 0;
+    padding: 0;
+    position: static;
+  }
+
+  .add-hearing-modal .action-modal-actions button,
+  .close-case-modal .action-modal-actions button,
+  .add-hearing-modal .action-modal-actions .primary-button,
+  .close-case-modal .action-modal-actions .primary-button {
+    min-width: 0;
+    width: 100%;
+  }
+}
