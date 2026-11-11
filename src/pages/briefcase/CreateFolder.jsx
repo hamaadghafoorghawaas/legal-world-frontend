@@ -79,7 +79,11 @@ function CreateFolder() {
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [pendingPayload, setPendingPayload] = useState(null)
   const [error, setError] = useState('')
-  const [folderForm, setFolderForm] = useState(initialFolderForm)
+  const [folderForm, setFolderForm] = useState(() => ({
+    ...initialFolderForm,
+    client: searchParams.get('client') || '',
+    case: searchParams.get('case') || '',
+  }))
   const [customFolderTypes, setCustomFolderTypes] = useState([])
   const [folderTypesLoading, setFolderTypesLoading] = useState(true)
   const [folderTypeDialogOpen, setFolderTypeDialogOpen] = useState(false)

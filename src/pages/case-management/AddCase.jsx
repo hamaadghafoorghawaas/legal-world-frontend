@@ -439,7 +439,6 @@ function AddCase() {
                       </select>
                     </label>
                   )}
-                  <label><span>Priority</span><select onChange={(event) => setField('priority', event.target.value)} value={values.priority || 'Normal'}><option>Urgent</option><option>High</option><option>Normal</option><option>Low</option></select></label>
                   <label className="case-wide"><span>Case Summary</span><textarea onChange={(event) => setField('description', event.target.value)} placeholder="Short description of the case (optional)" value={values.description || ''} /></label>
                 </div>
               )}

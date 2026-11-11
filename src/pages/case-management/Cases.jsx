@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, BriefcaseBusiness, CalendarDays, CheckCheck, ClipboardCheck, Gavel, MessageSquareText, Plus, TrendingUp } from 'lucide-react'
+import { Archive, ArrowLeft, ArrowRight, BriefcaseBusiness, CalendarDays, CheckCheck, Filter, Gavel, MessageSquareText, Plus, TrendingUp } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { baseUrl, isLoggedIn } from '../../@utils/constants'
@@ -7,12 +7,6 @@ import PageHeader from '../../components/PageHeader'
 import { ActionMenu, Badge, Tabs, Toolbar, ViewToggle } from '../../components/UI'
 import { isFirmWorkspace } from '../../data/workspaceAccess'
 import { fetchHearings } from '../../services/hearingService'
-
-const filters = [
-  { label: 'Status', options: ['All', 'New', 'Drafting', 'Filed', 'Under Hearing', 'Awaiting Order', 'Closed'] },
-  { label: 'Case Type', options: ['Civil', 'Criminal', 'Family', 'Property', 'Corporate', 'Tax'] },
-  { label: 'Court', options: ['High Court', 'District Court', 'Tribunal'] },
-]
 
 const statusTone = {
   'Under Hearing': 'warning',
@@ -106,6 +100,9 @@ function Cases() {
   const [searchValue, setSearchValue] = useState('')
   const [viewMode, setViewMode] = useState('list')
   const [activeCaseTab, setActiveCaseTab] = useState(0)
+  const [isArchiveView, setIsArchiveView] = useState(false)
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false)
+  const [advancedFilters, setAdvancedFilters] = useState({ openedFrom: '', openedTo: '', court: '', hearing: '' })
 
   const showNotice = (text) => {
     setNotice(text)
@@ -121,7 +118,8 @@ function Cases() {
     setLoading(true)
     try {
       const query = new URLSearchParams()
-      if (filterValues.Status && filterValues.Status !== 'All') query.set('status', filterValues.Status)
+      if (isArchiveView) query.set('status', 'Closed')
+      else if (filterValues.Status && filterValues.Status !== 'All') query.set('status', filterValues.Status)
       if (filterValues['Case Type']) query.set('case_type', filterValues['Case Type'])
       if (filterValues.Court) query.set('court', filterValues.Court)
       if (searchValue) query.set('search', searchValue)
@@ -136,7 +134,7 @@ function Cases() {
 
   useEffect(() => {
     fetchCases()
-  }, [filterValues, searchValue])
+  }, [filterValues, searchValue, isArchiveView])
 
   useEffect(() => {
     if (!isLoggedIn()) return undefined
@@ -170,6 +168,10 @@ function Cases() {
 
   const displayRows = liveRows
 
+  const clientOptions = useMemo(() => [...new Set(liveRows.map((item) => item.client).filter((value) => value && value !== '--'))].sort(), [liveRows])
+  const caseTypeOptions = useMemo(() => [...new Set(liveRows.map((item) => item.type).filter(Boolean))].sort(), [liveRows])
+  const courtOptions = useMemo(() => [...new Set(liveRows.map((item) => item.court).filter((value) => value && value !== '--'))].sort(), [liveRows])
+
   const upcomingHearingsByCaseId = useMemo(
     () => upcomingHearings.reduce((hearingsByCase, hearing) => {
       if (!hearing.case_id) return hearingsByCase
@@ -188,21 +190,30 @@ function Cases() {
     const haystack = [item.title, item.client, item.type, item.court, item.number, item.status, item.lawyer].join(' ').toLowerCase()
     const matchesSearch = !searchValue || haystack.includes(searchValue.toLowerCase())
     const matchesStatus = !filterValues.Status || filterValues.Status === 'All' || item.status === filterValues.Status
+    const matchesClient = !filterValues.Client || item.client === filterValues.Client
     const matchesType = !filterValues['Case Type'] || item.type === filterValues['Case Type']
     const matchesCourt = !filterValues.Court || item.court.includes(filterValues.Court)
     const hasUpcomingHearing = upcomingHearingsByCaseId.has(String(item.id))
-    const matchesTab = activeCaseTab === 0
-      || (activeCaseTab === 1 && isActiveCase(item))
-      || (activeCaseTab === 2 && hasUpcomingHearing)
-      || (activeCaseTab === 3 && isClosedCase(item))
-    return matchesSearch && matchesStatus && matchesType && matchesCourt && matchesTab
+    const openedAt = item.raw?.start_date || item.raw?.created_at || ''
+    const matchesOpenedFrom = !advancedFilters.openedFrom || (openedAt && openedAt.slice(0, 10) >= advancedFilters.openedFrom)
+    const matchesOpenedTo = !advancedFilters.openedTo || (openedAt && openedAt.slice(0, 10) <= advancedFilters.openedTo)
+    const matchesAdvancedCourt = !advancedFilters.court || item.court === advancedFilters.court
+    const matchesHearing = !advancedFilters.hearing
+      || (advancedFilters.hearing === 'upcoming' && hasUpcomingHearing)
+      || (advancedFilters.hearing === 'none' && !hasUpcomingHearing)
+    const matchesTab = isArchiveView || activeCaseTab === 0
+      || (activeCaseTab === 1 && item.status === 'New')
+      || (activeCaseTab === 2 && isActiveCase(item))
+      || (activeCaseTab === 3 && hasUpcomingHearing)
+      || (activeCaseTab === 4 && isClosedCase(item))
+    return matchesSearch && matchesStatus && matchesClient && matchesType && matchesCourt && matchesOpenedFrom && matchesOpenedTo && matchesAdvancedCourt && matchesHearing && matchesTab
   })
 
   const stats = [
     ['Total Cases', String(displayRows.length), 'All your cases', 'Live', 'blue', BriefcaseBusiness],
     ['Active Cases', String(displayRows.filter(isActiveCase).length), 'Open and ongoing', 'Live', 'teal', Gavel],
     ['Upcoming Hearings', String(upcomingHearings.length), 'Scheduled hearings', 'Live', 'purple', CalendarDays],
-    ['Pending Tasks', String(caseList.reduce((sum, item) => sum + (item.tasks?.length || 0), 0) || 0), 'Case tasks', 'Live', 'orange', ClipboardCheck],
+    ['Archived Cases', String(displayRows.filter(isClosedCase).length), 'Archived cases', 'Live', 'orange', Archive],
   ]
 
   const archiveCase = async (item) => {
@@ -232,7 +243,7 @@ function Cases() {
         Open: `/cases/view/${item.id}`,
         Edit: `/cases/edit/${item.id}`,
       }}
-      items={['Open', 'Edit', 'Archive']}
+      items={isArchiveView ? ['Open', 'Edit'] : ['Open', 'Edit', 'Archive']}
       placement="left"
       onAction={(action) => {
         if (action !== 'Archive') return
@@ -240,6 +251,12 @@ function Cases() {
       }}
     />
   )
+
+  const clearAdvancedFilters = () => setAdvancedFilters({ openedFrom: '', openedTo: '', court: '', hearing: '' })
+  const toolbarFilters = [
+    { label: 'Client', options: clientOptions },
+    { label: 'Case Type', options: caseTypeOptions },
+  ]
 
   return (
     <section className="cases-page" aria-label="Case Management workspace">
@@ -271,17 +288,24 @@ function Cases() {
         ))}
       </section>
 
-      <ContentCard title="Case list" description={isLoggedIn() ? 'Search and manage matters.' : 'Showing design defaults until you sign in.'}>
-        <Tabs active={activeCaseTab} onChange={setActiveCaseTab} tabs={['All', 'Active', 'Upcoming Hearings', 'Closed']} />
+      <ContentCard title={isArchiveView ? 'Archived Cases' : 'Cases'} description={isArchiveView ? 'Search and manage archived cases.' : (isLoggedIn() ? 'Search and manage cases.' : 'Showing design defaults until you sign in.')} action={<button className="archive-view-button local-action-flow" onClick={() => { setIsArchiveView((current) => !current); setActiveCaseTab(0); setFilterValues({}); clearAdvancedFilters() }} type="button">{isArchiveView ? <><ArrowLeft size={16} />Back to Cases</> : <><Archive size={16} />View Archived</>}</button>}>
+        {!isArchiveView && <Tabs active={activeCaseTab} onChange={setActiveCaseTab} tabs={['All', 'New', 'Active', 'Upcoming Hearings', 'Closed']} />}
         <Toolbar
           filterValues={filterValues}
-          filters={filters}
+          filters={toolbarFilters}
           onFilterChange={(label, value) => setFilterValues((current) => ({ ...current, [label]: value }))}
           onSearchChange={setSearchValue}
           placeholder="Search case, client, court, FIR..."
           searchValue={searchValue}
-          actions={<ViewToggle onChange={setViewMode} value={viewMode} />}
+          actions={<><ViewToggle onChange={setViewMode} value={viewMode} /><button aria-expanded={showAdvancedFilters} className={`case-filter-toggle ${showAdvancedFilters ? 'is-active' : ''}`} onClick={() => setShowAdvancedFilters((current) => !current)} type="button"><Filter size={16} />Filters</button></>}
         />
+        {showAdvancedFilters && <div className="case-advanced-filters">
+          <label><span>Opened From</span><input onChange={(event) => setAdvancedFilters((current) => ({ ...current, openedFrom: event.target.value }))} type="date" value={advancedFilters.openedFrom} /></label>
+          <label><span>Opened To</span><input onChange={(event) => setAdvancedFilters((current) => ({ ...current, openedTo: event.target.value }))} type="date" value={advancedFilters.openedTo} /></label>
+          <label><span>Court</span><select onChange={(event) => setAdvancedFilters((current) => ({ ...current, court: event.target.value }))} value={advancedFilters.court}><option value="">All Courts</option>{courtOptions.map((court) => <option key={court}>{court}</option>)}</select></label>
+          <label><span>Next Hearing</span><select onChange={(event) => setAdvancedFilters((current) => ({ ...current, hearing: event.target.value }))} value={advancedFilters.hearing}><option value="">Any Date</option><option value="upcoming">Upcoming hearing</option><option value="none">No upcoming hearing</option></select></label>
+          <button className="secondary-button local-action-flow" onClick={clearAdvancedFilters} type="button">Clear Filters</button>
+        </div>}
         {/* <div className="pipeline" aria-label="Case stages">
           {['All', 'Under Hearing', 'Drafting', 'Awaiting Order', 'Filed', 'Closed'].map((stage) => <span key={stage}>{stage}</span>)}
         </div> */}
