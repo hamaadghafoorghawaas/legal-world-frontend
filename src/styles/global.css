@@ -7482,6 +7482,9 @@ a.secondary-button {
     48px;
 }
 
+.invoice-number-link { background:transparent; border:0; color:var(--ink); cursor:pointer; font:inherit; font-weight:850; padding:0; text-align:left; transition:color .18s ease; }
+.invoice-number-link:hover, .invoice-number-link:focus-visible { color:#a78bfa; text-decoration:underline; text-underline-offset:3px; }
+
 .billing-page .payment-table .data-row {
   grid-template-columns:
     minmax(170px, 1fr)
@@ -7941,6 +7944,7 @@ a.secondary-button {
   align-self: start;
 }
 
+.invoice-services-empty { margin:0 0 14px; color:var(--muted); font-size:14px; font-weight:700; }
 .invoice-services-table {
   overflow: hidden;
   border: 1px solid var(--line-strong);
@@ -26933,13 +26937,20 @@ canvas {
   }
 }
 .public-invoice-pdf-page { min-height:100vh; background:#e9eef4; color:#17263a; display:flex; flex-direction:column; }
+.public-invoice-pdf-frame { display:block; flex:1 1 auto; height:100dvh; min-height:0; width:100%; }
+/* The app uses a reduced desktop zoom for workspace screens. Public invoice
+   PDFs must fill the actual viewport, otherwise the scaled root leaves an
+   unfilled black strip below the browser's PDF viewer. */
+@media (min-width:1024px) {
+  #root:has(.public-invoice-pdf-page) { width:100%; min-height:100dvh; zoom:1; }
+}
 .public-invoice-pdf-header { min-height:70px; padding:14px 24px; background:#0d1d30; color:#fff; display:flex; align-items:center; justify-content:space-between; gap:18px; }
 .public-invoice-pdf-header > div { display:flex; align-items:center; gap:11px; }
 .public-invoice-pdf-header span { display:flex; flex-direction:column; gap:2px; }
 .public-invoice-pdf-header strong { font-size:16px; }
 .public-invoice-pdf-header small { color:#aab6c5; font-size:11px; }
 .public-invoice-pdf-header .primary-button { text-decoration:none; }
-.public-invoice-pdf-frame { width:100%; flex:1; min-height:100vh; border:0; background:#d9e0e8; }
+.public-invoice-pdf-frame { border:0; background:#d9e0e8; }
 .public-invoice-pdf-state { margin:auto; padding:36px 24px; display:flex; flex-direction:column; align-items:center; gap:10px; text-align:center; }
 .public-invoice-pdf-state span { max-width:520px; color:#64748b; }
 .public-invoice-pdf-state.is-error { color:#9f2d2d; }

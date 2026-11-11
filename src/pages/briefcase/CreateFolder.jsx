@@ -72,6 +72,7 @@ function CreateFolder() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const editingFolderId = searchParams.get('edit')
+  const returnTarget = searchParams.get('returnTo') || '/documents'
   const { clients, clientsLoading, clientsError } = useClientOptions()
   const { cases, casesLoading, casesError } = useCaseOptions()
   const [openSection, setOpenSection] = useState('folder-details')
@@ -274,6 +275,10 @@ function CreateFolder() {
     try {
       if (editingFolderId) await updateBriefcaseFolder(editingFolderId, pendingPayload)
       else await createBriefcaseFolder(pendingPayload)
+      if (searchParams.get('returnTo')) {
+        navigate(returnTarget)
+        return
+      }
       setFlow('success')
     } catch (err) {
       setError(err.message || 'Unable to create folder.')
@@ -314,7 +319,7 @@ function CreateFolder() {
     <section className="add-case-page add-case-page--clean add-case-entry-page add-case-reference-page briefcase-form-page" aria-label="Create folder workspace">
       <header className="add-case-header">
         <div>
-          <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, '/documents')} to="/documents"><ArrowLeft size={14} />Back to Briefcase</Link>
+          <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, returnTarget)} to={returnTarget}><ArrowLeft size={14} />{searchParams.get('returnTo') ? 'Back to Case' : 'Back to Briefcase'}</Link>
           <h1>{editingFolderId ? 'Edit Folder' : 'Create Folder'}</h1>
           <p>{editingFolderId ? 'Update this folder’s details and preferences.' : 'Create a folder for case papers, evidence, orders, contracts, or client KYC.'}</p>
         </div>
@@ -392,9 +397,9 @@ function CreateFolder() {
       </section>
 
       <footer className="client-sticky-footer add-case-reference-footer">
-        <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/documents')} to="/documents"><ArrowLeft size={15} />Back</Link>
+        <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, returnTarget)} to={returnTarget}><ArrowLeft size={15} />Back</Link>
         <span>
-          <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/documents')} to="/documents">Cancel</Link>
+          <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, returnTarget)} to={returnTarget}>Cancel</Link>
           <button className="secondary-button" type="button"><Save size={16} />Save Draft</button>
           <button className="primary-button local-action-flow" form="create-folder-form" type="submit">{editingFolderId ? 'Save Changes' : 'Create Folder'} <ArrowRight size={16} /></button>
         </span>

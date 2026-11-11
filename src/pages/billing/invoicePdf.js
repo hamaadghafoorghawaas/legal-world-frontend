@@ -407,7 +407,12 @@ export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pd
   doc.setTextColor(...colors.dim)
   const noteText = [invoice.notes, invoice.settings.payment_note].filter(Boolean).join('\n\n') || 'No notes provided.'
   const noteLines = splitParagraph(doc, noteText, contentW)
-  noteLines.slice(0, 5).forEach((line, index) => {
+  // Keep the payment and signature blocks anchored to the notes we actually
+  // render. Previously the notes were visually capped at five lines but their
+  // full length was still used to calculate paymentY, pushing the lower
+  // content into the footer on long invoices.
+  const visibleNoteLines = noteLines.slice(0, 5)
+  visibleNoteLines.forEach((line, index) => {
     doc.text(line, contentX, notesBoxY + 10 + (index * 5))
   })
 
@@ -419,7 +424,7 @@ export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pd
     (account.account_number || invoice.settings.account_number) && `Account number: ${account.account_number || invoice.settings.account_number}`,
     // invoice.terms,
   ].filter(Boolean).join('\n')
-  const paymentY = notesBoxY + Math.max(18, noteLines.length * 5 + 15)
+  const paymentY = notesBoxY + Math.max(18, visibleNoteLines.length * 5 + 15)
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(8)
   doc.setTextColor(...colors.muted)
@@ -443,9 +448,6 @@ export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pd
       doc.setFontSize(8)
       doc.setTextColor(...colors.muted)
       doc.text('AUTHORIZED SIGNATURE', signatureX + 21, signatureBlockY + 31, { align: 'center' })
-      doc.setFont('helvetica', 'normal')
-      doc.setFontSize(8)
-      doc.text(`For ${firmName}`, signatureX + 21, signatureBlockY + 37, { align: 'center', maxWidth: 42 })
     }
   }
 

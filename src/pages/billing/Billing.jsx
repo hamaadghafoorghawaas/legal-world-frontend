@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, BadgeDollarSign, BellRing, CheckCheck, FilePlus2, ReceiptText, Settings, TrendingUp, WalletCards, X } from 'lucide-react'
+import { Archive, ArrowLeft, ArrowRight, BadgeDollarSign, BellRing, CheckCheck, FilePlus2, Filter, ReceiptText, Settings, TrendingUp, WalletCards, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
@@ -7,7 +7,7 @@ import { ActionMenu, Badge, Tabs, Toolbar, ViewToggle } from '../../components/U
 import PaymentReminder from './PaymentReminder'
 import { isFirmWorkspace } from '../../data/workspaceAccess'
 import { fetchClients } from '../../services/clientService'
-import { BILLING_UPDATED_EVENT, downloadInvoice, fetchInvoicePreview, fetchInvoices, fetchInvoiceSummary } from '../../services/billingService'
+import { BILLING_UPDATED_EVENT, deleteInvoice, downloadInvoice, fetchInvoicePreview, fetchInvoices, fetchInvoiceSummary } from '../../services/billingService'
 
 const statusTone = {
   Draft: 'info',
@@ -78,12 +78,15 @@ function Billing() {
     ['Outstanding', 'PKR 0', '0 unpaid invoices', '12%', 'blue', BadgeDollarSign],
     ['Collected', 'PKR 0', 'This month', '18%', 'teal', TrendingUp],
     ['Overdue', '0', 'Need reminder', '7%', 'orange', BellRing],
-    ['Drafts', '0', 'Not yet issued', '5%', 'purple', ReceiptText],
+    ['Archived Invoices', '0', 'Archived invoices', '5%', 'purple', Archive],
   ])
   const [preview, setPreview] = useState(null)
   const [brandLogoFailed, setBrandLogoFailed] = useState(false)
   const [actionLoading, setActionLoading] = useState('')
   const [reminderInvoiceId, setReminderInvoiceId] = useState(linkedReminderInvoiceId)
+  const [isArchiveView, setIsArchiveView] = useState(false)
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false)
+  const [advancedFilters, setAdvancedFilters] = useState({ dateFrom: '', dateTo: '', minimumAmount: '', maximumAmount: '' })
 
   const clientFilterOptions = useMemo(() => ['All clients', ...clients.map((client) => client.name)], [clients])
   const monthOptions = useMemo(() => ['All', ...defaultMonthFilters], [])
@@ -99,7 +102,12 @@ function Billing() {
     month: selectedMonth && selectedMonth !== 'All' ? selectedMonth : '',
     page,
     page_size: INVOICE_PAGE_SIZE,
-  }), [search, activeTab, selectedClient, clients, selectedMonth, page])
+    archived: isArchiveView ? 'true' : '',
+    invoice_date_from: advancedFilters.dateFrom,
+    invoice_date_to: advancedFilters.dateTo,
+    minimum_amount: advancedFilters.minimumAmount,
+    maximum_amount: advancedFilters.maximumAmount,
+  }), [search, activeTab, selectedClient, clients, selectedMonth, page, isArchiveView, advancedFilters])
 
   const loadClients = async () => {
     try {
@@ -112,12 +120,15 @@ function Billing() {
 
   const loadSummary = async () => {
     try {
-      const summary = await fetchInvoiceSummary()
+      const [summary, archivedInvoices] = await Promise.all([
+        fetchInvoiceSummary(),
+        fetchInvoices({ archived: 'true', page: 1, page_size: 1 }).catch(() => null),
+      ])
       setStats([
         ['Outstanding', moneyFormat(summary.total_unpaid_amount), 'Unpaid', '12%', 'blue', BadgeDollarSign],
         ['Collected', moneyFormat(summary.monthly_revenue), 'This month', '18%', 'teal', TrendingUp],
         ['Overdue', String(summary.invoices_needing_reminder || 0), 'Need reminder', '7%', 'orange', BellRing],
-        ['Drafts', String(summary.drafts_awaiting_review || 0), 'Not yet issued', '5%', 'purple', ReceiptText],
+        ['Archived Invoices', String(archivedInvoices?.count ?? summary.archived_invoices ?? 0), 'Archived invoices', '5%', 'purple', Archive],
       ])
     } catch {
       // keep dashboard defaults
@@ -199,6 +210,19 @@ function Billing() {
   }
 
   const handleAction = async (item, invoice) => {
+    if (item === 'Archive') {
+      setActionLoading(invoice.id)
+      try {
+        await deleteInvoice(invoice.id)
+        await loadInvoices()
+        await loadSummary()
+      } catch (errorValue) {
+        window.alert(errorValue.message || 'Unable to archive invoice.')
+      } finally {
+        setActionLoading('')
+      }
+      return
+    }
     if (item === 'Edit') {
       navigate(`/billing/new?invoiceId=${invoice.id}`)
       return
@@ -227,11 +251,19 @@ function Billing() {
     }
 
     if (item === 'Preview') {
-      navigate(`/billing/detail?invoiceId=${invoice.id}&readonly=1`)
+      setActionLoading(invoice.id)
+      try {
+        setPreview(await fetchInvoicePreview(invoice.id))
+      } catch (errorValue) {
+        window.alert(errorValue.message || 'Unable to load invoice preview.')
+      } finally {
+        setActionLoading('')
+      }
     }
   }
 
   const isEmpty = !loading && !invoices.length
+  const clearAdvancedFilters = () => setAdvancedFilters({ dateFrom: '', dateTo: '', minimumAmount: '', maximumAmount: '' })
 
   return (
     <section className="billing-page" aria-label="Billing and Invoices workspace">
@@ -247,7 +279,7 @@ function Billing() {
             {isLawFirmWorkspace && <Link className="secondary-button" to="/approvals"><CheckCheck size={17} />Approvals</Link>}
             <Link className="secondary-button local-action-flow" to="/billing/payment"><WalletCards size={17} />Record Payment</Link>
             <button className="secondary-button" onClick={() => setReminderInvoiceId('')} type="button"><BellRing size={17} />Reminder</button>
-            <Link className="secondary-button local-action-flow" to="/settings?tab=invoice"><Settings size={17} />Invoice Settings</Link>
+            <Link className="secondary-button local-action-flow" state={{ returnLabel: 'Back to Billing', returnTo: '/billing' }} to="/settings?tab=invoice"><Settings size={17} />Invoice Settings</Link>
             <Link className="primary-button local-action-flow" to="/billing/new"><FilePlus2 size={17} />Create Invoice</Link>
           </div>
         }
@@ -266,8 +298,8 @@ function Billing() {
         ))}
       </section>
 
-      <ContentCard title="Invoices" description="Search and manage invoices.">
-        <Tabs active={tabIndex} onChange={onTabChange} tabs={statusTabs} />
+      <ContentCard title={isArchiveView ? 'Archived Invoices' : 'Invoices'} description={isArchiveView ? 'Search and manage archived invoices.' : 'Search and manage invoices.'} action={<button className="archive-view-button local-action-flow" onClick={() => { setIsArchiveView((current) => !current); setPage(1); setTabIndex(0); setFilters({}); clearAdvancedFilters() }} type="button">{isArchiveView ? <><ArrowLeft size={16} />Back to Invoices</> : <><Archive size={16} />View Archived</>}</button>}>
+        {!isArchiveView && <Tabs active={tabIndex} onChange={onTabChange} tabs={statusTabs} />}
         <Toolbar
           placeholder="Search invoice, client, case, amount..."
           searchValue={search}
@@ -278,8 +310,15 @@ function Billing() {
           ]}
           filterValues={filters}
           onFilterChange={onFilterChange}
-          actions={<ViewToggle onChange={setViewMode} value={viewMode} />}
+          actions={<><ViewToggle onChange={setViewMode} value={viewMode} /><button aria-expanded={showAdvancedFilters} className={`case-filter-toggle ${showAdvancedFilters ? 'is-active' : ''}`} onClick={() => setShowAdvancedFilters((current) => !current)} type="button"><Filter size={16} />Filters</button></>}
         />
+        {showAdvancedFilters && <div className="case-advanced-filters invoice-advanced-filters">
+          <label><span>Invoice Date From</span><input onChange={(event) => setAdvancedFilters((current) => ({ ...current, dateFrom: event.target.value }))} type="date" value={advancedFilters.dateFrom} /></label>
+          <label><span>Invoice Date To</span><input onChange={(event) => setAdvancedFilters((current) => ({ ...current, dateTo: event.target.value }))} type="date" value={advancedFilters.dateTo} /></label>
+          <label><span>Minimum Amount ({'PKR'})</span><input min="0" onChange={(event) => setAdvancedFilters((current) => ({ ...current, minimumAmount: event.target.value }))} placeholder="Any" type="number" value={advancedFilters.minimumAmount} /></label>
+          <label><span>Maximum Amount ({'PKR'})</span><input min="0" onChange={(event) => setAdvancedFilters((current) => ({ ...current, maximumAmount: event.target.value }))} placeholder="Any" type="number" value={advancedFilters.maximumAmount} /></label>
+          <button className="secondary-button local-action-flow" onClick={clearAdvancedFilters} type="button">Clear Filters</button>
+        </div>}
         {viewMode === 'list' ? (
           <div className="data-table invoice-table" aria-label="Invoice list table">
             <div className="data-row data-head">
@@ -291,7 +330,7 @@ function Billing() {
               </div>
             ) : invoices.map((invoice) => (
               <div className="data-row" key={invoice.id}>
-                <strong>{invoice.invoice_number || '--'}</strong>
+                <strong><button aria-label={`Preview ${invoice.invoice_number || 'invoice'}`} className="invoice-number-link local-action-flow" onClick={() => handleAction('Preview', invoice)} type="button">{invoice.invoice_number || '--'}</button></strong>
                 <span>{invoice.client_name || invoice.client || '--'}</span>
                 <span>{invoice.case_reference || '--'}</span>
                 <span>{parseToDateValue(invoice.invoice_date)}</span>
@@ -302,7 +341,7 @@ function Billing() {
                 <Badge tone={statusTone[invoice.status] || 'neutral'}>{invoice.status || 'Draft'}</Badge>
                 <ActionMenu
                   itemRoutes={invoiceActionRoutes}
-                  items={['Preview', 'Edit', 'Record Payment', 'Send Reminder', 'Download']}
+                  items={isArchiveView ? ['Preview', 'Download'] : ['Preview', 'Edit', 'Record Payment', 'Send Reminder', 'Download', 'Archive']}
                   onAction={(action) => handleAction(action, invoice)}
                 />
               </div>
@@ -316,14 +355,14 @@ function Billing() {
               </div>
             ) : invoices.map((invoice) => (
               <article className="module-grid-card" key={invoice.id}>
-                <div className="module-grid-card-head"><strong>{invoice.invoice_number || '--'}</strong><ActionMenu itemRoutes={invoiceActionRoutes} items={['Preview', 'Edit', 'Record Payment', 'Send Reminder', 'Download']} onAction={(action) => handleAction(action, invoice)} /></div>
+                <div className="module-grid-card-head"><strong><button aria-label={`Preview ${invoice.invoice_number || 'invoice'}`} className="invoice-number-link local-action-flow" onClick={() => handleAction('Preview', invoice)} type="button">{invoice.invoice_number || '--'}</button></strong><ActionMenu itemRoutes={invoiceActionRoutes} items={isArchiveView ? ['Preview', 'Download'] : ['Preview', 'Edit', 'Record Payment', 'Send Reminder', 'Download', 'Archive']} onAction={(action) => handleAction(action, invoice)} /></div>
                 <div className="module-grid-card-meta">
                   <span><b>Client</b>{invoice.client_name || invoice.client || '--'}</span><span><b>Case</b>{invoice.case_reference || '--'}</span><span><b>Date</b>{parseToDateValue(invoice.invoice_date)}</span><span><b>Due</b>{parseToDateValue(invoice.due_date)}</span>
                   <span><b>Total</b>{moneyFormat(invoice.total_amount)}</span><span><b>Paid</b>{moneyFormat(invoice.paid_amount)}</span><span><b>Balance</b>{moneyFormat(invoice.balance_amount)}</span><span><b>Status</b><Badge tone={statusTone[invoice.status] || 'neutral'}>{invoice.status || 'Draft'}</Badge></span>
                 </div>
                 <ActionMenu
                   itemRoutes={invoiceActionRoutes}
-                  items={['Preview', 'Edit', 'Record Payment', 'Send Reminder', 'Download']}
+                  items={isArchiveView ? ['Preview', 'Download'] : ['Preview', 'Edit', 'Record Payment', 'Send Reminder', 'Download', 'Archive']}
                   onAction={(action) => handleAction(action, invoice)}
                 />
               </article>

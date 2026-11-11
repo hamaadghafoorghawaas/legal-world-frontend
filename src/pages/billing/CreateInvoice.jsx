@@ -49,7 +49,7 @@ const initialValues = {
   feeType: 'Fixed fee',
   currency: 'PKR',
   invoiceNumber: '',
-  items: [{ id: 1, description: '', amount: '', quantity: '1' }],
+  items: [],
   discountAmount: '',
   taxRate: '0',
   notes: '',
@@ -268,6 +268,7 @@ function CreateInvoice() {
     return { subtotal, discountAmount, taxAmount, totalAmount }
   }, [formData.items, formData.discountAmount, formData.taxRate])
   const pkrEquivalent = useMemo(() => totals.totalAmount * Number(exchangeRate?.rate || 0), [exchangeRate?.rate, totals.totalAmount])
+  const hasIncompleteService = formData.items.some((item) => !String(item.description || '').trim() || Number(item.amount) <= 0)
 
   const sectionStatuses = useMemo(() => {
     const statuses = {
@@ -687,7 +688,8 @@ function CreateInvoice() {
           </SectionCard>
 
           <SectionCard icon={ReceiptText} id="invoice-services" index={2} isOpen={openSection === 'invoice-services'} onToggle={() => toggleSection('invoice-services')} status={sectionStatuses['invoice-services']} title="Services & Charges">
-            <div className={`invoice-services-table ${readonly ? 'is-readonly' : ''}`}>
+            {!formData.items.length && <p className="invoice-services-empty">No services added yet</p>}
+            {formData.items.length > 0 && <div className={`invoice-services-table ${readonly ? 'is-readonly' : ''}`}>
               <div className="invoice-services-table-head" role="row">
                 <span>#</span><span>Description</span><span>Amount ({formData.currency})</span>{!readonly && <span>Action</span>}
               </div>
@@ -695,16 +697,16 @@ function CreateInvoice() {
                 <div className={`invoice-services-table-row ${editingServiceId === item.id ? 'is-editing' : ''}`} key={item.id} role="row">
                   <span className="invoice-service-number">{index + 1}</span>
                   {editingServiceId === item.id && !readonly ? <label className="invoice-service-description"><span className="sr-only">Service description</span><input autoFocus disabled={loadingInvoice} id={`invoice-service-${item.id}`} onChange={(event) => updateItem(item.id, 'description', event.target.value)} placeholder="Consultation / drafting / appearance" value={item.description} /></label> : <span className="invoice-service-text">{item.description || 'Untitled service'}</span>}
-                  {editingServiceId === item.id && !readonly ? <label className="invoice-service-amount"><span className="sr-only">Service amount</span><input disabled={loadingInvoice} min="0" onChange={(event) => updateItem(item.id, 'amount', event.target.value)} placeholder="0" type="number" value={item.amount} /></label> : <span className="invoice-service-value">{amountFormat(item.amount, formData.currency)}</span>}
+                  {editingServiceId === item.id && !readonly ? <label className="invoice-service-amount"><span className="sr-only">Service amount</span><input disabled={loadingInvoice} min="0.01" onChange={(event) => updateItem(item.id, 'amount', event.target.value)} placeholder="0" step="0.01" type="number" value={item.amount} /></label> : <span className="invoice-service-value">{amountFormat(item.amount, formData.currency)}</span>}
                   {!readonly && <div className="invoice-service-actions">
                     <button aria-label={`Edit service ${index + 1}`} className="icon-button" disabled={loadingInvoice} onClick={() => setEditingServiceId(item.id)} type="button"><Pencil size={17} /></button>
                     <button aria-label={`Remove service ${index + 1}`} className="icon-button invoice-service-delete" disabled={loadingInvoice} onClick={() => removeItem(item.id)} type="button"><Trash2 size={17} /></button>
                   </div>}
                 </div>
               ))}
-            </div>
+            </div>}
             {!readonly && (
-              <button className="secondary-button invoice-add-service" disabled={loadingInvoice} onClick={addItem} type="button"><Plus size={17} /> Add Service</button>
+              <button className="secondary-button invoice-add-service" disabled={loadingInvoice || hasIncompleteService} onClick={addItem} type="button"><Plus size={17} /> Add Service</button>
             )}
           </SectionCard>
 

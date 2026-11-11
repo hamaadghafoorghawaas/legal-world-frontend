@@ -24,7 +24,6 @@ const sections = [
 
 const hasValue = (value) => value !== null && value !== undefined && value !== false && String(value).trim().length > 0
 const todayDateValue = () => new Date().toISOString().slice(0, 10)
-const referenceRequiredMethods = new Set(['Bank transfer', 'Cheque', 'Mobile wallet', 'JazzCash', 'Easypaisa'])
 
 const statusFromFields = (fields) => {
   const filledFields = fields.filter(hasValue).length
@@ -63,7 +62,6 @@ function validatePayment(values, invoice, bankAccounts) {
   const amount = Number(values.amountPaid)
   if (!Number.isFinite(amount) || amount <= 0) return 'Payment amount must be greater than zero.'
   if (amount > Number(invoice.balance_amount || 0)) return `Payment amount cannot exceed the outstanding balance of ${moneyFormat(invoice.balance_amount)}.`
-  if (referenceRequiredMethods.has(values.paymentMethod) && !String(values.referenceNumber || '').trim()) return `Enter the transaction reference for this ${values.paymentMethod.toLowerCase()} payment.`
   if (values.paymentMethod === 'Bank transfer' && bankAccounts.length > 0 && !values.bankAccount) return 'Choose the receiving bank account for this bank transfer.'
   return ''
 }
@@ -342,7 +340,7 @@ function RecordPayment() {
                   <label><span>Payment Date *</span><input onChange={(event) => setField('paymentDate', event.target.value)} required type="date" value={formData.paymentDate} /></label>
                   <label><span>Amount Received *</span><input max={selectedInvoice?.balance_amount || undefined} min="0" onChange={(event) => setField('amountPaid', event.target.value)} onKeyDown={(event) => { if (['-', '+', 'e', 'E'].includes(event.key)) event.preventDefault() }} placeholder="PKR amount" required step="0.01" type="number" value={formData.amountPaid} /></label>
                   <label><span>Payment Method *</span><select onChange={(event) => setField('paymentMethod', event.target.value)} value={formData.paymentMethod}><option>Bank transfer</option><option>Cash</option><option>Cheque</option><option>Mobile wallet</option><option>JazzCash</option><option>Easypaisa</option></select></label>
-                  <label><span>Transaction Reference {referenceRequiredMethods.has(formData.paymentMethod) ? '*' : '(Optional)'}</span><input onChange={(event) => setField('referenceNumber', event.target.value)} placeholder="Cheque, wallet, or transaction number" required={referenceRequiredMethods.has(formData.paymentMethod)} value={formData.referenceNumber} /></label>
+                  <label><span>Transaction Reference (Optional)</span><input onChange={(event) => setField('referenceNumber', event.target.value)} placeholder="Cheque, wallet, or transaction number" value={formData.referenceNumber} /></label>
                   <label className="payment-bank-select"><span>Receiving Bank Account {formData.paymentMethod === 'Bank transfer' && bankAccounts.length > 0 ? '*' : '(Optional)'}</span><select onChange={(event) => setField('bankAccount', event.target.value)} required={formData.paymentMethod === 'Bank transfer' && bankAccounts.length > 0} value={formData.bankAccount}><option value="">Select bank account</option>{bankAccounts.map((account, index) => { const reference = account.iban_number || account.account_number || ''; return <option key={account.id} value={String(account.id)}>{[account.bank_name, account.account_holder_name, account.account_number]
   .filter(Boolean)
   .join(' · ') || `Bank account ${index + 1}`}
