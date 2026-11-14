@@ -3,13 +3,15 @@ import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import WatchGuide from '../components/WatchGuide'
 import { submitFeedback, uploadFeedbackAttachment } from '../services/feedbackService'
+import MyFeedback from './MyFeedback'
 
 const sections = [
   ['feedback-submit', 'Submit Feedback', Send, 'In progress'],
   // ['feedback-help', 'What to Send', Lightbulb, 'Reference'],
 ]
 
-const initialFeedbackValues = { subject: '', category: '', details: '' }
+const initialFeedbackValues = { subject: '', category: '', details: '', module: '', screen: '', blocking_work: false }
+const feedbackModules = ['Dashboard', 'Clients', 'Cases', 'Hearings & Calendar', 'Documents', 'Billing', 'Tasks', 'Team', 'Other']
 const feedbackGuides = [
   { key: 'bug', icon: Bug, label: 'Report a bug', detail: 'Add a structured bug report', category: 'Bug', subject: 'Problem in ', template: 'What happened:\n\nWhat I expected:\n\nWhere it happened (screen / page):\n\nSteps to reproduce:\n' },
   { key: 'idea', icon: Lightbulb, label: 'Suggest an improvement', detail: 'Add a feature request template', category: 'Feature request', subject: 'Suggestion: ', template: 'What would you like to improve:\n\nWhy this would help:\n\nSuggested workflow or result:\n' },
@@ -33,6 +35,7 @@ function Feedback() {
   const detailsRef = useRef(null)
   const navigate = useNavigate()
   const [openSection, setOpenSection] = useState('feedback-submit')
+  const [showHistory, setShowHistory] = useState(true)
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -46,7 +49,7 @@ function Feedback() {
   const MAX_FILE_SIZE = 10 * 1024 * 1024
 
   const hasUnsavedChanges = () => {
-    return Boolean(attachmentName || Object.values(feedbackValues).some((value) => value.trim()))
+    return Boolean(attachmentName || Object.values(feedbackValues).some((value) => typeof value === 'string' ? value.trim() : value))
   }
 
   const updateFeedbackValue = (event) => {
@@ -117,6 +120,9 @@ function Feedback() {
         subject: formData.get('subject') || '',
         category: formData.get('category') || '',
         description: formData.get('details') || '',
+        module: feedbackValues.module,
+        screen: feedbackValues.screen,
+        blocking_work: feedbackValues.blocking_work,
       }
       if (!feedbackId) {
         const created = await submitFeedback(payload)
@@ -149,16 +155,27 @@ function Feedback() {
       <header className="add-case-header">
         <div>
           <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, '/dashboard')} to="/dashboard"><ArrowLeft size={14} />Back to Dashboard</Link>
-          <span className="page-eyebrow">Feedback</span>
+          {/* <span className="page-eyebrow">Feedback</span> */}
           <h1>Feedback</h1>
           <p>Send issues, ideas, and improvement requests to the Legal World team.</p>
         </div>
         <div className="add-case-header-actions">
+          <button aria-pressed={showHistory} className="secondary-button local-action-flow" type="button" onClick={() => setShowHistory((current) => !current)}>My Feedback</button>
           <WatchGuide moduleKey="Feedback" />
         </div>
       </header>
 
-      <section className="case-create-shell">
+      {showHistory && <>
+        <div className="feedback-submit-toolbar">
+          <button className="secondary-button local-action-flow" type="button" aria-controls="feedback-form" aria-expanded={false} onClick={() => {
+            setOpenSection('feedback-submit')
+            setShowHistory(false)
+            window.requestAnimationFrame(() => document.getElementById('feedback-subject')?.focus())
+          }}>+ Submit Feedback</button>
+        </div>
+        <MyFeedback />
+      </>}
+      <section className="case-create-shell" hidden={showHistory} style={showHistory ? { display: 'none' } : undefined}>
         <form aria-label="Submit feedback form" className="case-create-form client-short-form" id="feedback-form" ref={formRef} onSubmit={handleSubmit}>
           {sections.map(([id, title, Icon, status]) => (
             <SectionCard icon={Icon} id={id} isOpen={openSection === id} key={id} onToggle={() => setOpenSection((current) => current === id ? '' : id)} status={status} title={title}>
@@ -166,6 +183,11 @@ function Feedback() {
                 <div className="form-grid case-form-grid">
                   <label><span>Subject *</span><input id="feedback-subject" name="subject" onChange={updateFeedbackValue} placeholder="Short title" required value={feedbackValues.subject} /></label>
                   <label><span>Category *</span><select name="category" onChange={updateFeedbackValue} required value={feedbackValues.category}><option value="" disabled>Select category</option><option>Bug</option><option>Feature request</option><option>Workflow improvement</option><option>Support question</option></select></label>
+                  <label><span>Module</span><select name="module" onChange={updateFeedbackValue} value={feedbackValues.module}>
+                    <option value="">Select module</option>
+                    {feedbackModules.map((module) => <option key={module}>{module}</option>)}
+                  </select></label>
+                  <label><span>Screen</span><input name="screen" maxLength={120} onChange={updateFeedbackValue} placeholder="e.g. Agenda" value={feedbackValues.screen} /></label>
                   <label className="case-wide"><span>Details *</span><textarea name="details" onChange={(event) => { updateFeedbackValue(event); resizeFeedbackDetails(event.currentTarget) }} placeholder="Explain what happened, what you expected, and where it happened..." ref={(element) => { detailsRef.current = element; resizeFeedbackDetails(element) }} required value={feedbackValues.details} /></label>
                   <label className="feedback-upload case-wide">
                     <Upload size={22} />
@@ -173,6 +195,10 @@ function Feedback() {
                     <span>PNG, JPG, WEBP, PDF, DOCX. Max 10MB.</span>
                     <input accept=".png,.jpg,.jpeg,.webp,.pdf,.doc,.docx" id="feedback-attachment" name="attachment" onChange={(event) => setAttachmentName(event.target.files?.[0]?.name || '')} type="file" />
                     {attachmentName && <small className="feedback-upload-name">Selected: {attachmentName}</small>}
+                  </label>
+                  <label className="feedback-blocking case-wide">
+                    <input name="blocking_work" type="checkbox" checked={feedbackValues.blocking_work} onChange={(event) => setFeedbackValues((current) => ({ ...current, blocking_work: event.target.checked }))} />
+                    <span>Blocking my work</span>
                   </label>
                   {guideNotice && <p className="feedback-guide-notice case-wide" role="status">{guideNotice}</p>}
                 </div>
@@ -190,11 +216,11 @@ function Feedback() {
         </form>
       </section>
 
-      <footer className="client-sticky-footer">
+      {!showHistory && <footer className="client-sticky-footer">
         <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/dashboard')} to="/dashboard"><ArrowLeft size={15} />Back</Link>
         <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/dashboard')} to="/dashboard">Cancel</Link>
         <button className="primary-button local-action-flow" disabled={isSubmitting} form="feedback-form" type="submit"><Send size={17} />{isSubmitting ? 'Sending...' : 'Send Feedback'}</button>
-      </footer>
+      </footer>}
       {error && <div role="status" className="action-toast"><AlertTriangle size={16} />{error}</div>}
 
       {flow !== 'idle' && (

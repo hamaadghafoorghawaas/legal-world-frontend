@@ -10249,8 +10249,14 @@ a.secondary-button {
 }
 
 .feedback-upload input {
-  display: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
 }
+
+.case-form-grid label.feedback-blocking { display: flex; align-items: center; gap: 10px; }
+.case-form-grid .feedback-blocking input { width: 18px; min-height: 0; height: 18px; accent-color: #9a4dff; }
 
 .feedback-upload strong {
   color: var(--ink);

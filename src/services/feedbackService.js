@@ -56,6 +56,10 @@ export async function fetchFeedbackDetail(feedbackId) {
   return request(`/feedback/${feedbackId}/`)
 }
 
+export function sendFeedbackReply(id, message) {
+  return request(`/feedback/${id}/replies/`, { method: 'POST', body: JSON.stringify({ message }) })
+}
+
 export async function updateFeedback(feedbackId, payload) {
   return request(`/feedback/${feedbackId}/`, {
     method: 'PATCH',
