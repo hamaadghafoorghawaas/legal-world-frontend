@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import ClientIdentity from './ClientIdentity'
 import ClientActivity from './ClientActivity'
-import { createCompanyContact, fetchClient, fetchCompanyContacts, fetchCompanyDocuments, removeCompanyDocument, updateClient, uploadCompanyDocument } from '../../services/clientService'
+import { createCompanyContact, removeCompanyContact, updateCompanyContact, fetchClient, fetchCompanyContacts, fetchCompanyDocuments, removeCompanyDocument, updateClient, uploadCompanyDocument } from '../../services/clientService'
 
 const formatDate = (value) => {
   if (!value) return '—'
@@ -70,12 +70,12 @@ function ClientDetails() {
         is_primary: !contacts.some((contact) => contact.is_primary),
       }, ...contacts]
     : contacts
-  const openCompanyModal = (type) => {
+  const openCompanyModal = (type, contact) => {
     setFormError('')
     setForm(type === 'company' ? {
       registration_number: client.registration_number || '', ntn_number: client.ntn_number || '',
       authorized_representative: client.authorized_representative || '', address: client.address || '',
-    } : { full_name: '', designation: '', mobile_number: '', email: '', is_primary: contacts.length === 0 })
+    } : contact || { full_name: '', designation: '', mobile_number: '', email: '', is_primary: contacts.length === 0 })
     setModal(type)
   }
   const closeModal = () => !saving && setModal(null)
@@ -89,11 +89,26 @@ function ClientDetails() {
         const updated = await updateClient(id, form)
         setClient(updated)
       } else {
-        await createCompanyContact(id, form)
+        if (modal === 'edit-contact') await updateCompanyContact(id, form.id, form)
+        else await createCompanyContact(id, form)
         await loadCompanyResources()
       }
       setModal(null)
     } catch (requestError) { setFormError(requestError.message || 'Unable to save changes.') } finally { setSaving(false) }
+  }
+  const manageContact = async (contact, remove) => {
+    if (remove && !window.confirm(`Remove ${contact.full_name}?`)) return
+    setSaving(true)
+    setFormError('')
+    try {
+      if (remove) await removeCompanyContact(id, contact.id)
+      else await updateCompanyContact(id, contact.id, { is_primary: true })
+      await loadCompanyResources()
+    } catch (err) {
+      setFormError(err.message || 'Unable to update contacts.')
+    } finally {
+      setSaving(false)
+    }
   }
   const handleUpload = async (event) => {
     const file = event.target.files?.[0]
@@ -163,7 +178,20 @@ function ClientDetails() {
           </section>
           <section className="company-overview-section">
             <div className="company-overview-heading"><div><h2>Contact Persons</h2><p>Keep several contacts and select one primary person.</p></div><button className="primary-button" onClick={() => openCompanyModal('contact')} type="button"><Plus size={18} /> Add Contact</button></div>
-            {visibleContacts.length ? <div className="company-contact-list">{visibleContacts.map((contact) => <article key={contact.id}><div><strong>{contact.full_name} {contact.is_primary && <span>Primary</span>}</strong><p>{contact.designation || 'Contact person'}{contact.mobile_number && ` · ${contact.mobile_number}`}</p></div>{contact.email && <a href={`mailto:${contact.email}`}>{contact.email}</a>}</article>)}</div> : <p className="company-empty">No contact persons added yet.</p>}
+            {!modal && formError && <p className="company-form-error" role="alert">{formError}</p>}
+            {visibleContacts.length ? <div className="company-contact-list local-action-flow">
+              {visibleContacts.map((contact) => <article key={contact.id}>
+                <div>
+                  <strong>{contact.full_name} {contact.is_primary && <span>Primary Contact</span>}</strong>
+                  <p>{[contact.designation, contact.mobile_number, contact.email].filter(Boolean).join(' · ')}</p>
+                </div>
+                {contact.id !== 'authorized-representative' && <div className="company-contact-actions">
+                  {!contact.is_primary && <button className="secondary-button" disabled={saving} onClick={() => manageContact(contact, false)} type="button">Set Primary</button>}
+                  <button className="secondary-button" disabled={saving} onClick={() => openCompanyModal('edit-contact', contact)} type="button">Edit</button>
+                  <button className="secondary-button" disabled={saving} onClick={() => manageContact(contact, true)} type="button">Remove</button>
+                </div>}
+              </article>)}
+            </div> : <p className="company-empty">No contact persons added yet.</p>}
           </section>
           <section className="company-overview-section">
             <div className="company-overview-heading"><div><h2>Company Documents</h2><p>Registration certificate, authority letter and other references.</p></div><button className="secondary-button" disabled={saving} onClick={() => fileInput.current?.click()} type="button"><Upload size={17} /> Add Document</button><input accept=".pdf,.doc,.docx,.png,.jpg,.jpeg" hidden onChange={handleUpload} ref={fileInput} type="file" /></div>
@@ -199,7 +227,7 @@ function ClientDetails() {
           </section>
         </div> : activeTab === 'Client Identity' ? <ClientIdentity client={client} key={client.id} onChange={setClient} /> : activeTab === 'Activity History' ? <ClientActivity clientId={client.id} key={client.id} /> : <div className="client-detail-empty"><h2>{activeTab}</h2><p>This client does not have any {activeTab.toLowerCase()} to display yet.</p></div>}
       </section>
-      {modal && <div className="company-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && closeModal()}><form className="company-modal local-action-flow" onSubmit={saveModal}><button aria-label="Close" className="company-modal-close" onClick={closeModal} type="button"><X size={21} /></button><h2>{modal === 'company' ? 'Edit Company Details' : 'Add Contact Person'}</h2><p>{modal === 'company' ? 'These fields are optional and can be completed after registration.' : 'Add a contact person for this company.'}</p>{formError && <div className="company-form-error" role="alert">{formError}</div>}<div className="company-form-grid">{modal === 'company' ? <><label>Registration Number<input value={form.registration_number} onChange={(event) => updateField('registration_number', event.target.value)} /></label><label>NTN<input value={form.ntn_number} onChange={(event) => updateField('ntn_number', event.target.value)} /></label><label>Authorized Representative<input value={form.authorized_representative} onChange={(event) => updateField('authorized_representative', event.target.value)} /></label><label>Business Address<input value={form.address} onChange={(event) => updateField('address', event.target.value)} /></label></> : <><label>Full Name *<input required value={form.full_name} onChange={(event) => updateField('full_name', event.target.value)} /></label><label>Designation / Role<input value={form.designation} onChange={(event) => updateField('designation', event.target.value)} /></label><label>Mobile Number<input value={form.mobile_number} onChange={(event) => updateField('mobile_number', event.target.value)} /></label><label>Email Address<input type="email" value={form.email} onChange={(event) => updateField('email', event.target.value)} /></label></>}</div>{modal === 'contact' && <label className="company-primary-toggle"><input checked={Boolean(form.is_primary)} onChange={(event) => updateField('is_primary', event.target.checked)} type="checkbox" /> Set as Primary Contact</label>}<div className="company-modal-actions"><button className="secondary-button" onClick={closeModal} type="button">Cancel</button><button className="primary-button" disabled={saving} type="submit">{saving ? 'Saving…' : modal === 'company' ? 'Save Details' : 'Save Contact'}</button></div></form></div>}
+      {modal && <div className="company-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && closeModal()}><form className="company-modal local-action-flow" onSubmit={saveModal}><button aria-label="Close" className="company-modal-close" onClick={closeModal} type="button"><X size={21} /></button><h2>{modal === 'company' ? 'Edit Company Details' : modal === 'edit-contact' ? 'Edit Contact Person' : 'Add Contact Person'}</h2><p>{modal === 'company' ? 'These fields are optional and can be completed after registration.' : 'Add a contact person for this company.'}</p>{formError && <div className="company-form-error" role="alert">{formError}</div>}<div className="company-form-grid">{modal === 'company' ? <><label>Registration Number<input value={form.registration_number} onChange={(event) => updateField('registration_number', event.target.value)} /></label><label>NTN<input value={form.ntn_number} onChange={(event) => updateField('ntn_number', event.target.value)} /></label><label>Authorized Representative<input value={form.authorized_representative} onChange={(event) => updateField('authorized_representative', event.target.value)} /></label><label>Business Address<input value={form.address} onChange={(event) => updateField('address', event.target.value)} /></label></> : <><label>Full Name *<input required value={form.full_name} onChange={(event) => updateField('full_name', event.target.value)} /></label><label>Designation / Role<input value={form.designation} onChange={(event) => updateField('designation', event.target.value)} /></label><label>Mobile Number<input value={form.mobile_number} onChange={(event) => updateField('mobile_number', event.target.value)} /></label><label>Email Address<input type="email" value={form.email} onChange={(event) => updateField('email', event.target.value)} /></label></>}</div>{modal !== 'company' && <label className="company-primary-toggle"><input checked={Boolean(form.is_primary)} onChange={(event) => updateField('is_primary', event.target.checked)} type="checkbox" /> Set as Primary Contact</label>}<div className="company-modal-actions"><button className="secondary-button" onClick={closeModal} type="button">Cancel</button><button className="primary-button" disabled={saving} type="submit">{saving ? 'Saving…' : modal === 'company' ? 'Save Details' : 'Save Contact'}</button></div></form></div>}
     </section>
   )
 }

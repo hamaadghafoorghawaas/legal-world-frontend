@@ -114,6 +114,8 @@ button { cursor: pointer; }
 .company-contact-list strong, .company-document-list a { color: #f4f6ff; font: 800 18px var(--font-heading); text-decoration: none; }
 .company-contact-list strong span { background: #243c37; border-radius: 999px; color: #6ee7c7; font: 700 12px var(--font-heading); margin-left: 8px; padding: 4px 8px; }
 .company-contact-list a { color: #a986ff; font-size: 14px; }
+.company-contact-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.company-contact-list article > div:first-child { min-width: 0; overflow-wrap: anywhere; }
 .company-empty { min-height: 100px; padding: 50px 0 16px; text-align: center; }
 .company-modal-backdrop { align-items: center; background: rgba(0,0,0,.72); display: flex; inset: 0; justify-content: center; padding: 20px; position: fixed; z-index: 100; }
 .company-modal { background: #111c2d; border: 1px solid #405777; border-radius: 22px; box-shadow: 0 24px 80px rgba(0,0,0,.45); max-width: 760px; padding: 38px 48px; position: relative; width: min(100%, 760px); }

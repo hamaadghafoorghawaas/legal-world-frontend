@@ -159,6 +159,17 @@ export function fetchCompanyContacts(clientId) {
   return request(`/billing-invoice/clients/${clientId}/company-contacts/`)
 }
 
+export function updateCompanyContact(clientId, contactId, payload) {
+  return request(`/billing-invoice/clients/${clientId}/company-contacts/${contactId}/`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function removeCompanyContact(clientId, contactId) {
+  return request(`/billing-invoice/clients/${clientId}/company-contacts/${contactId}/`, { method: 'DELETE' })
+}
+
 export function createCompanyContact(clientId, payload) {
   return request(`/billing-invoice/clients/${clientId}/company-contacts/`, {
     method: 'POST',
