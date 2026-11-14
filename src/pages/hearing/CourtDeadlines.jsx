@@ -3,11 +3,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
+import OfficialCauseLists from './OfficialCauseLists'
 import { ActionMenu, Badge, Tabs, Toolbar, ViewToggle } from '../../components/UI'
 import { COURT_OPTIONS } from '../../data/courtOptions'
 import { getCurrentWorkspace, isFirmWorkspace, ROLES } from '../../data/workspaceAccess'
 import useTeamMemberOptions from '../../hooks/useTeamMemberOptions'
 import {
+  deleteHearing,
   fetchHearingDashboard,
   fetchHearing,
   fetchHearingActivity,
@@ -16,21 +18,18 @@ import {
   updateHearing,
 } from '../../services/hearingService'
 
-const statFallback = [
-  ['Hearings Today', '7', 'Across 4 courts', 'Live', 'blue', Gavel],
-  ['Limitation Risks', '3', 'Due soon', 'Live', 'teal', AlarmClock],
-  ['Checklists', '11', 'Ready', 'Live', 'purple', ClipboardCheck],
-  ['Deadlines', '19', 'Upcoming', 'Live', 'orange', CalendarDays],
+const hearingStats = (summary = {}) => [
+  ['Hearings Today', String(summary.hearings_today ?? '—'), 'Across your courts', 'Live', 'blue', Gavel],
+  ['Past Hearings to Review', String(summary.past_hearings_to_review ?? '—'), 'Past scheduled dates', 'Live', 'teal', AlarmClock],
+  ['Pending Preparation', String(summary.pending_preparation ?? '—'), 'Incomplete checklists', 'Live', 'purple', ClipboardCheck],
+  ['Upcoming Hearings', String(summary.upcoming_hearings ?? '—'), 'Today through seven days ahead', 'Live', 'orange', CalendarDays],
 ]
+
+const statFallback = hearingStats()
 
 const hearingStatusOptions = [
   'Scheduled',
-  'Awaiting call',
-  'Ready',
-  'Listed',
-  'Follow up',
   'Completed',
-  'Adjourned',
   'Cancelled',
 ]
 
@@ -147,12 +146,7 @@ function CourtDeadlines() {
       if (requestId !== latestLoadRef.current) return
 
       if (summary && typeof summary === 'object') {
-        setStats([
-          ['Hearings Today', String(summary.hearings_today || 0), 'Across 4 courts', 'Live', 'blue', Gavel],
-          ['Limitation Risks', String(summary.limitation_risks || 0), 'Due soon', 'Live', 'teal', AlarmClock],
-          ['Checklists', String(summary.ready_checklists || 0), 'Ready', 'Live', 'purple', ClipboardCheck],
-          ['Deadlines', String(summary.upcoming_deadlines || 0), 'Upcoming', 'Live', 'orange', CalendarDays],
-        ])
+        setStats(hearingStats(summary))
       }
 
       setHearings(Array.isArray(hearingData) ? hearingData : [])
@@ -175,12 +169,7 @@ function CourtDeadlines() {
       try {
         const summary = await fetchHearingDashboard()
         if (summary && typeof summary === 'object') {
-          setStats([
-            ['Hearings Today', String(summary.hearings_today || 0), 'Across 4 courts', 'Live', 'blue', Gavel],
-            ['Limitation Risks', String(summary.limitation_risks || 0), 'Due soon', 'Live', 'teal', AlarmClock],
-            ['Checklists', String(summary.ready_checklists || 0), 'Ready', 'Live', 'purple', ClipboardCheck],
-            ['Deadlines', String(summary.upcoming_deadlines || 0), 'Upcoming', 'Live', 'orange', CalendarDays],
-          ])
+          setStats(hearingStats(summary))
         }
       } catch (err) {
         setError((err && err.message) || 'Unable to load hearing summary.')
@@ -220,27 +209,12 @@ function CourtDeadlines() {
     'Review Filing': location.pathname,
   }
 
-  const openActionDialog = (type, item, values = {}) => {
-    setActionDialog({ type, item })
-    setActionValues(values)
-    setError('')
-  }
-
-  const taskUrl = (item, title, taskType) => {
-    const query = new URLSearchParams({
-      title,
-      taskType,
-      client: String(item.clientId || ''),
-      case: String(item.caseId || ''),
-      courtForum: item.court || '',
-      caseNo: item.caseNumber || '',
-      dueDate: item.rawDate ? String(item.rawDate).slice(0, 10) : '',
-      assignedLawyer: String(item.lawyerId || ''),
-    })
-    return `/calendar/new?${query.toString()}`
-  }
 
   const openRecord = async (type, item) => {
+    if (type === 'hearing') {
+      navigate(`/court-deadlines/${item.id}/details`)
+      return
+    }
     setRecordDialog({ type, item, details: item, activity: [] })
     setRecordLoading(true)
     setError('')
@@ -262,32 +236,22 @@ function CourtDeadlines() {
     }
   }
 
-  const handleHearingAction = (action, id) => {
-    const item = hearingRows.find((row) => row.id === id)
-    if (!item) return
-    if (action === 'Open') {
-      openRecord('hearing', item)
+  const handleHearingAction = async (action, id) => {
+    if (action === 'View details') {
+      navigate(`/court-deadlines/${id}/details`)
       return
     }
-    if (action === 'Edit') {
+    if (action === 'Edit hearing') {
       navigate(`/court-deadlines/${id}`)
       return
     }
-    if (action === 'Add Outcome') {
-      openActionDialog('outcome', item, { status: 'Completed', source: 'Signed court order', recordedDate: todayInputValue(), notes: item.outcome || '' })
-      return
-    }
-    if (action === 'Set Next Date') {
-      openActionDialog('next-date', item, { nextDate: '', source: 'Signed court order', notes: '' })
-      return
-    }
-    if (action === 'Upload Order') {
-      const query = new URLSearchParams({ client: String(item.clientId || ''), case: String(item.caseId || ''), documentType: 'Court Order', tags: 'court-order' })
-      navigate(`/documents/upload?${query.toString()}`)
-      return
-    }
-    if (action === 'Create Task') {
-      navigate(taskUrl(item, `Hearing follow-up — ${item.matter}`, 'Hearing preparation'))
+    if (action === 'Delete' && !window.confirm('Delete this hearing?')) return
+    try {
+      if (action === 'Delete') await deleteHearing(id)
+      if (action === 'Mark completed') await updateHearing(id, { status: 'Completed' })
+      await loadData()
+    } catch (err) {
+      setError(err.message || 'Unable to update this hearing.')
     }
   }
 
@@ -448,14 +412,15 @@ function CourtDeadlines() {
       </section>
 
       <ContentCard
-        title="Cause List"
-        description="Today's court appearances."
+        title={workspaceMode === 'official' ? 'Official Court Cause Lists' : 'Cause List'}
+        description={workspaceMode === 'official' ? 'Open the court’s website for the latest published lists.' : "Today's court appearances."}
         action={<div className="hearing-workspace-switch" role="tablist" aria-label="Hearing view">
           <button className={workspaceMode === 'hearings' ? 'is-active' : ''} onClick={() => setWorkspaceMode('hearings')} role="tab" aria-selected={workspaceMode === 'hearings'} type="button"><List size={17} />My Hearings</button>
           <button className={workspaceMode === 'agenda' ? 'is-active' : ''} onClick={() => setWorkspaceMode('agenda')} role="tab" aria-selected={workspaceMode === 'agenda'} type="button"><CalendarDays size={17} />Agenda</button>
+          <button className={workspaceMode === 'official' ? 'is-active' : ''} onClick={() => setWorkspaceMode('official')} role="tab" aria-selected={workspaceMode === 'official'} type="button">Official Court Cause Lists</button>
         </div>}
       >
-        {workspaceMode === 'agenda' ? (
+        {workspaceMode === 'official' ? <OfficialCauseLists /> : workspaceMode === 'agenda' ? (
           <div className="hearing-agenda" aria-label="Hearing agenda calendar">
             <div className="hearing-calendar-toolbar">
               <div><h3>{monthLabel(calendarMonth)}</h3><p>Select a marked date to view its hearings.</p></div>
@@ -500,7 +465,7 @@ function CourtDeadlines() {
                 <article className="hearing-outcome-card" key={item.id}>
                   <div className="hearing-outcome-card-head">
                     <div><span className="hearing-outcome-eyebrow">{item.court} · {toDisplayDateTime(item.rawDate)}</span><h3>{item.matter}</h3>{item.caseNumber && <small>Case no. {item.caseNumber}</small>}</div>
-                    <div className="hearing-outcome-card-actions"><Badge tone={item.status === 'Completed' ? 'success' : 'info'}>{item.status}</Badge><ActionMenu items={['Open', 'Edit', 'Add Outcome', 'Set Next Date', 'Upload Order', 'Create Task']} itemRoutes={actionItemRoutes} onAction={(action) => handleHearingAction(action, item.id)} /></div>
+                    <div className="hearing-outcome-card-actions"><Badge tone={item.status === 'Completed' ? 'success' : 'info'}>{item.status}</Badge><ActionMenu items={['View details', 'Edit hearing', 'Mark completed', 'Delete']} itemRoutes={actionItemRoutes} onAction={(action) => handleHearingAction(action, item.id)} /></div>
                   </div>
                   <div className="hearing-outcome-result"><span>Recorded outcome</span><p>{item.outcome}</p></div>
                   <div className="hearing-outcome-footer"><span><small>Next hearing</small><strong>{item.nextDate ? toDisplayDateTime(item.nextDate) : 'Not set'}</strong></span><span><small>Appearing lawyer</small><strong>{item.lawyer}</strong></span><button className="hearing-record-link" onClick={() => openRecord('hearing', item)} type="button">View record</button></div>
@@ -516,7 +481,7 @@ function CourtDeadlines() {
                 <strong>{item.time}</strong><span>{item.court}</span><span>{item.matter}</span><span>{item.purpose}</span><span>{item.lawyer}</span>
                 <Badge tone="info">{item.status}</Badge>
                 <ActionMenu
-                  items={['Open', 'Edit', 'Add Outcome', 'Set Next Date', 'Upload Order', 'Create Task']}
+                  items={['View details', 'Edit hearing', 'Mark completed', 'Delete']}
                   itemRoutes={actionItemRoutes}
                   onAction={(action) => handleHearingAction(action, item.id)}
                 />
@@ -530,7 +495,7 @@ function CourtDeadlines() {
             {!loading && hearingRows.map((item) => (
               <article className="module-grid-card" key={item.id}>
                 <div className="module-grid-card-head"><strong>{item.matter}</strong><ActionMenu
-                  items={['Open', 'Edit', 'Add Outcome', 'Set Next Date', 'Upload Order', 'Create Task']}
+                  items={['View details', 'Edit hearing', 'Mark completed', 'Delete']}
                   itemRoutes={actionItemRoutes}
                   onAction={(action) => handleHearingAction(action, item.id)}
                 /></div>

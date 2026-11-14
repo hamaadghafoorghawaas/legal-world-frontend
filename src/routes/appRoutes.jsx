@@ -36,6 +36,7 @@ import AddCommunicationNote from '../pages/case-management/AddCommunicationNote'
 import AddDeadline from '../pages/hearing/AddDeadline'
 import AddExpense from '../pages/billing/AddExpense'
 import AddHearing from '../pages/hearing/AddHearing'
+import HearingDetails from '../pages/hearing/HearingDetails'
 import AddMember from '../pages/team/AddMember'
 import AddTask from '../pages/task-reminder/AddTask'
 import ApprovalsWorkflow from '../pages/case-management/ApprovalsWorkflow'
@@ -43,6 +44,7 @@ import AssignWork from '../pages/team/AssignWork'
 import AuditTrail from '../pages/AuditTrail'
 import Billing from '../pages/billing/Billing'
 import Clients from '../pages/clients/Clients'
+import ClientDetails from '../pages/clients/ClientDetails'
 import ClientPortal from '../pages/clients/ClientPortal'
 import ClientPortalAction from '../pages/clients/ClientPortalAction'
 import ClientLedger from '../pages/billing/ClientLedger'
@@ -533,6 +535,13 @@ export const appRoutes = [
     element: <AddClient />,
   },
   {
+    path: 'clients/:id',
+    label: 'Client Details',
+    icon: UsersRound,
+    hidden: true,
+    element: <ClientDetails />,
+  },
+  {
     path: 'intake',
     label: 'Intake & Retainers',
     icon: FileSignature,
@@ -566,6 +575,13 @@ export const appRoutes = [
     icon: Gavel,
     hidden: true,
     element: <AddHearing />,
+  },
+  {
+    path: 'court-deadlines/:id/details',
+    label: 'Hearing Details',
+    icon: Gavel,
+    hidden: true,
+    element: <HearingDetails />,
   },
   {
     path: 'court-deadlines/:id',

@@ -1,0 +1,16 @@
+.hearing-details { padding: 24px; }
+.hearing-details h1 { margin: 8px 0 0; font-size: clamp(28px, 4vw, 42px); }
+.hearing-details p, .hearing-details dt, .hearing-details > a { color: var(--muted); }
+.hearing-details h2, .hearing-details p { margin: 0; }
+.hearing-details-columns { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 18px; margin-top: 22px; }
+.hearing-details-panel { padding: 20px; border: 1px solid #30435f; border-radius: 12px; background: var(--panel, #10151d); }
+.hearing-details-panel header, .hearing-details-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.hearing-details-status { padding: 4px 10px; border: 1px solid #405777; border-radius: 999px; }
+.hearing-details-panel dl > div { display: grid; grid-template-columns: minmax(110px, 19%) 1fr; gap: 10px; padding: 13px 0; border-bottom: 1px solid #30435f; }
+.hearing-details-panel dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; white-space: pre-wrap; }
+.hearing-details-actions { justify-content: flex-start; }
+.hearing-details-panel fieldset { border: 0; padding: 0; margin: 18px 0 0; min-width: 0; }
+.hearing-details-panel label { display: grid; gap: 6px; margin-bottom: 12px; font-weight: 700; }
+.hearing-details-panel input, .hearing-details-panel textarea { width: 100%; min-width: 0; border: 1px solid #30435f; border-radius: 8px; background: transparent; color: inherit; padding: 10px; }
+.hearing-details [role="alert"], .hearing-details [role="status"] { margin-top: 12px; }
+@media (max-width: 850px) { .hearing-details-columns { grid-template-columns: 1fr; } }

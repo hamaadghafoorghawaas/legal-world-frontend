@@ -103,6 +103,34 @@ export async function fetchClient(clientId) {
   return request(`/billing-invoice/clients/${clientId}/`)
 }
 
+export function fetchClientActivity(clientId, page) {
+  return request(`/billing-invoice/clients/${clientId}/activity/${toQuery({ page })}`)
+}
+
+export function uploadIdentityDocument(clientId, file) {
+  const body = new FormData()
+  body.append('file', file)
+  return fetch(`${baseUrl}/billing-invoice/clients/${clientId}/identity-documents/`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${isLoggedIn()}` },
+    body,
+  }).then(async (response) => {
+    const data = await response.json().catch(() => ({}))
+    if (!response.ok) throw new Error(getErrorMessage(data, 'Unable to add document.'))
+    return data
+  })
+}
+
+export function removeIdentityDocument(clientId, documentId) {
+  return request(`/billing-invoice/clients/${clientId}/identity-documents/${documentId}/`, { method: 'DELETE' })
+}
+
+export async function previewIdentityDocument(clientId, documentId) {
+  const response = await fetch(`${baseUrl}/billing-invoice/clients/${clientId}/identity-documents/${documentId}/`, authHeaders)
+  if (!response.ok) throw new Error('Unable to open this document.')
+  return response.blob()
+}
+
 export async function fetchResponsibleLawyers() {
   const data = await request('/case-management/users/?role_key=lawyer')
   if (Array.isArray(data)) return data
@@ -125,6 +153,38 @@ export async function updateClient(clientId, payload) {
   })
   clearClientListCache()
   return result
+}
+
+export function fetchCompanyContacts(clientId) {
+  return request(`/billing-invoice/clients/${clientId}/company-contacts/`)
+}
+
+export function createCompanyContact(clientId, payload) {
+  return request(`/billing-invoice/clients/${clientId}/company-contacts/`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function fetchCompanyDocuments(clientId) {
+  return request(`/billing-invoice/clients/${clientId}/company-documents/`)
+}
+
+export async function uploadCompanyDocument(clientId, file) {
+  const payload = new FormData()
+  payload.append('file', file)
+  const response = await fetch(`${baseUrl}/billing-invoice/clients/${clientId}/company-documents/`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${isLoggedIn()}` },
+    body: payload,
+  })
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(getErrorMessage(data, 'Unable to upload company document.'))
+  return data
+}
+
+export function removeCompanyDocument(clientId, documentId) {
+  return request(`/billing-invoice/clients/${clientId}/company-documents/${documentId}/`, { method: 'DELETE' })
 }
 
 export async function uploadClientKycDocument(file) {

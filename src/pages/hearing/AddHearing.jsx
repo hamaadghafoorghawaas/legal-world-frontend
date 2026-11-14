@@ -126,7 +126,6 @@ function AddHearing() {
         hearingForm.caseId,
         hearingForm.court,
         hearingForm.hearingDate,
-        hearingForm.purpose,
       ]),
     }
   }, [hearingForm])
@@ -263,7 +262,7 @@ function AddHearing() {
       city: hearingForm.city.trim(),
       judge_bench_officer: hearingForm.judgeBench.trim(),
       hearing_datetime: hearingDate ? `${hearingDate}T${hearingTime}:00` : '',
-      purpose: hearingForm.purpose || 'Notice',
+      purpose: hearingForm.purpose,
       notes: hearingForm.hearingNotes.trim(),
       cause_list_no: hearingForm.causeListNo.trim(),
       reminder: hearingForm.reminder || '1 day before',
@@ -276,7 +275,7 @@ function AddHearing() {
   }
 
   const getMissingRequiredSection = () => {
-    if (!hearingForm.caseId || !hearingForm.court || !hearingForm.hearingDate || !hearingForm.purpose) return 'hearing-court'
+    if (!hearingForm.caseId || !hearingForm.court || !hearingForm.hearingDate) return 'hearing-court'
     return ''
   }
 
@@ -401,8 +400,8 @@ function AddHearing() {
                   <label><span>Case Number <em>(Optional)</em></span><input disabled={detailLoading} name="caseNo" onChange={updateHearingInput} placeholder="e.g. Civil Suit 148/2026" value={hearingForm.caseNo} /></label>
                   <label><span>Hearing Date *</span><input disabled={detailLoading} name="hearingDate" onChange={updateHearingInput} required type="date" value={hearingForm.hearingDate} /></label>
                   <label><span>Time <em>(Optional)</em></span><input disabled={detailLoading} name="hearingTime" onChange={updateHearingInput} type="time" value={hearingForm.hearingTime} /></label>
-                  <label><span>Purpose *</span><select disabled={detailLoading} name="purpose" onChange={updateHearingInput} required value={hearingForm.purpose}>
-                    <option value="" disabled>Select purpose</option>
+                  <label><span>Purpose (optional)</span><select disabled={detailLoading} name="purpose" onChange={updateHearingInput} value={hearingForm.purpose}>
+                    <option value="">Select purpose</option>
                     {purposes.map((purpose) => <option key={purpose}>{purpose}</option>)}
                   </select></label>
                   <label><span>Reminder</span><select disabled={detailLoading} name="reminder" onChange={updateHearingInput} value={hearingForm.reminder}>{reminders.map((item) => <option key={item}>{item}</option>)}</select></label>

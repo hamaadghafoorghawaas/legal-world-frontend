@@ -21,7 +21,7 @@ function getErrorMessage(data, fallback) {
 async function request(path, options = {}) {
   const response = await fetch(`${baseUrl}${path}`, {
     ...options,
-    headers: {
+    headers: options.body instanceof FormData ? { Authorization: `Bearer ${isLoggedIn()}` } : {
       'Content-Type': 'application/json',
       ...authHeaders.headers,
       ...options.headers,
@@ -131,10 +131,16 @@ export async function createHearing(payload) {
 export async function updateHearing(id, payload) {
   const result = await request(`/hearing/hearings/${id}/`, {
     method: 'PATCH',
-    body: JSON.stringify(payload),
+    body: payload instanceof FormData ? payload : JSON.stringify(payload),
   })
   clearHearingCache()
   return result
+}
+
+export async function downloadHearingOrder(id) {
+  const response = await fetch(`${baseUrl}/hearing/hearings/${id}/court-order/`, authHeaders)
+  if (!response.ok) throw new Error('Unable to download the court order.')
+  return response.blob()
 }
 
 export async function saveHearingOutcome(id, payload) {

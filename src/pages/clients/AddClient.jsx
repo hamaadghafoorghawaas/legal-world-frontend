@@ -22,7 +22,6 @@ import WatchGuide from '../../components/WatchGuide'
 import {
   createClient,
   fetchClient,
-  fetchResponsibleLawyers,
   uploadClientKycDocument,
   updateClient,
 } from '../../services/clientService'
@@ -109,6 +108,7 @@ const initialForm = {
   passport_number: '',
   ntn_number: '',
   registration_number: '',
+  authorized_representative: '',
   kyc_status: 'Pending',
   kyc_notes: '',
   phone: '',
@@ -144,6 +144,7 @@ function normalizePayload(values, kycDocuments = []) {
     passport_number: values.passport_number,
     ntn_number: values.ntn_number,
     registration_number: values.registration_number,
+    authorized_representative: values.authorized_representative.trim(),
     kyc_status: values.kyc_status,
     kyc_notes: values.kyc_notes,
     kyc_documents: kycDocuments.map((documentItem) => ({
@@ -230,9 +231,6 @@ function AddClient() {
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [loading, setLoading] = useState(false)
   const [uploadingKyc, setUploadingKyc] = useState(false)
-  const [lawyersLoading, setLawyersLoading] = useState(true)
-  const [lawyersError, setLawyersError] = useState('')
-  const [lawyers, setLawyers] = useState([])
   const [error, setError] = useState('')
   const [initialValues, setInitialValues] = useState(initialForm)
   const [formData, setFormData] = useState(initialForm)
@@ -270,7 +268,6 @@ function AddClient() {
     profile: statusFromFields([
       formData.practice_area,
       formData.risk_level,
-      formData.responsible_lawyer_user || formData.responsible_lawyer,
     ]),
     billing: statusFromFields([
       formData.billing_type,
@@ -285,25 +282,6 @@ function AddClient() {
   }), [clientType, formData, uploadedFiles])
 
   const title = isEdit ? (readonly ? 'Client Profile' : 'Edit Client') : 'Add New Client'
-
-  useEffect(() => {
-    let active = true
-
-    fetchResponsibleLawyers()
-      .then((items) => {
-        if (active) setLawyers(items)
-      })
-      .catch((errorValue) => {
-        if (active) setLawyersError(errorValue.message || 'Unable to load lawyers.')
-      })
-      .finally(() => {
-        if (active) setLawyersLoading(false)
-      })
-
-    return () => {
-      active = false
-    }
-  }, [])
 
   useEffect(() => {
     let active = true
@@ -325,6 +303,7 @@ function AddClient() {
           passport_number: data.passport_number || '',
           ntn_number: data.ntn_number || '',
           registration_number: data.registration_number || '',
+          authorized_representative: data.authorized_representative || '',
           kyc_status: data.kyc_status || 'Pending',
           kyc_notes: data.kyc_notes || '',
           phone: data.phone || '',
@@ -586,10 +565,8 @@ function AddClient() {
                 <ClientInput label="Company / Firm Name" name="name" required value={formData.name}>
                   <input autoComplete="organization" disabled={readonly} placeholder="Raza & Co. (Pvt.) Ltd." required value={formData.name} onChange={(event) => setField('name', event.target.value)} />
                 </ClientInput>
-                <ClientInput label="Organization Type" name="client_category" required value={formData.client_category}>
-                  <select disabled={readonly} onChange={(event) => setField('client_category', event.target.value)} value={formData.client_category}>
-                    <option value="Company">Company</option><option value="Law firm referral">Law firm</option><option value="Government">Government body</option>
-                  </select>
+                <ClientInput label="Authorized Representative" name="authorized_representative" value={formData.authorized_representative}>
+                  <input disabled={readonly} maxLength={220} value={formData.authorized_representative} onChange={(event) => setField('authorized_representative', event.target.value)} />
                 </ClientInput>
                 <ClientInput label="Registration Number" name="registration_number" value={formData.registration_number}>
                   <input disabled={readonly} placeholder="SECP registration no." value={formData.registration_number} onChange={(event) => setField('registration_number', event.target.value)} />
@@ -752,19 +729,6 @@ function AddClient() {
                       <option>Normal</option>
                       <option>High</option>
                     </select>
-                  </ClientInput>
-                  <ClientInput label="Responsible Lawyer" name="responsible_lawyer_user" value={formData.responsible_lawyer_user}>
-                    <select disabled={readonly || lawyersLoading} onChange={(event) => setField('responsible_lawyer_user', event.target.value)} value={formData.responsible_lawyer_user}>
-                      <option value="">{lawyersLoading ? 'Loading lawyers...' : 'Select lawyer'}</option>
-                      {lawyers.map((lawyer) => {
-                        const lawyerName = lawyer.name || lawyer.full_name || lawyer.email
-                        return <option key={lawyer.id || lawyer.email} value={lawyer.id}>{lawyerName}</option>
-                      })}
-                    </select>
-                    {!formData.responsible_lawyer_user && formData.responsible_lawyer && (
-                      <small>Legacy assignment: {formData.responsible_lawyer}. Select a lawyer account to enable notifications.</small>
-                    )}
-                    {lawyersError && <small role="alert">{lawyersError}</small>}
                   </ClientInput>
                 </div>
               )}

@@ -178,13 +178,13 @@ function Clients() {
       <span>{client.email || '--'}</span>
       <span>{client.phone || '--'}</span>
       <span>{client.active_cases || 0}</span>
-      <span>{client.balance_display || moneyFormat(client.outstanding_balance || 0)}</span>
+      {/* <span>{client.balance_display || moneyFormat(client.outstanding_balance || 0)}</span> */}
       <span>{client.last_activity_display || '--'}</span>
       <Badge tone={statusTone[client.status] || 'neutral'}>{client.status}</Badge>
       <span>{client.client_type}</span>
       <ActionMenu
         itemRoutes={{
-          Open: `/clients/new?clientId=${client.id}&readonly=1`,
+          Open: `/clients/${client.id}`,
           Edit: `/clients/new?clientId=${client.id}`,
           Invoice: `/billing/new?clientId=${client.id}`,
           Archive: '/clients',
@@ -211,7 +211,7 @@ function Clients() {
         </div>
         <ActionMenu
           itemRoutes={{
-            Open: `/clients/new?clientId=${client.id}&readonly=1`,
+            Open: `/clients/${client.id}`,
             Edit: `/clients/new?clientId=${client.id}`,
             Invoice: `/billing/new?clientId=${client.id}`,
             Archive: '/clients',
@@ -226,7 +226,7 @@ function Clients() {
       <div className="client-grid-card-meta">
         <span><b>Phone</b>{client.phone || '--'}</span>
         <span><b>Cases</b>{client.active_cases || 0}</span>
-        <span><b>Balance</b>{client.balance_display || moneyFormat(client.outstanding_balance || 0)}</span>
+        {/* <span><b>Balance</b>{client.balance_display || moneyFormat(client.outstanding_balance || 0)}</span> */}
         <span><b>Last Activity</b>{client.last_activity_display || '--'}</span>
         <span><b>Status</b><Badge tone={statusTone[client.status] || 'neutral'}>{client.status}</Badge></span>
         <span><b>Type</b><Badge>{client.client_type}</Badge></span>
@@ -319,7 +319,7 @@ function Clients() {
         {viewMode === 'list' ? (
           <div className="data-table clients-table" aria-label="Client list table">
             <div className="data-row data-head">
-              <span>Client</span><span>Email</span><span>Phone</span><span>Cases</span><span>Balance</span><span>Last Activity</span><span>Status</span><span>Type</span><span>Actions</span>
+              <span>Client</span><span>Email</span><span>Phone</span><span>Cases</span><span>Last Activity</span><span>Status</span><span>Type</span><span>Actions</span>
             </div>
             {emptyState ? <div className="data-row data-empty-row"><span /><strong>No clients found</strong><span>Try adjusting search or filters.</span><span /><span /><span /><span /><span /></div> : clients.map(renderClientRow)}
           </div>
