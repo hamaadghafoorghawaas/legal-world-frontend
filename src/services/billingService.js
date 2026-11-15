@@ -5,6 +5,7 @@ const BILLING_CACHE_MS = 30000
 const billingRequests = new Map()
 const billingCache = new Map()
 const billingMutations = new Map()
+const BILLING_ADAPTER_KEY = 'legal-world:billing-adapter-v1'
 
 // Consumers such as Clients, Cases and Payments can listen for this event and
 // refresh their linked billing data without waiting for a full page reload.
@@ -54,7 +55,17 @@ async function request(path, options = {}) {
   const data = contentType.includes('application/json') ? await response.json().catch(() => ({})) : await response.text()
 
   if (!response.ok) {
-    throw new Error(getErrorMessage(typeof data === 'string' ? { message: data } : data, 'Unable to process billing request.'))
+    const errorData = typeof data === 'string' ? { message: data } : data
+    const error = new Error(getErrorMessage(errorData, 'Unable to process billing request.'))
+    error.data = errorData
+    error.fieldErrors = Object.fromEntries(
+      Object.entries(errorData || {}).flatMap(([field, value]) => {
+        if (Array.isArray(value) && value[0]) return [[field, String(value[0])]]
+        if (typeof value === 'string' && !['detail', 'message', 'error'].includes(field)) return [[field, value]]
+        return []
+      }),
+    )
+    throw error
   }
 
   return data
@@ -197,7 +208,7 @@ export async function fetchExchangeRate(currency) {
       source: 'State Bank of Pakistan daily rate',
     }
   } catch (errorValue) {
-    if (errorValue.name === 'AbortError') throw new Error('Current PKR rate request timed out.')
+    if (errorValue.name === 'AbortError') throw new Error('Current PKR rate request timed out.', { cause: errorValue })
     throw errorValue
   } finally {
     window.clearTimeout(timer)
@@ -262,6 +273,19 @@ export async function recordInvoicePayment(invoiceId, payload) {
   })
     .then((result) => {
       clearBillingCache()
+      if (result.status === 'Paid') {
+        const state = readBillingAdapterState()
+        const key = String(invoiceId)
+        if (state.policies[key]?.enabled) {
+          state.policies[key] = { ...state.policies[key], enabled: false, updated_at: new Date().toISOString() }
+          writeBillingAdapterState(state)
+          addAdapterActivity(invoiceId, {
+            type: 'reminder_policy_changed',
+            title: 'Automatic Reminders Stopped',
+            description: 'Invoice was paid in full.',
+          })
+        }
+      }
       publishBillingUpdate({ type: 'payment-recorded', invoiceId, payment: result })
       return result
     })
@@ -278,6 +302,219 @@ export async function sendInvoiceReminder(invoiceId, payload) {
   clearBillingCache()
   publishBillingUpdate({ type: 'reminder-sent', invoiceId, reminder: result })
   return result
+}
+
+export async function fetchInvoiceReminderMessage(invoiceId) {
+  return request(`/billing-invoice/invoices/${invoiceId}/reminder-message/`)
+}
+
+function readBillingAdapterState() {
+  if (typeof window === 'undefined') return { policies: {}, scheduled: {}, events: {} }
+  try {
+    const stored = JSON.parse(window.localStorage.getItem(BILLING_ADAPTER_KEY) || '{}')
+    return {
+      policies: stored.policies || {},
+      scheduled: stored.scheduled || {},
+      events: stored.events || {},
+    }
+  } catch {
+    return { policies: {}, scheduled: {}, events: {} }
+  }
+}
+
+function writeBillingAdapterState(state) {
+  if (typeof window !== 'undefined') {
+    window.localStorage.setItem(BILLING_ADAPTER_KEY, JSON.stringify(state))
+  }
+}
+
+function addAdapterActivity(invoiceId, event) {
+  const state = readBillingAdapterState()
+  const key = String(invoiceId)
+  state.events[key] = [...(state.events[key] || []), {
+    id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    actor: 'Current user',
+    timestamp: new Date().toISOString(),
+    source: 'frontend-adapter',
+    ...event,
+  }]
+  writeBillingAdapterState(state)
+}
+
+export async function scheduleInvoiceReminder(invoiceId, payload) {
+  const result = await request(`/billing-invoice/invoices/${invoiceId}/reminder/`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+  clearBillingCache()
+  publishBillingUpdate({ type: 'reminder-scheduled', invoiceId, reminder: result })
+  return result
+}
+
+export async function saveInvoiceReminderPolicy(invoiceId, payload) {
+  const policy = await request(`/billing-invoice/invoices/${invoiceId}/reminder-rules/`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  })
+  clearBillingCache()
+  publishBillingUpdate({ type: 'reminder-policy-updated', invoiceId, policy })
+  return policy
+}
+
+export async function getInvoiceReminderPolicy(invoiceId) {
+  return request(`/billing-invoice/invoices/${invoiceId}/reminder-rules/`)
+}
+
+export async function previewInvoiceReminderPolicy(invoiceId, payload) {
+  return request(`/billing-invoice/invoices/${invoiceId}/reminder-rules/preview/`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+async function fetchAllInvoices(params = {}) {
+  const first = await fetchInvoices({ ...params, page: 1, page_size: 200 })
+  const pages = [first.items || []]
+  for (let page = 2; page <= first.total_pages; page += 1) {
+    const response = await fetchInvoices({ ...params, page, page_size: 200 })
+    pages.push(response.items || [])
+  }
+  return pages.flat()
+}
+
+/**
+ * Temporary report adapter because no billing-report endpoint exists.
+ * Request: { date_from?, date_to?, client_id?, case_reference? }
+ * Response: { generated_at, filters, invoices: InvoiceDetail[], source }
+ */
+export async function getInvoiceReport(filters = {}) {
+  const query = {
+    invoice_date_from: filters.date_from,
+    invoice_date_to: filters.date_to,
+    client: filters.client_id,
+  }
+  const [activeRows, archivedRows] = await Promise.all([
+    fetchAllInvoices(query),
+    fetchAllInvoices({ ...query, archived: true }),
+  ])
+  const invoiceRows = [...activeRows, ...archivedRows.map((invoice) => ({ ...invoice, is_archived: true }))]
+  const matching = filters.case_reference
+    ? invoiceRows.filter((invoice) => invoice.case_reference === filters.case_reference)
+    : invoiceRows
+  const activeIds = new Set(activeRows.map((invoice) => String(invoice.id)))
+  const invoices = await Promise.all(matching.map((invoice) => activeIds.has(String(invoice.id))
+    ? fetchInvoice(invoice.id)
+    : Promise.resolve({ ...invoice, payments: [], reminders: [] })))
+  return {
+    generated_at: new Date().toISOString(),
+    filters,
+    invoices,
+    source: 'frontend-adapter',
+  }
+}
+
+export function exportInvoiceReportCsv(filename, rows) {
+  const csv = `\uFEFF${rows.map((row) => row.map((value) => `"${String(value ?? '').replaceAll('"', '""')}"`).join(',')).join('\r\n')}`
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+function invoiceActivityEvents(invoice) {
+  const events = []
+  if (invoice.created_at) {
+    events.push({
+      id: `created-${invoice.id}`,
+      type: 'created',
+      title: 'Invoice Created',
+      description: `Invoice ${invoice.invoice_number || invoice.id} was created.`,
+      actor: invoice.created_by_name || 'System',
+      timestamp: invoice.created_at,
+    })
+  }
+  if (invoice.status !== 'Draft') {
+    events.push({
+      id: `issued-${invoice.id}`,
+      type: 'sent',
+      title: 'Invoice Issued',
+      description: 'Invoice was issued to the client.',
+      actor: invoice.created_by_name || 'System',
+      timestamp: invoice.created_at || invoice.invoice_date,
+    })
+  }
+  if (invoice.updated_at && invoice.updated_at !== invoice.created_at) {
+    events.push({
+      id: `updated-${invoice.id}`,
+      type: 'edited',
+      title: 'Invoice Updated',
+      description: `Invoice details or status changed to ${invoice.status || 'updated'}.`,
+      actor: invoice.updated_by_name || 'System',
+      timestamp: invoice.updated_at,
+    })
+  }
+  ;(invoice.payments || []).forEach((payment) => {
+    events.push({
+      id: `payment-${payment.id}`,
+      type: 'payment_recorded',
+      title: 'Payment Recorded',
+      description: `${normalizeMoney(payment.amount)} via ${payment.payment_method || 'payment'}${payment.reference_number ? ` · Ref. ${payment.reference_number}` : ''}`,
+      actor: payment.paid_by_name || 'System',
+      timestamp: payment.created_at || payment.payment_date,
+    })
+  })
+  ;(invoice.reminders || []).forEach((reminder) => {
+    events.push({
+      id: `reminder-${reminder.id}`,
+      type: 'reminder_sent',
+      title: 'Payment Reminder Sent',
+      description: `${reminder.channel || 'Email'} reminder sent${reminder.tone ? ` · ${reminder.tone}` : ''}.`,
+      actor: reminder.sent_by_name || 'System',
+      timestamp: reminder.sent_at,
+    })
+  })
+  if (invoice.is_archived) {
+    events.push({
+      id: `archived-${invoice.id}`,
+      type: 'archived',
+      title: 'Invoice Archived',
+      description: 'Invoice was moved to the archive.',
+      actor: invoice.updated_by_name || 'System',
+      timestamp: invoice.updated_at,
+    })
+  }
+  return events
+}
+
+/**
+ * Temporary activity adapter because no invoice-activity endpoint exists.
+ * Request: invoice id.
+ * Response: { invoice, events[], scheduled_reminders[], reminder_policy, email_delivery, source }
+ */
+export async function getInvoiceActivity(invoiceId) {
+  const invoice = await fetchInvoice(invoiceId)
+  const state = readBillingAdapterState()
+  const key = String(invoiceId)
+  return {
+    invoice,
+    events: [...invoiceActivityEvents(invoice), ...(state.events[key] || [])]
+      .filter((event) => event.timestamp)
+      .sort((left, right) => String(left.timestamp).localeCompare(String(right.timestamp))),
+    scheduled_reminders: state.scheduled[key] || [],
+    reminder_policy: state.policies[key] || {
+      invoice_id: invoiceId,
+      enabled: false,
+      days_before: 3,
+      on_due_date: true,
+      days_after: 7,
+    },
+    email_delivery: { connected: false, status: 'Unavailable' },
+    source: 'frontend-adapter',
+  }
 }
 
 export async function downloadInvoice(invoiceId, filename = 'invoice.txt') {

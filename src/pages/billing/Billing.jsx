@@ -1,10 +1,13 @@
-import { Archive, ArrowLeft, ArrowRight, BadgeDollarSign, BellRing, CheckCheck, FilePlus2, Filter, ReceiptText, Settings, TrendingUp, WalletCards, X } from 'lucide-react'
+import { Archive, ArrowLeft, ArrowRight, BadgeDollarSign, BarChart3, BellRing, CheckCheck, FilePlus2, Filter, ReceiptText, Settings, TrendingUp, WalletCards, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
 import { ActionMenu, Badge, Tabs, Toolbar, ViewToggle } from '../../components/UI'
 import PaymentReminder from './PaymentReminder'
+import BillingReportModal from './BillingReportModal'
+import InvoiceActivityModal from './InvoiceActivityModal'
+import RecordPaymentModal from './RecordPaymentModal'
 import { isFirmWorkspace } from '../../data/workspaceAccess'
 import { fetchClients } from '../../services/clientService'
 import { BILLING_UPDATED_EVENT, deleteInvoice, downloadInvoice, fetchInvoicePreview, fetchInvoices, fetchInvoiceSummary } from '../../services/billingService'
@@ -24,8 +27,10 @@ const invoiceActionRoutes = {
   Edit: '/billing',
   'Record Payment': '/billing',
   'Send Reminder': '/billing',
+  'Activity Timeline': '/billing',
   Download: '/billing',
 }
+const invoiceMenuItems = ['Preview', 'Activity Timeline', 'Edit', 'Record Payment', 'Send Reminder', 'Download']
 const defaultMonthFilters = (() => {
   const now = new Date()
   const months = []
@@ -87,6 +92,12 @@ function Billing() {
   const [isArchiveView, setIsArchiveView] = useState(false)
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false)
   const [advancedFilters, setAdvancedFilters] = useState({ dateFrom: '', dateTo: '', minimumAmount: '', maximumAmount: '' })
+  const [reportOpen, setReportOpen] = useState(false)
+  const [activityInvoice, setActivityInvoice] = useState(null)
+  const [paymentInvoiceId, setPaymentInvoiceId] = useState(null)
+  const [dialogReturnFocus, setDialogReturnFocus] = useState(null)
+  const [notice, setNotice] = useState(null)
+  const showNotice = (message) => setNotice({ id: Date.now(), message })
 
   const clientFilterOptions = useMemo(() => ['All clients', ...clients.map((client) => client.name)], [clients])
   const monthOptions = useMemo(() => ['All', ...defaultMonthFilters], [])
@@ -209,7 +220,7 @@ function Billing() {
     setPage(1)
   }
 
-  const handleAction = async (item, invoice) => {
+  const handleAction = async (item, invoice, triggerElement = null) => {
     if (item === 'Archive') {
       setActionLoading(invoice.id)
       try {
@@ -229,12 +240,20 @@ function Billing() {
     }
 
     if (item === 'Record Payment') {
-      navigate(`/billing/payment?invoiceId=${invoice.id}`)
+      setDialogReturnFocus(triggerElement)
+      setPaymentInvoiceId(String(invoice.id))
       return
     }
 
     if (item === 'Send Reminder') {
+      setDialogReturnFocus(triggerElement)
       setReminderInvoiceId(String(invoice.id))
+      return
+    }
+
+    if (item === 'Activity Timeline') {
+      setDialogReturnFocus(triggerElement)
+      setActivityInvoice(invoice)
       return
     }
 
@@ -264,6 +283,20 @@ function Billing() {
 
   const isEmpty = !loading && !invoices.length
   const clearAdvancedFilters = () => setAdvancedFilters({ dateFrom: '', dateTo: '', minimumAmount: '', maximumAmount: '' })
+  const disabledActions = (invoice) => {
+    const disabled = {}
+    if (invoice.status === 'Draft') {
+      disabled['Record Payment'] = 'Draft invoices must be issued before recording payment.'
+      disabled['Send Reminder'] = 'Draft invoices have not been issued and cannot receive reminders.'
+    } else if (invoice.status === 'Paid' || Number(invoice.balance_amount || 0) <= 0) {
+      disabled['Record Payment'] = 'This invoice is fully paid.'
+      disabled['Send Reminder'] = 'This invoice is fully paid.'
+    } else if (invoice.status === 'Cancelled' || invoice.status === 'Archived' || invoice.is_archived) {
+      disabled['Record Payment'] = 'Cancelled or archived invoices cannot accept payments.'
+      disabled['Send Reminder'] = 'Cancelled or archived invoices cannot receive reminders.'
+    }
+    return disabled
+  }
 
   return (
     <section className="billing-page" aria-label="Billing and Invoices workspace">
@@ -277,8 +310,9 @@ function Billing() {
           <div className="toolbar-actions">
             {/* <Link className="secondary-button" to="/accounting"><ReceiptText size={17} />Expenses</Link> */}
             {isLawFirmWorkspace && <Link className="secondary-button" to="/approvals"><CheckCheck size={17} />Approvals</Link>}
-            <Link className="secondary-button local-action-flow" to="/billing/payment"><WalletCards size={17} />Record Payment</Link>
-            <button className="secondary-button" onClick={() => setReminderInvoiceId('')} type="button"><BellRing size={17} />Reminder</button>
+            <button className="secondary-button local-action-flow" onClick={(event) => { setDialogReturnFocus(event.currentTarget); setPaymentInvoiceId('') }} type="button"><WalletCards size={17} />Record Payment</button>
+            <button className="secondary-button local-action-flow" onClick={(event) => { setDialogReturnFocus(event.currentTarget); setReminderInvoiceId('') }} type="button"><BellRing size={17} />Reminder</button>
+            <button className="secondary-button local-action-flow" onClick={(event) => { setDialogReturnFocus(event.currentTarget); setReportOpen(true) }} type="button"><BarChart3 size={17} />Reports</button>
             <Link className="secondary-button local-action-flow" state={{ returnLabel: 'Back to Billing', returnTo: '/billing' }} to="/settings?tab=invoice"><Settings size={17} />Invoice Settings</Link>
             <Link className="primary-button local-action-flow" to="/billing/new"><FilePlus2 size={17} />Create Invoice</Link>
           </div>
@@ -340,9 +374,10 @@ function Billing() {
                 <span>{moneyFormat(invoice.balance_amount)}</span>
                 <Badge tone={statusTone[invoice.status] || 'neutral'}>{invoice.status || 'Draft'}</Badge>
                 <ActionMenu
+                  disabledItems={disabledActions(invoice)}
                   itemRoutes={invoiceActionRoutes}
-                  items={isArchiveView ? ['Preview', 'Download'] : ['Preview', 'Edit', 'Record Payment', 'Send Reminder', 'Download', 'Archive']}
-                  onAction={(action) => handleAction(action, invoice)}
+                  items={isArchiveView ? ['Preview', 'Download'] : invoiceMenuItems}
+                  onAction={(action, trigger) => handleAction(action, invoice, trigger)}
                 />
               </div>
             ))}
@@ -355,15 +390,16 @@ function Billing() {
               </div>
             ) : invoices.map((invoice) => (
               <article className="module-grid-card" key={invoice.id}>
-                <div className="module-grid-card-head"><strong><button aria-label={`Preview ${invoice.invoice_number || 'invoice'}`} className="invoice-number-link local-action-flow" onClick={() => handleAction('Preview', invoice)} type="button">{invoice.invoice_number || '--'}</button></strong><ActionMenu itemRoutes={invoiceActionRoutes} items={isArchiveView ? ['Preview', 'Download'] : ['Preview', 'Edit', 'Record Payment', 'Send Reminder', 'Download', 'Archive']} onAction={(action) => handleAction(action, invoice)} /></div>
+                <div className="module-grid-card-head"><strong><button aria-label={`Preview ${invoice.invoice_number || 'invoice'}`} className="invoice-number-link local-action-flow" onClick={() => handleAction('Preview', invoice)} type="button">{invoice.invoice_number || '--'}</button></strong><ActionMenu disabledItems={disabledActions(invoice)} itemRoutes={invoiceActionRoutes} items={isArchiveView ? ['Preview', 'Download'] : invoiceMenuItems} onAction={(action, trigger) => handleAction(action, invoice, trigger)} /></div>
                 <div className="module-grid-card-meta">
                   <span><b>Client</b>{invoice.client_name || invoice.client || '--'}</span><span><b>Case</b>{invoice.case_reference || '--'}</span><span><b>Date</b>{parseToDateValue(invoice.invoice_date)}</span><span><b>Due</b>{parseToDateValue(invoice.due_date)}</span>
                   <span><b>Total</b>{moneyFormat(invoice.total_amount)}</span><span><b>Paid</b>{moneyFormat(invoice.paid_amount)}</span><span><b>Balance</b>{moneyFormat(invoice.balance_amount)}</span><span><b>Status</b><Badge tone={statusTone[invoice.status] || 'neutral'}>{invoice.status || 'Draft'}</Badge></span>
                 </div>
                 <ActionMenu
+                  disabledItems={disabledActions(invoice)}
                   itemRoutes={invoiceActionRoutes}
-                  items={isArchiveView ? ['Preview', 'Download'] : ['Preview', 'Edit', 'Record Payment', 'Send Reminder', 'Download', 'Archive']}
-                  onAction={(action) => handleAction(action, invoice)}
+                  items={isArchiveView ? ['Preview', 'Download'] : invoiceMenuItems}
+                  onAction={(action, trigger) => handleAction(action, invoice, trigger)}
                 />
               </article>
             ))}
@@ -408,7 +444,11 @@ function Billing() {
         </div>
       </ContentCard>
       {actionLoading && <p className="action-toast" role="status">Working...</p>}
-      {reminderInvoiceId !== null && <PaymentReminder invoiceId={reminderInvoiceId} onClose={() => setReminderInvoiceId(null)} />}
+      {notice && <p className="action-toast" key={notice.id} role="status">{notice.message}</p>}
+      {paymentInvoiceId !== null && <RecordPaymentModal invoiceId={paymentInvoiceId} onClose={() => setPaymentInvoiceId(null)} onSuccess={showNotice} returnFocusElement={dialogReturnFocus} />}
+      {reminderInvoiceId !== null && <PaymentReminder invoiceId={reminderInvoiceId} onClose={() => setReminderInvoiceId(null)} onSuccess={showNotice} returnFocusElement={dialogReturnFocus} />}
+      {reportOpen && <BillingReportModal onClose={() => setReportOpen(false)} onNotice={showNotice} returnFocusElement={dialogReturnFocus} />}
+      {activityInvoice && <InvoiceActivityModal invoice={activityInvoice} onClose={() => setActivityInvoice(null)} onViewInvoice={(invoice) => { setActivityInvoice(null); navigate(`/billing/detail?invoiceId=${invoice.id}&readonly=1`) }} returnFocusElement={dialogReturnFocus} />}
       {preview && (
         <div className="action-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setPreview(null)} role="presentation">
           <section className="action-modal invoice-preview-modal" aria-label={`Invoice ${preview.invoice_number || ''} preview`} aria-modal="true" role="dialog">
