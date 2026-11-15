@@ -68,11 +68,12 @@ export function Badge({ children, tone = 'neutral' }) {
   return <span className={`badge badge-${tone}`}>{children}</span>
 }
 
-export function ActionMenu({ items, onAction, itemRoutes = {}, placement = 'left' }) {
+export function ActionMenu({ items, onAction, itemRoutes = {}, placement = 'left', disabledItems = {} }) {
   const location = useLocation()
   const triggerRef = useRef(null)
   const popoverRef = useRef(null)
   const closeTimerRef = useRef(null)
+  const keyboardOpenRef = useRef(false)
   const [isOpen, setIsOpen] = useState(false)
   const [position, setPosition] = useState({ left: 0, top: 0 })
   const actionRoutes = {
@@ -165,23 +166,71 @@ export function ActionMenu({ items, onAction, itemRoutes = {}, placement = 'left
     setPosition({ left, top })
   }, [isOpen, placement, items.length])
 
+  useEffect(() => {
+    if (!isOpen) return undefined
+    const handlePointerDown = (event) => {
+      if (!triggerRef.current?.contains(event.target) && !popoverRef.current?.contains(event.target)) setIsOpen(false)
+    }
+    const handleViewportChange = () => setIsOpen(false)
+    document.addEventListener('pointerdown', handlePointerDown)
+    window.addEventListener('resize', handleViewportChange)
+    window.addEventListener('scroll', handleViewportChange, true)
+    if (keyboardOpenRef.current) {
+      window.requestAnimationFrame(() => popoverRef.current?.querySelector('[role="menuitem"]:not(:disabled)')?.focus())
+    }
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown)
+      window.removeEventListener('resize', handleViewportChange)
+      window.removeEventListener('scroll', handleViewportChange, true)
+    }
+  }, [isOpen])
+
   const renderItems = () => items.map((item) => {
     const target = itemRoutes[item] ?? actionRoutes[item]
+    const disabledReason = disabledItems[item]
     const handleAction = () => {
       setIsOpen(false)
-      onAction?.(item)
+      onAction?.(item, triggerRef.current)
+    }
+
+    if (disabledReason) {
+      return <button aria-disabled="true" className="action-menu-item-disabled" key={item} onClick={(event) => event.preventDefault()} role="menuitem" title={disabledReason} type="button">{item}</button>
     }
 
     if (onAction && target === location.pathname) {
-      return <button key={item} onClick={handleAction} type="button">{item}</button>
+      return <button key={item} onClick={handleAction} role="menuitem" type="button">{item}</button>
     }
 
     return target && target !== location.pathname ? (
-      <Link key={item} onClick={() => setIsOpen(false)} to={target}>{item}</Link>
+      <Link key={item} onClick={() => setIsOpen(false)} role="menuitem" to={target}>{item}</Link>
     ) : (
-      <button key={item} onClick={handleAction} type="button">{item}</button>
+      <button key={item} onClick={handleAction} role="menuitem" type="button">{item}</button>
     )
   })
+
+  const handleMenuKeyDown = (event) => {
+    const options = [...popoverRef.current.querySelectorAll('[role="menuitem"]:not(:disabled)')]
+    const currentIndex = options.indexOf(document.activeElement)
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      setIsOpen(false)
+      triggerRef.current?.focus()
+    } else if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      options[(currentIndex + 1) % options.length]?.focus()
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      options[(currentIndex - 1 + options.length) % options.length]?.focus()
+    } else if (event.key === 'Home') {
+      event.preventDefault()
+      options[0]?.focus()
+    } else if (event.key === 'End') {
+      event.preventDefault()
+      options[options.length - 1]?.focus()
+    } else if (event.key === 'Tab') {
+      setIsOpen(false)
+    }
+  }
 
   return (
     <div className={`action-menu action-menu--${placement}`} onMouseEnter={keepOpen} onMouseLeave={closeSoon}>
@@ -190,7 +239,19 @@ export function ActionMenu({ items, onAction, itemRoutes = {}, placement = 'left
         aria-haspopup="menu"
         aria-label="Open actions"
         className="icon-button action-trigger"
-        onClick={() => setIsOpen((open) => !open)}
+        onClick={() => {
+          keyboardOpenRef.current = false
+          setIsOpen((open) => !open)
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowDown' || event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            keyboardOpenRef.current = true
+            setIsOpen(true)
+          } else if (event.key === 'Escape') {
+            setIsOpen(false)
+          }
+        }}
         ref={triggerRef}
         type="button"
       >
@@ -199,6 +260,7 @@ export function ActionMenu({ items, onAction, itemRoutes = {}, placement = 'left
       {isOpen && createPortal(
         <div
           className={`action-popover action-popover--portal ${items.some((item) => item === 'Analyze with Ask Lex AI' || item === 'View Details & Activity') ? 'action-popover--wide' : ''}`}
+          onKeyDown={handleMenuKeyDown}
           onFocus={keepOpen}
           onMouseEnter={keepOpen}
           onMouseLeave={closeSoon}

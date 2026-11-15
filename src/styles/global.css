@@ -8242,10 +8242,16 @@ a.secondary-button {
   width: min(940px, calc(100vw - 32px));
   max-width: 940px;
   padding: 0;
-  overflow: auto;
+  overflow: hidden;
 }
 
 .payment-reminder-modal .payment-reminder-form {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: 100%;
+  max-height: calc(100dvh - 48px);
+  padding: 0;
+  overflow: hidden;
   border: 0;
   border-radius: inherit;
   box-shadow: none;
@@ -8283,7 +8289,7 @@ a.secondary-button {
 }
 
 .payment-reminder-form {
-  padding: 32px;
+  padding: 0;
   border: 1px solid #203858;
   border-radius: 12px;
   background: linear-gradient(135deg, rgba(13, 26, 41, .98), rgba(7, 16, 26, .98));
@@ -8294,9 +8300,16 @@ a.secondary-button {
   display: flex;
   align-items: center;
   gap: 20px;
-  padding-bottom: 22px;
-  margin-bottom: 22px;
+  padding: 32px 32px 22px;
+  margin: 0;
   border-bottom: 1px solid rgba(126, 158, 203, .2);
+}
+
+.payment-reminder-body {
+  min-height: 0;
+  padding: 22px 32px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .payment-reminder-heading > span {
@@ -8367,9 +8380,23 @@ a.secondary-button {
 .payment-reminder-summary strong { color: #f1f5ff; font-size: 22px; }
 
 .payment-reminder-message textarea { min-height: 140px; resize: vertical; line-height: 1.55; }
+.payment-reminder-message textarea:disabled { cursor: not-allowed; opacity: .72; }
+.payment-reminder-message-heading,
+.payment-reminder-message-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.payment-reminder-message-heading label { color: inherit; font: inherit; }
+.payment-reminder-reset { padding: 2px 0; color: #b995f7; border: 0; background: transparent; font-size: 12px; font-weight: 750; }
+.payment-reminder-reset:not(:disabled):hover { color: #d8c1ff; text-decoration: underline; }
+.payment-reminder-reset:disabled { cursor: not-allowed; opacity: .45; }
+.payment-reminder-message-meta { align-items: flex-start; color: #8fa6c4; font-size: 12px; font-weight: 600; }
+.payment-reminder-message-meta small:first-child { max-width: 75%; }
+.payment-reminder-message-meta small:last-child { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+.payment-reminder-message-meta .is-near-limit { color: #fbbf24; }
+.payment-reminder-message-loading { display: flex; align-items: center; gap: 7px; color: #a8bedb; }
+.payment-reminder-message-error { margin-top: 2px; }
+.reminder-schedule-error { grid-column: 1 / -1; }
 .payment-reminder-note { display: flex; align-items: center; gap: 9px; margin: 13px 0 17px; color: #a8bedb; font-size: 13px; font-weight: 650; }
 .payment-reminder-note svg { color: #82b9ff; flex: 0 0 auto; }
-.payment-reminder-actions { display: flex; justify-content: flex-end; gap: 12px; padding-top: 16px; border-top: 1px solid rgba(126, 158, 203, .2); }
+.payment-reminder-actions { display: flex; justify-content: flex-end; gap: 12px; padding: 16px 32px 32px; border-top: 1px solid rgba(126, 158, 203, .2); background: rgba(7, 16, 26, .98); }
 .payment-reminder-actions .secondary-button { min-width: 116px; justify-content: center; }
 .payment-reminder-actions .primary-button { min-width: 164px; justify-content: center; }
 
@@ -8386,7 +8413,10 @@ a.secondary-button {
 
 @media (max-width: 700px) {
   .payment-reminder-page { padding: 20px 14px; }
-  .payment-reminder-form { padding: 20px; }
+  .payment-reminder-form { padding: 0; }
+  .payment-reminder-heading { padding: 20px 20px 17px; }
+  .payment-reminder-body { padding: 17px 20px 12px; }
+  .payment-reminder-actions { padding: 14px 20px 20px; }
   .payment-reminder-fields { grid-template-columns: 1fr; gap: 15px; }
   .payment-reminder-summary > div { grid-template-columns: repeat(2, 1fr); gap: 16px 0; }
   .payment-reminder-summary span { padding: 0 14px; }
@@ -27321,4 +27351,208 @@ canvas {
     min-width: 0;
     width: 100%;
   }
+}
+/* Billing reminders, reports, and invoice activity */
+.action-popover .action-menu-item-disabled,
+.action-popover .action-menu-item-disabled:hover {
+  cursor: not-allowed;
+  color: var(--muted);
+  background: transparent;
+  opacity: .58;
+}
+
+.prototype-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding-bottom: 17px;
+  border-bottom: 1px solid var(--line);
+}
+.prototype-modal-header h2 { margin: 0; color: var(--ink); font-size: 21px; }
+.prototype-modal-header .icon-button { flex: 0 0 auto; }
+
+.action-modal.record-payment-modal {
+  width: min(690px, calc(100vw - 32px));
+  max-width: 690px;
+  gap: 20px;
+  padding: 24px;
+  background: var(--panel);
+}
+.record-payment-modal-form { display: grid; gap: 0; }
+.record-payment-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+.record-payment-fields label { display: grid; align-content: start; gap: 6px; color: var(--muted); font-size: 12px; }
+.record-payment-fields label.is-wide { grid-column: 1 / -1; }
+.record-payment-fields input, .record-payment-fields select { width: 100%; min-width: 0; min-height: 44px; padding: 10px 13px; color: var(--ink); border: 1px solid var(--line-strong); border-radius: 8px; outline: none; background: var(--panel-2); }
+.record-payment-fields input:focus, .record-payment-fields select:focus { border-color: var(--info); box-shadow: 0 0 0 3px rgba(96, 165, 250, .14); }
+.record-payment-fields input[aria-invalid='true'] { border-color: var(--danger); }
+.record-payment-balance { margin: 13px 0 0 !important; color: var(--muted) !important; font-size: 12px !important; }
+.record-payment-error { display: flex; align-items: center; gap: 8px; margin-top: 13px; color: #fca5a5; font-size: 13px; }
+.prototype-modal-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 22px; padding-top: 0; }
+.prototype-modal-actions button { justify-content: center; min-height: 44px; }
+.record-payment-success { display: grid; justify-items: center; gap: 9px; padding: 24px 12px 8px; text-align: center; }
+.record-payment-success svg { color: var(--success); }
+.record-payment-success strong { font-size: 20px; }
+.record-payment-success p { margin: 0; }
+.record-payment-success .primary-button { margin-top: 8px; min-width: 120px; justify-content: center; }
+
+.billing-modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding-bottom: 17px;
+  border-bottom: 1px solid var(--line);
+}
+.billing-modal-header > div { display: flex; align-items: flex-start; gap: 12px; }
+.billing-modal-header > div > span { display: grid; place-items: center; width: 40px; height: 40px; flex: 0 0 auto; color: #c4b5fd; border: 1px solid rgba(124, 58, 237, .38); border-radius: 10px; background: rgba(124, 58, 237, .14); }
+.billing-modal-header h2 { margin: 0; color: var(--ink); font-size: 21px; }
+.billing-modal-header p { margin-top: 4px; }
+.billing-modal-header .icon-button { flex: 0 0 auto; }
+
+.billing-modal-skeleton { display: grid; gap: 12px; padding: 4px 0; }
+.billing-modal-skeleton span { display: block; height: 48px; border-radius: 9px; background: linear-gradient(90deg, var(--panel-2), var(--panel-3), var(--panel-2)); background-size: 220% 100%; animation: billing-skeleton 1.4s ease-in-out infinite; }
+.billing-modal-skeleton span:first-child { height: 86px; }
+@keyframes billing-skeleton { to { background-position: -220% 0; } }
+
+.billing-modal-empty { display: grid; justify-items: center; gap: 8px; padding: 34px 18px; color: var(--muted); border: 1px dashed var(--line-strong); border-radius: 11px; text-align: center; }
+.billing-modal-empty svg { color: #a78bfa; }
+.billing-modal-empty strong { font-size: 16px; }
+.billing-modal-empty p { margin: 0; }
+.billing-modal-error { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 13px; padding: 16px; color: #fca5a5; border: 1px solid rgba(239, 68, 68, .35); border-radius: 10px; background: rgba(127, 29, 29, .12); }
+.billing-modal-error p { margin: 3px 0 0; }
+.billing-modal-error strong { font-size: 15px; }
+.billing-field-error { color: #fca5a5; font-size: 12px; font-weight: 650; }
+
+.payment-reminder-fields--single { grid-template-columns: minmax(0, 1.2fr) minmax(240px, .8fr); }
+.payment-reminder-summary-meta { padding-top: 14px; margin: 15px 0 0 !important; border-top: 1px solid var(--line); font-size: 12px !important; }
+.billing-dialog-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 18px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.billing-dialog-tabs button { min-height: 36px; padding: 8px 12px; color: var(--soft); border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
+.billing-dialog-tabs button.is-active { color: var(--inverse); border-color: var(--accent); background: var(--accent); }
+.reminder-choice { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; padding: 12px; color: var(--soft); border: 1px solid var(--line); border-radius: 9px; background: var(--panel-2); }
+.reminder-choice label, label.reminder-choice { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; }
+.reminder-choice input, .reminder-due-checkbox input { width: 17px; height: 17px; accent-color: #8b5cf6; }
+.reminder-schedule-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+.reminder-schedule-grid label, .reminder-due-checkbox { display: grid; gap: 7px; color: var(--soft); font-size: 13px; font-weight: 750; }
+.reminder-schedule-grid input { width: 100%; min-height: 43px; padding: 9px 12px; color: var(--ink); border: 1px solid var(--line-strong); border-radius: 8px; background: var(--panel); }
+.reminder-schedule-grid input:disabled, .reminder-due-checkbox input:disabled { cursor: not-allowed; opacity: .55; }
+.reminder-schedule-grid input[aria-invalid='true'] { border-color: var(--danger); }
+.payment-reminder-message { margin-top: 15px; }
+.automatic-reminder-panel { display: grid; gap: 14px; }
+.automatic-reminder-loading { padding: 0; }
+.automatic-reminder-loading span:first-child, .automatic-reminder-loading span { height: 50px; }
+.automatic-reminder-inputs { margin-top: 0; }
+.automatic-reminder-inputs label > small:not(.billing-field-error) { color: var(--muted); font-size: 11px; font-weight: 600; }
+.reminder-due-checkbox { display: flex; align-items: center; }
+.automatic-reminder-validation { margin: 0 !important; color: #fca5a5 !important; font-size: 12px !important; font-weight: 650; }
+.reminder-policy-preview { padding: 14px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--panel-2); }
+.reminder-policy-preview strong { font-size: 14px; }
+.reminder-policy-preview p { margin-top: 6px; font-size: 13px; }
+.reminder-policy-preview-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.reminder-policy-preview-heading small { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.automatic-reminder-sequence { display: grid; gap: 8px; padding: 0; margin: 12px 0 0; list-style: none; }
+.automatic-reminder-sequence li { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 11px; border: 1px solid var(--line); border-radius: 8px; background: color-mix(in srgb, var(--panel) 72%, transparent); }
+.automatic-reminder-sequence li > span { display: flex; align-items: baseline; gap: 9px; min-width: 0; }
+.automatic-reminder-sequence li strong { color: var(--ink); font-size: 12px; text-transform: capitalize; }
+.automatic-reminder-sequence time { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.reminder-sequence-status { flex: 0 0 auto; padding: 4px 8px; color: #bfdbfe; border: 1px solid rgba(59, 130, 246, .36); border-radius: 999px; background: rgba(30, 64, 175, .18); font-size: 10px; font-weight: 800; }
+.reminder-sequence-status.is-sent { color: #bbf7d0; border-color: rgba(34, 197, 94, .36); background: rgba(20, 83, 45, .25); }
+.reminder-sequence-status.is-passed { color: var(--muted); border-color: var(--line); background: var(--panel); }
+.reminder-sequence-status.is-skipped { color: #fde68a; border-color: rgba(245, 158, 11, .35); background: rgba(120, 53, 15, .2); }
+.automatic-reminder-preview-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; color: #fca5a5; font-size: 12px; }
+.automatic-reminder-preview-error button { min-height: 32px; padding: 6px 10px; }
+.automatic-reminder-recipient-note { margin-bottom: 0; }
+
+.action-modal.billing-report-modal { width: min(870px, calc(100vw - 32px)); max-width: 870px; gap: 18px; padding: 24px; background: var(--panel); }
+.billing-report-intro { margin: 0 !important; color: var(--muted) !important; font-size: 12px !important; }
+.billing-report-controls { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.billing-report-controls label { display: grid; gap: 6px; color: var(--muted); font-size: 12px; font-weight: 700; }
+.billing-report-controls input, .billing-report-controls select { min-width: 0; min-height: 42px; padding: 8px 10px; color: var(--ink); border: 1px solid var(--line-strong); border-radius: 8px; background: var(--panel); }
+.billing-report-tabs { margin: 0; padding: 0; border-bottom: 0; }
+.billing-range-error { padding: 12px 14px; color: #fcd34d !important; border: 1px solid rgba(245, 158, 11, .36); border-radius: 9px; background: rgba(120, 53, 15, .14); }
+.billing-report-period { color: var(--muted) !important; font-size: 12px !important; }
+.billing-report-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.billing-report-metrics article { display: grid; gap: 5px; min-width: 0; padding: 15px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+.billing-report-metrics span, .billing-report-metrics small { color: var(--muted); font-size: 12px; }
+.billing-report-metrics strong { overflow-wrap: anywhere; font-size: clamp(17px, 2vw, 24px); font-variant-numeric: tabular-nums; }
+.billing-report-results { display: grid; gap: 12px; }
+.billing-report-results h3 { margin: 6px 0 0; font-size: 17px; }
+.billing-report-table-wrap { max-width: 100%; overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+.billing-report-table { width: 100%; min-width: 760px; border-collapse: collapse; }
+.billing-report-table th, .billing-report-table td { padding: 11px 12px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+.billing-report-table tr:last-child td { border-bottom: 0; }
+.billing-report-table th { color: var(--muted); background: var(--panel-2); font-size: 11px; letter-spacing: .04em; text-transform: uppercase; }
+.billing-report-table td { color: var(--soft); font-size: 13px; }
+.billing-report-table .is-number { text-align: right; font-variant-numeric: tabular-nums; }
+.billing-report-aging { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.billing-report-aging article { display: grid; gap: 7px; padding: 12px; border: 1px solid rgba(245, 158, 11, .32); border-radius: 8px; background: rgba(120, 53, 15, .13); }
+.billing-report-aging span { color: #f3cc90; font-size: 12px; }
+.billing-report-aging strong { font-size: 16px; font-variant-numeric: tabular-nums; }
+.billing-report-actions { padding-top: 15px; border-top: 1px solid var(--line); }
+
+.action-modal.invoice-activity-modal { width: min(870px, calc(100vw - 32px)); max-width: 870px; gap: 17px; padding: 24px; background: var(--panel); }
+.invoice-activity-tabs { margin: 0; padding: 0; border-bottom: 0; }
+.invoice-activity-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+.invoice-activity-summary > div { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 0; }
+.invoice-activity-summary span:not(.badge) { color: var(--muted); font-size: 12px; }
+.invoice-activity-summary strong { overflow-wrap: anywhere; font-size: 14px; }
+.invoice-activity-list { position: relative; display: grid; gap: 0; margin: 2px 0 0 19px; padding: 0 0 0 28px; border-left: 2px solid var(--line-strong); list-style: none; }
+.invoice-activity-event { position: relative; display: grid; grid-template-columns: 1fr; gap: 9px; padding: 0 0 24px; }
+.invoice-activity-event:last-child { padding-bottom: 3px; }
+.invoice-activity-dot { position: absolute; top: 3px; left: -36px; width: 14px; height: 14px; border: 3px solid var(--info); border-radius: 50%; background: var(--panel); }
+.invoice-activity-event.event-reminder_sent .invoice-activity-dot, .invoice-activity-event.event-reminder_scheduled .invoice-activity-dot { border-color: #8b5cf6; }
+.invoice-activity-event.event-payment_recorded .invoice-activity-dot { border-color: var(--success); }
+.invoice-activity-event.event-archived .invoice-activity-dot { border-color: var(--danger); }
+.invoice-activity-event strong { font-size: 14px; }
+.invoice-activity-event p { margin: 3px 0 0; font-size: 13px; }
+.invoice-activity-event small { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; }
+.invoice-activity-audit-note, .invoice-activity-footnote { margin: 0 !important; color: var(--info) !important; font-size: 12px !important; }
+.invoice-activity-note { padding: 14px; border: 1px solid color-mix(in srgb, var(--info) 38%, var(--line)); border-radius: 9px; background: var(--panel-2); }
+.invoice-activity-note strong { display: flex; align-items: center; gap: 7px; font-size: 14px; }
+.invoice-activity-note p { font-size: 12px; }
+.invoice-scheduled-reminder { padding: 9px 0; border-top: 1px solid var(--line); }
+.invoice-activity-actions { padding-top: 15px; border-top: 1px solid var(--line); }
+
+@media (max-width: 760px) {
+  .billing-modal-error { grid-template-columns: auto 1fr; }
+  .billing-modal-error button { grid-column: 1 / -1; }
+  .payment-reminder-fields--single, .reminder-schedule-grid, .billing-report-controls, .billing-report-metrics, .invoice-activity-summary, .record-payment-fields { grid-template-columns: 1fr; }
+  .record-payment-fields label.is-wide { grid-column: auto; }
+  .billing-report-controls { grid-template-columns: 1fr 1fr; }
+  .billing-report-aging { grid-template-columns: 1fr 1fr; }
+  .billing-report-actions, .invoice-activity-actions { align-items: stretch; flex-direction: column; }
+  .billing-report-actions button, .invoice-activity-actions button { width: 100%; }
+}
+
+@media (max-width: 520px) {
+  .billing-report-controls, .billing-report-aging { grid-template-columns: 1fr; }
+  .payment-reminder-heading { align-items: flex-start; gap: 12px; }
+  .payment-reminder-heading > span { width: 46px; height: 46px; }
+  .payment-reminder-heading h1 { font-size: 20px; }
+  .action-modal.record-payment-modal, .action-modal.billing-report-modal, .action-modal.invoice-activity-modal { width: calc(100vw - 20px); padding: 18px; }
+  .prototype-modal-actions { align-items: stretch; flex-direction: column; }
+  .prototype-modal-actions button { width: 100%; }
+}
+
+@media (min-width: 1024px) {
+  /* The application root is intentionally rendered at 80% desktop density.
+     Cancel that scaling for prototype-sized billing dialogs. */
+  .action-modal.record-payment-modal,
+  .action-modal.billing-report-modal,
+  .action-modal.invoice-activity-modal {
+    zoom: 1.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .billing-modal-skeleton span { animation: none; }
+}
+
+@media print {
+  body:has(.billing-report-modal), body:has(.invoice-activity-modal) { background: #fff !important; }
+  body:has(.billing-report-modal) .app-shell, body:has(.invoice-activity-modal) .app-shell { display: none !important; }
+  .action-modal-backdrop:has(.billing-report-modal), .action-modal-backdrop:has(.invoice-activity-modal) { position: static; display: block; min-height: 0; padding: 0; background: #fff; }
+  .billing-report-modal, .invoice-activity-modal { width: 100% !important; max-width: none !important; max-height: none !important; overflow: visible !important; color: #17263a !important; border: 0 !important; box-shadow: none !important; background: #fff !important; }
+  .billing-report-modal .billing-report-controls, .billing-report-modal .billing-dialog-tabs, .billing-report-actions, .invoice-activity-actions, .billing-modal-header .icon-button { display: none !important; }
+  .billing-report-modal *, .invoice-activity-modal * { color: #17263a !important; }
 }
