@@ -7,6 +7,7 @@ import {
   Check,
   Copy,
   AlertTriangle,
+  FileCheck2,
   FileDown,
   FolderPlus,
   Info,
@@ -14,10 +15,12 @@ import {
   Mic,
   MoreHorizontal,
   Paperclip,
+  PencilLine,
   Pin,
   PinOff,
   Search,
   Send,
+  ShieldCheck,
   Square,
   ThumbsDown,
   ThumbsUp,
@@ -31,6 +34,13 @@ import ReactMarkdown from 'react-markdown'
 import { Link } from 'react-router-dom'
 import remarkGfm from 'remark-gfm'
 import { baseUrl, isLoggedIn, socketUrl } from '../../@utils/constants'
+
+const modes = [
+  ['Legal Research', 'Search statutes, case law, precedents, and regulations.', Search],
+  ['Drafting', 'Generate petitions, contracts, notices, agreements, replies, and applications.', PencilLine],
+  ['Document Review', 'Review documents, identify risks, summarize content, and extract clauses.', FileCheck2],
+  ['Legal Strategy', 'Analyze facts and generate legal arguments, defenses, and litigation strategies.', ShieldCheck],
+]
 
 const getAuthHeaders = () => ({
   'Content-Type': 'application/json',
@@ -751,6 +761,19 @@ function AskLexAI() {
               <h1>Ask Lex AI</h1>
               <p>AI Legal Research, Drafting &amp; Case Intelligence Assistant</p>
 
+              <div className="lex-action-grid" aria-label="Ask Lex AI actions">
+                {modes.map(([title, description, Icon]) => (
+                  <button
+                    className="lex-action-card local-action-flow"
+                    key={title}
+                    type="button"
+                  >
+                    <span><Icon aria-hidden="true" size={26} /></span>
+                    <strong>{title}</strong>
+                    <small>{description}</small>
+                  </button>
+                ))}
+              </div>
             </>
           )}
 
