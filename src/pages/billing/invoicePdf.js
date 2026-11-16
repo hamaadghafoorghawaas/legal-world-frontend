@@ -2,7 +2,7 @@ import { baseUrl, baseUrlNoApi, getAuthHeaders, resolveFileUrl } from '../../@ut
 
 let jspdfLoader = null
 
-function loadJsPdf() {
+export function loadJsPdf() {
   if (typeof window !== 'undefined' && window.jspdf?.jsPDF) {
     return Promise.resolve(window.jspdf.jsPDF)
   }
@@ -100,12 +100,12 @@ function normalizeInvoicePayload(payload = {}) {
   }
 }
 
-function splitParagraph(doc, text, width) {
+export function splitParagraph(doc, text, width) {
   if (!text) return []
   return doc.splitTextToSize(String(text), width).filter(Boolean)
 }
 
-function drawRoundedPanel(doc, x, y, w, h, fillColor, borderColor, radius = 6) {
+export function drawRoundedPanel(doc, x, y, w, h, fillColor, borderColor, radius = 6) {
   doc.setFillColor(...fillColor)
   doc.setDrawColor(...borderColor)
   doc.setLineWidth(0.2)

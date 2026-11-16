@@ -1,52 +1,278 @@
 import { AlertTriangle, BellRing, Download, Mail, Printer, RotateCw, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import useModalFocus from '../../hooks/useModalFocus'
-import { BILLING_UPDATED_EVENT, exportInvoiceReportCsv, getInvoiceActivity } from '../../services/billingService'
+import {
+  BILLING_UPDATED_EVENT,
+  exportInvoiceReportCsv,
+  getInvoiceActivity,
+  getInvoiceReminderActivity,
+} from '../../services/billingService'
+
+const REMINDER_TYPE_LABELS = {
+  before: 'Before due',
+  due: 'Due date',
+  overdue: 'Overdue',
+}
+
+const REMINDER_KIND_LABELS = {
+  before: 'Before due',
+  due: 'Due date',
+  overdue: 'Overdue',
+  manual_now: 'Sent now',
+  manual_scheduled: 'Scheduled',
+}
 
 function formatTimestamp(value) {
+  if (!value) return 'Timestamp unavailable'
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return `${value} · time unavailable`
   return new Intl.DateTimeFormat('en-PK', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
 }
 
+function formatPlannedDate(value) {
+  const [year, month, day] = String(value || '').split('-').map(Number)
+  if (!year || !month || !day) return value || 'Date unavailable'
+  return new Intl.DateTimeFormat('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(Date.UTC(year, month - 1, day))).replaceAll(' ', '-')
+}
+
+function titleCase(value) {
+  const text = String(value || '')
+  return text ? `${text.charAt(0).toUpperCase()}${text.slice(1)}` : ''
+}
+
+function reminderRulesSummary(rules) {
+  if (!rules?.enabled) return 'Automatic rules: Disabled'
+  const parts = ['Automatic rules: Enabled']
+  if (Number(rules.days_before) > 0) {
+    parts.push(`${rules.days_before} day${Number(rules.days_before) === 1 ? '' : 's'} before`)
+  }
+  if (rules.include_on_due_date) parts.push('on due date')
+  if (Number(rules.days_after) > 0) {
+    parts.push(`${rules.days_after} day${Number(rules.days_after) === 1 ? '' : 's'} after`)
+  }
+  return parts.join(' · ')
+}
+
+function reminderHistoryLabel(reminder) {
+  const source = reminder.source === 'auto' ? 'Automatic' : 'Manual'
+  return `${source} · ${REMINDER_KIND_LABELS[reminder.kind] || titleCase(reminder.kind)}`
+}
+
+function timelineDescription(event) {
+  const eventType = event.type || event.event_type
+  if (eventType !== 'reminder_sent') return event.description || 'No additional details.'
+
+  const rawSource = event.source || event.metadata?.source_label || event.metadata?.source
+  const normalizedSource = String(rawSource || '').toLowerCase()
+  const source = normalizedSource === 'auto' || normalizedSource === 'automatic'
+    ? 'Automatic'
+    : normalizedSource === 'manual'
+      ? 'Manual'
+      : ''
+  if (!source) return event.description || 'No additional details.'
+  return `${event.metadata?.channel || 'Email'} reminder sent · ${source}`
+}
+
+function StatusBadge({ label, status }) {
+  return <span className={`invoice-reminder-status is-${status}`}>{label || titleCase(status)}</span>
+}
+
+function CardSkeleton({ label }) {
+  return <div aria-label={label} className="invoice-activity-card-skeleton" role="status"><span /><span /><span /></div>
+}
+
+function CardError({ error, onRetry }) {
+  return <div className="invoice-activity-card-error" role="alert">
+    <AlertTriangle size={18} />
+    <div><strong>Unable to load reminder activity</strong><p>{error}</p></div>
+    <button className="secondary-button" onClick={onRetry} type="button"><RotateCw size={14} />Retry</button>
+  </div>
+}
+
+function ReminderHistoryCard({ data, error, loading, loadMoreError, loadingMore, onLoadMore, onRetry }) {
+  const rules = data?.rules
+  const planned = rules?.enabled ? data?.planned_sequence || [] : []
+  const history = data?.history?.results || []
+  const historyCount = Number(data?.history?.count || 0)
+
+  return <section className="invoice-activity-note invoice-activity-data-card">
+    <strong><BellRing size={16} />Reminder History & Rules</strong>
+    {loading ? <CardSkeleton label="Loading reminder history and rules" /> : error ? <CardError error={error} onRetry={onRetry} /> : <div className="invoice-activity-card-body">
+      <p className="invoice-reminder-rules-summary">{reminderRulesSummary(rules)}</p>
+
+      {planned.length > 0 && <div className="invoice-activity-card-section">
+        <h3>Upcoming</h3>
+        <ul className="invoice-reminder-rows invoice-reminder-planned-list">
+          {planned.map((item) => <li key={`${item.type}-${item.date}`}>
+            <time dateTime={item.date}>{formatPlannedDate(item.date)}</time>
+            <span>{REMINDER_TYPE_LABELS[item.type] || titleCase(item.type)}</span>
+            <StatusBadge status={item.status} />
+          </li>)}
+        </ul>
+      </div>}
+
+      {history.length > 0 && <div className="invoice-activity-card-section">
+        <h3>History</h3>
+        <ul className="invoice-reminder-rows invoice-reminder-history-list">
+          {history.map((reminder) => <li key={reminder.id}>
+            <time dateTime={reminder.attempted_at}>{formatTimestamp(reminder.attempted_at)}</time>
+            <div><strong>{reminderHistoryLabel(reminder)}</strong>{reminder.reason && <small>{reminder.reason}</small>}</div>
+            <StatusBadge status={reminder.status} />
+          </li>)}
+        </ul>
+        {loadMoreError && <div className="invoice-reminder-more-error" role="alert"><span>{loadMoreError}</span><button className="secondary-button" onClick={onLoadMore} type="button"><RotateCw size={13} />Retry</button></div>}
+        {history.length < historyCount && !loadMoreError && <button className="secondary-button invoice-reminder-show-more" disabled={loadingMore} onClick={onLoadMore} type="button">{loadingMore ? 'Loading…' : 'Show more'}</button>}
+      </div>}
+
+      {planned.length === 0 && history.length === 0 && <p className="invoice-activity-card-empty">No reminders planned or sent for this invoice.</p>}
+    </div>}
+  </section>
+}
+
+function EmailDeliveryCard({ data, error, loading, onRetry }) {
+  const emails = data?.emails?.results || []
+
+  return <section className="invoice-activity-note invoice-activity-data-card">
+    <strong><Mail size={16} />Email Delivery</strong>
+    {loading ? <CardSkeleton label="Loading email delivery activity" /> : error ? <CardError error={error} onRetry={onRetry} /> : <div className="invoice-activity-card-body">
+      {emails.length > 0 ? <ul className="invoice-reminder-rows invoice-email-delivery-list">
+        {emails.map((email) => <li key={email.id}>
+          <time dateTime={email.attempted_at}>{formatTimestamp(email.attempted_at)}</time>
+          <div><strong>{email.recipient || 'Recipient unavailable'}</strong>{email.status === 'failed' && email.reason && <small>{email.reason}</small>}</div>
+          <div className="invoice-email-statuses">
+            <StatusBadge label={email.status === 'sent' ? 'Sent to mail server' : 'Failed'} status={email.status} />
+            {email.delivery_status && <StatusBadge status={email.delivery_status} />}
+          </div>
+        </li>)}
+      </ul> : <p className="invoice-activity-card-empty">No emails sent for this invoice yet.</p>}
+      {data?.emails?.tracking_enabled === false && <p className="invoice-email-tracking-note">Sent means accepted by the mail server. Delivered and bounced status needs a connected email provider.</p>}
+    </div>}
+  </section>
+}
+
 export default function InvoiceActivityModal({ invoice, onClose, onViewInvoice, returnFocusElement = null }) {
   const [data, setData] = useState(null)
+  const [loadedInvoiceId, setLoadedInvoiceId] = useState('')
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const [error, setError] = useState(null)
+  const [reminderData, setReminderData] = useState(null)
+  const [reminderLoadedInvoiceId, setReminderLoadedInvoiceId] = useState('')
+  const [reminderLoading, setReminderLoading] = useState(true)
+  const [reminderError, setReminderError] = useState(null)
+  const [historyLoadingMore, setHistoryLoadingMore] = useState(false)
+  const [historyLoadMoreError, setHistoryLoadMoreError] = useState('')
   const dialogRef = useModalFocus({ onClose, returnFocusElement })
 
   const load = useCallback(() => {
     setLoading(true)
-    setError('')
+    setError(null)
     getInvoiceActivity(invoice.id)
-      .then(setData)
-      .catch((errorValue) => setError(errorValue.message || 'Unable to load invoice activity.'))
+      .then((response) => {
+        setData(response)
+        setLoadedInvoiceId(String(invoice.id))
+      })
+      .catch((errorValue) => setError({ invoiceId: String(invoice.id), message: errorValue.message || 'Unable to load invoice activity.' }))
       .finally(() => setLoading(false))
   }, [invoice.id])
+
+  const loadReminderActivity = useCallback(() => {
+    setReminderLoading(true)
+    setReminderError(null)
+    setHistoryLoadMoreError('')
+    getInvoiceReminderActivity(invoice.id, { limit: 10, offset: 0 })
+      .then((response) => {
+        setReminderData(response)
+        setReminderLoadedInvoiceId(String(invoice.id))
+      })
+      .catch((errorValue) => setReminderError({ invoiceId: String(invoice.id), message: errorValue.message || 'Unable to load reminder activity.' }))
+      .finally(() => setReminderLoading(false))
+  }, [invoice.id])
+
+  const loadMoreReminderHistory = useCallback(() => {
+    const offset = reminderData?.history?.results?.length || 0
+    setHistoryLoadingMore(true)
+    setHistoryLoadMoreError('')
+    getInvoiceReminderActivity(invoice.id, { limit: 10, offset })
+      .then((response) => {
+        setReminderData((current) => {
+          const currentResults = current?.history?.results || []
+          const knownIds = new Set(currentResults.map((item) => String(item.id)))
+          const nextResults = (response?.history?.results || []).filter((item) => !knownIds.has(String(item.id)))
+          return {
+            ...current,
+            ...response,
+            history: {
+              ...response.history,
+              results: [...currentResults, ...nextResults],
+            },
+          }
+        })
+      })
+      .catch((errorValue) => setHistoryLoadMoreError(errorValue.message || 'Unable to load more reminder history.'))
+      .finally(() => setHistoryLoadingMore(false))
+  }, [invoice.id, reminderData?.history?.results?.length])
 
   useEffect(() => {
     let active = true
     getInvoiceActivity(invoice.id)
-      .then((response) => { if (active) setData(response) })
-      .catch((errorValue) => { if (active) setError(errorValue.message || 'Unable to load invoice activity.') })
+      .then((response) => {
+        if (active) {
+          setData(response)
+          setLoadedInvoiceId(String(invoice.id))
+          setError(null)
+        }
+      })
+      .catch((errorValue) => {
+        if (active) setError({ invoiceId: String(invoice.id), message: errorValue.message || 'Unable to load invoice activity.' })
+      })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [invoice.id])
+
+  useEffect(() => {
+    let active = true
+    getInvoiceReminderActivity(invoice.id, { limit: 10, offset: 0 })
+      .then((response) => {
+        if (active) {
+          setReminderData(response)
+          setReminderLoadedInvoiceId(String(invoice.id))
+          setReminderError(null)
+          setHistoryLoadMoreError('')
+        }
+      })
+      .catch((errorValue) => {
+        if (active) setReminderError({ invoiceId: String(invoice.id), message: errorValue.message || 'Unable to load reminder activity.' })
+      })
+      .finally(() => { if (active) setReminderLoading(false) })
+    return () => { active = false }
+  }, [invoice.id])
+
   useEffect(() => {
     const refresh = (event) => {
-      if (!event.detail?.invoiceId || String(event.detail.invoiceId) === String(invoice.id)) load()
+      if (!event.detail?.invoiceId || String(event.detail.invoiceId) === String(invoice.id)) {
+        load()
+        loadReminderActivity()
+      }
     }
     window.addEventListener(BILLING_UPDATED_EVENT, refresh)
     return () => window.removeEventListener(BILLING_UPDATED_EVENT, refresh)
-  }, [invoice.id, load])
+  }, [invoice.id, load, loadReminderActivity])
 
-  const currentInvoice = data?.invoice || invoice
-  const events = useMemo(() => data?.events || [], [data])
-  const policy = data?.reminder_policy
-  const scheduled = data?.scheduled_reminders || []
+  const invoiceId = String(invoice.id)
+  const activityError = error?.invoiceId === invoiceId ? error.message : ''
+  const currentActivityLoading = loading || (loadedInvoiceId !== invoiceId && !activityError)
+  const currentReminderError = reminderError?.invoiceId === invoiceId ? reminderError.message : ''
+  const currentReminderLoading = reminderLoading || (reminderLoadedInvoiceId !== invoiceId && !currentReminderError)
+  const currentInvoice = loadedInvoiceId === invoiceId ? data?.invoice || invoice : invoice
+  const events = useMemo(() => loadedInvoiceId === invoiceId ? data?.events || [] : [], [data, invoiceId, loadedInvoiceId])
   const exportRows = useMemo(() => [
     ['Timestamp', 'Event', 'Details', 'Actor', 'Source'],
-    ...events.map((event) => [formatTimestamp(event.timestamp), event.title, event.description || '', event.actor || 'System', event.source || 'Server record']),
+    ...events.map((event) => [formatTimestamp(event.timestamp), event.title, timelineDescription(event), event.actor || 'System', event.source || 'Server record']),
   ], [events])
 
   const exportActivity = () => {
@@ -61,16 +287,24 @@ export default function InvoiceActivityModal({ invoice, onClose, onViewInvoice, 
 
       <div className="invoice-activity-summary"><div><span>Invoice</span><strong>{currentInvoice.invoice_number || invoice.id}</strong></div><div><span>Client</span><strong>{currentInvoice.client_name || invoice.client_name || '—'}</strong></div><div><span>Status</span><strong>{currentInvoice.status || 'Draft'}</strong></div></div>
 
-      {loading ? <div className="billing-modal-skeleton timeline-skeleton" role="status"><span /><span /><span /><span /></div> : error ? <div className="billing-modal-error" role="alert"><AlertTriangle size={24} /><div><strong>Activity unavailable</strong><p>{error}</p></div><button className="secondary-button" onClick={load} type="button"><RotateCw size={15} />Retry</button></div> : <>
-        <p className="invoice-activity-audit-note">Activity entries combine confirmed server records with locally prepared reminder rules. Unavailable historical timestamps are not inferred.</p>
-        {events.length ? <ol className="invoice-activity-list">{events.map((event) => <li className={`invoice-activity-event event-${event.type}`} key={event.id}><span className="invoice-activity-dot" aria-hidden="true" /><div><strong>{event.title}</strong><p>{event.description || 'No additional details.'}</p><small>{formatTimestamp(event.timestamp)} · {event.actor || 'System'}</small></div></li>)}</ol> : <div className="billing-modal-empty"><BellRing size={28} /><strong>No activity yet</strong><p>Invoice events will appear here when they are recorded.</p></div>}
+      <p className="invoice-activity-audit-note">Activity entries come from confirmed server records.</p>
 
-        <section className="invoice-activity-note"><strong><BellRing size={16} />Reminder History & Rules</strong><p>Automatic rules: {policy?.enabled ? 'Enabled' : 'Disabled'} · Delivery: {data?.email_delivery?.connected ? data.email_delivery.status : 'Not connected'}</p>{scheduled.length ? scheduled.map((reminder) => <p className="invoice-scheduled-reminder" key={reminder.id}>{reminder.scheduled_date} {reminder.scheduled_time} · {reminder.state}</p>) : <p>No scheduled reminders for this invoice.</p>}</section>
-        <section className="invoice-activity-note"><strong><Mail size={16} />Email Delivery</strong><p>{data?.email_delivery?.connected ? data.email_delivery.status : 'Email delivery status is unavailable. Sent, delivered, and opened events require a connected email provider and are not assumed.'}</p></section>
-        <p className="invoice-activity-footnote">New interactions are logged when confirmed. Existing records show only confirmed dates or payments; unavailable timestamps are clearly marked.</p>
-      </>}
+      {currentActivityLoading ? <div className="billing-modal-skeleton timeline-skeleton" role="status"><span /><span /><span /><span /></div> : activityError ? <div className="billing-modal-error" role="alert"><AlertTriangle size={24} /><div><strong>Activity unavailable</strong><p>{activityError}</p></div><button className="secondary-button" onClick={load} type="button"><RotateCw size={15} />Retry</button></div> : events.length ? <ol className="invoice-activity-list">{events.map((event) => <li className={`invoice-activity-event event-${event.type}`} key={event.id}><span className="invoice-activity-dot" aria-hidden="true" /><div><strong>{event.title}</strong><p>{timelineDescription(event)}</p><small>{formatTimestamp(event.timestamp)} · {event.actor || 'System'}</small></div></li>)}</ol> : <div className="billing-modal-empty"><BellRing size={28} /><strong>No activity yet</strong><p>Invoice events will appear here when they are recorded.</p></div>}
 
-      <footer className="action-modal-actions invoice-activity-actions"><button className="secondary-button" disabled={loading || Boolean(error)} onClick={exportActivity} type="button"><Download size={16} />Export Audit CSV</button><button className="secondary-button" disabled={loading || Boolean(error)} onClick={() => window.print()} type="button"><Printer size={16} />Print / Save PDF</button><button className="primary-button" onClick={() => onViewInvoice(currentInvoice)} type="button">View Invoice</button></footer>
+      <ReminderHistoryCard
+        data={reminderData}
+        error={currentReminderError}
+        loading={currentReminderLoading}
+        loadingMore={historyLoadingMore}
+        loadMoreError={historyLoadMoreError}
+        onLoadMore={loadMoreReminderHistory}
+        onRetry={loadReminderActivity}
+      />
+      <EmailDeliveryCard data={reminderData} error={currentReminderError} loading={currentReminderLoading} onRetry={loadReminderActivity} />
+
+      <p className="invoice-activity-footnote">New interactions are logged when confirmed. Existing records show only confirmed dates or payments; unavailable timestamps are clearly marked.</p>
+
+      <footer className="action-modal-actions invoice-activity-actions"><button className="secondary-button" disabled={currentActivityLoading || Boolean(activityError)} onClick={exportActivity} type="button"><Download size={16} />Export Audit CSV</button><button className="secondary-button" disabled={currentActivityLoading || Boolean(activityError)} onClick={() => window.print()} type="button"><Printer size={16} />Print / Save PDF</button><button className="primary-button" onClick={() => onViewInvoice(currentInvoice)} type="button">View Invoice</button></footer>
     </section>
   </div>
 }

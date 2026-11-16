@@ -365,6 +365,13 @@ export async function getInvoiceReminderPolicy(invoiceId) {
   return request(`/billing-invoice/invoices/${invoiceId}/reminder-rules/`)
 }
 
+export async function getInvoiceReminderActivity(invoiceId, params = {}) {
+  return request(`/billing-invoice/invoices/${invoiceId}/reminder-activity/${toQuery({
+    limit: params.limit ?? 10,
+    offset: params.offset ?? 0,
+  })}`)
+}
+
 export async function previewInvoiceReminderPolicy(invoiceId, payload) {
   return request(`/billing-invoice/invoices/${invoiceId}/reminder-rules/preview/`, {
     method: 'POST',
@@ -411,6 +418,10 @@ export async function getInvoiceReport(filters = {}) {
     invoices,
     source: 'frontend-adapter',
   }
+}
+
+export async function fetchLiveInvoiceReport(filters = {}) {
+  return request(`/billing-invoice/reports/live/${toQuery(filters)}`)
 }
 
 export function exportInvoiceReportCsv(filename, rows) {
@@ -467,7 +478,12 @@ function invoiceActivityEvents(invoice) {
       timestamp: payment.created_at || payment.payment_date,
     })
   })
-  ;(invoice.reminders || []).forEach((reminder) => {
+  ;(invoice.reminders || []).filter((reminder) => !reminder.status || reminder.status === 'sent').forEach((reminder) => {
+    const reminderSource = reminder.source === 'auto'
+      ? 'Automatic'
+      : reminder.source === 'manual'
+        ? 'Manual'
+        : undefined
     events.push({
       id: `reminder-${reminder.id}`,
       type: 'reminder_sent',
@@ -475,6 +491,11 @@ function invoiceActivityEvents(invoice) {
       description: `${reminder.channel || 'Email'} reminder sent${reminder.tone ? ` · ${reminder.tone}` : ''}.`,
       actor: reminder.sent_by_name || 'System',
       timestamp: reminder.sent_at,
+      source: reminderSource,
+      metadata: {
+        channel: reminder.channel || 'Email',
+        source: reminder.source,
+      },
     })
   })
   if (invoice.is_archived) {
