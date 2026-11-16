@@ -538,6 +538,25 @@ export async function getInvoiceActivity(invoiceId) {
   }
 }
 
+export async function fetchInvoiceActivityPdfData(invoiceId) {
+  const first = await request(`/billing-invoice/invoices/${invoiceId}/activity/${toQuery({ page_size: 100 })}`)
+  const events = [...(first.events || first.results || [])]
+  const visitedCursors = new Set()
+  let cursor = first.next_cursor
+
+  while (cursor && !visitedCursors.has(cursor)) {
+    visitedCursors.add(cursor)
+    const page = await request(`/billing-invoice/invoices/${invoiceId}/activity/${toQuery({
+      page_size: 100,
+      cursor,
+    })}`)
+    events.push(...(page.events || page.results || []))
+    cursor = page.next_cursor
+  }
+
+  return { ...first, events, results: events, next_cursor: null }
+}
+
 export async function downloadInvoice(invoiceId, filename = 'invoice.txt') {
   const data = await request(`/billing-invoice/invoices/${invoiceId}/download/`)
   await generateInvoicePdf(data, filename.replace(/\.txt$/i, '.pdf'))

@@ -27693,12 +27693,3 @@ canvas {
 @media (prefers-reduced-motion: reduce) {
   .billing-modal-skeleton span, .invoice-activity-card-skeleton span { animation: none; }
 }
-
-@media print {
-  body:has(.invoice-activity-modal) { background: #fff !important; }
-  body:has(.invoice-activity-modal) .app-shell { display: none !important; }
-  .action-modal-backdrop:has(.invoice-activity-modal) { position: static; display: block; min-height: 0; padding: 0; background: #fff; }
-  .invoice-activity-modal { width: 100% !important; max-width: none !important; max-height: none !important; overflow: visible !important; color: #17263a !important; border: 0 !important; box-shadow: none !important; background: #fff !important; }
-  .invoice-activity-actions, .billing-modal-header .icon-button { display: none !important; }
-  .invoice-activity-modal * { color: #17263a !important; }
-}

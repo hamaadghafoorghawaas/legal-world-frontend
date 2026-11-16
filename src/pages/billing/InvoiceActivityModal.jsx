@@ -1,12 +1,14 @@
-import { AlertTriangle, BellRing, Download, Mail, Printer, RotateCw, X } from 'lucide-react'
+import { AlertTriangle, BellRing, Download, Loader2, Mail, RotateCw, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import useModalFocus from '../../hooks/useModalFocus'
 import {
   BILLING_UPDATED_EVENT,
   exportInvoiceReportCsv,
+  fetchInvoiceActivityPdfData,
   getInvoiceActivity,
   getInvoiceReminderActivity,
 } from '../../services/billingService'
+import { generateInvoiceActivityPdf } from './invoiceActivityPdf'
 
 const REMINDER_TYPE_LABELS = {
   before: 'Before due',
@@ -61,6 +63,76 @@ function reminderRulesSummary(rules) {
 function reminderHistoryLabel(reminder) {
   const source = reminder.source === 'auto' ? 'Automatic' : 'Manual'
   return `${source} · ${REMINDER_KIND_LABELS[reminder.kind] || titleCase(reminder.kind)}`
+}
+
+function invoiceActivityCsvRows(activity = {}) {
+  const invoice = activity.invoice || {}
+  const events = [...(activity.events || activity.results || [])]
+    .sort((left, right) => String(left.timestamp || left.created_at).localeCompare(String(right.timestamp || right.created_at)))
+  const reminders = activity.reminder_history || activity.email_delivery?.history || []
+  const rules = activity.automatic_reminder_rule || activity.reminder_policy || {}
+  const emails = reminders.filter((reminder) => ['sent', 'failed'].includes(String(reminder.status).toLowerCase()))
+  const rows = [
+    ['Invoice Activity Export'],
+    ['Invoice', invoice.invoice_number || invoice.id || '—'],
+    ['Client', invoice.client_name || '—'],
+    ['Status', invoice.status || 'Draft'],
+    [],
+    ['SECTION 1: ACTIVITY TIMELINE'],
+    ['Timestamp', 'Event', 'Details', 'Actor', 'Source'],
+  ]
+
+  if (events.length) {
+    rows.push(...events.map((event) => [
+      formatTimestamp(event.timestamp || event.created_at),
+      event.title || titleCase(event.type || event.event_type) || 'Invoice Activity',
+      timelineDescription(event),
+      event.actor || 'System',
+      event.source || 'Server record',
+    ]))
+  } else {
+    rows.push(['No activity has been recorded for this invoice.'])
+  }
+
+  rows.push(
+    [],
+    ['SECTION 2: REMINDER HISTORY & RULES'],
+    ['Rules', reminderRulesSummary(rules)],
+    ['Timestamp', 'Type', 'Status', 'Recipient', 'Details'],
+  )
+  if (reminders.length) {
+    rows.push(...reminders.map((reminder) => [
+      formatTimestamp(reminder.sent_at || reminder.attempted_at || reminder.created_at),
+      reminderHistoryLabel(reminder),
+      titleCase(reminder.status),
+      reminder.recipient || 'Recipient unavailable',
+      reminder.error_message || reminder.reason || '',
+    ]))
+  } else {
+    rows.push(['No reminders are planned or recorded for this invoice.'])
+  }
+
+  rows.push(
+    [],
+    ['SECTION 3: EMAIL DELIVERY'],
+    ['Note', activity.email_delivery?.connected
+      ? `Delivery status: ${activity.email_delivery.status || 'Available'}`
+      : 'Sent means accepted by the mail server. Delivered and bounced status requires a connected email provider.'],
+    ['Timestamp', 'Recipient', 'Status', 'Delivery Status', 'Details'],
+  )
+  if (emails.length) {
+    rows.push(...emails.map((email) => [
+      formatTimestamp(email.sent_at || email.attempted_at || email.created_at),
+      email.recipient || 'Recipient unavailable',
+      titleCase(email.status),
+      titleCase(email.delivery_status) || 'Unavailable',
+      email.error_message || email.reason || '',
+    ]))
+  } else {
+    rows.push(['No email delivery records are available for this invoice.'])
+  }
+
+  return rows
 }
 
 function timelineDescription(event) {
@@ -166,6 +238,10 @@ export default function InvoiceActivityModal({ invoice, onClose, onViewInvoice, 
   const [reminderError, setReminderError] = useState(null)
   const [historyLoadingMore, setHistoryLoadingMore] = useState(false)
   const [historyLoadMoreError, setHistoryLoadMoreError] = useState('')
+  const [exportingCsv, setExportingCsv] = useState(false)
+  const [csvError, setCsvError] = useState('')
+  const [generatingPdf, setGeneratingPdf] = useState(false)
+  const [pdfError, setPdfError] = useState('')
   const dialogRef = useModalFocus({ onClose, returnFocusElement })
 
   const load = useCallback(() => {
@@ -203,12 +279,19 @@ export default function InvoiceActivityModal({ invoice, onClose, onViewInvoice, 
           const currentResults = current?.history?.results || []
           const knownIds = new Set(currentResults.map((item) => String(item.id)))
           const nextResults = (response?.history?.results || []).filter((item) => !knownIds.has(String(item.id)))
+          const currentEmails = current?.emails?.results || []
+          const knownEmailIds = new Set(currentEmails.map((item) => String(item.id)))
+          const nextEmails = (response?.emails?.results || []).filter((item) => !knownEmailIds.has(String(item.id)))
           return {
             ...current,
             ...response,
             history: {
               ...response.history,
               results: [...currentResults, ...nextResults],
+            },
+            emails: {
+              ...response.emails,
+              results: [...currentEmails, ...nextEmails],
             },
           }
         })
@@ -270,13 +353,33 @@ export default function InvoiceActivityModal({ invoice, onClose, onViewInvoice, 
   const currentReminderLoading = reminderLoading || (reminderLoadedInvoiceId !== invoiceId && !currentReminderError)
   const currentInvoice = loadedInvoiceId === invoiceId ? data?.invoice || invoice : invoice
   const events = useMemo(() => loadedInvoiceId === invoiceId ? data?.events || [] : [], [data, invoiceId, loadedInvoiceId])
-  const exportRows = useMemo(() => [
-    ['Timestamp', 'Event', 'Details', 'Actor', 'Source'],
-    ...events.map((event) => [formatTimestamp(event.timestamp), event.title, timelineDescription(event), event.actor || 'System', event.source || 'Server record']),
-  ], [events])
+  const exportActivity = async () => {
+    setExportingCsv(true)
+    setCsvError('')
+    try {
+      const activity = await fetchInvoiceActivityPdfData(invoice.id)
+      exportInvoiceReportCsv(
+        `${currentInvoice.invoice_number || `invoice-${invoice.id}`}-activity.csv`,
+        invoiceActivityCsvRows(activity),
+      )
+    } catch (errorValue) {
+      setCsvError(errorValue.message || 'Unable to export the activity CSV.')
+    } finally {
+      setExportingCsv(false)
+    }
+  }
 
-  const exportActivity = () => {
-    exportInvoiceReportCsv(`${currentInvoice.invoice_number || `invoice-${invoice.id}`}-activity.csv`, exportRows)
+  const downloadActivityPdf = async () => {
+    setGeneratingPdf(true)
+    setPdfError('')
+    try {
+      const activity = await fetchInvoiceActivityPdfData(invoice.id)
+      await generateInvoiceActivityPdf(activity)
+    } catch (errorValue) {
+      setPdfError(errorValue.message || 'Unable to download the activity timeline PDF.')
+    } finally {
+      setGeneratingPdf(false)
+    }
   }
 
   return <div className="action-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()} role="presentation">
@@ -304,7 +407,8 @@ export default function InvoiceActivityModal({ invoice, onClose, onViewInvoice, 
 
       <p className="invoice-activity-footnote">New interactions are logged when confirmed. Existing records show only confirmed dates or payments; unavailable timestamps are clearly marked.</p>
 
-      <footer className="action-modal-actions invoice-activity-actions"><button className="secondary-button" disabled={currentActivityLoading || Boolean(activityError)} onClick={exportActivity} type="button"><Download size={16} />Export Audit CSV</button><button className="secondary-button" disabled={currentActivityLoading || Boolean(activityError)} onClick={() => window.print()} type="button"><Printer size={16} />Print / Save PDF</button><button className="primary-button" onClick={() => onViewInvoice(currentInvoice)} type="button">View Invoice</button></footer>
+      {(csvError || pdfError) && <div className="action-toast" role="alert"><AlertTriangle size={16} />{csvError || pdfError}</div>}
+      <footer className="action-modal-actions invoice-activity-actions"><button className="secondary-button" disabled={exportingCsv} onClick={exportActivity} type="button">{exportingCsv ? <Loader2 size={16} /> : <Download size={16} />}{exportingCsv ? 'Exporting CSV…' : 'Export Audit CSV'}</button><button className="secondary-button" disabled={generatingPdf} onClick={downloadActivityPdf} type="button">{generatingPdf ? <Loader2 size={16} /> : <Download size={16} />}{generatingPdf ? 'Generating PDF…' : 'Download PDF'}</button><button className="primary-button" onClick={() => onViewInvoice(currentInvoice)} type="button">View Invoice</button></footer>
     </section>
   </div>
 }
