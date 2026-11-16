@@ -6,18 +6,18 @@ import {
   BriefcaseBusiness,
   Check,
   Copy,
-  FileCheck2,
+  AlertTriangle,
+  FileDown,
   FolderPlus,
+  Info,
   MessageSquareText,
   Mic,
   MoreHorizontal,
   Paperclip,
-  PencilLine,
   Pin,
   PinOff,
   Search,
   Send,
-  ShieldCheck,
   Square,
   ThumbsDown,
   ThumbsUp,
@@ -31,13 +31,6 @@ import ReactMarkdown from 'react-markdown'
 import { Link } from 'react-router-dom'
 import remarkGfm from 'remark-gfm'
 import { baseUrl, isLoggedIn, socketUrl } from '../../@utils/constants'
-
-const modes = [
-  ['Legal Research', 'Search statutes, case law, precedents, and regulations.', Search],
-  ['Drafting', 'Generate petitions, contracts, notices, agreements, replies, and applications.', PencilLine],
-  ['Document Review', 'Review documents, identify risks, summarize content, and extract clauses.', FileCheck2],
-  ['Legal Strategy', 'Analyze facts and generate legal arguments, defenses, and litigation strategies.', ShieldCheck],
-]
 
 const getAuthHeaders = () => ({
   'Content-Type': 'application/json',
@@ -145,9 +138,11 @@ function AskLexAI() {
   const [saveTarget, setSaveTarget] = useState(null)
   const [saveFileName, setSaveFileName] = useState('')
   const [loadingCaseOptions, setLoadingCaseOptions] = useState(false)
+  const [downloadingMessageId, setDownloadingMessageId] = useState('')
   const [savingMessageId, setSavingMessageId] = useState('')
   const [speakingMessageId, setSpeakingMessageId] = useState('')
   const [streaming, setStreaming] = useState(false)
+  const [streamingStage, setStreamingStage] = useState('')
   const [uploading, setUploading] = useState(false)
   const [voiceTranscribing, setVoiceTranscribing] = useState(false)
 
@@ -485,6 +480,57 @@ function AskLexAI() {
     }
   }
 
+  // A draft is only finished work once it leaves the chat as a document, so the
+  // download comes from the stored answer rather than being regenerated.
+  const isDraftMessage = (message) => Boolean(
+    message?.metadata?.selected_template
+    || message?.metadata?.intent === 'legal_drafting'
+    || message?.metadata?.mode === 'draft',
+  )
+
+  const citatorFlagsFor = (message) => {
+    const sources = message?.metadata?.sources
+    if (!Array.isArray(sources)) return []
+    return sources.flatMap((source, index) => (Array.isArray(source.citator_flags) ? source.citator_flags : []).map(
+      (flag) => ({ ...flag, marker: source.marker || `S${index + 1}`, title: source.title }),
+    ))
+  }
+
+  const downloadDraftDocx = async (message) => {
+    if (!isLoggedIn()) {
+      showNotice('Please sign in to download this draft.')
+      return
+    }
+    setDownloadingMessageId(message.id)
+    try {
+      const response = await fetch(`${baseUrl}/lex-copilot/draft/docx/`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ message_id: message.id }),
+      })
+      if (!response.ok) {
+        const detail = await response.json().catch(() => ({}))
+        throw new Error(detail.detail || 'The draft could not be exported.')
+      }
+      const blob = await response.blob()
+      const header = response.headers.get('Content-Disposition') || ''
+      const matched = /filename="?([^";]+)"?/i.exec(header)
+      const objectUrl = window.URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = objectUrl
+      link.download = matched ? matched[1] : 'legal-draft.docx'
+      document.body.append(link)
+      link.click()
+      link.remove()
+      window.URL.revokeObjectURL(objectUrl)
+      showNotice('Draft downloaded as a Word document.')
+    } catch (error) {
+      showNotice(error.message || 'The draft could not be exported.')
+    } finally {
+      setDownloadingMessageId('')
+    }
+  }
+
   const copyMessage = async (message, renderedElement) => {
     const text = message.token || message.data || ''
 
@@ -634,6 +680,10 @@ function AskLexAI() {
 
     socket.onmessage = (event) => {
       const incoming = JSON.parse(event.data)
+      if (incoming.status === 'Working') {
+        setStreaming(true)
+        setStreamingStage(incoming.stage || 'Lex AI is working on your request…')
+      }
       if (incoming.token) {
         setMessages((current) => {
           const existingIndex = current.findIndex((item) => item.id === incoming.id)
@@ -645,21 +695,25 @@ function AskLexAI() {
           next[existingIndex] = {
             ...next[existingIndex],
             token: `${next[existingIndex].token || ''}${incoming.token}`,
+            metadata: { ...next[existingIndex].metadata, ...incoming.metadata },
           }
           return next
         })
       }
       if (incoming.status === 'Done') {
         setStreaming(false)
+        setStreamingStage('')
         refreshHistory()
       }
       if (incoming.status === 'Error') {
         setStreaming(false)
+        setStreamingStage('')
         showNotice(incoming.detail || 'Lex AI could not complete this request.')
       }
     }
     socket.onerror = () => {
       setStreaming(false)
+      setStreamingStage('')
       showNotice('Lex AI connection was interrupted.')
     }
 
@@ -697,19 +751,6 @@ function AskLexAI() {
               <h1>Ask Lex AI</h1>
               <p>AI Legal Research, Drafting &amp; Case Intelligence Assistant</p>
 
-              <div className="lex-action-grid" aria-label="Ask Lex AI actions">
-                {modes.map(([title, description, Icon]) => (
-                  <button
-                    className="lex-action-card local-action-flow"
-                    key={title}
-                    type="button"
-                  >
-                    <span><Icon aria-hidden="true" size={26} /></span>
-                    <strong>{title}</strong>
-                    <small>{description}</small>
-                  </button>
-                ))}
-              </div>
             </>
           )}
 
@@ -731,6 +772,54 @@ function AskLexAI() {
                       ) : (
                         <MarkdownText text={message.token || message.data} />
                       )}
+                      {!message.is_question && citatorFlagsFor(message).length > 0 && (
+                        <div
+                          className={`lex-citator-notice ${message.metadata?.citator_severity === 'negative' ? 'is-negative' : 'is-caution'}`}
+                          role="note"
+                        >
+                          <strong><AlertTriangle size={14} />Citator check</strong>
+                          <ul>
+                            {citatorFlagsFor(message).map((flag, index) => (
+                              <li key={`${flag.marker}-${index}`}>
+                                <span className="lex-citator-marker">{flag.marker}</span>
+                                {flag.message}
+                              </li>
+                            ))}
+                          </ul>
+                          <small>Verify the standing of any flagged authority before relying on it.</small>
+                        </div>
+                      )}
+                      {!message.is_question
+                        && message.metadata?.status === 'no_verified_evidence'
+                        && message.metadata?.near_misses?.length > 0 && (
+                        <div className="lex-near-misses" role="note">
+                          <strong><Info size={14} />Related records not yet usable as evidence</strong>
+                          <ul>
+                            {message.metadata.near_misses.map((item, index) => (
+                              <li key={`${item.document_id || index}`}>
+                                {item.title}
+                                {item.citation ? ` (${item.citation})` : ''}
+                                <em> — {item.reason}</em>
+                              </li>
+                            ))}
+                          </ul>
+                          <small>This gap has been logged for the review team.</small>
+                        </div>
+                      )}
+                      {!message.is_question && message.metadata?.sources?.length > 0 && (
+                        <div className="lex-answer-sources" aria-label="Legal sources used">
+                          <strong>Sources</strong>
+                          {message.metadata.sources.map((source, index) => {
+                            const detail = source.citation || source.provision || source.case_number || source.record_type
+                            const label = `${source.marker || `S${index + 1}`} · ${source.title || 'Legal record'}${detail ? ` — ${detail}` : ''}`
+                            return source.source_url ? (
+                              <a href={source.source_url} key={`${source.document_id || index}-${index}`} rel="noreferrer" target="_blank">{label}</a>
+                            ) : (
+                              <span key={`${source.document_id || index}-${index}`}>{label}</span>
+                            )
+                          })}
+                        </div>
+                      )}
                       {message.attachments?.length > 0 && (
                         <div className="lex-message-files">
                           {message.attachments.map((item, index) => <span key={`${item.file}-${index}`}><Paperclip size={13} />{item.name || item.file}</span>)}
@@ -748,6 +837,15 @@ function AskLexAI() {
                         <ResponseActionButton label="Good response" className={message.react === 'Like' ? 'is-active' : ''} onClick={() => reactToMessage(message, 'Like')}><ThumbsUp size={15} /></ResponseActionButton>
                         <ResponseActionButton label={message.feedback ? 'Revise feedback' : 'Bad response'} className={message.react === 'Dislike' ? 'is-active' : ''} onClick={() => openDislikeFeedback(message)}><ThumbsDown size={15} /></ResponseActionButton>
                         <ResponseActionButton label="Read aloud" className={speakingMessageId === message.id ? 'is-active' : ''} onClick={() => readMessageAloud(message)}><Volume2 size={15} /></ResponseActionButton>
+                        {isDraftMessage(message) && (
+                          <ResponseActionButton
+                            label={downloadingMessageId === message.id ? 'Preparing Word file' : 'Download as Word (.docx)'}
+                            disabled={downloadingMessageId === message.id}
+                            onClick={() => downloadDraftDocx(message)}
+                          >
+                            <FileDown size={15} />
+                          </ResponseActionButton>
+                        )}
                         <ResponseActionButton label="Regenerate response" disabled={streaming} onClick={() => regenerateMessage(message)}><RotateCcw size={15} /></ResponseActionButton>
                         <ResponseActionButton label="Save to case" disabled={savingMessageId === message.id || loadingCaseOptions} onClick={() => saveMessageToCase(message)}>{savingMessageId === message.id ? <Square size={15} /> : <FolderPlus size={15} />}</ResponseActionButton>
                       </div>
@@ -758,7 +856,7 @@ function AskLexAI() {
             ) : (
               hasToken ? null : <div className="lex-empty-state"><Bot size={42} /><strong>Sign In Required</strong><p>Login first so Lex AI can access your chat workspace.</p></div>
             )}
-            {streaming && <div className="lex-streaming-line"><AudioLines size={16} />Lex AI is working on your request...</div>}
+            {streaming && <div className="lex-streaming-line"><AudioLines size={16} />{streamingStage || 'Lex AI is working on your request…'}</div>}
             <div ref={messagesEndRef} />
           </div>
 

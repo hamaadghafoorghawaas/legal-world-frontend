@@ -3276,6 +3276,109 @@ a.secondary-button {
   white-space: pre-wrap;
 }
 
+/* Citator and near-miss notices sit between the answer and its sources: a
+   warning that an authority was overruled has to be impossible to miss, and an
+   abstention is more useful when it names the material it could not use. */
+.lex-citator-notice,
+.lex-near-misses {
+  display: grid;
+  gap: 6px;
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(148, 163, 184, 0.08);
+  font-size: 0.82rem;
+}
+
+.lex-citator-notice.is-negative {
+  border-color: rgba(248, 113, 113, 0.5);
+  background: rgba(248, 113, 113, 0.1);
+}
+
+.lex-citator-notice.is-caution {
+  border-color: rgba(251, 191, 36, 0.45);
+  background: rgba(251, 191, 36, 0.09);
+}
+
+.lex-citator-notice > strong,
+.lex-near-misses > strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  color: #e4ecf8;
+}
+
+.lex-citator-notice.is-negative > strong {
+  color: #fecaca;
+}
+
+.lex-citator-notice.is-caution > strong {
+  color: #fde3a7;
+}
+
+.lex-citator-notice ul,
+.lex-near-misses ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+  color: #cbd5e1;
+}
+
+.lex-citator-notice li,
+.lex-near-misses li {
+  overflow-wrap: anywhere;
+}
+
+.lex-citator-marker {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: rgba(148, 163, 184, 0.22);
+  color: #e4ecf8;
+  font-size: 0.72rem;
+}
+
+.lex-near-misses em {
+  color: #94a3b8;
+  font-style: normal;
+}
+
+.lex-citator-notice > small,
+.lex-near-misses > small {
+  color: #94a3b8;
+  font-size: 0.74rem;
+}
+
+.lex-answer-sources {
+  display: grid;
+  gap: 6px;
+  margin-top: 14px;
+  padding-top: 11px;
+  border-top: 1px solid rgba(148, 163, 184, 0.22);
+  font-size: 0.82rem;
+}
+
+.lex-answer-sources > strong {
+  color: #b9c7dc;
+  font-size: 0.78rem;
+}
+
+.lex-answer-sources a,
+.lex-answer-sources span {
+  color: #a8c9ff;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.lex-answer-sources a:hover {
+  color: #d6e5ff;
+  text-decoration: underline;
+}
+
 .lex-markdown {
   min-width: 0;
   overflow-wrap: anywhere;
