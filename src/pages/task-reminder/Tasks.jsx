@@ -210,7 +210,7 @@ function Tasks() {
             {!loading && rows.length === 0 && <p className="cases-table-placeholder">No tasks found.</p>}
             {!loading && rows.map((item) => (
               <div className="data-row" key={item.id}>
-                <strong>{item.title}</strong>
+                <strong><Link className="list-detail-link" to={`/calendar/new?task=${item.id}&mode=view`}>{item.title}</Link></strong>
                 <span>{item.caseName}</span>
                 {/* <span>{item.client}</span> */}
                 {/* <span>{item.assignedTo}</span> */}
@@ -227,7 +227,7 @@ function Tasks() {
             {!loading && rows.length === 0 && <p className="cases-table-placeholder">No tasks found.</p>}
             {rows.map((item) => (
               <article className="module-grid-card" key={item.id}>
-                <div className="module-grid-card-head"><strong>{item.title}</strong><ActionMenu itemRoutes={{ Open: `/calendar/new?task=${item.id}&mode=view`, Edit: `/calendar/new?task=${item.id}&mode=edit` }} items={['Open', 'Edit', 'Complete', 'Reassign', 'Delete']} onAction={(action) => handleAction(action, item.id)} /></div>
+                <div className="module-grid-card-head"><strong><Link className="list-detail-link" to={`/calendar/new?task=${item.id}&mode=view`}>{item.title}</Link></strong><ActionMenu itemRoutes={{ Open: `/calendar/new?task=${item.id}&mode=view`, Edit: `/calendar/new?task=${item.id}&mode=edit` }} items={['Open', 'Edit', 'Complete', 'Reassign', 'Delete']} onAction={(action) => handleAction(action, item.id)} /></div>
                 <div className="module-grid-card-meta">
                   <span><b>Case</b>{item.caseName}</span><span><b>Client</b>{item.client}</span><span><b>Assigned To</b>{item.assignedTo}</span><span><b>Due</b>{item.due}</span>
                   <span><b>Priority</b><Badge tone={priorityTone[item.priority] || 'neutral'}>{item.priority}</Badge></span><span><b>Status</b><Badge tone={statusTone[item.status] || 'neutral'}>{item.status}</Badge></span>

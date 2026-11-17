@@ -316,7 +316,7 @@ function Cases() {
             </div>
             {filteredRows.map((item) => (
               <div className="data-row" key={item.id}>
-                <strong>{item.title}</strong><span>{item.client}</span><span>{item.type}</span><span>{item.court}</span><span>{item.number}</span><span>{formatDate(upcomingHearingsByCaseId.get(String(item.id))?.hearing_datetime || item.raw?.next_hearing || item.raw?.end_date)}</span>
+                <strong><Link className="list-detail-link" to={`/cases/view/${item.id}`}>{item.title}</Link></strong><span>{item.client}</span><span>{item.type}</span><span>{item.court}</span><span>{item.number}</span><span>{formatDate(upcomingHearingsByCaseId.get(String(item.id))?.hearing_datetime || item.raw?.next_hearing || item.raw?.end_date)}</span>
                 <Badge tone={statusTone[item.status] || 'neutral'}>{item.status}</Badge>{renderActions(item)}
               </div>
             ))}
@@ -325,7 +325,7 @@ function Cases() {
           <div className="case-grid-view" aria-label="Case grid">
             {filteredRows.map((item) => (
               <article className="case-grid-card" key={item.id}>
-                <div className="case-grid-card-head"><div><strong>{item.title}</strong><span>{item.client}</span></div>{renderActions(item)}</div>
+                <div className="case-grid-card-head"><div><strong><Link className="list-detail-link" to={`/cases/view/${item.id}`}>{item.title}</Link></strong><span>{item.client}</span></div>{renderActions(item)}</div>
                 <div className="case-grid-card-meta">
                   <span><b>Type</b>{item.type}</span><span><b>Court</b>{item.court}</span><span><b>Case No.</b>{item.number}</span><span><b>Next Date</b>{formatDate(upcomingHearingsByCaseId.get(String(item.id))?.hearing_datetime || item.raw?.next_hearing || item.raw?.end_date)}</span>
                   <span><b>Status</b><Badge tone={statusTone[item.status] || 'neutral'}>{item.status}</Badge></span>

@@ -319,7 +319,7 @@ function Documents() {
             </div>
             {folders.map((folder) => (
               <div className={`data-row briefcase-folder-row is-${(folder.label_color || 'Purple').toLowerCase()}`} key={folder.id}>
-                <strong><i aria-hidden="true" className="briefcase-folder-color" /><FolderOpen aria-hidden="true" size={17} />{folder.name}</strong>
+                <strong><i aria-hidden="true" className="briefcase-folder-color" /><FolderOpen aria-hidden="true" size={17} /><Link className="list-detail-link" to={`/documents/${folder.id}`}>{folder.name}</Link></strong>
                 <span>{folder.files_label}</span>
                 <span>{folder.size_label}</span>
                 <span>{folder.modified}</span>
@@ -337,7 +337,7 @@ function Documents() {
                   <div className="folder-grid-icon"><FolderOpen aria-hidden="true" size={20} /></div>
                   <ActionMenu itemRoutes={actionRoutes} items={folderActions(folder)} onAction={(action) => handleFolderAction(folder, action)} />
                 </div>
-                <strong>{folder.name}</strong>
+                <strong><Link className="list-detail-link" to={`/documents/${folder.id}`}>{folder.name}</Link></strong>
                 <div className="folder-grid-card-meta">
                   <span><b>Files</b>{folder.files_label}</span>
                   <span><b>Size</b>{folder.size_label}</span>

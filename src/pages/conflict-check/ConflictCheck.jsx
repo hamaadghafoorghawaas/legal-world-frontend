@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
 import { ActionMenu, Badge, Toolbar, ViewToggle } from '../../components/UI'
-import { fetchConflictChecks, fetchConflictDashboard, finalizeConflictDecision } from '../../services/conflictCheckService'
+import { fetchConflictChecks, fetchConflictDashboard } from '../../services/conflictCheckService'
 
 const statsFallback = [
   ['Checks', '0', 'This month', '12%', 'blue', ScanSearch],
@@ -62,21 +62,9 @@ function ConflictCheck() {
     opposing: item.opposing_party || '--',
     matter: item.matter_type || '--',
     risk: item.risk || 'Medium Risk',
-    reviewer: item.reviewer?.name || '--',
+    reviewer: item.reviewer?.name || item.created_by?.name || '--',
     decision: item.decision || '--',
   }))
-
-  const handleAction = async (action, item) => {
-    const decision = action === 'Approve' ? 'Approved' : action === 'Decline' ? 'Decline' : null
-    if (!decision) return
-    try {
-      const updated = await finalizeConflictDecision(item.databaseId, { decision })
-      setChecks((current) => current.map((check) => check.id === updated.id ? updated : check))
-      setError('')
-    } catch (err) {
-      setError(err.message || 'Unable to update the conflict decision.')
-    }
-  }
 
   return (
     <section className="conflict-page" aria-label="Conflict Check workspace">
@@ -125,10 +113,10 @@ function ConflictCheck() {
             {!loading && rows.length === 0 && <p className="cases-table-placeholder">No conflict checks found.</p>}
             {!loading && rows.map((item) => (
               <div className="data-row" key={item.id}>
-                <strong>{item.id}</strong><span>{item.client}</span><span>{item.opposing}</span><span>{item.matter}</span>
+                <strong><Link className="conflict-check-id-link" to={`/conflict-check/${item.databaseId}`}>{item.id}</Link></strong><span>{item.client}</span><span>{item.opposing}</span><span>{item.matter}</span>
                 <Badge tone={item.risk === 'Clear' ? 'success' : item.risk === 'High Risk' ? 'danger' : 'warning'}>{item.risk}</Badge>
                 <span>{item.reviewer}</span><span>{item.decision}</span>
-                <ActionMenu itemRoutes={{ Approve: '/conflict-check' }} items={['Approve', 'Decline']} onAction={(action) => handleAction(action, item)} />
+                <ActionMenu itemRoutes={{ View: `/conflict-check/${item.databaseId}` }} items={['View']} />
               </div>
             ))}
           </div>
@@ -137,7 +125,7 @@ function ConflictCheck() {
             {!loading && rows.length === 0 && <p className="cases-table-placeholder">No conflict checks found.</p>}
             {rows.map((item) => (
               <article className="module-grid-card" key={item.id}>
-                <div className="module-grid-card-head"><strong>{item.id}</strong><ActionMenu itemRoutes={{ Approve: '/conflict-check' }} items={['Approve', 'Decline']} onAction={(action) => handleAction(action, item)} /></div>
+                <div className="module-grid-card-head"><strong><Link className="conflict-check-id-link" to={`/conflict-check/${item.databaseId}`}>{item.id}</Link></strong><ActionMenu itemRoutes={{ View: `/conflict-check/${item.databaseId}` }} items={['View']} /></div>
                 <div className="module-grid-card-meta">
                   <span><b>Client</b>{item.client}</span><span><b>Opposing Party</b>{item.opposing}</span><span><b>Matter</b>{item.matter}</span>
                   <span><b>Risk</b><Badge tone={item.risk === 'Clear' ? 'success' : item.risk === 'High Risk' ? 'danger' : 'warning'}>{item.risk}</Badge></span>
