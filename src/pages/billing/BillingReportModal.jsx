@@ -1,7 +1,8 @@
-import { AlertTriangle, BarChart3, Download, Loader2, Printer, RotateCw, X } from 'lucide-react'
+import { AlertTriangle, BarChart3, Download, Loader2, RotateCw, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import useModalFocus from '../../hooks/useModalFocus'
-import { exportInvoiceReportCsv, getInvoiceReport } from '../../services/billingService'
+import { exportInvoiceReportCsv, fetchLiveInvoiceReport, getInvoiceReport } from '../../services/billingService'
+import { generateBillingReportPdf } from './billingReportPdf'
 
 const tabs = [
   ['overview', 'Overview'],
@@ -33,6 +34,8 @@ export default function BillingReportModal({ onClose, onNotice, returnFocusEleme
   const [to, setTo] = useState('')
   const [client, setClient] = useState('')
   const [caseName, setCaseName] = useState('')
+  const [generatingPdf, setGeneratingPdf] = useState(false)
+  const [pdfError, setPdfError] = useState('')
   const dialogRef = useModalFocus({ onClose, returnFocusElement })
 
   const load = () => {
@@ -107,6 +110,29 @@ export default function BillingReportModal({ onClose, onNotice, returnFocusEleme
     onNotice?.('CSV report downloaded. Open it in Excel.')
   }
 
+  const downloadPdf = async () => {
+    setGeneratingPdf(true)
+    setPdfError('')
+    try {
+      const selectedClient = invoices.find((invoice) => invoice.client_name === client)
+      const report = await fetchLiveInvoiceReport({
+        date_from: from,
+        date_to: to,
+        client_id: selectedClient?.client,
+        case_reference: caseName,
+      })
+      await generateBillingReportPdf(report, {
+        activeTab,
+        filters: { from, to, client, caseName },
+      })
+      onNotice?.('Billing report PDF downloaded.')
+    } catch (errorValue) {
+      setPdfError(errorValue.message || 'Unable to download the billing report PDF.')
+    } finally {
+      setGeneratingPdf(false)
+    }
+  }
+
   return <div className="action-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()} role="presentation">
     <section aria-label="Billing Reports and Financial Analytics" aria-modal="true" className="action-modal billing-report-modal local-action-flow" ref={dialogRef} role="dialog" tabIndex={-1}>
       <header className="prototype-modal-header"><h2>Billing Reports & Financial Analytics</h2><button aria-label="Close reports" className="icon-button" onClick={onClose} type="button"><X size={19} /></button></header>
@@ -125,7 +151,8 @@ export default function BillingReportModal({ onClose, onNotice, returnFocusEleme
           <div className="billing-report-results"><h3>{tabs.find(([key]) => key === activeTab)?.[1]}</h3><ReportTable headers={headers} numericColumns={numericColumns} rows={rows} />{activeTab === 'outstanding' && <><h3>Overdue Aging</h3><div className="billing-report-aging">{['1–30 Days', '31–60 Days', '61–90 Days', '90+ Days'].map((label, index) => <article key={label}><span>{label}</span><strong>{money(aging[index])}</strong></article>)}</div><p className="billing-report-period">Aging is calculated as of {shortDate(asOf)}; not-yet-due invoices are excluded.</p></>}</div>
         </>}
       </>}
-      <footer className="action-modal-actions billing-report-actions"><button className="secondary-button" disabled={loading} onClick={exportCsv} type="button"><Download size={16} />Download CSV / Excel</button><button className="primary-button" disabled={loading} onClick={() => window.print()} type="button"><Printer size={16} />Print / Save PDF</button></footer>
+      {pdfError && <div className="action-toast" role="alert"><AlertTriangle size={16} />{pdfError}</div>}
+      <footer className="action-modal-actions billing-report-actions"><button className="secondary-button" disabled={loading} onClick={exportCsv} type="button"><Download size={16} />Download CSV / Excel</button><button className="primary-button" disabled={loading || generatingPdf || invalidRange} onClick={downloadPdf} type="button">{generatingPdf ? <Loader2 size={16} /> : <Download size={16} />}{generatingPdf ? 'Generating PDF…' : 'Download PDF'}</button></footer>
       {loading && <span className="sr-only"><Loader2 />Loading report</span>}
     </section>
   </div>
