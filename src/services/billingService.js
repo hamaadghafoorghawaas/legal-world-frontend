@@ -436,106 +436,23 @@ export function exportInvoiceReportCsv(filename, rows) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-function invoiceActivityEvents(invoice) {
-  const events = []
-  if (invoice.created_at) {
-    events.push({
-      id: `created-${invoice.id}`,
-      type: 'created',
-      title: 'Invoice Created',
-      description: `Invoice ${invoice.invoice_number || invoice.id} was created.`,
-      actor: invoice.created_by_name || 'System',
-      timestamp: invoice.created_at,
-    })
+export async function getInvoiceActivity(invoiceId) {
+  const activity = await fetchInvoiceActivityPdfData(invoiceId)
+  return {
+    ...activity,
+    events: [...(activity.events || activity.results || [])]
+      .sort((left, right) => String(left.timestamp || left.created_at).localeCompare(String(right.timestamp || right.created_at))),
   }
-  if (invoice.status !== 'Draft') {
-    events.push({
-      id: `issued-${invoice.id}`,
-      type: 'sent',
-      title: 'Invoice Issued',
-      description: 'Invoice was issued to the client.',
-      actor: invoice.created_by_name || 'System',
-      timestamp: invoice.created_at || invoice.invoice_date,
-    })
-  }
-  if (invoice.updated_at && invoice.updated_at !== invoice.created_at) {
-    events.push({
-      id: `updated-${invoice.id}`,
-      type: 'edited',
-      title: 'Invoice Updated',
-      description: `Invoice details or status changed to ${invoice.status || 'updated'}.`,
-      actor: invoice.updated_by_name || 'System',
-      timestamp: invoice.updated_at,
-    })
-  }
-  ;(invoice.payments || []).forEach((payment) => {
-    events.push({
-      id: `payment-${payment.id}`,
-      type: 'payment_recorded',
-      title: 'Payment Recorded',
-      description: `${normalizeMoney(payment.amount)} via ${payment.payment_method || 'payment'}${payment.reference_number ? ` · Ref. ${payment.reference_number}` : ''}`,
-      actor: payment.paid_by_name || 'System',
-      timestamp: payment.created_at || payment.payment_date,
-    })
-  })
-  ;(invoice.reminders || []).filter((reminder) => !reminder.status || reminder.status === 'sent').forEach((reminder) => {
-    const reminderSource = reminder.source === 'auto'
-      ? 'Automatic'
-      : reminder.source === 'manual'
-        ? 'Manual'
-        : undefined
-    events.push({
-      id: `reminder-${reminder.id}`,
-      type: 'reminder_sent',
-      title: 'Payment Reminder Sent',
-      description: `${reminder.channel || 'Email'} reminder sent${reminder.tone ? ` · ${reminder.tone}` : ''}.`,
-      actor: reminder.sent_by_name || 'System',
-      timestamp: reminder.sent_at,
-      source: reminderSource,
-      metadata: {
-        channel: reminder.channel || 'Email',
-        source: reminder.source,
-      },
-    })
-  })
-  if (invoice.is_archived) {
-    events.push({
-      id: `archived-${invoice.id}`,
-      type: 'archived',
-      title: 'Invoice Archived',
-      description: 'Invoice was moved to the archive.',
-      actor: invoice.updated_by_name || 'System',
-      timestamp: invoice.updated_at,
-    })
-  }
-  return events
 }
 
-/**
- * Temporary activity adapter because no invoice-activity endpoint exists.
- * Request: invoice id.
- * Response: { invoice, events[], scheduled_reminders[], reminder_policy, email_delivery, source }
- */
-export async function getInvoiceActivity(invoiceId) {
-  const invoice = await fetchInvoice(invoiceId)
-  const state = readBillingAdapterState()
-  const key = String(invoiceId)
-  return {
-    invoice,
-    events: [...invoiceActivityEvents(invoice), ...(state.events[key] || [])]
-      .filter((event) => event.timestamp)
-      .sort((left, right) => String(left.timestamp).localeCompare(String(right.timestamp))),
-    scheduled_reminders: state.scheduled[key] || [],
-    reminder_policy: state.policies[key] || {
-      invoice_id: invoiceId,
-      enabled: false,
-      days_before: 3,
-      on_due_date: true,
-      days_after: 7,
-    },
-    email_delivery: { connected: false, status: 'Unavailable' },
-    source: 'frontend-adapter',
-  }
+function isDedicatedReminderEvent(event) {
+  const eventType = String(event.type || event.event_type || '').toLowerCase()
+  const title = String(event.title || '').toLowerCase()
+  return eventType.startsWith('reminder_')
+    || eventType.includes('reminder_rule')
+    || eventType.includes('reminder_policy')
+    || title.includes('reminder rule')
+    || title.startsWith('payment reminder')
 }
 
 export async function fetchInvoiceActivityPdfData(invoiceId) {
@@ -554,7 +471,8 @@ export async function fetchInvoiceActivityPdfData(invoiceId) {
     cursor = page.next_cursor
   }
 
-  return { ...first, events, results: events, next_cursor: null }
+  const timelineEvents = events.filter((event) => !isDedicatedReminderEvent(event))
+  return { ...first, count: timelineEvents.length, events: timelineEvents, results: timelineEvents, next_cursor: null }
 }
 
 export async function downloadInvoice(invoiceId, filename = 'invoice.txt') {
