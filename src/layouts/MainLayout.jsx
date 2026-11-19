@@ -166,6 +166,17 @@ function MainLayout() {
   }, [location.pathname])
 
   useEffect(() => {
+    if (!isSidebarOpen) return undefined
+
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+
+    return () => {
+      document.body.style.overflow = previousOverflow
+    }
+  }, [isSidebarOpen])
+
+  useEffect(() => {
     const closeOnEscape = (event) => {
       if (event.key === 'Escape' && !isActionLoading) {
         setPendingAction(null)

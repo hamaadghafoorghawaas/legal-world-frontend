@@ -172,7 +172,7 @@ function TopBar({ onMenuClick }) {
       </div>
 
       <div className="topbar-actions" ref={actionsRef}>
-        <Link className="topbar-ai-button" to="/ask-lex-ai"><Bot size={17} />Ask Lex AI</Link>
+        <Link aria-label="Ask Lex AI" className="topbar-ai-button" to="/ask-lex-ai"><Bot size={17} /><span className="topbar-ai-label">Ask Lex AI</span></Link>
         <div className="notification-menu">
           <button
             aria-expanded={openMenu === 'notifications'}

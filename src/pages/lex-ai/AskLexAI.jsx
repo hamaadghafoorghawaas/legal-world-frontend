@@ -138,6 +138,7 @@ function AskLexAI() {
   const [feedbackSaving, setFeedbackSaving] = useState(false)
   const [feedbackTarget, setFeedbackTarget] = useState(null)
   const [isRecording, setIsRecording] = useState(false)
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false)
   const [loadingChat, setLoadingChat] = useState(false)
   const [loadingHistory, setLoadingHistory] = useState(false)
   const [messages, setMessages] = useState([])
@@ -228,6 +229,7 @@ function AskLexAI() {
   const openChat = async (chatId) => {
     if (!chatId) return
 
+    setIsHistoryOpen(false)
     setActiveChatId(chatId)
     setLoadingChat(true)
     setMessages([])
@@ -797,7 +799,10 @@ function AskLexAI() {
   return (
     <section className="lex-command-page lex-integrated-page" aria-label="Ask Lex AI workspace">
       <main className="lex-command-main">
-        <Link className="add-case-back page-header-back lex-back-link" state={{ preserveListState: true }} to="/dashboard"><ArrowLeft size={14} />Back to Dashboard</Link>
+        <div className="lex-mobile-topline">
+          <Link className="add-case-back page-header-back lex-back-link" state={{ preserveListState: true }} to="/dashboard"><ArrowLeft size={14} />Back to Dashboard</Link>
+          <button aria-expanded={isHistoryOpen} className="lex-mobile-history-toggle" onClick={() => setIsHistoryOpen(true)} type="button"><Archive size={16} />Chats</button>
+        </div>
 
         <section className={`lex-command-hero ${messages.length ? 'has-chat' : ''}`} aria-label="Ask Lex AI command center">
           {!messages.length && !loadingChat && (
@@ -989,7 +994,7 @@ function AskLexAI() {
         </section>
       </main>
 
-      <aside className="lex-command-sidebar" aria-label="Ask Lex AI sidebar">
+      <aside className={`lex-command-sidebar ${isHistoryOpen ? 'is-open' : ''}`} aria-label="Ask Lex AI sidebar">
         {/* <section>
           <h2>Get Started</h2>
           <button className="lex-side-card" onClick={startNewChat} type="button"><MessageSquareText size={22} /><span><strong>New Chat</strong><small>Start a new legal conversation</small></span></button>
@@ -1017,6 +1022,7 @@ function AskLexAI() {
           <div className="lex-side-heading">
             <h2>{archiveMode ? 'Archived Chats' : 'Chats'}</h2>
             <div className="lex-chat-list-actions">
+              <button aria-label="Close chats" className="lex-mobile-history-close" onClick={() => setIsHistoryOpen(false)} type="button"><X size={16} /></button>
               <button aria-label={archiveMode ? 'Show active chats' : 'Show archived chats'} className={archiveMode ? 'is-active' : ''} onClick={toggleArchiveChats} title={archiveMode ? 'Show active chats' : 'Show archived chats'} type="button"><Archive size={16} /></button>
               <button aria-label="Refresh chats" onClick={() => refreshHistory()} title="Refresh chats" type="button"><RotateCcw size={15} className={loadingHistory ? 'is-spinning' : ''} /></button>
             </div>

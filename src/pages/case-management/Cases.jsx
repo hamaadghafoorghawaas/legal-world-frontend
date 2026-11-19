@@ -315,7 +315,7 @@ function Cases() {
               <span>Case Title</span><span>Client</span><span>Type</span><span>Court</span><span>Case No.</span><span>Next Date</span><span>Status</span><span>Action</span>
             </div>
             {filteredRows.map((item) => (
-              <div className="data-row" key={item.id}>
+              <div className="data-row case-list-row" key={item.id}>
                 <strong><Link className="list-detail-link" to={`/cases/view/${item.id}`}>{item.title}</Link></strong><span>{item.client}</span><span>{item.type}</span><span>{item.court}</span><span>{item.number}</span><span>{formatDate(upcomingHearingsByCaseId.get(String(item.id))?.hearing_datetime || item.raw?.next_hearing || item.raw?.end_date)}</span>
                 <Badge tone={statusTone[item.status] || 'neutral'}>{item.status}</Badge>{renderActions(item)}
               </div>
