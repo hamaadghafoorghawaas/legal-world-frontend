@@ -478,7 +478,7 @@ function CourtDeadlines() {
             {!loading && hearingRows.length === 0 && <p className="cases-table-placeholder">No hearing entries found.</p>}
             {!loading && hearingRows.map((item) => (
               <div className="data-row" key={item.id}>
-                <strong>{item.time}</strong><span>{item.court}</span><span>{item.matter}</span><span>{item.purpose}</span><span>{item.lawyer}</span>
+                <strong>{item.time}</strong><span>{item.court}</span><span><Link className="list-detail-link" to={`/court-deadlines/${item.id}/details`}>{item.matter}</Link></span><span>{item.purpose}</span><span>{item.lawyer}</span>
                 <Badge tone="info">{item.status}</Badge>
                 <ActionMenu
                   items={['View details', 'Edit hearing', 'Mark completed', 'Delete']}
@@ -494,7 +494,7 @@ function CourtDeadlines() {
             {!loading && hearingRows.length === 0 && <p className="cases-table-placeholder">No hearing entries found.</p>}
             {!loading && hearingRows.map((item) => (
               <article className="module-grid-card" key={item.id}>
-                <div className="module-grid-card-head"><strong>{item.matter}</strong><ActionMenu
+                <div className="module-grid-card-head"><strong><Link className="list-detail-link" to={`/court-deadlines/${item.id}/details`}>{item.matter}</Link></strong><ActionMenu
                   items={['View details', 'Edit hearing', 'Mark completed', 'Delete']}
                   itemRoutes={actionItemRoutes}
                   onAction={(action) => handleHearingAction(action, item.id)}

@@ -1,6 +1,6 @@
 import { ArrowLeft, Check, Download, FileText, FolderOpen, History, MoveRight, Share2, Trash2, Upload, UploadCloud, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ActionMenu, Badge, EmptyState } from '../../components/UI'
 import { resolveFileUrl } from '../../@utils/constants'
 import { deleteBriefcaseFile, downloadBriefcaseFile, fetchBriefcaseFileVersions, fetchBriefcaseFiles, fetchBriefcaseFolder, fetchBriefcaseFolders, moveBriefcaseFile, updateBriefcaseFile, updateBriefcaseFolder, uploadBriefcaseFileVersion, uploadBriefcaseFiles } from '../../services/briefcaseService'
@@ -16,6 +16,7 @@ const fileKind = (name = '') => {
 
 function FolderDocuments() {
   const { folderId } = useParams()
+  const navigate = useNavigate()
   const inputRef = useRef(null)
   const [folder, setFolder] = useState(null)
   const [files, setFiles] = useState([])
@@ -102,7 +103,10 @@ function FolderDocuments() {
   const handleFileAction = async (action, file) => {
     try {
       if (action === 'Open') setViewingFile(file)
-      if (action === 'Analyze with Ask Lex AI') { setError('Ask Lex AI analysis will open with this document context shortly.') }
+      if (action === 'Analyze with Ask Lex AI') {
+        navigate('/ask-lex-ai', { state: { briefcaseAttachment: { id: file.id, name: file.original_name, type: file.mime_type || file.content_type || '' } } })
+        return
+      }
       if (action === 'Share with Client') { setDocumentShareFile(file); setDocumentShareLink(''); setAccessCode(''); setRequireAccessCode(false) }
       if (action === 'Stop Sharing') {
         const updated = await updateBriefcaseFile(file.id, { share_with_client_portal: false, share_access_code: '' })

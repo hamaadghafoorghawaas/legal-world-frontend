@@ -174,7 +174,7 @@ function Clients() {
     const isArchived = client.is_archived || client.status === 'Archived'
 
     return <div className="data-row" key={client.id}>
-      <strong className="client-cell"><span className="avatar">{safeName(client.name)}</span>{client.name}</strong>
+      <strong className="client-cell"><span className="avatar">{safeName(client.name)}</span><Link className="list-detail-link" to={`/clients/${client.id}`}>{client.name}</Link></strong>
       <span>{client.email || '--'}</span>
       <span>{client.phone || '--'}</span>
       <span>{client.active_cases || 0}</span>
@@ -205,7 +205,7 @@ function Clients() {
         <div className="client-grid-identity">
           <span className="avatar">{safeName(client.name)}</span>
           <div>
-            <strong>{client.name}</strong>
+            <strong><Link className="list-detail-link" to={`/clients/${client.id}`}>{client.name}</Link></strong>
             <span>{client.email || '--'}</span>
           </div>
         </div>

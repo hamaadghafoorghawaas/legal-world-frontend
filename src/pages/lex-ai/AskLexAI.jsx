@@ -11,7 +11,6 @@ import {
   FileDown,
   FolderPlus,
   Info,
-  MessageSquareText,
   Mic,
   MoreHorizontal,
   Paperclip,
@@ -31,7 +30,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import remarkGfm from 'remark-gfm'
 import { baseUrl, isLoggedIn, socketUrl } from '../../@utils/constants'
 
@@ -126,6 +125,8 @@ function MarkdownText({ text = '' }) {
 }
 
 function AskLexAI() {
+  const location = useLocation()
+  const navigate = useNavigate()
   const [activeChatId, setActiveChatId] = useState(null)
   const [archiveMode, setArchiveMode] = useState(false)
   const [attachments, setAttachments] = useState([])
@@ -162,6 +163,7 @@ function AskLexAI() {
   const promptRef = useRef(null)
   const timerRef = useRef(null)
   const wsRef = useRef(null)
+  const importedBriefcaseAttachmentRef = useRef('')
 
   const hasToken = Boolean(isLoggedIn())
   const visibleHistory = useMemo(() => chatHistory.filter((item) => item?.id), [chatHistory])
@@ -285,6 +287,34 @@ function AskLexAI() {
     } finally {
       setUploading(false)
       if (fileInputRef.current) fileInputRef.current.value = ''
+    }
+  }
+
+  const importBriefcaseAttachment = async (document) => {
+    if (!document?.id) return
+    if (!hasToken) {
+      showNotice('Please sign in before analyzing a document.')
+      return
+    }
+
+    setUploading(true)
+    try {
+      const response = await fetch(`${baseUrl}/briefcase/files/${document.id}/download/`, { headers: getFileAuthHeaders() })
+      if (!response.ok) throw new Error('Unable to prepare this briefcase document for Ask Lex AI.')
+      const blob = await response.blob()
+      const file = new File([blob], document.name || 'briefcase-document', { type: document.type || blob.type || 'application/octet-stream' })
+      const payload = new FormData()
+      payload.append('folder', 'lex_attachments/')
+      payload.append('file', file)
+      const uploadResponse = await fetch(`${baseUrl}/account/uploadfile/`, { body: payload, headers: getFileAuthHeaders(), method: 'POST' })
+      const data = await uploadResponse.json().catch(() => ({}))
+      if (!uploadResponse.ok) throw new Error(data.detail || data.message || 'Unable to attach this document to Ask Lex AI.')
+      setAttachments((current) => [...current, { file: data.full_url || data.file || data.url, name: file.name, type: file.type }].filter((item) => item.file))
+      showNotice(`${file.name} is attached. Ask Lex AI a question when you're ready.`)
+    } catch (error) {
+      showNotice(error.message || 'Unable to attach this briefcase document.')
+    } finally {
+      setUploading(false)
     }
   }
 
@@ -675,6 +705,16 @@ function AskLexAI() {
   }, [])
 
   useEffect(() => {
+    const document = location.state?.briefcaseAttachment
+    const attachmentKey = document?.id ? String(document.id) : ''
+    if (!attachmentKey || importedBriefcaseAttachmentRef.current === attachmentKey) return
+    if (!hasToken) return
+    importedBriefcaseAttachmentRef.current = attachmentKey
+    navigate('/ask-lex-ai', { replace: true, state: null })
+    startNewChat().then(() => importBriefcaseAttachment(document))
+  }, [location.state, navigate, hasToken])
+
+  useEffect(() => {
     if (!hasToken || activeChatId) return
 
     createChatId()
@@ -746,6 +786,13 @@ function AskLexAI() {
   }, [searchQuery, archiveMode])
 
   const recordingLabel = `${Math.floor(recordingTime / 60)}:${String(recordingTime % 60).padStart(2, '0')}`
+  const toggleArchiveChats = () => {
+    const nextArchiveMode = !archiveMode
+    setArchiveMode(nextArchiveMode)
+    setActiveChatId(null)
+    setMessages([])
+    refreshHistory(searchQuery, nextArchiveMode)
+  }
 
   return (
     <section className="lex-command-page lex-integrated-page" aria-label="Ask Lex AI workspace">
@@ -969,21 +1016,28 @@ function AskLexAI() {
         <section>
           <div className="lex-side-heading">
             <h2>{archiveMode ? 'Archived Chats' : 'Chats'}</h2>
-            <button onClick={() => refreshHistory()} type="button">{loadingHistory ? 'Loading' : 'Refresh'}</button>
+            <div className="lex-chat-list-actions">
+              <button aria-label={archiveMode ? 'Show active chats' : 'Show archived chats'} className={archiveMode ? 'is-active' : ''} onClick={toggleArchiveChats} title={archiveMode ? 'Show active chats' : 'Show archived chats'} type="button"><Archive size={16} /></button>
+              <button aria-label="Refresh chats" onClick={() => refreshHistory()} title="Refresh chats" type="button"><RotateCcw size={15} className={loadingHistory ? 'is-spinning' : ''} /></button>
+            </div>
           </div>
+          <label className="lex-sidebar-search">
+            <Search size={16} />
+            <input onChange={(event) => setSearchQuery(event.target.value)} placeholder={archiveMode ? 'Search archived chats...' : 'Search chats...'} value={searchQuery} />
+          </label>
           {visibleHistory.length ? (
             <div className="lex-conversation-list">
               {visibleHistory.map((item) => (
                 <div className={`lex-conversation-row ${activeChatId === item.id ? 'is-active' : ''}`} key={item.id}>
                   <button className="lex-conversation" onClick={() => openChat(item.id)} type="button">
-                    <strong>
+                    <span className="lex-conversation-title">
                       {item.name
                         ? item.name.length > 23
                           ? `${item.name.slice(0, 28)}...`
                           : item.name
                         : 'Untitled Chat'}
                       {item.is_pinned && <Pin size={13} />}
-                    </strong>
+                    </span>
                     {/* <span>{formatChatTime(item.created_at)}</span> */}
                     {/* <small>{item.is_archive ? 'Archived' : 'Active'}</small> */}
                   </button>
