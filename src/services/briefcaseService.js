@@ -97,6 +97,17 @@ export function fetchBriefcaseFolder(folderId) {
   return cachedRequest(`/briefcase/folders/${folderId}/`)
 }
 
+export function fetchBriefcaseFolderActivity(folderId) {
+  return request(`/briefcase/folders/${folderId}/activity/`)
+}
+
+export function recordBriefcaseFolderActivity(folderId, payload) {
+  return request(`/briefcase/folders/${folderId}/activity/`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
 export function fetchBriefcaseFiles(params) {
   return cachedRequest(`/briefcase/files/${toQuery(params)}`)
 }

@@ -21,6 +21,7 @@ import { baseUrlNoApi } from '../../@utils/constants'
 import WatchGuide from '../../components/WatchGuide'
 import {
   createClient,
+  checkClientDuplicates,
   fetchClient,
   uploadClientKycDocument,
   updateClient,
@@ -75,20 +76,18 @@ const formatPakistaniPhone = (value) => {
 
 function PhoneNumberInput({ disabled, label, name, required, value, onChange, placeholder = '300 1234567' }) {
   const localNumber = formatPakistaniPhone(value)
+  const displayPlaceholder = placeholder.startsWith('+92') ? placeholder : `+92 ${placeholder}`
 
   return (
     <ClientInput label={label} name={name} required={required} value={value}>
       <span className="phone-number-field">
-        <select aria-label="Country code" disabled={disabled} value="+92">
-          <option value="+92">+92</option>
-        </select>
         <input
-          autoComplete="tel-national"
+          autoComplete="tel"
           disabled={disabled}
-          inputMode="numeric"
-          placeholder={placeholder}
+          inputMode="tel"
+          placeholder={displayPlaceholder}
           required={required}
-          value={localNumber}
+          value={localNumber ? `+92 ${localNumber}` : ''}
           onChange={(event) => {
             const formatted = formatPakistaniPhone(event.target.value)
             onChange(formatted ? `+92 ${formatted}` : '')
@@ -232,6 +231,7 @@ function AddClient() {
   const [loading, setLoading] = useState(false)
   const [uploadingKyc, setUploadingKyc] = useState(false)
   const [error, setError] = useState('')
+  const [duplicateMatches, setDuplicateMatches] = useState([])
   const [initialValues, setInitialValues] = useState(initialForm)
   const [formData, setFormData] = useState(initialForm)
 
@@ -421,6 +421,26 @@ function AddClient() {
     setFlow('leave')
   }
 
+  const checkForDuplicates = async () => {
+    setFlow('checking-duplicates')
+    setError('')
+    try {
+      const result = await checkClientDuplicates({
+        cnic_number: formData.cnic_number,
+        passport_number: formData.passport_number,
+        ntn_number: formData.ntn_number,
+        registration_number: formData.registration_number,
+        ...(isEdit && clientId ? { exclude_client_id: clientId } : {}),
+      })
+      const matches = result.matches || []
+      setDuplicateMatches(matches)
+      setFlow(matches.length ? 'duplicate' : 'confirm')
+    } catch (errorValue) {
+      setFlow('idle')
+      setError(errorValue.message || 'Unable to check for matching clients.')
+    }
+  }
+
   const handleSubmit = (event) => {
     event.preventDefault()
 
@@ -434,7 +454,7 @@ function AddClient() {
       return
     }
 
-    setFlow('confirm')
+    checkForDuplicates()
   }
 
   const saveClient = async () => {
@@ -827,6 +847,47 @@ function AddClient() {
       {flow !== 'idle' && !loading && (
         <div className="action-modal-backdrop" role="presentation">
           <section className="action-modal" aria-label="Client action status" aria-modal="true" role="dialog">
+            {flow === 'checking-duplicates' && (
+              <div className="action-modal-heading">
+                <span className="action-modal-icon is-loading"><Loader2 size={21} /></span>
+                <div>
+                  <strong>Checking existing clients...</strong>
+                  <p>We are comparing the identity details with clients in this workspace.</p>
+                </div>
+                <div className="action-loading-bar"><span /></div>
+              </div>
+            )}
+            {flow === 'duplicate' && (
+              <div className="duplicate-client-modal">
+                <div className="duplicate-client-intro">
+                  <small>Duplicate client detection</small>
+                  <strong>Possible existing client found</strong>
+                  <p>Review these matching records before creating a new client. No record has been saved yet.</p>
+                </div>
+                <div className="duplicate-client-results">
+                  {duplicateMatches.map((client) => (
+                    <article className="duplicate-client-record" key={client.id}>
+                      <div>
+                        <h3>{client.name}</h3>
+                        <p>{client.client_type} · {client.client_number} · {client.status}</p>
+                        <span>Matched: {client.matched_fields.join(', ')}</span>
+                      </div>
+                      <button
+                        className="secondary-button local-action-flow"
+                        onClick={() => navigate(`/clients/new?clientId=${client.id}&readonly=1`)}
+                        type="button"
+                      >
+                        Open Existing Profile
+                      </button>
+                    </article>
+                  ))}
+                </div>
+                <div className="action-modal-actions duplicate-client-actions">
+                  <button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Back to New Client</button>
+                  <button className="primary-button local-action-flow duplicate-save-anyway" onClick={saveClient} type="button">Save Anyway</button>
+                </div>
+              </div>
+            )}
             {flow === 'confirm' && (
               <>
                 <div className="action-modal-heading">

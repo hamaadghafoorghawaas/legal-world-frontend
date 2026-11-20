@@ -935,17 +935,6 @@ function AskLexAI() {
             <div ref={messagesEndRef} />
           </div>
 
-          {attachments.length > 0 && (
-            <div className="lex-attachment-preview" aria-label="Attached files">
-              {attachments.map((file, index) => (
-                <span key={`${file.file}-${index}`}>
-                  <Paperclip size={14} />{file.name || 'Attachment'}
-                  <button aria-label={`Remove ${file.name}`} onClick={() => setAttachments((current) => current.filter((_, itemIndex) => itemIndex !== index))} type="button"><X size={13} /></button>
-                </span>
-              ))}
-            </div>
-          )}
-
           <form className={`lex-premium-composer ${isRecording ? 'is-recording' : ''}`} onSubmit={submitPrompt}>
             {voiceTranscribing && <div className="lex-voice-transcribing" role="status"><AudioLines size={15} />Transcribing recording…</div>}
             <textarea
@@ -974,6 +963,18 @@ function AskLexAI() {
                   type="file"
                 />
               </label>
+              {attachments.length > 0 && (
+                <div className="lex-composer-attachments" aria-label="Attached files">
+                  {attachments.map((file, index) => (
+                    <span className="lex-composer-attachment" key={`${file.file}-${index}`}>
+                      <Paperclip size={14} />
+                      <b>{file.name || 'Attachment'}</b>
+                      <Check aria-label="Attached" className="lex-attachment-check" size={15} />
+                      <button aria-label={`Remove ${file.name || 'attachment'}`} onClick={() => setAttachments((current) => current.filter((_, itemIndex) => itemIndex !== index))} type="button"><X size={13} /></button>
+                    </span>
+                  ))}
+                </div>
+              )}
               {isRecording ? (
                 <>
                   <div className="lex-voice-recording" role="status">

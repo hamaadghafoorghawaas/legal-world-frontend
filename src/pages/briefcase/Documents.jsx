@@ -1,5 +1,5 @@
-import { Bot, CheckCheck, Download, FileText, Folder, FolderOpen, Plus, Recycle, RotateCcw, TrendingUp, UploadCloud } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { Bot, CheckCheck, Download, FileText, Folder, FolderOpen, Pin, Plus, Recycle, RotateCcw, Share2, TrendingUp, UploadCloud } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
@@ -60,6 +60,16 @@ function Documents() {
   const [recycleBin, setRecycleBin] = useState({ folders: [], files: [] })
   const [recycleTab, setRecycleTab] = useState('all')
   const [isRecycleLoading, setIsRecycleLoading] = useState(false)
+  const [folderShareFolder, setFolderShareFolder] = useState(null)
+  const [folderShareDays, setFolderShareDays] = useState('7')
+  const [folderRequireAccessCode, setFolderRequireAccessCode] = useState(false)
+  const [folderAccessCode, setFolderAccessCode] = useState('')
+  const [folderShareLink, setFolderShareLink] = useState('')
+  const [renameFolder, setRenameFolder] = useState(null)
+  const [renameValue, setRenameValue] = useState('')
+  const [isRenamingFolder, setIsRenamingFolder] = useState(false)
+  const [renameError, setRenameError] = useState('')
+  const renameInputRef = useRef(null)
   const { cases } = useCaseOptions()
 
   const caseOptions = useMemo(() => (
@@ -153,9 +163,10 @@ function Documents() {
 
     try {
       if (action === 'Rename') {
-        const name = window.prompt('Folder name', folder.name)
-        if (!name || name === folder.name) return
-        await renameBriefcaseFolder(folder.id, name)
+        setRenameFolder(folder)
+        setRenameValue(folder.name)
+        setRenameError('')
+        return
       }
 
       if (action === 'Move') {
@@ -169,10 +180,24 @@ function Documents() {
         return
       }
 
-      if (action === 'Share with Client' || action === 'Stop Sharing') {
+      if (action === 'Share with Client') {
+        setFolderShareFolder(folder)
+        setFolderShareDays('7')
+        setFolderRequireAccessCode(false)
+        setFolderAccessCode('')
+        setFolderShareLink('')
+        return
+      }
+
+      if (action === 'Stop Sharing') {
         await updateBriefcaseFolder(folder.id, {
-          share_with_client_portal: action === 'Share with Client',
+          share_with_client_portal: false,
+          share_access_code: '',
         })
+      }
+
+      if (action === 'Pin Folder' || action === 'Unpin Folder') {
+        await updateBriefcaseFolder(folder.id, { is_pinned: action === 'Pin Folder' })
       }
 
       if (action === 'Copy Folder Link') {
@@ -191,6 +216,60 @@ function Documents() {
       await loadBriefcase()
     } catch (err) {
       setError(err.message || 'Unable to complete action.')
+    }
+  }
+
+  const closeRenameFolder = () => {
+    if (isRenamingFolder) return
+    setRenameFolder(null)
+    setRenameValue('')
+    setRenameError('')
+  }
+
+  const submitFolderRename = async (event) => {
+    event.preventDefault()
+    const name = renameValue.trim()
+    if (!renameFolder || !name) {
+      setRenameError('Enter a folder name.')
+      renameInputRef.current?.focus()
+      return
+    }
+    if (name === renameFolder.name) {
+      closeRenameFolder()
+      return
+    }
+    setIsRenamingFolder(true)
+    setRenameError('')
+    try {
+      await renameBriefcaseFolder(renameFolder.id, name)
+      setRenameFolder(null)
+      setRenameValue('')
+      await loadBriefcase(false)
+    } catch (err) {
+      setRenameError(err.message || 'Unable to rename this folder.')
+    } finally {
+      setIsRenamingFolder(false)
+    }
+  }
+
+  const shareFolderWithClient = async () => {
+    if (!folderShareFolder || (folderRequireAccessCode && !folderAccessCode.trim())) {
+      setError('Enter an access code or turn off access-code protection.')
+      return
+    }
+    try {
+      const expires = new Date()
+      expires.setDate(expires.getDate() + Number(folderShareDays))
+      const updated = await updateBriefcaseFolder(folderShareFolder.id, {
+        share_with_client_portal: true,
+        share_expires_at: expires.toISOString(),
+        share_access_code: folderRequireAccessCode ? folderAccessCode : '',
+      })
+      setFolderShareFolder(updated)
+      setFolderShareLink(updated.share_url || '')
+      setFolders((items) => items.map((item) => item.id === updated.id ? updated : item))
+    } catch (err) {
+      setError(err.message || 'Unable to share this folder.')
     }
   }
 
@@ -240,6 +319,8 @@ function Documents() {
     'Share with Client': '/documents',
     'Stop Sharing': '/documents',
     'Copy Folder Link': '/documents',
+    'Pin Folder': '/documents',
+    'Unpin Folder': '/documents',
   }
 
   const folderActions = (folder) => {
@@ -248,6 +329,7 @@ function Documents() {
       'Open',
       'Rename',
       'Move',
+      folder.is_pinned ? 'Unpin Folder' : 'Pin Folder',
       hasActiveShareLink ? 'Stop Sharing' : 'Share with Client',
       ...(hasActiveShareLink ? ['Copy Folder Link'] : []),
       'Download',
@@ -319,7 +401,7 @@ function Documents() {
             </div>
             {folders.map((folder) => (
               <div className={`data-row briefcase-folder-row is-${(folder.label_color || 'Purple').toLowerCase()}`} key={folder.id}>
-                <strong><i aria-hidden="true" className="briefcase-folder-color" /><FolderOpen aria-hidden="true" size={17} /><Link className="list-detail-link" to={`/documents/${folder.id}`}>{folder.name}</Link></strong>
+                <strong><i aria-hidden="true" className="briefcase-folder-color" /><FolderOpen aria-hidden="true" size={17} /><Link className="list-detail-link" to={`/documents/${folder.id}`}>{folder.name}</Link>{folder.is_pinned && <span className="briefcase-folder-pin" title="Pinned folder"><Pin aria-label="Pinned folder" fill="currentColor" size={14} /></span>}</strong>
                 <span>{folder.files_label}</span>
                 <span>{folder.size_label}</span>
                 <span>{folder.modified}</span>
@@ -334,7 +416,7 @@ function Documents() {
             {folders.map((folder) => (
               <article className={`folder-grid-card is-${(folder.label_color || 'Purple').toLowerCase()}`} key={folder.id}>
                 <div className="folder-grid-card-head">
-                  <div className="folder-grid-icon"><FolderOpen aria-hidden="true" size={20} /></div>
+                  <div className="folder-grid-icon"><FolderOpen aria-hidden="true" size={20} />{folder.is_pinned && <Pin aria-label="Pinned folder" fill="currentColor" size={13} />}</div>
                   <ActionMenu itemRoutes={actionRoutes} items={folderActions(folder)} onAction={(action) => handleFolderAction(folder, action)} />
                 </div>
                 <strong><Link className="list-detail-link" to={`/documents/${folder.id}`}>{folder.name}</Link></strong>
@@ -351,6 +433,8 @@ function Documents() {
         )}
       </ContentCard>
       {folderPendingRecycle && <div className="action-modal-backdrop" role="presentation"><section aria-modal="true" className="action-modal recycle-confirm-modal" role="dialog"><h2>Move Folder to Recycle Bin</h2><p>Move <strong>{folderPendingRecycle.name}</strong> to Recycle Bin?</p><div className="recycle-folder-callout"><strong>{folderPendingRecycle.file_count} document(s)</strong> inside this folder will remain together and can be restored with the folder.</div><p className="modal-note">The folder and documents will be recoverable for 30 days.</p><div className="modal-actions"><button className="secondary-button" disabled={isRecyclingFolder} onClick={() => setFolderPendingRecycle(null)} type="button">Cancel</button><button className="danger-button" disabled={isRecyclingFolder} onClick={recycleFolder} type="button">{isRecyclingFolder ? 'Moving…' : 'Move Folder to Recycle Bin'}</button></div></section></div>}
+      {renameFolder && <div className="action-modal-backdrop" role="presentation"><form aria-label="Rename folder" aria-modal="true" className="action-modal rename-folder-modal" onSubmit={submitFolderRename} role="dialog"><h2>Rename Folder</h2><p>Enter the new folder name.</p><label className="rename-folder-input"><span className="sr-only">Folder name</span><input autoFocus disabled={isRenamingFolder} maxLength="180" onChange={(event) => setRenameValue(event.target.value)} ref={renameInputRef} value={renameValue} /></label>{renameError && <p className="form-error">{renameError}</p>}<div className="action-modal-actions"><button className="secondary-button" disabled={isRenamingFolder} onClick={closeRenameFolder} type="button">Cancel</button><button className="primary-button local-action-flow" disabled={isRenamingFolder || !renameValue.trim()} type="submit">{isRenamingFolder ? 'Saving…' : 'Save Name'}</button></div></form></div>}
+      {folderShareFolder && <div className="action-modal-backdrop" role="presentation"><section aria-label="Share folder with client" aria-modal="true" className="action-modal document-share-modal" role="dialog"><div className="action-modal-heading"><span className="action-modal-icon"><Share2 size={21} /></span><div><strong>Share Folder with Client</strong><p>Choose who may view this folder and for how long.</p></div></div>{folderShareLink ? <div className="folder-share-link"><strong>Client preview link created</strong><input readOnly value={folderShareLink} /><button className="secondary-button" onClick={() => copyText(folderShareLink)} type="button">Copy Link</button></div> : <><div className="folder-share-summary"><strong><FolderOpen size={22} />{folderShareFolder.name}</strong><span>{folderShareFolder.client_name || 'No linked client'} · {folderShareFolder.files_label || `${folderShareFolder.file_count || 0} files`}</span></div><label className="folder-share-expiry"><span>Client name *</span><input readOnly value={folderShareFolder.client_name || 'No linked client'} /></label><label className="folder-share-expiry"><span>Link expires after</span><select onChange={(event) => setFolderShareDays(event.target.value)} value={folderShareDays}><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option></select></label><label className="document-code-toggle"><input checked={folderRequireAccessCode} onChange={(event) => setFolderRequireAccessCode(event.target.checked)} type="checkbox" />Require access code</label>{folderRequireAccessCode && <input className="document-access-code" maxLength="64" onChange={(event) => setFolderAccessCode(event.target.value)} placeholder="Enter an access code for client" value={folderAccessCode} />}</>}<div className="action-modal-actions"><button className="secondary-button" onClick={() => setFolderShareFolder(null)} type="button">{folderShareLink ? 'Close' : 'Cancel'}</button>{!folderShareLink && <button className="primary-button local-action-flow" onClick={shareFolderWithClient} type="button">Generate Preview Link</button>}</div></section></div>}
       {recycleBinOpen && (() => {
         const foldersInBin = recycleBin.folders || []
         const filesInBin = recycleBin.files || []

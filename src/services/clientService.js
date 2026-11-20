@@ -146,6 +146,13 @@ export async function createClient(payload) {
   return result
 }
 
+export function checkClientDuplicates(payload) {
+  return request('/billing-invoice/clients/duplicate-check/', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
 export async function updateClient(clientId, payload) {
   const result = await request(`/billing-invoice/clients/${clientId}/`, {
     method: 'PATCH',
