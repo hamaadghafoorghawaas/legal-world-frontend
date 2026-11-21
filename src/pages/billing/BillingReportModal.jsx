@@ -136,7 +136,7 @@ export default function BillingReportModal({ onClose, onNotice, returnFocusEleme
   return <div className="action-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()} role="presentation">
     <section aria-label="Billing Reports and Financial Analytics" aria-modal="true" className="action-modal billing-report-modal local-action-flow" ref={dialogRef} role="dialog" tabIndex={-1}>
       <header className="prototype-modal-header"><h2>Billing Reports & Financial Analytics</h2><button aria-label="Close reports" className="icon-button" onClick={onClose} type="button"><X size={19} /></button></header>
-      <p className="billing-report-intro">Live calculations from issued invoices and recorded payments. Archived issued invoices are included; drafts are excluded.</p>
+      <p className="billing-report-intro">Live calculations from active issued invoices and recorded payments. Archived invoices and drafts are excluded.</p>
       {loading ? <div className="billing-modal-skeleton" role="status"><span /><span /><span /><span /></div> : error ? <div className="billing-modal-error" role="alert"><AlertTriangle size={24} /><div><strong>Report unavailable</strong><p>{error}</p></div><button className="secondary-button" onClick={load} type="button"><RotateCw size={15} />Retry</button></div> : <>
         <div className="billing-report-controls">
           <label><span>Date From</span><input onChange={(event) => setFrom(event.target.value)} type="date" value={from} /></label>
