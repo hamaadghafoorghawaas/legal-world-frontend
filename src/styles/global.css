@@ -5993,7 +5993,17 @@ a.secondary-button {
 .case-opposing-party-form > p { color:var(--muted); font-size:13px; grid-column:1 / -1; margin:-5px 0 4px; }
 .case-opposing-party-form label { display:grid; gap:6px; }
 .case-opposing-party-form label span { color:var(--muted); font-size:12px; font-weight:800; }
-.case-opposing-party-form input, .case-opposing-party-form select { background:var(--surface); border:1px solid var(--line); border-radius:8px; color:var(--ink); font:inherit; min-height:42px; padding:0 11px; }
+.case-opposing-party-form input, .case-opposing-party-form select { background:var(--panel-2); border:1px solid var(--line); border-radius:8px; color:var(--ink); font:inherit; min-height:42px; padding:0 11px; }
+.cases-page select,
+.add-case-page select { color-scheme:dark; color:var(--ink); }
+.cases-page select option,
+.add-case-page select option { background-color:var(--panel-2); color:var(--ink); }
+.cases-page select option:hover,
+.cases-page select option:checked,
+.add-case-page select option:hover,
+.add-case-page select option:checked { background-color:var(--panel-3); color:var(--ink); }
+:root[data-theme='light'] .cases-page select,
+:root[data-theme='light'] .add-case-page select { color-scheme:light; }
 .case-opposing-party-form .case-party-form-actions { grid-column:1 / -1; }
 .case-party-form-actions { align-items:center; display:flex; gap:12px; }
 .case-party-form-actions small { color:#b45309; font-weight:700; }
