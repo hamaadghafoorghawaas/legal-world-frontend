@@ -17,6 +17,7 @@ import {
   Sun,
   UserRound,
 } from 'lucide-react'
+import { resolveFileUrl } from '../@utils/constants'
 import { clearAccountSession, getCurrentWorkspace, getSubscriptionDetails } from '../data/workspaceAccess'
 import { fetchNotifications, markAllNotificationsRead, markNotificationRead } from '../services/notificationService'
 
@@ -50,13 +51,14 @@ function TopBar({ onMenuClick }) {
   const [notificationsLoading, setNotificationsLoading] = useState(true)
   const [theme, setTheme] = useState(getStoredTheme)
   const [themePanelOpen, setThemePanelOpen] = useState(false)
-  const [, refreshSubscription] = useReducer((version) => version + 1, 0)
+  const [, refreshWorkspace] = useReducer((version) => version + 1, 0)
   const actionsRef = useRef(null)
   const currentWorkspace = getCurrentWorkspace()
   const subscriptionDetails = getSubscriptionDetails(currentWorkspace)
   const profilePlanLabel = subscriptionDetails.userType && subscriptionDetails.packageName
     ? `${subscriptionDetails.userType} - ${subscriptionDetails.packageName}`
     : subscriptionDetails.currentPlan || currentWorkspace.plan
+  const profileImage = resolveFileUrl(currentWorkspace.profileImage)
 
   useEffect(() => {
     function handleClickOutside(event) {
@@ -130,15 +132,17 @@ function TopBar({ onMenuClick }) {
   }, [theme])
 
   useEffect(() => {
-    const handleSubscriptionChange = () => refreshSubscription()
+    const handleWorkspaceChange = () => refreshWorkspace()
     const handleStorageChange = (event) => {
-      if (event.key === 'legal-world-subscription') handleSubscriptionChange()
+      if (['legal-world-subscription', 'user_data'].includes(event.key)) handleWorkspaceChange()
     }
 
-    window.addEventListener('legal-world-subscription-change', handleSubscriptionChange)
+    window.addEventListener('legal-world-subscription-change', handleWorkspaceChange)
+    window.addEventListener('legal-world-profile-change', handleWorkspaceChange)
     window.addEventListener('storage', handleStorageChange)
     return () => {
-      window.removeEventListener('legal-world-subscription-change', handleSubscriptionChange)
+      window.removeEventListener('legal-world-subscription-change', handleWorkspaceChange)
+      window.removeEventListener('legal-world-profile-change', handleWorkspaceChange)
       window.removeEventListener('storage', handleStorageChange)
     }
   }, [])
@@ -210,7 +214,7 @@ function TopBar({ onMenuClick }) {
             onClick={() => setOpenMenu(openMenu === 'profile' ? null : 'profile')}
             type="button"
           >
-            <div className="user-chip">{currentWorkspace.initials}</div>
+            <div className="user-chip">{profileImage ? <img alt="" src={profileImage} /> : currentWorkspace.initials}</div>
             <div>
               <strong>{currentWorkspace.userName}</strong>
               <span>{profilePlanLabel}</span>
@@ -219,7 +223,7 @@ function TopBar({ onMenuClick }) {
           </button>
           <div className={`topbar-popover profile-popover ${openMenu === 'profile' ? 'is-open' : ''}`}>
             <div className="profile-popover-head">
-              <div className="user-chip">{currentWorkspace.initials}</div>
+              <div className="user-chip">{profileImage ? <img alt="" src={profileImage} /> : currentWorkspace.initials}</div>
               <div>
                 <strong>{currentWorkspace.userName}</strong>
                 <span>{currentWorkspace.workspaceName}</span>
