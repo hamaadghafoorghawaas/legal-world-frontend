@@ -260,6 +260,24 @@ export async function deleteInvoice(invoiceId) {
   return result
 }
 
+export async function archiveInvoice(invoiceId) {
+  const result = await request(`/billing-invoice/invoices/${invoiceId}/archive/`, {
+    method: 'POST',
+  })
+  clearBillingCache()
+  publishBillingUpdate({ type: 'invoice-archived', invoiceId, invoice: result })
+  return result
+}
+
+export async function restoreInvoice(invoiceId) {
+  const result = await request(`/billing-invoice/invoices/${invoiceId}/restore/`, {
+    method: 'POST',
+  })
+  clearBillingCache()
+  publishBillingUpdate({ type: 'invoice-restored', invoiceId, invoice: result })
+  return result
+}
+
 export async function fetchInvoicePreview(invoiceId) {
   return cachedRequest(`/billing-invoice/invoices/${invoiceId}/preview/`)
 }
@@ -292,6 +310,24 @@ export async function recordInvoicePayment(invoiceId, payload) {
     .finally(() => billingMutations.delete(mutationKey))
   billingMutations.set(mutationKey, pending)
   return pending
+}
+
+export async function fetchInvoicePayments(invoiceId) {
+  return request(`/billing-invoice/invoices/${invoiceId}/payments/`)
+}
+
+export async function fetchInvoicePaymentReceipt(invoiceId, paymentId) {
+  return request(`/billing-invoice/invoices/${invoiceId}/payments/${paymentId}/receipt/`)
+}
+
+export async function correctInvoicePayment(invoiceId, paymentId, payload) {
+  const result = await request(`/billing-invoice/invoices/${invoiceId}/payments/${paymentId}/`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  })
+  clearBillingCache()
+  publishBillingUpdate({ type: 'payment-corrected', invoiceId, paymentId, payment: result.payment })
+  return result
 }
 
 export async function sendInvoiceReminder(invoiceId, payload) {
@@ -400,18 +436,11 @@ export async function getInvoiceReport(filters = {}) {
     invoice_date_to: filters.date_to,
     client: filters.client_id,
   }
-  const [activeRows, archivedRows] = await Promise.all([
-    fetchAllInvoices(query),
-    fetchAllInvoices({ ...query, archived: true }),
-  ])
-  const invoiceRows = [...activeRows, ...archivedRows.map((invoice) => ({ ...invoice, is_archived: true }))]
+  const invoiceRows = await fetchAllInvoices(query)
   const matching = filters.case_reference
     ? invoiceRows.filter((invoice) => invoice.case_reference === filters.case_reference)
     : invoiceRows
-  const activeIds = new Set(activeRows.map((invoice) => String(invoice.id)))
-  const invoices = await Promise.all(matching.map((invoice) => activeIds.has(String(invoice.id))
-    ? fetchInvoice(invoice.id)
-    : Promise.resolve({ ...invoice, payments: [], reminders: [] })))
+  const invoices = await Promise.all(matching.map((invoice) => fetchInvoice(invoice.id)))
   return {
     generated_at: new Date().toISOString(),
     filters,
