@@ -21,7 +21,7 @@ import {
   Users,
   X,
 } from 'lucide-react'
-import { baseUrl, baseUrlNoApi, isLoggedIn } from '../@utils/constants'
+import { baseUrl, isLoggedIn, resolveFileUrl } from '../@utils/constants'
 import { appRoutes } from '../routes/appRoutes'
 import { canAccessRoute, getCurrentWorkspace, getSubscriptionDetails, isFirmWorkspace, saveSubscriptionPayload } from '../data/workspaceAccess'
 
@@ -74,13 +74,6 @@ const superAdminRoutes = [
   ['super-admin/system-settings', 'System Settings', Settings],
 ]
 
-const resolveProfileImage = (value) => {
-  const imageUrl = String(value || '').trim()
-  if (!imageUrl) return ''
-  if (/^(https?:|data:|blob:)/i.test(imageUrl)) return imageUrl
-  return `${baseUrlNoApi.replace(/\/$/, '')}/${imageUrl.replace(/^\//, '')}`
-}
-
 function Sidebar({ isOpen, onClose }) {
   const location = useLocation()
   const [, refreshSidebar] = useReducer((version) => version + 1, 0)
@@ -98,7 +91,7 @@ function Sidebar({ isOpen, onClose }) {
   const workspaceType = currentWorkspace.workspaceType === 'law_firm' || isFirmWorkspace()
     ? 'Law Firm'
     : 'Individual Lawyer'
-  const profileImage = resolveProfileImage(currentWorkspace.profileImage)
+  const profileImage = resolveFileUrl(currentWorkspace.profileImage)
 
   useEffect(() => {
     const refresh = () => refreshSidebar()

@@ -490,6 +490,8 @@ export function getCurrentWorkspace() {
   const authPayload = typeof window === 'undefined' ? null : getStoredJson('user_data', null)
   const authUser = authPayload?.user || authPayload
   const authWorkspace = authPayload?.workspace || authUser?.workspace
+  const storedProfileImage = authUser?.profile_image || authUser?.image || ''
+  const profileImage = /Profile\/default\.jpeg(?:\?.*)?$/i.test(storedProfileImage) ? '' : storedProfileImage
   const mergedWorkspace = {
     ...workspace,
     accountType: subscriptionType,
@@ -499,7 +501,7 @@ export function getCurrentWorkspace() {
     workspaceId: authWorkspace?.workspace_id || authPayload?.workspace_id || workspace.workspaceId,
     workspaceName: authWorkspace?.workspace_name || authPayload?.workspace_name || workspace.workspaceName,
     userName: authUser?.full_name || authUser?.name || workspace.userName,
-    profileImage: authUser?.profile_image || authUser?.image || '',
+    profileImage,
     role: authWorkspace?.role_key ? roleLabels[authWorkspace.role_key] ?? workspace.role : workspace.role,
     roleKey: authWorkspace?.role_key || workspace.roleKey,
     initials: (authUser?.full_name || authUser?.name || workspace.userName)

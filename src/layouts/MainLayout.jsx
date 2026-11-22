@@ -206,6 +206,12 @@ function MainLayout() {
       return
     }
 
+    // Billing actions already use their own purpose-built confirmation dialogs.
+    // Do not stack the app-wide generic confirmation on top of those flows.
+    if (location.pathname.startsWith('/billing') || location.pathname.startsWith('/accounting')) {
+      return
+    }
+
     const actionIntent = actionElement ? getActionIntent(actionElement) : null
 
     if (actionIntent) {

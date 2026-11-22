@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, ArrowLeft, BadgeCheck, Bot, BriefcaseBusiness, CheckCircle2, CircleHelp, Database, Eye, EyeOff, Files, History, KeyRound, Laptop, Loader2, LockKeyhole, Plus, Save, ShieldCheck, Trash2, Upload, UserRound, Users } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, BadgeCheck, Bot, BriefcaseBusiness, Camera, CheckCircle2, CircleHelp, Database, Eye, EyeOff, Files, History, KeyRound, Laptop, Loader2, LockKeyhole, Plus, Save, ShieldCheck, Trash2, Upload, UserRound, Users } from 'lucide-react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import ContentCard from '../components/ContentCard'
 import PageHeader from '../components/PageHeader'
-import { baseUrl, baseUrlNoApi, isLoggedIn } from '../@utils/constants'
+import { baseUrl, baseUrlNoApi, isLoggedIn, resolveFileUrl } from '../@utils/constants'
 import { formatTokens, firmOnlyRoutes } from '../data/workspaceAccess'
 import { fetchWorkspaceAIUsage } from '../services/aiUsageService'
 import { clearAccountSession } from '../data/workspaceAccess'
@@ -112,6 +112,11 @@ function resolveInvoiceFileUrl(value) {
   }
 }
 
+function getProfileImageValue(userData) {
+  const value = String(userData?.profile_image || userData?.image || '').trim()
+  return /Profile\/default\.jpeg(?:\?.*)?$/i.test(value) ? '' : value
+}
+
 function getErrorMessage(data, fallback) {
   if (!data || typeof data !== 'object') return fallback
   if (data.detail || data.message || data.error) return data.detail || data.message || data.error
@@ -154,7 +159,8 @@ function SettingsPage() {
   const [bankAccountError, setBankAccountError] = useState('')
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [profileValues, setProfileValues] = useState(profileInitialValues)
-  const [profileHeader, setProfileHeader] = useState({ full_name: '', designation: '', email: '' })
+  const [profileHeader, setProfileHeader] = useState({ full_name: '', designation: '', email: '', profile_image: '' })
+  const [profileUpload, setProfileUpload] = useState({ file: null, previewUrl: '', fileName: '', error: '' })
   const [workspaceAccess, setWorkspaceAccess] = useState({})
   const [accountSettingsValues, setAccountSettingsValues] = useState(accountSettingsInitialValues)
   const [loginHistory, setLoginHistory] = useState([])
@@ -174,6 +180,7 @@ function SettingsPage() {
   })
   const [brokenInvoicePreviews, setBrokenInvoicePreviews] = useState({})
   const invoiceFileInputRefs = useRef({})
+  const profileFileInputRef = useRef(null)
   const paymentNoteRef = useRef(null)
   const [passwordValues, setPasswordValues] = useState({ current_password: '', new_password: '', confirm_password: '' })
   const [visiblePasswords, setVisiblePasswords] = useState({ current_password: false, new_password: false, confirm_password: false })
@@ -251,10 +258,10 @@ function SettingsPage() {
 
     try {
       if (scope === 'all') {
-        const userData = await accountRequest('/account/me/', { method: 'PATCH', body: JSON.stringify(profileValues) })
+        const userData = await saveProfile()
         window.localStorage.setItem('user_data', JSON.stringify({ ...JSON.parse(window.localStorage.getItem('user_data') || '{}'), user: userData }))
         window.dispatchEvent(new Event('legal-world-profile-change'))
-        setProfileHeader({ full_name: emptyValue(userData.full_name), designation: emptyValue(userData.designation), email: emptyValue(userData.email) })
+        setProfileHeader({ full_name: emptyValue(userData.full_name), designation: emptyValue(userData.designation), email: emptyValue(userData.email), profile_image: getProfileImageValue(userData) })
         await accountRequest('/account/settings/', { method: 'PATCH', body: JSON.stringify(accountSettingsValues) })
         if (passwordValues.new_password.trim()) {
           await accountRequest('/account/password/change/', { method: 'POST', body: JSON.stringify(passwordValues) })
@@ -267,16 +274,13 @@ function SettingsPage() {
         setInvoiceValues((current) => ({ ...current, ...savedInvoiceSettings }))
         setInvoiceFiles({ chamber_logo: null, e_signature: null })
       } else if (activeSettingsTab === 'profile') {
-        const userData = await accountRequest('/account/me/', {
-          method: 'PATCH',
-          body: JSON.stringify(profileValues),
-        })
+        const userData = await saveProfile()
         window.localStorage.setItem('user_data', JSON.stringify({
           ...JSON.parse(window.localStorage.getItem('user_data') || '{}'),
           user: userData,
         }))
         window.dispatchEvent(new Event('legal-world-profile-change'))
-        setProfileHeader({ full_name: emptyValue(userData.full_name), designation: emptyValue(userData.designation), email: emptyValue(userData.email) })
+        setProfileHeader({ full_name: emptyValue(userData.full_name), designation: emptyValue(userData.designation), email: emptyValue(userData.email), profile_image: getProfileImageValue(userData) })
 
       } else if (scope === 'all' || activeSettingsTab === 'invoice') {
         const formData = new FormData()
@@ -317,6 +321,29 @@ function SettingsPage() {
   }
   const updateProfileValue = (name) => (event) => {
     setProfileValues((current) => ({ ...current, [name]: event.target.value }))
+  }
+  const chooseProfileImage = (file) => {
+    if (!file) return
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setProfileUpload((current) => ({ ...current, file: null, fileName: '', error: 'Choose a JPG, PNG, or WebP image.' }))
+      return
+    }
+    setProfileUpload((current) => {
+      if (current.previewUrl.startsWith('blob:')) URL.revokeObjectURL(current.previewUrl)
+      return { file, previewUrl: URL.createObjectURL(file), fileName: file.name, error: '' }
+    })
+  }
+  const saveProfile = async () => {
+    const formData = new FormData()
+    Object.entries(profileValues).forEach(([name, value]) => formData.append(name, value ?? ''))
+    if (profileUpload.file) formData.append('profile_image_file', profileUpload.file)
+    const userData = await accountRequest('/account/me/', { method: 'PATCH', body: formData, isMultipart: true })
+    setProfileUpload((current) => {
+      if (current.previewUrl.startsWith('blob:')) URL.revokeObjectURL(current.previewUrl)
+      return { file: null, previewUrl: '', fileName: '', error: '' }
+    })
+    if (profileFileInputRef.current) profileFileInputRef.current.value = ''
+    return userData
   }
   const updatePasswordValue = (name) => (event) => {
     setPasswordValues((current) => ({ ...current, [name]: event.target.value }))
@@ -415,7 +442,7 @@ function SettingsPage() {
       ])
       const profile = mapApiValues(profileFields.map(([name]) => name), userData)
       setProfileValues(profile)
-      setProfileHeader({ full_name: profile.full_name, designation: profile.designation, email: emptyValue(userData.email) })
+      setProfileHeader({ full_name: profile.full_name, designation: profile.designation, email: emptyValue(userData.email), profile_image: getProfileImageValue(userData) })
       setWorkspaceAccess(userData?.workspace || {})
       setAccountSettingsValues(mapApiValues(Object.keys(accountSettingsInitialValues), accountData))
       setLoginHistory(Array.isArray(historyData) ? historyData : historyData.results || [])
@@ -488,7 +515,7 @@ function SettingsPage() {
       />
 
       <div className="settings-profile-strip">
-        <div className="settings-avatar"><UserRound size={28} /></div>
+        <div className="settings-avatar">{resolveFileUrl(profileUpload.previewUrl || profileHeader.profile_image) ? <img alt="" src={resolveFileUrl(profileUpload.previewUrl || profileHeader.profile_image)} /> : <UserRound size={28} />}</div>
         <div>
           <strong>{profileHeader.full_name}</strong>
           <span>{profileHeader.designation}</span>
@@ -508,6 +535,28 @@ function SettingsPage() {
 
       {activeSettingsTab === 'profile' && (
         <form aria-label="Profile settings form" className="settings-grid" onSubmit={handleSave}>
+          <ContentCard title="Profile Picture" description={`Shown for this ${workspaceAccess.role_key === 'owner' && isLawFirmWorkspace ? 'law firm account' : 'lawyer account'} only.`}>
+            <div className="profile-picture-control">
+              <div className="profile-picture-preview">
+                {resolveFileUrl(profileUpload.previewUrl || profileHeader.profile_image)
+                  ? <img alt="Profile preview" src={resolveFileUrl(profileUpload.previewUrl || profileHeader.profile_image)} />
+                  : <UserRound aria-hidden="true" size={40} />}
+              </div>
+              <div>
+                <strong>{profileUpload.fileName || 'Upload a profile picture'}</strong>
+                <span>JPG, PNG, or WebP.</span>
+                {profileUpload.error && <small className="billing-field-error" role="alert">{profileUpload.error}</small>}
+                <input
+                  accept="image/jpeg,image/png,image/webp"
+                  aria-label="Choose profile picture"
+                  onChange={(event) => chooseProfileImage(event.target.files?.[0] ?? null)}
+                  ref={profileFileInputRef}
+                  type="file"
+                />
+                <button className="secondary-button" onClick={() => profileFileInputRef.current?.click()} type="button"><Camera size={16} />{profileHeader.profile_image || profileUpload.file ? 'Change Picture' : 'Choose Picture'}</button>
+              </div>
+            </div>
+          </ContentCard>
           <ContentCard title="Profile Information" description="Your personal lawyer profile.">
             <div className="settings-form-grid">
               {profileFields.map(([name, label]) => (

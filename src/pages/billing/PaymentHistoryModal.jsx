@@ -159,7 +159,7 @@ export default function PaymentHistoryModal({ invoice, onClose, onSuccess, onVie
     setFieldErrors({})
   }
 
-  return <div className="action-modal-backdrop" onMouseDown={(event) => {
+  return <div className={`action-modal-backdrop${view === 'receipt' ? ' payment-receipt-print-root' : ''}`} onMouseDown={(event) => {
     if (event.target !== event.currentTarget || submitting) return
     if (view === 'correct') closeCorrection()
     else onClose()
