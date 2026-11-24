@@ -28,6 +28,10 @@
   --text-primary: var(--ink);
   --text-secondary: var(--muted);
   --text-muted: var(--muted);
+  /* Shared form aliases keep older components on the same dark, high-contrast
+     palette instead of falling back to the browser's light form controls. */
+  --surface: var(--panel-3);
+  --text: var(--ink);
   --date-picker-icon-filter: invert(63%) sepia(58%) saturate(3658%) hue-rotate(222deg) brightness(101%) contrast(94%);
   color-scheme: dark;
   color: var(--ink);
@@ -64,6 +68,19 @@ body {
   background: var(--bg);
 }
 button, input, textarea, select { font: inherit; }
+/* Native select popovers do not reliably inherit the page's color scheme on
+   every client/browser. Set it on the control and its options explicitly so
+   choices remain readable wherever a select is used. */
+select {
+  background-color: var(--panel-3);
+  color: var(--ink);
+  color-scheme: dark;
+}
+select option,
+select optgroup {
+  background-color: var(--panel-2);
+  color: var(--ink);
+}
 button { cursor: pointer; }
 
 .client-detail-page { max-width: 1480px; margin: 0 auto; padding: 28px 32px 56px; }
@@ -6086,6 +6103,16 @@ a.secondary-button {
 .case-folder-select-control select { flex:1; min-width:0; }
 .create-case-folder-button { align-items:center; border:1px solid #6d42a5; border-radius:10px; background:rgba(124,58,237,.16); color:#d8c4ff; display:inline-flex; flex:0 0 54px; justify-content:center; min-height:54px; transition:.18s ease; }
 .create-case-folder-button:hover { background:rgba(124,58,237,.3); border-color:#a78bfa; color:#fff; transform:translateY(-1px); }
+.hearing-purpose-field { display:grid; gap:8px; color:var(--soft); font-size:13px; font-weight:700; }
+.hearing-purpose-field > span em { color:var(--muted); font-style:normal; font-weight:500; }
+.hearing-purpose-select-control { align-items:stretch; display:flex; gap:8px; }
+.hearing-purpose-select-control select { flex:1; min-width:0; }
+.add-hearing-purpose-button { align-items:center; border:1px solid #6d42a5; border-radius:10px; background:rgba(124,58,237,.16); color:#d8c4ff; display:inline-flex; flex:0 0 42px; justify-content:center; min-height:42px; transition:.18s ease; }
+.add-hearing-purpose-button:hover:not(:disabled), .add-hearing-purpose-button[aria-expanded='true'] { background:rgba(124,58,237,.3); border-color:#a78bfa; color:#fff; }
+.add-hearing-purpose-button:disabled { cursor:not-allowed; opacity:.5; }
+.hearing-purpose-entry { display:flex; gap:8px; }
+.hearing-purpose-entry input { flex:1; min-width:0; }
+.hearing-purpose-entry .secondary-button { flex:0 0 auto; min-height:42px; }
 .close-case-modal { width: min(720px, 94vw); max-height:calc(100dvh - 32px); padding: 0; overflow: hidden; border-color: #39506d; background: #121d2c; }
 .close-case-modal form { display: grid; gap: 12px; padding: clamp(22px, 3vh, 30px) 50px 24px; }
 .close-case-heading { display: grid; gap: 8px; margin-bottom: 2px; }

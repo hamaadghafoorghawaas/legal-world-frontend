@@ -1,5 +1,5 @@
 import { CalendarDays, Check, Edit3, Eye, FileText, Landmark, MapPin, Phone, Plus, RotateCcw, UserRound, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { baseUrl, isLoggedIn, resolveFileUrl } from '../../@utils/constants'
 import ContentCard from '../../components/ContentCard'
@@ -27,6 +27,18 @@ const todayInputValue = () => {
 
 const caseStatuses = ['New', 'Drafting', 'Filed', 'Under Hearing', 'Awaiting Order', 'Closed']
 const hearingPurposes = ['Notice', 'Arguments', 'Evidence', 'Order', 'Bail', 'Reconciliation', 'Adjournment']
+const customPurposesStorageKey = 'legal-world-hearing-purposes'
+
+const readCustomPurposes = () => {
+  try {
+    const stored = JSON.parse(window.localStorage.getItem(customPurposesStorageKey) || '[]')
+    return Array.isArray(stored)
+      ? [...new Set(stored.map((item) => String(item || '').trim()).filter(Boolean))]
+      : []
+  } catch {
+    return []
+  }
+}
 
 function CaseDetails() {
   const { id } = useParams()
@@ -45,6 +57,9 @@ function CaseDetails() {
   const [reopenError, setReopenError] = useState('')
   const [hearingForm, setHearingForm] = useState({ date: '', purpose: '', notes: '' })
   const [hearingError, setHearingError] = useState('')
+  const [customPurposes, setCustomPurposes] = useState(readCustomPurposes)
+  const [newPurpose, setNewPurpose] = useState('')
+  const [addingPurpose, setAddingPurpose] = useState(false)
   const [taskForm, setTaskForm] = useState({ description: '', dueDate: '' })
   const [taskError, setTaskError] = useState('')
   const [showDocumentModal, setShowDocumentModal] = useState(false)
@@ -61,6 +76,27 @@ function CaseDetails() {
   const [editingNoteId, setEditingNoteId] = useState(null)
   const [noteForm, setNoteForm] = useState({ subject: '', body: '' })
   const [noteError, setNoteError] = useState('')
+
+  const availableHearingPurposes = useMemo(
+    () => [...new Set([...hearingPurposes, ...customPurposes, hearingForm.purpose].filter(Boolean))],
+    [customPurposes, hearingForm.purpose],
+  )
+
+  const saveNewPurpose = () => {
+    const value = newPurpose.trim().replace(/\s+/g, ' ')
+    if (!value) return
+
+    const existingPurpose = availableHearingPurposes.find((purpose) => purpose.toLocaleLowerCase() === value.toLocaleLowerCase())
+    const purpose = existingPurpose || value
+    if (!existingPurpose) {
+      const nextPurposes = [...customPurposes, purpose]
+      setCustomPurposes(nextPurposes)
+      window.localStorage.setItem(customPurposesStorageKey, JSON.stringify(nextPurposes))
+    }
+    setHearingForm((current) => ({ ...current, purpose }))
+    setNewPurpose('')
+    setAddingPurpose(false)
+  }
 
   useEffect(() => {
     fetch(`${baseUrl}/case-management/cases/${id}/`, { headers: { Authorization: `Bearer ${isLoggedIn()}` } })
@@ -296,6 +332,8 @@ function CaseDetails() {
   const openHearingModal = () => {
     setHearingError('')
     setHearingForm({ date: '', purpose: '', notes: '' })
+    setNewPurpose('')
+    setAddingPurpose(false)
     setShowHearingModal(true)
   }
 
@@ -423,7 +461,32 @@ function CaseDetails() {
     <nav className="case-detail-tabs" aria-label="Case detail sections" role="tablist">{tabs.map((tab) => <button aria-selected={activeTab === tab} className={activeTab === tab ? 'is-active' : ''} key={tab} onClick={() => setActiveTab(tab)} role="tab" type="button">{tab}</button>)}</nav>
     <div className="case-detail-tab-panel" role="tabpanel">{renderTab()}</div>
     {notice && <div className="action-toast" role="status">{notice}</div>}
-    {showHearingModal && <div className="action-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !isSaving) setShowHearingModal(false) }} role="presentation"><section aria-labelledby="add-hearing-title" aria-modal="true" className="action-modal add-hearing-modal" role="dialog"><form onSubmit={saveHearing}><h2 id="add-hearing-title">Add Hearing</h2><label className="close-case-field"><span className="close-case-label">Hearing Date <b>*</b></span><input min={todayInputValue()} onChange={(event) => setHearingForm((current) => ({ ...current, date: event.target.value }))} required type="date" value={hearingForm.date} /></label><label className="close-case-field"><span className="close-case-label">Purpose <b>*</b></span><select onChange={(event) => setHearingForm((current) => ({ ...current, purpose: event.target.value }))} required value={hearingForm.purpose}><option value="" disabled>Select purpose</option>{hearingPurposes.map((purpose) => <option key={purpose}>{purpose}</option>)}</select></label><label className="close-case-field"><span className="close-case-label">Notes <em>(Optional)</em></span><textarea onChange={(event) => setHearingForm((current) => ({ ...current, notes: event.target.value }))} placeholder="Optional notes" rows="3" value={hearingForm.notes} /></label>{hearingError && <p className="hearing-form-error" role="alert">{hearingError}</p>}<div className="action-modal-actions"><button className="secondary-button" disabled={isSaving} onClick={() => setShowHearingModal(false)} type="button">Cancel</button><button className="primary-button local-action-flow" disabled={isSaving} type="submit">{isSaving ? 'Saving…' : 'Save'}</button></div></form></section></div>}
+    {showHearingModal && <div className="action-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !isSaving) setShowHearingModal(false) }} role="presentation">
+      <section aria-labelledby="add-hearing-title" aria-modal="true" className="action-modal add-hearing-modal" role="dialog">
+        <form onSubmit={saveHearing}>
+          <h2 id="add-hearing-title">Add Hearing</h2>
+          <label className="close-case-field"><span className="close-case-label">Hearing Date <b>*</b></span><input min={todayInputValue()} onChange={(event) => setHearingForm((current) => ({ ...current, date: event.target.value }))} required type="date" value={hearingForm.date} /></label>
+          <div className="close-case-field hearing-purpose-field">
+            <span className="close-case-label">Purpose <em>(Optional)</em></span>
+            <div className="hearing-purpose-select-control">
+              
+              <select onChange={(event) => setHearingForm((current) => ({ ...current, purpose: event.target.value }))} value={hearingForm.purpose}>
+                <option value="">Select purpose</option>
+                {availableHearingPurposes.map((purpose) => <option key={purpose}>{purpose}</option>)}
+              </select>
+              <button aria-expanded={addingPurpose} aria-label="Add new purpose" className="add-hearing-purpose-button" disabled={isSaving} onClick={() => setAddingPurpose((current) => !current)} title="Add purpose" type="button"><Plus size={16} /></button>
+            </div>
+            {addingPurpose && <div className="hearing-purpose-entry">
+              <input aria-label="New hearing purpose" disabled={isSaving} maxLength={80} onChange={(event) => setNewPurpose(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); saveNewPurpose() } }} placeholder="Enter a purpose" value={newPurpose} />
+              <button className="secondary-button" disabled={isSaving || !newPurpose.trim()} onClick={saveNewPurpose} type="button">Add</button>
+            </div>}
+          </div>
+          <label className="close-case-field"><span className="close-case-label">Notes <em>(Optional)</em></span><textarea onChange={(event) => setHearingForm((current) => ({ ...current, notes: event.target.value }))} placeholder="Optional notes" rows="3" value={hearingForm.notes} /></label>
+          {hearingError && <p className="hearing-form-error" role="alert">{hearingError}</p>}
+          <div className="action-modal-actions"><button className="secondary-button" disabled={isSaving} onClick={() => setShowHearingModal(false)} type="button">Cancel</button><button className="primary-button local-action-flow" disabled={isSaving} type="submit">{isSaving ? 'Saving…' : 'Save'}</button></div>
+        </form>
+      </section>
+    </div>}
     {showTaskModal && <div className="action-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !isSaving) setShowTaskModal(false) }} role="presentation"><section aria-labelledby="add-task-title" aria-modal="true" className="action-modal add-hearing-modal add-task-modal" role="dialog"><form onSubmit={saveTask}><h2 id="add-task-title">Add Task</h2><label className="close-case-field"><span className="close-case-label">Task <b>*</b></span><input onChange={(event) => setTaskForm((current) => ({ ...current, description: event.target.value }))} placeholder="e.g. Prepare written arguments" required value={taskForm.description} /></label><label className="close-case-field"><span className="close-case-label">Due Date <b>*</b></span><input onChange={(event) => setTaskForm((current) => ({ ...current, dueDate: event.target.value }))} required type="date" value={taskForm.dueDate} /></label>{taskError && <p className="hearing-form-error" role="alert">{taskError}</p>}<div className="action-modal-actions"><button className="secondary-button" disabled={isSaving} onClick={() => setShowTaskModal(false)} type="button">Cancel</button><button className="primary-button local-action-flow" disabled={isSaving} type="submit">{isSaving ? 'Saving…' : 'Save Task'}</button></div></form></section></div>}
     {showDocumentModal && <div className="action-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !isSaving) setShowDocumentModal(false) }} role="presentation"><section aria-labelledby="add-document-title" aria-modal="true" className="action-modal add-hearing-modal add-document-modal" role="dialog"><form onSubmit={saveDocument}><h2 id="add-document-title">Add Document</h2><p className="close-case-intro">Upload a document into one of this case’s Briefcase folders. It will be linked to this case automatically.</p><label className="close-case-field"><span className="close-case-label">Folder <b>*</b></span><span className="case-folder-select-control"><select onChange={(event) => setDocumentForm((current) => ({ ...current, folderId: event.target.value }))} required value={documentForm.folderId}><option value="" disabled>{briefcaseFolders.length ? 'Select folder' : 'No case folders available'}</option>{briefcaseFolders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}</select>{!briefcaseFolders.length && <Link aria-label="Create case folder" className="create-case-folder-button local-action-flow" title="Create folder" to={`/documents/create-folder?client=${encodeURIComponent(caseItem.client_detail?.id || caseItem.client || '')}&case=${encodeURIComponent(caseItem.id)}&returnTo=${encodeURIComponent(`/cases/view/${caseItem.id}`)}`}><Plus size={18} /></Link>}</span></label><label className="close-case-field"><span className="close-case-label">Document <b>*</b></span><input accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.xlsx,.xls" onChange={(event) => setDocumentForm((current) => ({ ...current, file: event.target.files?.[0] || null }))} required type="file" /></label>{documentError && <p className="hearing-form-error" role="alert">{documentError}</p>}<div className="action-modal-actions"><button className="secondary-button" disabled={isSaving} onClick={() => setShowDocumentModal(false)} type="button">Cancel</button><button className="primary-button local-action-flow" disabled={isSaving || !briefcaseFolders.length} type="submit">{isSaving ? 'Uploading…' : 'Upload & Link'}</button></div></form></section></div>}
     {showCloseModal && <div className="action-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !isSaving) setShowCloseModal(false) }} role="presentation"><section aria-labelledby="close-case-title" aria-modal="true" className="action-modal close-case-modal" role="dialog"><form onSubmit={closeCase}><header className="close-case-heading"><h2 id="close-case-title">Close Case</h2><p className="close-case-intro">Record how this case ended. Its documents, hearings, notes and history will be preserved.</p></header><label className="close-case-field"><span className="close-case-label">Closing Date <b>*</b></span><input max={todayInputValue()} onChange={(event) => setCloseForm((current) => ({ ...current, closingDate: event.target.value }))} required type="date" value={closeForm.closingDate} /></label><label className="close-case-field"><span className="close-case-label">Closing Reason <b>*</b></span><select onChange={(event) => setCloseForm((current) => ({ ...current, reason: event.target.value }))} required value={closeForm.reason}><option value="" disabled>Select closing reason</option><option>Decided</option><option>Settled</option><option>Withdrawn</option><option>Dismissed</option><option>Transferred</option><option>Other</option></select></label><label className="close-case-field"><span className="close-case-label">Final Outcome <b>*</b></span><select onChange={(event) => setCloseForm((current) => ({ ...current, outcome: event.target.value }))} required value={closeForm.outcome}><option value="" disabled>Select final outcome</option><option>Allowed</option><option>Dismissed</option><option>Settled</option><option>Withdrawn</option><option>Partly Allowed</option><option>Other</option></select></label><label className="close-case-field"><span className="close-case-label">Closing Notes <em>(Optional)</em></span><textarea onChange={(event) => setCloseForm((current) => ({ ...current, notes: event.target.value }))} placeholder="Final remarks or instructions..." rows="3" value={closeForm.notes} /></label><div className="action-modal-actions"><button className="secondary-button" disabled={isSaving} onClick={() => setShowCloseModal(false)} type="button">Cancel</button><button className="primary-button case-detail-close-button" disabled={isSaving} type="submit"><Check size={18} />{isSaving ? 'Closing Case…' : 'Confirm & Close Case'}</button></div></form></section></div>}

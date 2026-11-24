@@ -94,7 +94,10 @@ function CourtDeadlines() {
   const workspace = getCurrentWorkspace()
   // Individual lawyer accounts only see their own hearings, so this frontend hides Lawyer Wise.
   const showLawyerWiseTab = isFirmWorkspace(workspace) && String(workspace.roleKey || '').trim().toLowerCase() !== ROLES.lawyer
-  const outcomesTabIndex = showLawyerWiseTab ? 4 : 3
+  const tabKeys = ['all', 'today', 'this_week', 'court_wise', ...(showLawyerWiseTab ? ['lawyer_wise'] : []), 'outcomes']
+  const tabs = ['All', 'Today', 'This Week', 'Court Wise', ...(showLawyerWiseTab ? ['Lawyer Wise'] : []), 'Outcomes']
+  const activeTabKey = tabKeys[activeTab] || 'all'
+  const outcomesTabIndex = tabKeys.indexOf('outcomes')
 
   const causeListFilters = useMemo(() => {
     const filters = [
@@ -112,12 +115,10 @@ function CourtDeadlines() {
       search: searchValue || undefined,
       court: filterValues.Court || undefined,
       lawyer: showLawyerFilter ? (filterValues.Lawyer || undefined) : undefined,
-      status: activeTab === outcomesTabIndex ? undefined : filterValues.Status || undefined,
+      status: activeTabKey === 'outcomes' ? undefined : filterValues.Status || undefined,
     }
 
-    const tab = workspaceMode === 'agenda' ? '' : (showLawyerWiseTab
-      ? ['today', 'this_week', 'court_wise', 'lawyer_wise', 'outcomes']
-      : ['today', 'this_week', 'court_wise', 'outcomes'])[activeTab] || 'today'
+    const tab = workspaceMode === 'agenda' ? '' : activeTabKey
     if (tab === 'today') payload.tab = 'today'
     if (tab === 'this_week') payload.tab = 'this_week'
     if (tab === 'outcomes') payload.tab = 'outcomes'
@@ -289,7 +290,7 @@ function CourtDeadlines() {
       if (updatedHearing) {
         setHearings((current) => current.map((hearing) => (hearing.id === updatedHearing.id ? updatedHearing : hearing)))
         setFilterValues((current) => ({ ...current, Status: '' }))
-        setActiveTab(4)
+        setActiveTab(outcomesTabIndex)
       } else {
         await loadData()
       }
@@ -302,7 +303,7 @@ function CourtDeadlines() {
   }
 
   const hearingRows = hearings
-    .filter((item) => activeTab !== outcomesTabIndex || String(item.outcome || '').trim())
+    .filter((item) => activeTabKey !== 'outcomes' || String(item.outcome || '').trim())
     .map((item) => ({
     id: item.id,
     time: item.time || '--',
@@ -379,8 +380,6 @@ function CourtDeadlines() {
     }
   }) */
 
-  const tabs = ['Today', 'This Week', 'Court Wise', ...(showLawyerWiseTab ? ['Lawyer Wise'] : []), 'Outcomes']
-
   return (
     <section className="hearings-page" aria-label="Hearings and Calendar workspace">
       <PageHeader
@@ -446,7 +445,7 @@ function CourtDeadlines() {
           </div>
         ) : <>
         <Tabs active={activeTab} tabs={tabs} onChange={handleTabChange} />
-        {activeTab === outcomesTabIndex && <p className="hearing-outcomes-intro">Hearings with a recorded court outcome. Open a record to review the result, next date, and change history.</p>}
+        {activeTabKey === 'outcomes' && <p className="hearing-outcomes-intro">Hearings with a recorded court outcome. Open a record to review the result, next date, and change history.</p>}
         <Toolbar
           placeholder="Search court, judge, case, lawyer..."
           filters={causeListFilters}
@@ -457,7 +456,7 @@ function CourtDeadlines() {
           actions={<ViewToggle onChange={setViewMode} value={viewMode} />}
         />
         {viewMode === 'list' ? (
-          activeTab === outcomesTabIndex ? (
+          activeTabKey === 'outcomes' ? (
             <div className="hearing-outcome-list" aria-label="Hearing outcomes">
               {loading && <p className="cases-table-placeholder">Loading outcomes...</p>}
               {!loading && hearingRows.length === 0 && <div className="hearing-outcome-empty"><ClipboardCheck size={22} /><strong>No outcomes recorded yet</strong><span>Use a hearing’s action menu and choose Add Outcome. Saved results will appear here.</span></div>}
@@ -502,7 +501,7 @@ function CourtDeadlines() {
                 <div className="module-grid-card-meta">
                   <span><b>Time</b>{item.time}</span><span><b>Court</b>{item.court}</span><span><b>Purpose</b>{item.purpose}</span><span><b>Lawyer</b>{item.lawyer}</span>
                   <span><b>Status</b><Badge tone="info">{item.status}</Badge></span>
-                  {activeTab === outcomesTabIndex && <><span><b>Outcome</b>{item.outcome}</span><span><b>Next Date</b>{toDisplayDateTime(item.nextDate)}</span></>}
+                  {activeTabKey === 'outcomes' && <><span><b>Outcome</b>{item.outcome}</span><span><b>Next Date</b>{toDisplayDateTime(item.nextDate)}</span></>}
                 </div>
               </article>
             ))}

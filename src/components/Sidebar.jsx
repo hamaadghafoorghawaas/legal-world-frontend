@@ -43,17 +43,17 @@ const sidebarLabels = {
 const navOrder = [
   'dashboard',
   'ask-lex-ai',
-  'cases',
   'clients',
-  'documents',
-  'calendar',
+  'cases',
   'court-deadlines',
+  'calendar',
+  'documents',
   'conflict-check',
   'billing',
   'reports',
   'team',
-  'settings',
   'feedback',
+  'settings',
 ]
 
 const superAdminRoutes = [

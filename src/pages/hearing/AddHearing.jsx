@@ -7,6 +7,7 @@ import {
   FileText,
   Gavel,
   Loader2,
+  Plus,
   Save,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -37,7 +38,19 @@ const statusFromFields = (fields) => {
 const courts = COURT_OPTIONS
 
 const purposes = ['Notice', 'Arguments', 'Evidence', 'Order', 'Bail', 'Reconciliation', 'Adjournment']
+const customPurposesStorageKey = 'legal-world-hearing-purposes'
 const reminders = ['Same day', '1 day before', '3 days before', '7 days before']
+
+const readCustomPurposes = () => {
+  try {
+    const stored = JSON.parse(window.localStorage.getItem(customPurposesStorageKey) || '[]')
+    return Array.isArray(stored)
+      ? [...new Set(stored.map((item) => String(item || '').trim()).filter(Boolean))]
+      : []
+  } catch {
+    return []
+  }
+}
 
 const initialHearingForm = {
   client: '',
@@ -114,6 +127,9 @@ function AddHearing() {
   const [savedHearingId, setSavedHearingId] = useState(id || '')
   const [hearingForm, setHearingForm] = useState(initialHearingForm)
   const [initialSnapshot, setInitialSnapshot] = useState(initialHearingForm)
+  const [customPurposes, setCustomPurposes] = useState(readCustomPurposes)
+  const [newPurpose, setNewPurpose] = useState('')
+  const [addingPurpose, setAddingPurpose] = useState(false)
 
   const [caseOptions, setCaseOptions] = useState([])
   const [casesLoading, setCasesLoading] = useState(false)
@@ -134,6 +150,27 @@ function AddHearing() {
     () => caseOptions.find((item) => String(item.id) === String(hearingForm.caseId)),
     [caseOptions, hearingForm.caseId],
   )
+
+  const hearingPurposes = useMemo(
+    () => [...new Set([...purposes, ...customPurposes, hearingForm.purpose].filter(Boolean))],
+    [customPurposes, hearingForm.purpose],
+  )
+
+  const saveNewPurpose = () => {
+    const value = newPurpose.trim().replace(/\s+/g, ' ')
+    if (!value) return
+
+    const existingPurpose = hearingPurposes.find((purpose) => purpose.toLocaleLowerCase() === value.toLocaleLowerCase())
+    const purpose = existingPurpose || value
+    if (!existingPurpose) {
+      const nextPurposes = [...customPurposes, purpose]
+      setCustomPurposes(nextPurposes)
+      window.localStorage.setItem(customPurposesStorageKey, JSON.stringify(nextPurposes))
+    }
+    setHearingForm((current) => ({ ...current, purpose }))
+    setNewPurpose('')
+    setAddingPurpose(false)
+  }
 
   const updateHearingInput = (event) => {
     const { name, value } = event.target
@@ -400,10 +437,21 @@ function AddHearing() {
                   <label><span>Case Number <em>(Optional)</em></span><input disabled={detailLoading} name="caseNo" onChange={updateHearingInput} placeholder="e.g. Civil Suit 148/2026" value={hearingForm.caseNo} /></label>
                   <label><span>Hearing Date *</span><input disabled={detailLoading} name="hearingDate" onChange={updateHearingInput} required type="date" value={hearingForm.hearingDate} /></label>
                   <label><span>Time <em>(Optional)</em></span><input disabled={detailLoading} name="hearingTime" onChange={updateHearingInput} type="time" value={hearingForm.hearingTime} /></label>
-                  <label><span>Purpose (optional)</span><select disabled={detailLoading} name="purpose" onChange={updateHearingInput} value={hearingForm.purpose}>
-                    <option value="">Select purpose</option>
-                    {purposes.map((purpose) => <option key={purpose}>{purpose}</option>)}
-                  </select></label>
+                  <div className="hearing-purpose-field">
+                    <span>Purpose <em>(Optional)</em></span>
+                    <div className="hearing-purpose-select-control">
+                      
+                      <select disabled={detailLoading} name="purpose" onChange={updateHearingInput} value={hearingForm.purpose}>
+                        <option value="">Select purpose</option>
+                        {hearingPurposes.map((purpose) => <option key={purpose}>{purpose}</option>)}
+                      </select>
+                      <button aria-expanded={addingPurpose} aria-label="Add new purpose" className="add-hearing-purpose-button" disabled={detailLoading} onClick={() => setAddingPurpose((current) => !current)} title="Add purpose" type="button"><Plus size={16} /></button>
+                    </div>
+                    {addingPurpose && <div className="hearing-purpose-entry">
+                      <input aria-label="New hearing purpose" disabled={detailLoading} maxLength={80} onChange={(event) => setNewPurpose(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); saveNewPurpose() } }} placeholder="Enter a purpose" value={newPurpose} />
+                      <button className="secondary-button" disabled={detailLoading || !newPurpose.trim()} onClick={saveNewPurpose} type="button">Add</button>
+                    </div>}
+                  </div>
                   <label><span>Reminder</span><select disabled={detailLoading} name="reminder" onChange={updateHearingInput} value={hearingForm.reminder}>{reminders.map((item) => <option key={item}>{item}</option>)}</select></label>
                   <label className="case-wide"><span>Preparation Notes <em>(Optional)</em></span><textarea disabled={detailLoading} name="hearingNotes" onChange={updateHearingInput} placeholder="e.g. Prepare arguments, review order, bring case file..." value={hearingForm.hearingNotes} /></label>
                   <p className="hearing-quick-entry-note">Further information—bench, judge, cause-list number, preparation checklist, order and next hearing—is managed from the saved hearing's detail page. Individual lawyers do not need an Assigned Lawyer field.</p>

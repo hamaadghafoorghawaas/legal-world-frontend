@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, ScanSearch, ShieldAlert, TrendingUp } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, ScanSearch, ShieldAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
@@ -7,10 +7,10 @@ import { ActionMenu, Badge, Toolbar, ViewToggle } from '../../components/UI'
 import { fetchConflictChecks, fetchConflictDashboard } from '../../services/conflictCheckService'
 
 const statsFallback = [
-  ['Checks', '0', 'This month', '12%', 'blue', ScanSearch],
-  ['Clear', '0', 'No issue', '8%', 'teal', CheckCircle2],
-  ['Review', '0', 'Needs lawyer', '5%', 'purple', AlertTriangle],
-  ['High Risk', '0', 'Partner approval', '2%', 'orange', ShieldAlert],
+  ['Checks', '0', 'All checks', 'blue', ScanSearch],
+  ['No matches', '0', 'No match found', 'teal', CheckCircle2],
+  ['Review', '0', 'Possible match', 'purple', AlertTriangle],
+  ['Priority review', '0', 'Current client match', 'orange', ShieldAlert],
 ]
 
 function ConflictCheck() {
@@ -30,10 +30,10 @@ function ConflictCheck() {
       .then((summary) => {
         if (summary && typeof summary === 'object') {
           setStats([
-            ['Checks', String(summary.checks || 0), 'This month', '12%', 'blue', ScanSearch],
-            ['Clear', String(summary.clear || 0), 'No issue', '8%', 'teal', CheckCircle2],
-            ['Review', String(summary.review || 0), 'Needs lawyer', '5%', 'purple', AlertTriangle],
-            ['High Risk', String(summary.high_risk || 0), 'Partner approval', '2%', 'orange', ShieldAlert],
+            ['Checks', String(summary.checks || 0), 'All checks', 'blue', ScanSearch],
+            ['No matches', String(summary.clear || 0), 'No match found', 'teal', CheckCircle2],
+            ['Review', String(summary.review || 0), 'Possible match', 'purple', AlertTriangle],
+            ['Priority review', String(summary.high_risk || 0), 'Current client match', 'orange', ShieldAlert],
           ])
         }
       })
@@ -78,10 +78,9 @@ function ConflictCheck() {
       />
 
       <section className="cases-stat-grid" aria-label="Conflict check summary">
-        {stats.map(([label, value, detail, trend, tone, Icon]) => (
+        {stats.map(([label, value, detail, tone, Icon]) => (
           <article className={`cases-stat cases-stat-${tone}`} key={label}>
             <div className="cases-stat-icon"><Icon aria-hidden="true" size={25} /></div>
-            <span className="cases-stat-trend"><TrendingUp aria-hidden="true" size={14} />{trend}</span>
             <p>{label}</p>
             <strong>{value}</strong>
             <small>{detail}</small>
@@ -92,7 +91,7 @@ function ConflictCheck() {
 
         <ContentCard title="Conflict Register" description="Review previous checks and decisions.">
           <Toolbar
-            placeholder="Search client, opposing party, CNIC, NTN..."
+            placeholder="Search client, opposing party or reference..."
             filters={[
               { label: 'Risk', options: ['Clear', 'Medium Risk', 'High Risk'] },
             { label: 'Matter Type', options: ['Civil', 'Criminal', 'Corporate', 'Family', 'Property'] },
@@ -107,7 +106,7 @@ function ConflictCheck() {
         {viewMode === 'list' ? (
           <div className="data-table conflict-table" aria-label="Conflict register table">
               <div className="data-row data-head">
-              <span>Check ID</span><span>Client</span><span>Opposing Party</span><span>Matter</span><span>Risk</span><span>Reviewer</span><span>Decision</span><span>Action</span>
+              <span>Check ID</span><span>Client</span><span>Opposing Party</span><span>Matter</span><span>Risk</span><span>Decision</span><span>Action</span>
             </div>
             {loading && <p className="cases-table-placeholder">Loading conflict checks...</p>}
             {!loading && rows.length === 0 && <p className="cases-table-placeholder">No conflict checks found.</p>}
@@ -115,7 +114,7 @@ function ConflictCheck() {
               <div className="data-row" key={item.id}>
                 <strong><Link className="conflict-check-id-link" to={`/conflict-check/${item.databaseId}`}>{item.id}</Link></strong><span>{item.client}</span><span>{item.opposing}</span><span>{item.matter}</span>
                 <Badge tone={item.risk === 'Clear' ? 'success' : item.risk === 'High Risk' ? 'danger' : 'warning'}>{item.risk}</Badge>
-                <span>{item.reviewer}</span><span>{item.decision}</span>
+                <span>{item.decision}</span>
                 <ActionMenu itemRoutes={{ View: `/conflict-check/${item.databaseId}` }} items={['View']} />
               </div>
             ))}

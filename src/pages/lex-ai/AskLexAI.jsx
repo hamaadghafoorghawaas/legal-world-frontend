@@ -636,16 +636,22 @@ function AskLexAI() {
   }
 
   const regenerateMessage = (message) => {
-    const messageIndex = messages.findIndex((item) => item.id === message.id)
-    const sourceQuestion = messages.slice(0, messageIndex).reverse().find((item) => item.is_question)
-    if (!sourceQuestion) {
-      showNotice('The original prompt is unavailable for regeneration.')
+    if (!message?.id || message.is_question) return
+    if (!hasToken || !activeChatId) {
+      showNotice('Please sign in to regenerate this response.')
       return
     }
-    sendPrompt({
-      question: sourceQuestion.token || sourceQuestion.data || '',
-      attachments: sourceQuestion.attachments || [],
-    })
+    if (wsRef.current?.readyState !== WebSocket.OPEN) {
+      showNotice('Connecting to Lex AI. Please try again in a moment.')
+      return
+    }
+
+    // Regeneration is intentionally a distinct socket action. Re-sending the
+    // question through sendPrompt would persist and render a duplicate user
+    // message instead of replacing this answer.
+    setStreaming(true)
+    setStreamingStage('Regenerating response…')
+    wsRef.current.send(JSON.stringify({ regenerate_message_id: message.id }))
   }
 
   const saveMessageToCase = async (message) => {
@@ -735,6 +741,14 @@ function AskLexAI() {
       if (incoming.status === 'Working') {
         setStreaming(true)
         setStreamingStage(incoming.stage || 'Lex AI is working on your request…')
+        if (incoming.regenerate_message_id) {
+          const regeneratingId = String(incoming.regenerate_message_id)
+          setMessages((current) => current.map((item) => (
+            String(item.id) === regeneratingId
+              ? { ...item, token: '', data: '', metadata: {} }
+              : item
+          )))
+        }
       }
       if (incoming.token) {
         setMessages((current) => {
