@@ -4362,6 +4362,10 @@ a.secondary-button {
 .archive-view-button:hover { color:#dbeafe; }
 .case-filter-toggle { align-items:center; background:#0b121d; border:1px solid var(--line); border-radius:10px; color:var(--ink); cursor:pointer; display:inline-flex; font:inherit; font-size:13px; font-weight:850; gap:7px; justify-content:center; min-height:44px; padding:0 14px; }
 .case-filter-toggle:hover, .case-filter-toggle.is-active { border-color:#8b5cf6; color:#d8c4ff; }
+.case-results-summary { align-items:center; color:var(--muted); display:flex; font-size:12px; justify-content:space-between; margin:-2px 0 12px; min-height:22px; }
+.case-results-summary b { color:var(--ink); font-size:13px; }
+.case-results-summary button { background:transparent; border:0; color:#93c5fd; cursor:pointer; font:inherit; font-weight:800; padding:4px 0; }
+.case-results-summary button:hover { color:#dbeafe; }
 .case-advanced-filters { align-items:end; background:#101d2d; border:1px solid #273c57; border-radius:12px; display:grid; gap:12px; grid-template-columns:repeat(4, minmax(0, 1fr)) auto; margin:0 0 14px; padding:16px; }
 .case-advanced-filters label { display:grid; gap:7px; }
 .case-advanced-filters label > span { color:#a9c0dc; font-size:12px; font-weight:800; }
@@ -4494,6 +4498,13 @@ a.secondary-button {
   font-size: 13px;
 }
 
+.case-grid-card-head .action-trigger {
+  width: 36px;
+  height: 36px;
+  border-color: rgba(129, 151, 180, .26);
+  background: rgba(5, 12, 20, .48);
+}
+
 .case-grid-card-meta,
 .folder-grid-card-meta {
   display: grid;
@@ -4501,7 +4512,25 @@ a.secondary-button {
   gap: 10px;
 }
 
-.case-grid-card-meta span,
+.case-grid-card-meta {
+  gap: 13px 12px;
+  margin-top: 15px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(130, 153, 182, .16);
+}
+
+.case-grid-card-meta span {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 0;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+.case-grid-card-meta span:last-child { grid-column: 1 / -1; padding-top: 2px; }
+
 .folder-grid-card-meta span {
   display: grid;
   gap: 4px;
@@ -4942,6 +4971,84 @@ a.secondary-button {
   font-size: 11px;
   text-transform: uppercase;
   letter-spacing: .04em;
+}
+
+/* Shared record-list system: consistent two-up cards and a quiet filter surface. */
+.case-grid-view,
+.folder-grid-view,
+.client-grid-view,
+.module-grid-view {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.content-card > .toolbar {
+  display: grid;
+  grid-template-columns: minmax(240px, 1.35fr) repeat(2, minmax(150px, .65fr)) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid rgba(119, 146, 180, .18);
+  border-radius: 14px;
+  background: rgba(4, 10, 17, .42);
+}
+
+.content-card > .toolbar .search-field,
+.content-card > .toolbar .select-field { width: 100%; min-width: 0; }
+
+.content-card > .toolbar .toolbar-actions { justify-self: end; }
+
+.case-grid-card,
+.folder-grid-card,
+.client-grid-card,
+.module-grid-card {
+  border-color: rgba(117, 145, 179, .28);
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(23, 37, 57, .96), rgba(7, 13, 22, .98));
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .16);
+}
+
+.case-grid-card-head .action-trigger,
+.folder-grid-card-head .action-trigger,
+.client-grid-card-head .action-trigger,
+.module-grid-card-head .action-trigger {
+  width: 36px;
+  height: 36px;
+  border-color: rgba(129, 151, 180, .26);
+  background: rgba(5, 12, 20, .48);
+}
+
+.folder-grid-card-meta,
+.client-grid-card-meta,
+.module-grid-card-meta {
+  gap: 13px 12px;
+  margin-top: 15px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(130, 153, 182, .16);
+}
+
+.folder-grid-card-meta span,
+.client-grid-card-meta span,
+.module-grid-card-meta span {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.folder-grid-card-meta span:last-child,
+.client-grid-card-meta span:last-child,
+.module-grid-card-meta span:last-child { grid-column: 1 / -1; padding-top: 2px; }
+
+@media (max-width: 860px) {
+  .content-card > .toolbar { grid-template-columns: 1fr 1fr; }
+  .content-card > .toolbar .search-field,
+  .content-card > .toolbar .toolbar-actions { grid-column: 1 / -1; }
+  .content-card > .toolbar .toolbar-actions { justify-self: stretch; }
+}
+
+@media (max-width: 560px) {
+  .content-card > .toolbar { grid-template-columns: 1fr; }
+  .content-card > .toolbar .select-field { min-height: 42px; }
 }
 
 .clients-page .tab:focus-visible,
@@ -28178,4 +28285,66 @@ canvas {
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
+}
+
+/* Keep record workspaces consistent as they collapse from desktop to tablet. */
+@media (max-width: 1180px) {
+  .content-card > .toolbar {
+    grid-template-columns: minmax(0, 1fr) minmax(150px, .55fr) auto;
+  }
+
+  .content-card > .toolbar .search-field { grid-column: 1 / -1; }
+}
+
+@media (max-width: 860px) {
+  .content-card > .toolbar { grid-template-columns: 1fr 1fr; }
+  .content-card > .toolbar .toolbar-actions { display: grid; grid-column: 1 / -1; grid-template-columns: 1fr 1fr; }
+  .folder-grid-card-meta,
+  .client-grid-card-meta,
+  .module-grid-card-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 560px) {
+  .content-card > .toolbar,
+  .content-card > .toolbar .toolbar-actions { grid-template-columns: 1fr; }
+}
+
+/* Summary cards remain a useful at-a-glance dashboard on phones, not a long single-column stack. */
+@media (max-width: 760px) {
+  .stats-grid,
+  .cases-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px; }
+
+  .cases-stat,
+  .stat-card { min-height: 136px; padding: 12px; border-radius: 15px; }
+
+  .cases-stat-icon,
+  .stat-card .stat-icon { width: 34px; height: 34px; margin-bottom: 13px; border-radius: 10px; }
+
+  .cases-stat-icon svg,
+  .stat-card .stat-icon svg { width: 17px; height: 17px; }
+
+  .cases-stat-trend { top: 12px; right: 10px; padding: 4px 6px; border-radius: 7px; font-size: 9px; }
+  .cases-stat-trend svg { display: none; }
+
+  .cases-stat p,
+  .stat-card span { margin-top: 0; margin-bottom: 5px; font-size: 11px; line-height: 1.2; }
+
+  .cases-stat strong,
+  .stat-card strong { margin-top: 0; font-size: 30px; }
+
+  .cases-stat small,
+  .stat-card p { margin-top: 5px; font-size: 10px; line-height: 1.2; }
+
+  .cases-stat-watermark,
+  .stat-bg-icon { right: 7px; bottom: 7px; width: 56px; height: 56px; opacity: .14; }
+
+  /* Shared list filters: search occupies its own row; selects stay paired for quick scanning. */
+  .content-card > .toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 10px; }
+  .content-card > .toolbar .search-field,
+  .content-card > .toolbar .toolbar-actions { grid-column: 1 / -1; }
+  .content-card > .toolbar .select-field { min-height: 42px; font-size: 12px; }
+  .content-card > .toolbar .toolbar-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .content-card > .toolbar .toolbar-actions > * { min-width: 0; width: 100%; }
+  .content-card > .toolbar .toolbar-actions .segmented-control { display: none; }
+  .content-card > .toolbar .toolbar-actions:has(.segmented-control:only-child) { display: none; }
 }

@@ -299,6 +299,10 @@ function Cases() {
           searchValue={searchValue}
           actions={<><ViewToggle onChange={setViewMode} value={viewMode} /><button aria-expanded={showAdvancedFilters} className={`case-filter-toggle ${showAdvancedFilters ? 'is-active' : ''}`} onClick={() => setShowAdvancedFilters((current) => !current)} type="button"><Filter size={16} />Filters</button></>}
         />
+        <div className="case-results-summary" aria-live="polite">
+          <span><b>{filteredRows.length}</b> {filteredRows.length === 1 ? 'case' : 'cases'} found</span>
+          {(searchValue || Object.values(filterValues).some(Boolean) || Object.values(advancedFilters).some(Boolean)) && <button onClick={() => { setSearchValue(''); setFilterValues({}); clearAdvancedFilters() }} type="button">Reset filters</button>}
+        </div>
         {showAdvancedFilters && <div className="case-advanced-filters">
           <label><span>Opened From</span><input onChange={(event) => setAdvancedFilters((current) => ({ ...current, openedFrom: event.target.value }))} type="date" value={advancedFilters.openedFrom} /></label>
           <label><span>Opened To</span><input onChange={(event) => setAdvancedFilters((current) => ({ ...current, openedTo: event.target.value }))} type="date" value={advancedFilters.openedTo} /></label>
@@ -316,7 +320,7 @@ function Cases() {
             </div>
             {filteredRows.map((item) => (
               <div className="data-row case-list-row" key={item.id}>
-                <strong><Link className="list-detail-link" to={`/cases/view/${item.id}`}>{item.title}</Link></strong><span>{item.client}</span><span>{item.type}</span><span>{item.court}</span><span>{item.number}</span><span>{formatDate(upcomingHearingsByCaseId.get(String(item.id))?.hearing_datetime || item.raw?.next_hearing || item.raw?.end_date)}</span>
+                <strong><Link className="list-detail-link" to={`/cases/view/${item.id}`}>{item.title}</Link></strong><span className="case-list-client">{item.client}</span><span className="case-list-type">{item.type}</span><span className="case-list-court">{item.court}</span><span className="case-list-number">{item.number}</span><span className="case-list-hearing">{formatDate(upcomingHearingsByCaseId.get(String(item.id))?.hearing_datetime || item.raw?.next_hearing || item.raw?.end_date)}</span>
                 <Badge tone={statusTone[item.status] || 'neutral'}>{item.status}</Badge>{renderActions(item)}
               </div>
             ))}
