@@ -10,8 +10,14 @@ const sections = [
   // ['feedback-help', 'What to Send', Lightbulb, 'Reference'],
 ]
 
-const initialFeedbackValues = { subject: '', category: '', details: '', module: '', screen: '', blocking_work: false }
-const feedbackModules = ['Dashboard', 'Clients', 'Cases', 'Hearings & Calendar', 'Documents', 'Billing', 'Tasks', 'Team', 'Other']
+const initialFeedbackValues = { subject: '', category: '', details: '', expected_result: '', module: '', screen: '', blocking_work: false }
+const feedbackModules = ['Dashboard', 'Ask Lex AI', 'Clients', 'Case Management', 'Hearings & Calendar', 'Tasks & Reminders', 'My Briefcase', 'Conflict Check', 'Billing & Invoices', 'Firm Reports', 'Team & Users', 'Settings', 'Other']
+const feedbackDetailsLabels = {
+  Bug: 'What happened?',
+  'Feature request': 'What would you like to do more easily?',
+  'Workflow improvement': 'Which step slows you down?',
+  'Support question': 'What do you need help with?',
+}
 const feedbackGuides = [
   { key: 'bug', icon: Bug, label: 'Report a bug', detail: 'Add a structured bug report', category: 'Bug', subject: 'Problem in ', template: 'What happened:\n\nWhat I expected:\n\nWhere it happened (screen / page):\n\nSteps to reproduce:\n' },
   { key: 'idea', icon: Lightbulb, label: 'Suggest an improvement', detail: 'Add a feature request template', category: 'Feature request', subject: 'Suggestion: ', template: 'What would you like to improve:\n\nWhy this would help:\n\nSuggested workflow or result:\n' },
@@ -35,7 +41,7 @@ function Feedback() {
   const detailsRef = useRef(null)
   const navigate = useNavigate()
   const [openSection, setOpenSection] = useState('feedback-submit')
-  const [showHistory, setShowHistory] = useState(true)
+  const [showHistory, setShowHistory] = useState(false)
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -44,6 +50,8 @@ function Feedback() {
   const [pendingFeedbackId, setPendingFeedbackId] = useState(null)
   const [feedbackValues, setFeedbackValues] = useState(initialFeedbackValues)
   const [guideNotice, setGuideNotice] = useState('')
+  const detailsLabel = feedbackDetailsLabels[feedbackValues.category] || 'Details'
+  const isBugReport = feedbackValues.category === 'Bug'
 
   const supportedExtensions = ['png', 'jpg', 'jpeg', 'webp', 'pdf', 'doc', 'docx']
   const MAX_FILE_SIZE = 10 * 1024 * 1024
@@ -119,7 +127,9 @@ function Feedback() {
       const payload = {
         subject: formData.get('subject') || '',
         category: formData.get('category') || '',
-        description: formData.get('details') || '',
+        description: isBugReport
+          ? `What happened?\n${formData.get('details') || ''}\n\nExpected result\n${formData.get('expected_result') || ''}`
+          : formData.get('details') || '',
         module: feedbackValues.module,
         screen: feedbackValues.screen,
         blocking_work: feedbackValues.blocking_work,
@@ -166,6 +176,7 @@ function Feedback() {
       </header>
 
       {showHistory && <>
+      <hr className="feedback-history-divider" />
         <div className="feedback-submit-toolbar">
           <button className="secondary-button local-action-flow" type="button" aria-controls="feedback-form" aria-expanded={false} onClick={() => {
             setOpenSection('feedback-submit')
@@ -188,7 +199,8 @@ function Feedback() {
                     {feedbackModules.map((module) => <option key={module}>{module}</option>)}
                   </select></label>
                   <label><span>Screen</span><input name="screen" maxLength={120} onChange={updateFeedbackValue} placeholder="e.g. Agenda" value={feedbackValues.screen} /></label>
-                  <label className="case-wide"><span>Details *</span><textarea name="details" onChange={(event) => { updateFeedbackValue(event); resizeFeedbackDetails(event.currentTarget) }} placeholder="Explain what happened, what you expected, and where it happened..." ref={(element) => { detailsRef.current = element; resizeFeedbackDetails(element) }} required value={feedbackValues.details} /></label>
+                  <label className="case-wide"><span>{detailsLabel} *</span><textarea name="details" onChange={(event) => { updateFeedbackValue(event); resizeFeedbackDetails(event.currentTarget) }} placeholder="Explain the issue or request in detail..." ref={(element) => { detailsRef.current = element; resizeFeedbackDetails(element) }} required value={feedbackValues.details} /></label>
+                  {isBugReport && <label className="case-wide"><span>Expected result *</span><textarea name="expected_result" onChange={(event) => { updateFeedbackValue(event); resizeFeedbackDetails(event.currentTarget) }} placeholder="Describe what you expected to happen..." required value={feedbackValues.expected_result} /></label>}
                   <label className="feedback-upload case-wide">
                     <Upload size={22} />
                     <strong>Attach screenshot or file</strong>
