@@ -127,6 +127,7 @@ function MainLayout() {
     location.pathname === '/cases/new' ||
     location.pathname === '/clients/new' ||
     location.pathname === '/conflict-check/run' ||
+    /^\/conflict-check\/[^/]+\/edit$/.test(location.pathname) ||
     location.pathname === '/court-deadlines/new' ||
     location.pathname === '/court-deadlines/deadline' ||
     location.pathname === '/court-deadlines/checklist' ||

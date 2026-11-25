@@ -27,7 +27,12 @@ async function request(path, options = {}) {
     },
   })
   const data = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(getErrorMessage(data, 'Unable to process conflict request.'))
+  if (!response.ok) {
+    const error = new Error(getErrorMessage(data, 'Unable to process conflict request.'))
+    error.data = data
+    error.status = response.status
+    throw error
+  }
   return data
 }
 
@@ -75,7 +80,7 @@ export async function fetchConflictCheck(id) {
   return cachedRequest(`/conflict-check/checks/${id}/`)
 }
 
-export async function createConflictCheck(payload) {
+export async function runConflictCheck(payload) {
   const result = await request('/conflict-check/checks/', { method: 'POST', body: JSON.stringify(payload) })
   clearConflictCache()
   return result
@@ -94,7 +99,17 @@ export async function deleteConflictCheck(id) {
 }
 
 export async function finalizeConflictDecision(id, payload) {
+  if (!id) throw new Error('A saved conflict check id is required to update its decision.')
   const result = await request(`/conflict-check/checks/${id}/decision/`, { method: 'POST', body: JSON.stringify(payload) })
+  clearConflictCache()
+  return result
+}
+
+export async function reviewConflictMatch(id, matchKey, review) {
+  const result = await request(`/conflict-check/checks/${id}/decision/`, {
+    method: 'POST',
+    body: JSON.stringify({ match_reviews: { [matchKey]: review } }),
+  })
   clearConflictCache()
   return result
 }

@@ -52,6 +52,7 @@ import CommunicationsNotes from '../pages/case-management/CommunicationsNotes'
 import Compliance from '../pages/Compliance'
 import ConflictCheck from '../pages/conflict-check/ConflictCheck'
 import ConflictCheckDetails from '../pages/conflict-check/ConflictCheckDetails'
+import ConflictCheckErrorBoundary from '../pages/conflict-check/ConflictCheckErrorBoundary'
 import CourtDeadlines from '../pages/hearing/CourtDeadlines'
 import CreateInvoice from '../pages/billing/CreateInvoice'
 import CreateFolder from '../pages/briefcase/CreateFolder'
@@ -564,11 +565,18 @@ export const appRoutes = [
     element: <RunConflictCheck />,
   },
   {
+    path: 'conflict-check/:id/edit',
+    label: 'Edit Conflict Check',
+    icon: ScanSearch,
+    hidden: true,
+    element: <RunConflictCheck />,
+  },
+  {
     path: 'conflict-check/:id',
     label: 'Conflict Check Details',
     icon: ScanSearch,
     hidden: true,
-    element: <ConflictCheckDetails />,
+    element: <ConflictCheckErrorBoundary><ConflictCheckDetails /></ConflictCheckErrorBoundary>,
   },
   {
     path: 'court-deadlines',
