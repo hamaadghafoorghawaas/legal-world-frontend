@@ -190,6 +190,14 @@ export async function fetchInvoiceSummary() {
   return cachedRequest('/billing-invoice/invoices/summary/')
 }
 
+export async function fetchClientLedger(clientId, params = {}) {
+  return request(`/billing-invoice/clients/${clientId}/ledger/${toQuery({
+    case: params.case,
+    date_from: params.date_from,
+    date_to: params.date_to,
+  })}`)
+}
+
 export async function fetchExchangeRate(currency) {
   const base = String(currency || 'PKR').toUpperCase()
   if (base === 'PKR') return { base: 'PKR', quote: 'PKR', rate: 1, date: '', source: 'PKR' }

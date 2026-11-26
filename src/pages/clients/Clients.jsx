@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
+import ClientLedgerModal from '../billing/ClientLedgerModal'
 import { fetchClients, fetchClientSummary, archiveClient, updateClientStatus } from '../../services/clientService'
 import { ActionMenu, Badge, Tabs, Toolbar, ViewToggle } from '../../components/UI'
 
@@ -48,6 +49,8 @@ function Clients() {
   const [clientSummary, setClientSummary] = useState(null)
   const [pendingClientAction, setPendingClientAction] = useState(null)
   const [clientActionLoading, setClientActionLoading] = useState(false)
+  const [ledgerClient, setLedgerClient] = useState(null)
+  const [ledgerReturnFocus, setLedgerReturnFocus] = useState(null)
 
   const stats = useMemo(() => {
     return [
@@ -187,11 +190,13 @@ function Clients() {
           Open: `/clients/${client.id}`,
           Edit: `/clients/new?clientId=${client.id}`,
           Invoice: `/billing/new?clientId=${client.id}`,
+          Ledger: '/clients',
           Archive: '/clients',
         }}
-        items={isArchived ? ['Open', 'Edit', 'Invoice', 'Restore'] : ['Open', 'Edit', 'Invoice', 'Archive']}
+        items={isArchived ? ['Open', 'Edit', 'Invoice', 'Ledger', 'Restore'] : ['Open', 'Edit', 'Invoice', 'Ledger', 'Archive']}
         placement="left"
-        onAction={(item) => {
+        onAction={(item, trigger) => {
+          if (item === 'Ledger') { setLedgerReturnFocus(trigger); setLedgerClient(client) }
           if (item === 'Archive') requestClientAction(client, 'archive')
           if (item === 'Restore') requestClientAction(client, 'restore')
         }}
@@ -214,10 +219,12 @@ function Clients() {
             Open: `/clients/${client.id}`,
             Edit: `/clients/new?clientId=${client.id}`,
             Invoice: `/billing/new?clientId=${client.id}`,
+            Ledger: '/clients',
             Archive: '/clients',
           }}
-          items={client.is_archived || client.status === 'Archived' ? ['Open', 'Edit', 'Invoice', 'Restore'] : ['Open', 'Edit', 'Invoice', 'Archive']}
-          onAction={(item) => {
+          items={client.is_archived || client.status === 'Archived' ? ['Open', 'Edit', 'Invoice', 'Ledger', 'Restore'] : ['Open', 'Edit', 'Invoice', 'Ledger', 'Archive']}
+          onAction={(item, trigger) => {
+            if (item === 'Ledger') { setLedgerReturnFocus(trigger); setLedgerClient(client) }
             if (item === 'Archive') requestClientAction(client, 'archive')
             if (item === 'Restore') requestClientAction(client, 'restore')
           }}
@@ -388,6 +395,7 @@ function Clients() {
           </section>
         </div>
       )}
+      {ledgerClient && <ClientLedgerModal client={ledgerClient} onClose={() => setLedgerClient(null)} returnFocusElement={ledgerReturnFocus} />}
     </section>
   )
 }
