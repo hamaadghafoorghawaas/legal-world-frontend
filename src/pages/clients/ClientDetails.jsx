@@ -14,7 +14,8 @@ const formatDate = (value) => {
 const initials = (name) => String(name || 'Client').split(' ').filter(Boolean).map((part) => part[0]).join('').slice(0, 2).toUpperCase()
 
 function DetailCard({ label, children }) {
-  return <article className="client-detail-field"><span>{label}</span><strong>{children || '—'}</strong></article>
+  const isAddress = /address/i.test(label)
+  return <article className={`client-detail-field ${isAddress ? 'is-address' : ''}`}><span>{label}</span><strong>{children || '—'}</strong></article>
 }
 
 function ClientDetails() {

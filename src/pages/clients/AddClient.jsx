@@ -74,6 +74,13 @@ const formatPakistaniPhone = (value) => {
   return `${digits.slice(0, 3)} ${digits.slice(3)}`
 }
 
+const normalizeDuplicateIdentifier = (field, value) => {
+  const source = String(value || '').trim()
+  return field === 'cnic_number'
+    ? source.replace(/\D/g, '')
+    : source.replace(/[^a-zA-Z0-9]/g, '').toUpperCase()
+}
+
 function PhoneNumberInput({ disabled, label, name, required, value, onChange, placeholder = '300 1234567' }) {
   const localNumber = formatPakistaniPhone(value)
   const displayPlaceholder = placeholder.startsWith('+92') ? placeholder : `+92 ${placeholder}`
@@ -408,6 +415,12 @@ function AddClient() {
       || JSON.stringify(uploadedFiles) !== JSON.stringify(initialUploadedFiles),
     [formData, initialUploadedFiles, initialValues, uploadedFiles],
   )
+  const duplicateIdentifiersChanged = useMemo(
+    () => ['cnic_number', 'passport_number', 'ntn_number', 'registration_number'].some(
+      (field) => normalizeDuplicateIdentifier(field, formData[field]) !== normalizeDuplicateIdentifier(field, initialValues[field]),
+    ),
+    [formData, initialValues],
+  )
 
   const scrollToFirstError = () => {
     const firstInvalid = formRef.current?.querySelector(':invalid')
@@ -454,13 +467,36 @@ function AddClient() {
       return
     }
 
+    if (isEdit && !duplicateIdentifiersChanged) {
+      setFlow('confirm')
+      return
+    }
+
     checkForDuplicates()
   }
 
-  const saveClient = async () => {
+  const saveClient = async ({ allowDuplicate = false } = {}) => {
     setFlow('saving')
     setError('')
     try {
+      // Recheck immediately before an update. This covers every save path
+      // (including Save & Leave) and prevents a duplicate CNIC from bypassing
+      // the warning after the form confirmation has already been shown.
+      if (isEdit && duplicateIdentifiersChanged && !allowDuplicate) {
+        const duplicateResult = await checkClientDuplicates({
+          cnic_number: formData.cnic_number,
+          passport_number: formData.passport_number,
+          ntn_number: formData.ntn_number,
+          registration_number: formData.registration_number,
+          exclude_client_id: clientId,
+        })
+        const matches = duplicateResult.matches || []
+        if (matches.length) {
+          setDuplicateMatches(matches)
+          setFlow('duplicate')
+          return false
+        }
+      }
       const payload = normalizePayload(formData, uploadedFiles)
       if (isEdit && clientId) {
         await updateClient(clientId, payload)
@@ -481,6 +517,19 @@ function AddClient() {
     if (success) {
       navigate(leaveTarget ?? '/clients')
     }
+  }
+
+  const openExistingClient = (existingClientId) => {
+    // This is the same component with different search parameters. Clear the
+    // duplicate-dialog state first so it cannot remain over the profile view.
+    setDuplicateMatches([])
+    setFlow('idle')
+    navigate(`/clients/new?clientId=${existingClientId}&readonly=1`)
+  }
+
+  const saveDuplicateAnyway = async () => {
+    const saved = await saveClient({ allowDuplicate: true })
+    if (saved) navigate('/clients')
   }
 
   const leaveWithoutSaving = () => {
@@ -874,7 +923,7 @@ function AddClient() {
                       </div>
                       <button
                         className="secondary-button local-action-flow"
-                        onClick={() => navigate(`/clients/new?clientId=${client.id}&readonly=1`)}
+                        onClick={() => openExistingClient(client.id)}
                         type="button"
                       >
                         Open Existing Profile
@@ -884,7 +933,7 @@ function AddClient() {
                 </div>
                 <div className="action-modal-actions duplicate-client-actions">
                   <button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Back to New Client</button>
-                  <button className="primary-button local-action-flow duplicate-save-anyway" onClick={saveClient} type="button">Save Anyway</button>
+                  <button className="primary-button local-action-flow duplicate-save-anyway" onClick={saveDuplicateAnyway} type="button">Save Anyway</button>
                 </div>
               </div>
             )}

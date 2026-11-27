@@ -53,6 +53,8 @@ function getActionIntent(element) {
     element.closest('.action-menu') ||
     element.closest('.action-popover') ||
     element.closest('.topbar') ||
+    // Case details provides purpose-built dialogs for destructive actions.
+    element.closest('.case-details-page') ||
     element.classList.contains('add-case-back') ||
     element.closest('.local-action-flow') ||
     element.classList.contains('mobile-close') ||

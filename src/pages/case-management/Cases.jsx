@@ -118,8 +118,8 @@ function Cases() {
     setLoading(true)
     try {
       const query = new URLSearchParams()
-      if (isArchiveView) query.set('status', 'Closed')
-      else if (filterValues.Status && filterValues.Status !== 'All') query.set('status', filterValues.Status)
+      query.set('archived', String(isArchiveView))
+      if (!isArchiveView && filterValues.Status && filterValues.Status !== 'All') query.set('status', filterValues.Status)
       if (filterValues['Case Type']) query.set('case_type', filterValues['Case Type'])
       if (filterValues.Court) query.set('court', filterValues.Court)
       if (searchValue) query.set('search', searchValue)
@@ -222,7 +222,7 @@ function Cases() {
     setLoading(true)
     try {
       const response = await fetch(`${baseUrl}/case-management/cases/${item.id}/`, {
-        body: JSON.stringify({ status: 'Closed' }),
+        body: JSON.stringify({ is_archived: true }),
         headers: getAuthHeaders(),
         method: 'PATCH',
       })

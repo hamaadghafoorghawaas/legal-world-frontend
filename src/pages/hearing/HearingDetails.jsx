@@ -1,3 +1,4 @@
+import { ArrowLeft } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { deleteHearing, downloadHearingOrder, fetchHearing, updateHearing } from '../../services/hearingService'
@@ -80,7 +81,7 @@ function HearingRecord({ hearing, onSave }) {
 
   return (
     <section className="hearing-details local-action-flow">
-      <Link to="/court-deadlines">Hearings &amp; Calendar</Link>
+      <Link className="add-case-back" to="/court-deadlines"><ArrowLeft size={14} />Back to Hearings &amp; Calendar</Link>
       <h1>Hearing Details</h1>
       <p>Review court appearance, preparation and outcome.</p>
       {feedback && (

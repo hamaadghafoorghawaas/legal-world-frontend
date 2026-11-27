@@ -308,7 +308,9 @@ function AddCase() {
     client_email: values.client_email,
     opposing_counsel: values.opposing_counsel,
     opposing_party: values.opposing_party,
-    ...Object.fromEntries(teamRoles.map(([role]) => [role, values[role] || null])),
+    // Individual workspaces do not have firm-role assignments.  Existing
+    // records can contain legacy member IDs, so never send those hidden values.
+    ...(isLawFirmWorkspace ? Object.fromEntries(teamRoles.map(([role]) => [role, values[role] || null])) : {}),
     priority: values.priority,
     status: values.status,
     client_name: values.client_name,

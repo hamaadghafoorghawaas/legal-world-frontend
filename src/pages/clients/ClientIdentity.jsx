@@ -14,7 +14,6 @@ export default function ClientIdentity({ client, onChange }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [preview, setPreview] = useState(null)
   const fileInput = useRef(null)
   const identityFields = client.client_type?.toLowerCase() === 'company'
     ? [
@@ -104,11 +103,19 @@ export default function ClientIdentity({ client, onChange }) {
           <article key={document.id}>
             <strong>{document.name}</strong>
             <div className="client-identity-actions">
-              <button className="secondary-button" disabled={busy} type="button" onClick={() => run(async () => {
-                const blob = await previewIdentityDocument(client.id, document.id)
-                if (preview) URL.revokeObjectURL(preview.url)
-                setPreview({ url: URL.createObjectURL(blob), name: document.name, type: blob.type })
-              })}>Preview</button>
+              <button className="secondary-button" disabled={busy} type="button" onClick={() => {
+                const previewTab = window.open('', '_blank')
+                if (!previewTab) {
+                  setError('Your browser blocked the document tab. Please allow pop-ups and try again.')
+                  return
+                }
+                run(async () => {
+                  const blob = await previewIdentityDocument(client.id, document.id)
+                  const fileUrl = URL.createObjectURL(blob)
+                  previewTab.location.href = fileUrl
+                  window.setTimeout(() => URL.revokeObjectURL(fileUrl), 60000)
+                })
+              }}>Preview</button>
               <button className="secondary-button" disabled={busy} type="button" onClick={() => {
                 if (window.confirm('Remove this supporting document?')) run(async () => {
                   await removeIdentityDocument(client.id, document.id)
@@ -120,15 +127,6 @@ export default function ClientIdentity({ client, onChange }) {
         ))}</div> : <div className="client-identity-document-empty">
           <FileText aria-hidden="true" size={24} />
           <span>No supporting documents yet.</span>
-        </div>}
-        {preview && <div className="client-identity-preview">
-          <button className="secondary-button" type="button" onClick={() => {
-            URL.revokeObjectURL(preview.url)
-            setPreview(null)
-          }}>Close Preview</button>
-          {preview.type.startsWith('image/') ? <img alt={preview.name} src={preview.url} />
-            : preview.type === 'application/pdf' ? <iframe src={preview.url} title={preview.name} />
-              : <a download={preview.name} href={preview.url}>Download {preview.name}</a>}
         </div>}
       </section>
     </div>

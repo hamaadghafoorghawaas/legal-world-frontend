@@ -290,7 +290,7 @@ function Clients() {
           onFilterChange={onFilterChange}
           actions={<ViewToggle onChange={setViewMode} value={viewMode} />}
         />
-        <div className="pipeline client-pipeline" aria-label="Client stages">
+        {/* <div className="pipeline client-pipeline" aria-label="Client stages">
           {pipelineStages.map((stage) => (
             <button
               aria-pressed={pipelineFilter === stage}
@@ -302,7 +302,7 @@ function Clients() {
               {stage}
             </button>
           ))}
-        </div>
+        </div> */}
 
         {/* <div className="toolbar-inline" style={{ marginBottom: '0.75rem' }}>
           <label className="field search-field">

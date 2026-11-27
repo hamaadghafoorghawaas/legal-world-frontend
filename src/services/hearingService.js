@@ -76,6 +76,16 @@ export async function fetchHearingDashboard() {
   return cachedRequest('/hearing/dashboard/')
 }
 
+export async function fetchCustomCourts() {
+  return cachedRequest('/hearing/courts/').then(normalize)
+}
+
+export async function createCustomCourt(name) {
+  const result = await request('/hearing/courts/', { method: 'POST', body: JSON.stringify({ name }) })
+  clearHearingCache()
+  return result
+}
+
 export async function fetchHearings(params = {}) {
   return cachedRequest(`/hearing/hearings/${toQuery(params)}`).then(normalize)
 }

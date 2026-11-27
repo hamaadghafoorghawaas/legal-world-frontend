@@ -92,10 +92,11 @@ function CourtDeadlines() {
   const latestLoadRef = useRef(0)
   const { lawyerNames, showLawyerFilter } = useTeamMemberOptions({ lawyersOnly: true })
   const workspace = getCurrentWorkspace()
+  const showLawyerColumn = isFirmWorkspace(workspace)
   // Individual lawyer accounts only see their own hearings, so this frontend hides Lawyer Wise.
   const showLawyerWiseTab = isFirmWorkspace(workspace) && String(workspace.roleKey || '').trim().toLowerCase() !== ROLES.lawyer
   const tabKeys = ['all', 'today', 'this_week', 'court_wise', ...(showLawyerWiseTab ? ['lawyer_wise'] : []), 'outcomes']
-  const tabs = ['All', 'Today', 'This Week', 'Court Wise', ...(showLawyerWiseTab ? ['Lawyer Wise'] : []), 'Outcomes']
+  const tabs = ['All', 'Today', 'This Week', 'Court Wise', ...(showLawyerWiseTab ? ['Lawyer Wise'] : []), 'Hearing Results']
   const activeTabKey = tabKeys[activeTab] || 'all'
   const outcomesTabIndex = tabKeys.indexOf('outcomes')
 
@@ -445,7 +446,6 @@ function CourtDeadlines() {
           </div>
         ) : <>
         <Tabs active={activeTab} tabs={tabs} onChange={handleTabChange} />
-        {activeTabKey === 'outcomes' && <p className="hearing-outcomes-intro">Hearings with a recorded court outcome. Open a record to review the result, next date, and change history.</p>}
         <Toolbar
           placeholder="Search court, judge, case, lawyer..."
           filters={causeListFilters}
@@ -453,31 +453,28 @@ function CourtDeadlines() {
           onSearchChange={setSearchValue}
           filterValues={filterValues}
           onFilterChange={(label, value) => setFilterValues((current) => ({ ...current, [label]: value }))}
-          actions={<ViewToggle onChange={setViewMode} value={viewMode} />}
+          actions={activeTabKey === 'outcomes' ? null : <ViewToggle onChange={setViewMode} value={viewMode} />}
         />
-        {viewMode === 'list' ? (
-          activeTabKey === 'outcomes' ? (
-            <div className="hearing-outcome-list" aria-label="Hearing outcomes">
-              {loading && <p className="cases-table-placeholder">Loading outcomes...</p>}
-              {!loading && hearingRows.length === 0 && <div className="hearing-outcome-empty"><ClipboardCheck size={22} /><strong>No outcomes recorded yet</strong><span>Use a hearing’s action menu and choose Add Outcome. Saved results will appear here.</span></div>}
-              {!loading && hearingRows.map((item) => (
-                <article className="hearing-outcome-card" key={item.id}>
-                  <div className="hearing-outcome-card-head">
-                    <div><span className="hearing-outcome-eyebrow">{item.court} · {toDisplayDateTime(item.rawDate)}</span><h3>{item.matter}</h3>{item.caseNumber && <small>Case no. {item.caseNumber}</small>}</div>
-                    <div className="hearing-outcome-card-actions"><Badge tone={item.status === 'Completed' ? 'success' : 'info'}>{item.status}</Badge><ActionMenu items={['View details', 'Edit hearing', 'Mark completed', 'Delete']} itemRoutes={actionItemRoutes} onAction={(action) => handleHearingAction(action, item.id)} /></div>
-                  </div>
-                  <div className="hearing-outcome-result"><span>Recorded outcome</span><p>{item.outcome}</p></div>
-                  <div className="hearing-outcome-footer"><span><small>Next hearing</small><strong>{item.nextDate ? toDisplayDateTime(item.nextDate) : 'Not set'}</strong></span><span><small>Appearing lawyer</small><strong>{item.lawyer}</strong></span><button className="hearing-record-link" onClick={() => openRecord('hearing', item)} type="button">View record</button></div>
-                </article>
-              ))}
-            </div>
-          ) : <div className="data-table hearing-table" aria-label="Cause list table">
-            <div className="data-row data-head"><span>Time</span><span>Court</span><span>Case</span><span>Purpose</span><span>Lawyer</span><span>Status</span><span>Action</span></div>
+        {activeTabKey === 'outcomes' ? (
+          <div className={`data-table hearing-table${showLawyerColumn ? '' : ' hearing-table--without-lawyer'}`} aria-label="Hearing results list">
+            <div className="data-row data-head"><span>Time</span><span>Court</span><span>Case</span><span>Purpose</span>{showLawyerColumn && <span>Lawyer</span>}<span>Status</span><span>Action</span></div>
+            {loading && <p className="cases-table-placeholder">Loading hearing results...</p>}
+            {!loading && hearingRows.length === 0 && <p className="cases-table-placeholder">No hearing results recorded yet.</p>}
+            {!loading && hearingRows.map((item) => (
+              <div className="data-row" key={item.id}>
+                <strong>{item.time}</strong><span>{item.court}</span><span><Link className="list-detail-link" to={`/court-deadlines/${item.id}/details`}>{item.matter}</Link></span><span className="hearing-result-text">{item.outcome}</span>{showLawyerColumn && <span>{item.lawyer}</span>}<Badge tone="info">{item.status}</Badge>
+                <ActionMenu items={['View details', 'Edit hearing', 'Mark completed', 'Delete']} itemRoutes={actionItemRoutes} onAction={(action) => handleHearingAction(action, item.id)} />
+              </div>
+            ))}
+          </div>
+        ) : viewMode === 'list' ? (
+          <div className={`data-table hearing-table${showLawyerColumn ? '' : ' hearing-table--without-lawyer'}`} aria-label="Cause list table">
+            <div className="data-row data-head"><span>Time</span><span>Court</span><span>Case</span><span>Purpose</span>{showLawyerColumn && <span>Lawyer</span>}<span>Status</span><span>Action</span></div>
             {loading && <p className="cases-table-placeholder">Loading hearing list...</p>}
             {!loading && hearingRows.length === 0 && <p className="cases-table-placeholder">No hearing entries found.</p>}
             {!loading && hearingRows.map((item) => (
               <div className="data-row" key={item.id}>
-                <strong>{item.time}</strong><span>{item.court}</span><span><Link className="list-detail-link" to={`/court-deadlines/${item.id}/details`}>{item.matter}</Link></span><span>{item.purpose}</span><span>{item.lawyer}</span>
+                <strong>{item.time}</strong><span>{item.court}</span><span><Link className="list-detail-link" to={`/court-deadlines/${item.id}/details`}>{item.matter}</Link></span><span>{item.purpose}</span>{showLawyerColumn && <span>{item.lawyer}</span>}
                 <Badge tone="info">{item.status}</Badge>
                 <ActionMenu
                   items={['View details', 'Edit hearing', 'Mark completed', 'Delete']}
@@ -499,7 +496,7 @@ function CourtDeadlines() {
                   onAction={(action) => handleHearingAction(action, item.id)}
                 /></div>
                 <div className="module-grid-card-meta">
-                  <span><b>Time</b>{item.time}</span><span><b>Court</b>{item.court}</span><span><b>Purpose</b>{item.purpose}</span><span><b>Lawyer</b>{item.lawyer}</span>
+                  <span><b>Time</b>{item.time}</span><span><b>Court</b>{item.court}</span><span><b>Purpose</b>{item.purpose}</span>{showLawyerColumn && <span><b>Lawyer</b>{item.lawyer}</span>}
                   <span><b>Status</b><Badge tone="info">{item.status}</Badge></span>
                   {activeTabKey === 'outcomes' && <><span><b>Outcome</b>{item.outcome}</span><span><b>Next Date</b>{toDisplayDateTime(item.nextDate)}</span></>}
                 </div>

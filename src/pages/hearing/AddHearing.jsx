@@ -17,8 +17,10 @@ import { COURT_OPTIONS } from '../../data/courtOptions'
 import { isFirmWorkspace } from '../../data/workspaceAccess'
 import {
   createHearing,
+  createCustomCourt,
   fetchHearing,
   fetchHearingCases,
+  fetchCustomCourts,
   updateHearing,
 } from '../../services/hearingService'
 
@@ -130,6 +132,10 @@ function AddHearing() {
   const [customPurposes, setCustomPurposes] = useState(readCustomPurposes)
   const [newPurpose, setNewPurpose] = useState('')
   const [addingPurpose, setAddingPurpose] = useState(false)
+  const [customCourts, setCustomCourts] = useState([])
+  const [newCourt, setNewCourt] = useState('')
+  const [addingCourt, setAddingCourt] = useState(false)
+  const [courtError, setCourtError] = useState('')
 
   const [caseOptions, setCaseOptions] = useState([])
   const [casesLoading, setCasesLoading] = useState(false)
@@ -155,6 +161,36 @@ function AddHearing() {
     () => [...new Set([...purposes, ...customPurposes, hearingForm.purpose].filter(Boolean))],
     [customPurposes, hearingForm.purpose],
   )
+
+  const hearingCourts = useMemo(
+    () => [...new Set([...courts, ...customCourts.map((court) => court.name), hearingForm.court].filter(Boolean))],
+    [customCourts, hearingForm.court],
+  )
+
+  const loadCustomCourts = async () => {
+    try {
+      setCustomCourts(await fetchCustomCourts())
+    } catch (error) {
+      setCourtError(error.message || 'Unable to load custom courts.')
+    }
+  }
+
+  const saveNewCourt = async () => {
+    const name = newCourt.trim().replace(/\s+/g, ' ')
+    if (!name) return
+    setCourtError('')
+    try {
+      const court = await createCustomCourt(name)
+      setCustomCourts((current) => current.some((item) => item.id === court.id) ? current : [...current, court].sort((first, second) => first.name.localeCompare(second.name)))
+      setHearingForm((current) => ({ ...current, court: court.name }))
+      setNewCourt('')
+      setAddingCourt(false)
+    } catch (error) {
+      setCourtError(error.message || 'Unable to add this court.')
+    }
+  }
+
+  useEffect(() => { loadCustomCourts() }, [])
 
   const saveNewPurpose = () => {
     const value = newPurpose.trim().replace(/\s+/g, ' ')
@@ -227,10 +263,11 @@ function AddHearing() {
     setCasesError('')
     try {
       const items = await fetchHearingCases({
+        archived: false,
         page_size: 200,
         client: hearingForm.client || undefined,
       })
-      setCaseOptions(Array.isArray(items) ? items : [])
+      setCaseOptions((Array.isArray(items) ? items : []).filter((item) => !item.is_archived))
       setCasesLoaded(true)
     } catch (error) {
       setCasesError(error.message || 'Unable to load cases.')
@@ -348,6 +385,10 @@ function AddHearing() {
       const response = await persistHearing()
       setSavedHearingId(String(response?.id || savedHearingId || id || ''))
       setInitialSnapshot(hearingForm)
+      if (!isDetailMode) {
+        navigate('/court-deadlines', { replace: true })
+        return
+      }
       setFlow('success')
     } catch (error) {
       setSavingError(error.message || 'Unable to save hearing.')
@@ -430,10 +471,10 @@ function AddHearing() {
                     <option value="" disabled>{casesLoading ? 'Loading cases...' : 'Select case'}</option>
                     {caseOptions.map((item) => <option key={item.id} value={String(item.id)}>{item.name || `Case ${item.id}`}</option>)}
                   </select>{casesError && <small role="alert">{casesError}</small>}</label>
-                  <label><span>Court *</span><select disabled={detailLoading} name="court" onChange={updateHearingInput} required value={hearingForm.court}>
+                  <div className="hearing-purpose-field hearing-court-field"><span>Court</span><div className="hearing-purpose-select-control"><select disabled={detailLoading} name="court" onChange={updateHearingInput} value={hearingForm.court}>
                     <option value="" disabled>Select court</option>
-                    {courts.map((court) => <option key={court}>{court}</option>)}
-                  </select></label>
+                    {hearingCourts.map((court) => <option key={court}>{court}</option>)}
+                  </select><button aria-expanded={addingCourt} aria-label="Add new court" className="add-hearing-purpose-button" disabled={detailLoading} onClick={() => { setCourtError(''); setAddingCourt((current) => !current) }} title="Add court" type="button"><Plus size={16} /></button></div>{addingCourt && <div className="hearing-purpose-entry"><input aria-label="New court name" disabled={detailLoading} maxLength={220} onChange={(event) => setNewCourt(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); saveNewCourt() } }} placeholder="Enter court name" value={newCourt} /><button className="secondary-button" disabled={detailLoading || !newCourt.trim()} onClick={saveNewCourt} type="button">Add</button></div>}{courtError && <small role="alert">{courtError}</small>}</div>
                   <label><span>Case Number <em>(Optional)</em></span><input disabled={detailLoading} name="caseNo" onChange={updateHearingInput} placeholder="e.g. Civil Suit 148/2026" value={hearingForm.caseNo} /></label>
                   <label><span>Hearing Date *</span><input disabled={detailLoading} name="hearingDate" onChange={updateHearingInput} required type="date" value={hearingForm.hearingDate} /></label>
                   <label><span>Time <em>(Optional)</em></span><input disabled={detailLoading} name="hearingTime" onChange={updateHearingInput} type="time" value={hearingForm.hearingTime} /></label>
