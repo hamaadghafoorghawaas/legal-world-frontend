@@ -139,7 +139,7 @@ function AskLexAI() {
   const [feedbackReasons, setFeedbackReasons] = useState([])
   const [feedbackSaving, setFeedbackSaving] = useState(false)
   const [feedbackTarget, setFeedbackTarget] = useState(null)
-  const [isChatExpanded, setIsChatExpanded] = useState(false)
+  const [expandedResponseId, setExpandedResponseId] = useState('')
   const [isRecording, setIsRecording] = useState(false)
   const [isHistoryOpen, setIsHistoryOpen] = useState(false)
   const [loadingChat, setLoadingChat] = useState(false)
@@ -171,9 +171,6 @@ function AskLexAI() {
 
   const hasToken = Boolean(isLoggedIn())
   const visibleHistory = useMemo(() => chatHistory.filter((item) => item?.id), [chatHistory])
-  const hasLongResponse = useMemo(() => messages.some((message) => (
-    !message.is_question && String(message.token || message.data || '').trim().length >= 900
-  )), [messages])
 
   const showNotice = (text) => {
     setNotice(text)
@@ -817,7 +814,7 @@ function AskLexAI() {
   }
 
   return (
-    <section className={`lex-command-page lex-integrated-page${isChatExpanded ? ' is-chat-expanded' : ''}`} aria-label="Ask Lex AI workspace">
+    <section className="lex-command-page lex-integrated-page" aria-label="Ask Lex AI workspace">
       <main className="lex-command-main">
         <div className="lex-mobile-topline">
           <Link className="add-case-back page-header-back lex-back-link" state={{ preserveListState: true }} to="/dashboard"><ArrowLeft size={14} />Back to Dashboard</Link>
@@ -850,12 +847,14 @@ function AskLexAI() {
           )}
 
           <div className="lex-live-chat" aria-live="polite">
-            {hasLongResponse && <div className="lex-chat-view-control"><button aria-label={isChatExpanded ? 'Restore default view' : 'Expand chat view'} aria-pressed={isChatExpanded} className="icon-button" onClick={() => setIsChatExpanded((current) => !current)} title={isChatExpanded ? 'Restore view' : 'Expand view'} type="button">{isChatExpanded ? <Minimize2 size={18} /> : <Maximize2 size={18} />}</button></div>}
             {loadingChat ? (
               <div className="lex-empty-state"><Bot size={42} /><strong>Loading Chat</strong><p>Fetching your Lex AI conversation.</p></div>
             ) : messages.length ? (
-              messages.map((message) => (
-                <article className={`lex-chat-message ${message.is_question ? 'is-user' : 'is-ai'}`} key={message.id || `${message.created_at}-${message.token}`}>
+              messages.map((message) => {
+                const responseId = String(message.id || `${message.created_at}-${message.token}`)
+                const isLongResponse = !message.is_question && String(message.token || message.data || '').trim().length >= 900
+                const isExpanded = expandedResponseId === responseId
+                return <article className={`lex-chat-message ${message.is_question ? 'is-user' : 'is-ai'}${isExpanded ? ' is-response-expanded' : ''}`} key={responseId}>
                   <span className="lex-chat-avatar">{message.is_question ? 'You' : <Bot size={18} />}</span>
                   <div>
                     <div className="lex-chat-meta">
@@ -863,6 +862,7 @@ function AskLexAI() {
                       <time>{formatChatTime(message.created_at)}</time>
                     </div>
                     <div className="lex-chat-bubble">
+                      {isLongResponse && <button aria-label={isExpanded ? 'Restore response view' : 'Expand response view'} className="lex-response-expand-control" onClick={() => setExpandedResponseId(isExpanded ? '' : responseId)} title={isExpanded ? 'Restore view' : 'Expand view'} type="button">{isExpanded ? <Minimize2 size={18} /> : <Maximize2 size={18} />}</button>}
                       {message.is_question ? (
                         <p className="lex-plain-text">{message.token || message.data}</p>
                       ) : (
@@ -948,7 +948,7 @@ function AskLexAI() {
                     )}
                   </div>
                 </article>
-              ))
+              })
             ) : (
               hasToken ? null : <div className="lex-empty-state"><Bot size={42} /><strong>Sign In Required</strong><p>Login first so Lex AI can access your chat workspace.</p></div>
             )}
