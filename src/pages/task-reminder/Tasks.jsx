@@ -108,7 +108,7 @@ function Tasks() {
   }
 
   const handleAction = async (action, id) => {
-    if (action === 'Complete') {
+    if (action === 'Mark as Complete') {
       try {
         await completeTask(id)
         refreshNotice('Task marked as completed.')
@@ -118,7 +118,7 @@ function Tasks() {
       }
       return
     }
-    if (action === 'Delete') {
+    if (action === 'Delete Task') {
       if (!window.confirm('Delete this task permanently?')) return
       try {
         await deleteTask(id)
@@ -127,10 +127,6 @@ function Tasks() {
       } catch (err) {
         setError(err.message || 'Unable to delete task.')
       }
-      return
-    }
-    if (action === 'Reassign') {
-      window.location.assign(`/calendar/new?task=${id}&mode=edit`)
       return
     }
     refreshNotice(`Action "${action}" triggered for task ${id}.`)
@@ -218,7 +214,7 @@ function Tasks() {
                 <span>{item.taskType}</span>
                 <Badge tone={priorityTone[item.priority] || 'neutral'}>{item.priority}</Badge>
                 <Badge tone={statusTone[item.status] || 'neutral'}>{item.status}</Badge>
-                <ActionMenu itemRoutes={{ Open: `/calendar/new?task=${item.id}&mode=view`, Edit: `/calendar/new?task=${item.id}&mode=edit` }} items={['Open', 'Edit', 'Complete', 'Reassign', 'Delete']} onAction={(action) => handleAction(action, item.id)} />
+                <ActionMenu itemRoutes={{ 'View Details': `/calendar/new?task=${item.id}&mode=view`, 'Edit Task': `/calendar/new?task=${item.id}&mode=edit` }} items={['View Details', 'Edit Task', 'Mark as Complete', 'Delete Task']} onAction={(action) => handleAction(action, item.id)} />
               </div>
             ))}
           </div>
@@ -227,7 +223,7 @@ function Tasks() {
             {!loading && rows.length === 0 && <p className="cases-table-placeholder">No tasks found.</p>}
             {rows.map((item) => (
               <article className="module-grid-card" key={item.id}>
-                <div className="module-grid-card-head"><strong><Link className="list-detail-link" to={`/calendar/new?task=${item.id}&mode=view`}>{item.title}</Link></strong><ActionMenu itemRoutes={{ Open: `/calendar/new?task=${item.id}&mode=view`, Edit: `/calendar/new?task=${item.id}&mode=edit` }} items={['Open', 'Edit', 'Complete', 'Reassign', 'Delete']} onAction={(action) => handleAction(action, item.id)} /></div>
+                <div className="module-grid-card-head"><strong><Link className="list-detail-link" to={`/calendar/new?task=${item.id}&mode=view`}>{item.title}</Link></strong><ActionMenu itemRoutes={{ 'View Details': `/calendar/new?task=${item.id}&mode=view`, 'Edit Task': `/calendar/new?task=${item.id}&mode=edit` }} items={['View Details', 'Edit Task', 'Mark as Complete', 'Delete Task']} onAction={(action) => handleAction(action, item.id)} /></div>
                 <div className="module-grid-card-meta">
                   <span><b>Case</b>{item.caseName}</span><span><b>Client</b>{item.client}</span><span><b>Assigned To</b>{item.assignedTo}</span><span><b>Due</b>{item.due}</span>
                   <span><b>Priority</b><Badge tone={priorityTone[item.priority] || 'neutral'}>{item.priority}</Badge></span><span><b>Status</b><Badge tone={statusTone[item.status] || 'neutral'}>{item.status}</Badge></span>

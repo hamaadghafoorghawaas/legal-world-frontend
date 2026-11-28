@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
+import { resolveFileUrl } from '../../@utils/constants'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
 import { Badge, EmptyState } from '../../components/UI'
@@ -30,6 +31,7 @@ function DocumentDetails() {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
+  const [copyToast, setCopyToast] = useState('')
 
   useEffect(() => {
     let mounted = true
@@ -61,7 +63,11 @@ function DocumentDetails() {
     try {
       await navigator.clipboard.writeText(file.share_url)
       setCopied(true)
-      window.setTimeout(() => setCopied(false), 1800)
+      setCopyToast('Link copied to clipboard.')
+      window.setTimeout(() => {
+        setCopied(false)
+        setCopyToast('')
+      }, 2500)
     } catch {
       setError('Unable to copy the share link. Select and copy it manually.')
     }
@@ -81,7 +87,11 @@ function DocumentDetails() {
 
   const [statusTone, statusLabel] = getStatus(file.ai_processing_status)
   const extension = String(file.original_name || '').split('.').pop().toLowerCase()
-  const isImage = ['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(extension)
+  const isOfficeDocument = ['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx'].includes(extension)
+  const fileUrl = resolveFileUrl(file.file_url)
+  const browserUrl = isOfficeDocument && fileUrl
+    ? `https://view.officeapps.live.com/op/view.aspx?src=${encodeURIComponent(fileUrl)}`
+    : fileUrl
 
   return (
     <section className="briefcase-page document-detail-page" aria-label="Document details">
@@ -100,21 +110,16 @@ function DocumentDetails() {
       />
 
       {error && <p className="form-error">{error}</p>}
+      {copyToast && <div className="action-toast" role="status"><Check size={16} />{copyToast}</div>}
 
       <div className="document-detail-layout">
         <div className="document-detail-main">
-          <ContentCard title="Document" description="The original file saved in this briefcase folder.">
-            {isImage && file.file_url ? (
-              <div className="document-preview">
-                <img alt={file.original_name} src={file.file_url} />
-              </div>
-            ) : (
-              <div className="document-file-tile">
-                <FileText size={30} />
-                <div><strong>{file.original_name}</strong><span>Open the original document in a new browser tab.</span></div>
-                {file.file_url && <a className="primary-button" href={file.file_url} rel="noreferrer" target="_blank"><ExternalLink size={16} />View Document</a>}
-              </div>
-            )}
+          <ContentCard title="Document" description="Open the original file in a separate browser tab.">
+            <div className="document-file-tile">
+              <FileText size={30} />
+              <div><strong>{file.original_name}</strong><span>{isOfficeDocument ? 'Opens in Microsoft Office for the web.' : 'Opens using your browser’s default file viewer.'}</span></div>
+              {browserUrl && <a className="primary-button" href={browserUrl} rel="noreferrer" target="_blank"><ExternalLink size={16} />Open Document</a>}
+            </div>
           </ContentCard>
 
           {/* <ContentCard title="AI summary" description="Generated from the uploaded document.">

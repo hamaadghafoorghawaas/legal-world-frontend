@@ -158,13 +158,29 @@ export async function deleteBriefcaseFolder(folderId) {
   return result
 }
 
-export async function uploadBriefcaseFiles(payload) {
-  const result = await request('/briefcase/files/', {
-    method: 'POST',
-    body: payload,
+export function uploadBriefcaseFiles(payload, { onProgress } = {}) {
+  return new Promise((resolve, reject) => {
+    const upload = new XMLHttpRequest()
+    upload.open('POST', `${baseUrl}/briefcase/files/`)
+    Object.entries(getAuthHeaders('')).forEach(([name, value]) => upload.setRequestHeader(name, value))
+    upload.upload.onprogress = (event) => {
+      if (!event.lengthComputable) return
+      onProgress?.(Math.min(100, Math.round((event.loaded / event.total) * 100)))
+    }
+    upload.onerror = () => reject(new Error('Unable to reach briefcase services.'))
+    upload.onload = () => {
+      let data = {}
+      try { data = upload.responseText ? JSON.parse(upload.responseText) : {} } catch { data = {} }
+      if (upload.status < 200 || upload.status >= 300) {
+        reject(new Error(getErrorMessage(data, 'Unable to upload documents.')))
+        return
+      }
+      onProgress?.(100)
+      clearBriefcaseCache()
+      resolve(data)
+    }
+    upload.send(payload)
   })
-  clearBriefcaseCache()
-  return result
 }
 
 export async function deleteBriefcaseFile(fileId) {
