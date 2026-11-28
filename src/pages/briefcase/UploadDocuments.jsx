@@ -35,6 +35,7 @@ function UploadDocuments() {
     create_ai_summary: true,
     share_with_client_portal: false,
   })
+  const [uploadProgress, setUploadProgress] = useState([])
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -68,29 +69,40 @@ function UploadDocuments() {
     handleConfirm()
   }
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     setFlow('saving')
-    const formData = new FormData(formRef.current)
-    selectedFiles.forEach((file) => formData.append('files', file))
-    formData.set('folder', selectedFolderId)
-    formData.delete('client')
-    formData.delete('case')
-    ;['run_ocr', 'create_ai_summary', 'share_with_client_portal'].forEach((key) => {
-      formData.set(key, formData.has(key) ? 'true' : 'false')
-    })
-
-    uploadBriefcaseFiles(formData)
-      .then(() => setFlow('success'))
-      .catch((err) => {
-        setError(err.message || 'Unable to save documents.')
-        setFlow('idle')
-      })
+    const uploadRows = selectedFiles.map((file, index) => ({ id: `${file.name}-${file.size}-${file.lastModified}-${index}`, name: file.name, progress: 0, status: 'uploading', error: '' }))
+    setUploadProgress(uploadRows)
+    try {
+      for (let index = 0; index < selectedFiles.length; index += 1) {
+        const file = selectedFiles[index]
+        const rowId = uploadRows[index].id
+        const formData = new FormData(formRef.current)
+        formData.append('files', file)
+        formData.set('folder', selectedFolderId)
+        formData.delete('client')
+        formData.delete('case')
+        ;['run_ocr', 'create_ai_summary', 'share_with_client_portal'].forEach((key) => {
+          formData.set(key, formData.has(key) ? 'true' : 'false')
+        })
+        await uploadBriefcaseFiles(formData, {
+          onProgress: (progress) => setUploadProgress((current) => current.map((row) => row.id === rowId ? { ...row, progress } : row)),
+        })
+        setUploadProgress((current) => current.map((row) => row.id === rowId ? { ...row, progress: 100, status: 'success' } : row))
+      }
+      setFlow('success')
+    } catch (err) {
+      setUploadProgress((current) => current.map((row) => row.status === 'uploading' ? { ...row, status: 'error', error: err.message || 'Upload failed.' } : row))
+      setError(err.message || 'Unable to save documents.')
+      setFlow('idle')
+    }
   }
 
   const resetFlow = () => {
     formRef.current?.reset()
     if (fileInputRef.current) fileInputRef.current.value = ''
     setSelectedFiles([])
+    setUploadProgress([])
     setSelectedFolderId(initialFolderId)
     setDocumentType(initialDocumentType)
     setTags(initialTags)
@@ -183,6 +195,7 @@ function UploadDocuments() {
                   {selectedFiles.map((file) => <span key={`${file.name}-${file.size}`}>{file.name} · {(file.size / 1024 / 1024).toFixed(2)} MB</span>)}
                 </div>
               )}
+              {uploadProgress.length > 0 && <div aria-live="polite" className="briefcase-upload-progress-list">{uploadProgress.map((item) => <div className={`briefcase-upload-progress is-${item.status}`} key={item.id}><div><strong>{item.name}</strong><span>{item.status === 'success' ? 'Uploaded' : item.status === 'error' ? item.error : `${item.progress}%`}</span></div><div aria-label={`${item.name}: ${item.progress}% uploaded`} aria-valuemax="100" aria-valuemin="0" aria-valuenow={item.progress} className="briefcase-upload-progress-bar" role="progressbar"><span style={{ width: `${item.progress}%` }} /></div></div>)}</div>}
             </div>
             <div className="upload-details-section briefcase-upload-details">
               <div className="briefcase-upload-details-heading"><FileText size={18} /><strong>Document details</strong></div>
@@ -229,11 +242,13 @@ function UploadDocuments() {
               </>
             )}
             {flow === 'saving' && (
-              <div className="action-modal-heading">
-                <span className="action-modal-icon is-loading"><Loader2 size={21} /></span>
-                <div><strong>Saving Documents...</strong><p>Please wait while Legal World saves the documents.</p></div>
-                <div className="action-loading-bar"><span /></div>
-              </div>
+              <>
+                <div className="action-modal-heading">
+                  <span className="action-modal-icon is-loading"><Loader2 size={21} /></span>
+                  <div><strong>Saving Documents...</strong><p>Please wait while Legal World saves the documents.</p></div>
+                </div>
+                <div aria-live="polite" className="briefcase-upload-progress-list">{uploadProgress.map((item) => <div className={`briefcase-upload-progress is-${item.status}`} key={item.id}><div><strong>{item.name}</strong><span>{item.status === 'success' ? 'Uploaded' : item.status === 'error' ? item.error : `${item.progress}%`}</span></div><div aria-label={`${item.name}: ${item.progress}% uploaded`} aria-valuemax="100" aria-valuemin="0" aria-valuenow={item.progress} className="briefcase-upload-progress-bar" role="progressbar"><span style={{ width: `${item.progress}%` }} /></div></div>)}</div>
+              </>
             )}
             {flow === 'success' && (
               <>

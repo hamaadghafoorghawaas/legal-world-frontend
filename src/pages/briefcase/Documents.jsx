@@ -1,4 +1,4 @@
-import { Bot, CheckCheck, Download, FileText, Folder, FolderOpen, Pin, Plus, Recycle, RotateCcw, Share2, TrendingUp, UploadCloud } from 'lucide-react'
+import { Bot, Check, CheckCheck, Download, FileText, Folder, FolderOpen, Pin, Plus, Recycle, RotateCcw, Share2, TrendingUp, UploadCloud } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
@@ -13,7 +13,6 @@ import {
   fetchBriefcaseFolderTypes,
   fetchBriefcaseRecycleBin,
   fetchBriefcaseSummary,
-  moveBriefcaseFolder,
   renameBriefcaseFolder,
   restoreBriefcaseRecycleItem,
   updateBriefcaseFolder,
@@ -65,6 +64,8 @@ function Documents() {
   const [folderRequireAccessCode, setFolderRequireAccessCode] = useState(false)
   const [folderAccessCode, setFolderAccessCode] = useState('')
   const [folderShareLink, setFolderShareLink] = useState('')
+  const [folderLinkCopied, setFolderLinkCopied] = useState(false)
+  const [copyToast, setCopyToast] = useState('')
   const [renameFolder, setRenameFolder] = useState(null)
   const [renameValue, setRenameValue] = useState('')
   const [isRenamingFolder, setIsRenamingFolder] = useState(false)
@@ -169,12 +170,6 @@ function Documents() {
         return
       }
 
-      if (action === 'Move') {
-        const caseName = window.prompt('Linked case', folder.case_name || '')
-        if (!caseName || caseName === folder.case_name) return
-        await moveBriefcaseFolder(folder.id, { case_name: caseName })
-      }
-
       if (action === 'Download') {
         await downloadBriefcaseFolder(folder.id, `${folder.name}.zip`)
         return
@@ -186,6 +181,7 @@ function Documents() {
         setFolderRequireAccessCode(false)
         setFolderAccessCode('')
         setFolderShareLink('')
+        setFolderLinkCopied(false)
         return
       }
 
@@ -273,6 +269,20 @@ function Documents() {
     }
   }
 
+  const copyFolderShareLink = async () => {
+    try {
+      await copyText(folderShareLink)
+      setFolderLinkCopied(true)
+      setCopyToast('Link copied to clipboard.')
+      window.setTimeout(() => {
+        setFolderLinkCopied(false)
+        setCopyToast('')
+      }, 2500)
+    } catch (err) {
+      setError(err.message || 'Unable to copy the folder link.')
+    }
+  }
+
   const openRecycleBin = async () => {
     setRecycleBinOpen(true)
     setIsRecycleLoading(true)
@@ -313,7 +323,6 @@ function Documents() {
   const actionRoutes = {
     Open: '/documents',
     Rename: '/documents',
-    Move: '/documents',
     Download: '/documents',
     Delete: '/documents',
     'Share with Client': '/documents',
@@ -328,7 +337,6 @@ function Documents() {
     return [
       'Open',
       'Rename',
-      'Move',
       folder.is_pinned ? 'Unpin Folder' : 'Pin Folder',
       hasActiveShareLink ? 'Stop Sharing' : 'Share with Client',
       ...(hasActiveShareLink ? ['Copy Folder Link'] : []),
@@ -434,7 +442,8 @@ function Documents() {
       </ContentCard>
       {folderPendingRecycle && <div className="action-modal-backdrop" role="presentation"><section aria-modal="true" className="action-modal recycle-confirm-modal" role="dialog"><h2>Move Folder to Recycle Bin</h2><p>Move <strong>{folderPendingRecycle.name}</strong> to Recycle Bin?</p><div className="recycle-folder-callout"><strong>{folderPendingRecycle.file_count} document(s)</strong> inside this folder will remain together and can be restored with the folder.</div><p className="modal-note">The folder and documents will be recoverable for 30 days.</p><div className="modal-actions"><button className="secondary-button" disabled={isRecyclingFolder} onClick={() => setFolderPendingRecycle(null)} type="button">Cancel</button><button className="danger-button" disabled={isRecyclingFolder} onClick={recycleFolder} type="button">{isRecyclingFolder ? 'Moving…' : 'Move Folder to Recycle Bin'}</button></div></section></div>}
       {renameFolder && <div className="action-modal-backdrop" role="presentation"><form aria-label="Rename folder" aria-modal="true" className="action-modal rename-folder-modal" onSubmit={submitFolderRename} role="dialog"><h2>Rename Folder</h2><p>Enter the new folder name.</p><label className="rename-folder-input"><span className="sr-only">Folder name</span><input autoFocus disabled={isRenamingFolder} maxLength="180" onChange={(event) => setRenameValue(event.target.value)} ref={renameInputRef} value={renameValue} /></label>{renameError && <p className="form-error">{renameError}</p>}<div className="action-modal-actions"><button className="secondary-button" disabled={isRenamingFolder} onClick={closeRenameFolder} type="button">Cancel</button><button className="primary-button local-action-flow" disabled={isRenamingFolder || !renameValue.trim()} type="submit">{isRenamingFolder ? 'Saving…' : 'Save Name'}</button></div></form></div>}
-      {folderShareFolder && <div className="action-modal-backdrop" role="presentation"><section aria-label="Share folder with client" aria-modal="true" className="action-modal document-share-modal" role="dialog"><div className="action-modal-heading"><span className="action-modal-icon"><Share2 size={21} /></span><div><strong>Share Folder with Client</strong><p>Choose who may view this folder and for how long.</p></div></div>{folderShareLink ? <div className="folder-share-link"><strong>Client preview link created</strong><input readOnly value={folderShareLink} /><button className="secondary-button" onClick={() => copyText(folderShareLink)} type="button">Copy Link</button></div> : <><div className="folder-share-summary"><strong><FolderOpen size={22} />{folderShareFolder.name}</strong><span>{folderShareFolder.client_name || 'No linked client'} · {folderShareFolder.files_label || `${folderShareFolder.file_count || 0} files`}</span></div><label className="folder-share-expiry"><span>Client name *</span><input readOnly value={folderShareFolder.client_name || 'No linked client'} /></label><label className="folder-share-expiry"><span>Link expires after</span><select onChange={(event) => setFolderShareDays(event.target.value)} value={folderShareDays}><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option></select></label><label className="document-code-toggle"><input checked={folderRequireAccessCode} onChange={(event) => setFolderRequireAccessCode(event.target.checked)} type="checkbox" />Require access code</label>{folderRequireAccessCode && <input className="document-access-code" maxLength="64" onChange={(event) => setFolderAccessCode(event.target.value)} placeholder="Enter an access code for client" value={folderAccessCode} />}</>}<div className="action-modal-actions"><button className="secondary-button" onClick={() => setFolderShareFolder(null)} type="button">{folderShareLink ? 'Close' : 'Cancel'}</button>{!folderShareLink && <button className="primary-button local-action-flow" onClick={shareFolderWithClient} type="button">Generate Preview Link</button>}</div></section></div>}
+      {copyToast && <div className="action-toast" role="status"><Check size={16} />{copyToast}</div>}
+      {folderShareFolder && <div className="action-modal-backdrop" role="presentation"><section aria-label="Share folder with client" aria-modal="true" className="action-modal document-share-modal" role="dialog"><div className="action-modal-heading"><span className="action-modal-icon"><Share2 size={21} /></span><div><strong>Share Folder with Client</strong><p>Choose who may view this folder and for how long.</p></div></div>{folderShareLink ? <div className="folder-share-link"><strong>Client preview link created</strong><input readOnly value={folderShareLink} /><button className="secondary-button" onClick={copyFolderShareLink} type="button">{folderLinkCopied ? <><Check size={16} />Copied!</> : 'Copy Link'}</button></div> : <><div className="folder-share-summary"><strong><FolderOpen size={22} />{folderShareFolder.name}</strong><span>{folderShareFolder.client_name || 'No linked client'} · {folderShareFolder.files_label || `${folderShareFolder.file_count || 0} files`}</span></div><label className="folder-share-expiry"><span>Client name *</span><input readOnly value={folderShareFolder.client_name || 'No linked client'} /></label><label className="folder-share-expiry"><span>Link expires after</span><select onChange={(event) => setFolderShareDays(event.target.value)} value={folderShareDays}><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option></select></label><label className="document-code-toggle"><input checked={folderRequireAccessCode} onChange={(event) => setFolderRequireAccessCode(event.target.checked)} type="checkbox" />Require access code</label>{folderRequireAccessCode && <input className="document-access-code" maxLength="64" onChange={(event) => setFolderAccessCode(event.target.value)} placeholder="Enter an access code for client" value={folderAccessCode} />}</>}<div className="action-modal-actions"><button className="secondary-button" onClick={() => { setFolderLinkCopied(false); setFolderShareFolder(null) }} type="button">{folderShareLink ? 'Close' : 'Cancel'}</button>{!folderShareLink && <button className="primary-button local-action-flow" onClick={shareFolderWithClient} type="button">Generate Preview Link</button>}</div></section></div>}
       {recycleBinOpen && (() => {
         const foldersInBin = recycleBin.folders || []
         const filesInBin = recycleBin.files || []

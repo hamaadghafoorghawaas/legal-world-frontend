@@ -12,7 +12,9 @@ import {
   FolderPlus,
   Info,
   Mic,
+  Maximize2,
   MoreHorizontal,
+  Minimize2,
   Paperclip,
   PencilLine,
   Pin,
@@ -168,6 +170,7 @@ function AskLexAI() {
   const [feedbackReasons, setFeedbackReasons] = useState([])
   const [feedbackSaving, setFeedbackSaving] = useState(false)
   const [feedbackTarget, setFeedbackTarget] = useState(null)
+  const [isChatExpanded, setIsChatExpanded] = useState(false)
   const [isRecording, setIsRecording] = useState(false)
   const [isHistoryOpen, setIsHistoryOpen] = useState(false)
   const [loadingChat, setLoadingChat] = useState(false)
@@ -199,6 +202,9 @@ function AskLexAI() {
 
   const hasToken = Boolean(isLoggedIn())
   const visibleHistory = useMemo(() => chatHistory.filter((item) => item?.id), [chatHistory])
+  const hasLongResponse = useMemo(() => messages.some((message) => (
+    !message.is_question && String(message.token || message.data || '').trim().length >= 900
+  )), [messages])
 
   const showNotice = (text) => {
     setNotice(text)
@@ -778,7 +784,7 @@ function AskLexAI() {
       const incoming = JSON.parse(event.data)
       if (incoming.status === 'Working') {
         setStreaming(true)
-        setStreamingStage(incoming.stage || 'Lex AI is thinking…')
+        setStreamingStage(incoming.stage || 'Lex AI is thinking...')
         if (incoming.regenerate_message_id) {
           const regeneratingId = String(incoming.regenerate_message_id)
           setMessages((current) => current.map((item) => (
@@ -849,7 +855,7 @@ function AskLexAI() {
   }
 
   return (
-    <section className="lex-command-page lex-integrated-page" aria-label="Ask Lex AI workspace">
+    <section className={`lex-command-page lex-integrated-page${isChatExpanded ? ' is-chat-expanded' : ''}`} aria-label="Ask Lex AI workspace">
       <main className="lex-command-main">
         <div className="lex-mobile-topline">
           <Link className="add-case-back page-header-back lex-back-link" state={{ preserveListState: true }} to="/dashboard"><ArrowLeft size={14} />Back to Dashboard</Link>
@@ -882,6 +888,7 @@ function AskLexAI() {
           )}
 
           <div className="lex-live-chat" aria-live="polite">
+            {hasLongResponse && <div className="lex-chat-view-control"><button aria-label={isChatExpanded ? 'Restore default view' : 'Expand chat view'} aria-pressed={isChatExpanded} className="icon-button" onClick={() => setIsChatExpanded((current) => !current)} title={isChatExpanded ? 'Restore view' : 'Expand view'} type="button">{isChatExpanded ? <Minimize2 size={18} /> : <Maximize2 size={18} />}</button></div>}
             {loadingChat ? (
               <div className="lex-empty-state"><Bot size={42} /><strong>Loading Chat</strong><p>Fetching your Lex AI conversation.</p></div>
             ) : messages.length ? (
@@ -994,7 +1001,7 @@ function AskLexAI() {
             ) : (
               hasToken ? null : <div className="lex-empty-state"><Bot size={42} /><strong>Sign In Required</strong><p>Login first so Lex AI can access your chat workspace.</p></div>
             )}
-            {streaming && <div className="lex-streaming-line"><AudioLines size={16} />{streamingStage || 'Lex AI is thinking…'}</div>}
+            {streaming && <div className="lex-streaming-line"><AudioLines size={16} />{streamingStage || 'Lex AI is thinking...'}</div>}
             <div ref={messagesEndRef} />
           </div>
 
@@ -1086,9 +1093,9 @@ function AskLexAI() {
           <div className="lex-side-heading">
             <h2>{archiveMode ? 'Archived Chats' : 'Chats'}</h2>
             <div className="lex-chat-list-actions">
-              <button aria-label="Close chats" className="lex-mobile-history-close" onClick={() => setIsHistoryOpen(false)} type="button"><X size={16} /></button>
-              <button aria-label={archiveMode ? 'Show active chats' : 'Show archived chats'} className={archiveMode ? 'is-active' : ''} onClick={toggleArchiveChats} title={archiveMode ? 'Show active chats' : 'Show archived chats'} type="button"><Archive size={16} /></button>
-              <button aria-label="Refresh chats" onClick={() => refreshHistory()} title="Refresh chats" type="button"><RotateCcw size={15} className={loadingHistory ? 'is-spinning' : ''} /></button>
+              {/* <button aria-label="Close chats" className="lex-mobile-history-close" onClick={() => setIsHistoryOpen(false)} type="button"><X size={16} /></button> */}
+              <button aria-label={archiveMode ? 'Active chats' : 'Archived chats'} className={archiveMode ? 'is-active' : ''} onClick={toggleArchiveChats} title={'Archived chats'} type="button"><Archive size={16} /></button>
+              <button aria-label="Reset chats" onClick={() => refreshHistory()} title="Reset chats" type="button"><RotateCcw size={15} className={loadingHistory ? 'is-spinning' : ''} /></button>
             </div>
           </div>
           <label className="lex-sidebar-search">

@@ -51,6 +51,7 @@ const initialTaskForm = {
   dueDate: '',
   dueTime: '',
   reminder: '1 day before',
+  customReminderDays: '',
   repeat: 'None',
   assignedLawyer: '',
   supportStaff: '',
@@ -131,7 +132,7 @@ function AddTask() {
       .then((task) => setTaskForm({
         title: task.title || '', taskType: task.task_type || '', priority: task.priority || 'Medium', notes: task.description || '',
         client: task.client_id ? String(task.client_id) : '', case: task.case_id ? String(task.case_id) : '', courtForum: task.court_forum || '', caseNo: task.case_number || '',
-        dueDate: task.due_date || '', dueTime: task.due_time ? String(task.due_time).slice(0, 5) : '', reminder: task.reminder || '1 day before', repeat: task.repeat || 'None',
+        dueDate: task.due_date || '', dueTime: task.due_time ? String(task.due_time).slice(0, 5) : '', reminder: task.reminder || '1 day before', customReminderDays: task.custom_reminder_days ?? '', repeat: task.repeat || 'None',
         assignedLawyer: task.assigned?.id || task.assigned_lawyer?.id || task.assigned_id || task.assigned ? String(task.assigned?.id || task.assigned_lawyer?.id || task.assigned_id || task.assigned) : '', supportStaff: task.support?.id || task.support_staff?.id || task.support_id || task.support ? String(task.support?.id || task.support_staff?.id || task.support_id || task.support) : '',
         status: task.status || 'Pending', notify: task.notify || 'Lawyer only', internalNote: task.internal_note || '',
       }))
@@ -181,6 +182,7 @@ function AddTask() {
     due_date: taskForm.dueDate.trim(),
     due_time: taskForm.dueTime.trim() || null,
     reminder: taskForm.reminder || '1 day before',
+    custom_reminder_days: taskForm.reminder === 'Custom' && taskForm.customReminderDays !== '' ? Number(taskForm.customReminderDays) : null,
     repeat: taskForm.repeat || 'None',
     priority: taskForm.priority || 'Medium',
     status: taskForm.status || 'Pending',
@@ -191,7 +193,7 @@ function AddTask() {
   })
 
   const getMissingRequiredSection = () => {
-    if (!taskForm.title || !taskForm.taskType || !taskForm.dueDate) return 'task-basic'
+    if (!taskForm.title || !taskForm.taskType || !taskForm.dueDate || (taskForm.reminder === 'Custom' && taskForm.customReminderDays === '')) return 'task-basic'
     return ''
   }
 
@@ -301,7 +303,8 @@ function AddTask() {
                   <label className="case-wide"><span>Notes <em>(Optional)</em></span><textarea name="notes" onChange={updateTaskInput} placeholder="Any additional instructions..." value={taskForm.notes} /></label>
                   <label className="case-wide task-reminder-schedule">
                     <span>Reminder Schedule</span><small>Receive alerts before your task is due. Times use Pakistan Standard Time.</small>
-                    <div className="task-reminder-options">{[['None', 'None'], ['1 day before', '1 day before'], ['On due date', 'Same day'], ['3 days + 1 day + due date', '3 days before'], ['Custom', '7 days before']].map(([label, value]) => <button className={taskForm.reminder === value ? 'is-selected' : ''} key={label} onClick={() => setTaskForm((current) => ({ ...current, reminder: value }))} type="button">{label}</button>)}</div>
+                    <div className="task-reminder-options">{[['None', 'None'], ['1 day before', '1 day before'], ['On due date', 'Same day'], ['3 days + 1 day + due date', '3 days before'], ['Custom', 'Custom']].map(([label, value]) => <button className={taskForm.reminder === value ? 'is-selected' : ''} key={label} onClick={() => setTaskForm((current) => ({ ...current, reminder: value }))} type="button">{label}</button>)}</div>
+                    {taskForm.reminder === 'Custom' && <div className="task-custom-reminder"><span>Custom reminder (days before due date) *</span><input min="0" max="3650" name="customReminderDays" onChange={updateTaskInput} placeholder="e.g. 2" required step="1" type="number" value={taskForm.customReminderDays} /></div>}
                   </label>
                   <label><span>Repeat</span><select name="repeat" onChange={updateTaskInput} value={taskForm.repeat}><option>None</option><option>Daily</option><option>Weekly</option><option>Monthly</option></select></label>
                 </div>

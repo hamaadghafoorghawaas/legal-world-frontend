@@ -10,8 +10,12 @@ const resolveFileUrl = (value) => {
   try {
     const resolved = new URL(fileUrl, `${baseUrlNoApi.replace(/\/$/, '')}/`)
     const apiOrigin = new URL(baseUrlNoApi)
-    if (['127.0.0.1', 'localhost'].includes(resolved.hostname) && resolved.host !== apiOrigin.host) {
-      return new URL(`${resolved.pathname}${resolved.search}`, `${baseUrlNoApi.replace(/\/$/, '')}/`).toString()
+    if (['127.0.0.1', 'localhost'].includes(resolved.hostname)) {
+      const browserIsRemote = typeof window !== 'undefined' && !['127.0.0.1', 'localhost'].includes(window.location.hostname)
+      const origin = browserIsRemote && ['127.0.0.1', 'localhost'].includes(apiOrigin.hostname)
+        ? window.location.origin
+        : baseUrlNoApi
+      return new URL(`${resolved.pathname}${resolved.search}`, `${origin.replace(/\/$/, '')}/`).toString()
     }
     return resolved.toString()
   } catch {
