@@ -740,7 +740,7 @@ function AskLexAI() {
       const incoming = JSON.parse(event.data)
       if (incoming.status === 'Working') {
         setStreaming(true)
-        setStreamingStage(incoming.stage || 'Lex AI is working on your request…')
+        setStreamingStage(incoming.stage || 'Lex AI is thinking…')
         if (incoming.regenerate_message_id) {
           const regeneratingId = String(incoming.regenerate_message_id)
           setMessages((current) => current.map((item) => (
@@ -879,7 +879,7 @@ function AskLexAI() {
                         </div>
                       )}
                       {!message.is_question
-                        && message.metadata?.status === 'no_verified_evidence'
+                        && ['no_verified_evidence', 'general_knowledge'].includes(message.metadata?.status)
                         && message.metadata?.near_misses?.length > 0 && (
                         <div className="lex-near-misses" role="note">
                           <strong><Info size={14} />Related records not yet usable as evidence</strong>
@@ -945,7 +945,7 @@ function AskLexAI() {
             ) : (
               hasToken ? null : <div className="lex-empty-state"><Bot size={42} /><strong>Sign In Required</strong><p>Login first so Lex AI can access your chat workspace.</p></div>
             )}
-            {streaming && <div className="lex-streaming-line"><AudioLines size={16} />{streamingStage || 'Lex AI is working on your request…'}</div>}
+            {streaming && <div className="lex-streaming-line"><AudioLines size={16} />{streamingStage || 'Lex AI is thinking…'}</div>}
             <div ref={messagesEndRef} />
           </div>
 
