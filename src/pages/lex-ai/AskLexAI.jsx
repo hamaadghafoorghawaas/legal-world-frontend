@@ -69,6 +69,37 @@ const dislikeReasons = [
   ['other', 'Other'],
 ]
 
+const UNVERIFIED_CAVEAT =
+  'Not database-verified — answered from general knowledge. Confirm any section number, case or date before relying on it.'
+
+/**
+ * What a reply was grounded on, as one line beside the response actions.
+ *
+ * The warning used to be a paragraph on top of the answer, and for a while
+ * two of them: one written by this code and one the model had been told to
+ * write. Every reply read like a disclaimer with an answer attached. The
+ * backend now reports it as a status instead, so it can be shown once, in a
+ * fixed place, in the same shape whether the answer was grounded or not.
+ *
+ * A greeting is not an answer and gets nothing: "Source: …" under "Hello" is
+ * noise, and noise is what stops people reading the line that matters.
+ */
+function sourceIndicator(message) {
+  if (message.is_question) return null
+  const metadata = message.metadata || {}
+  const sources = Array.isArray(metadata.sources) ? metadata.sources : []
+  if (sources.length) {
+    return { tone: 'verified', label: 'Source: Legal World Knowledge Base', count: sources.length }
+  }
+  if (metadata.status === 'general_knowledge') {
+    return { tone: 'unverified', label: 'Source: AI General Knowledge · Not database-verified' }
+  }
+  if (metadata.status === 'no_verified_evidence') {
+    return { tone: 'unverified', label: 'Source: none · no verified material matched this question' }
+  }
+  return null
+}
+
 function ResponseActionButton({ children, className = '', label, ...props }) {
   return (
     <button
@@ -574,7 +605,11 @@ function AskLexAI() {
   }
 
   const copyMessage = async (message, renderedElement) => {
-    const text = message.token || message.data || ''
+    const body = message.token || message.data || ''
+    const unverified = sourceIndicator(message)?.tone === 'unverified'
+    // The page can show the status beside the buttons; a paste into a court
+    // submission or an email cannot. The caveat travels with the text.
+    const text = unverified ? `${UNVERIFIED_CAVEAT}\n\n${body}` : body
 
     const copyPlainText = async () => {
       if (navigator.clipboard?.writeText) {
@@ -597,8 +632,11 @@ function AskLexAI() {
       const html = renderedElement?.innerHTML
       if (html && navigator.clipboard?.write && window.ClipboardItem) {
         try {
+          const richHtml = unverified
+            ? `<p><strong>${UNVERIFIED_CAVEAT}</strong></p>${html}`
+            : html
           await navigator.clipboard.write([new window.ClipboardItem({
-            'text/html': new Blob([html], { type: 'text/html' }),
+            'text/html': new Blob([richHtml], { type: 'text/html' }),
             'text/plain': new Blob([text], { type: 'text/plain' }),
           })])
         } catch {
@@ -937,6 +975,17 @@ function AskLexAI() {
                         )}
                         <ResponseActionButton label="Regenerate response" disabled={streaming} onClick={() => regenerateMessage(message)}><RotateCcw size={15} /></ResponseActionButton>
                         <ResponseActionButton label="Save to case" disabled={savingMessageId === message.id || loadingCaseOptions} onClick={() => saveMessageToCase(message)}>{savingMessageId === message.id ? <Square size={15} /> : <FolderPlus size={15} />}</ResponseActionButton>
+                        {sourceIndicator(message) && (
+                          <span className={`lex-source-tag lex-source-${sourceIndicator(message).tone}`}>
+                            {sourceIndicator(message).tone === 'unverified'
+                              ? <AlertTriangle size={13} />
+                              : <ShieldCheck size={13} />}
+                            {sourceIndicator(message).label}
+                            {sourceIndicator(message).count
+                              ? ` · ${sourceIndicator(message).count} record${sourceIndicator(message).count === 1 ? '' : 's'}`
+                              : ''}
+                          </span>
+                        )}
                       </div>
                     )}
                   </div>
