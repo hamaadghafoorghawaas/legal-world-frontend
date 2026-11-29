@@ -327,11 +327,16 @@ function AddCase() {
     start_date: values.start_date,
     tasks: values.tasks
       .filter((item) => item.description || item.file || item.assigned)
-      .map((item) => ({
-        assigned: item.assigned || undefined,
-        description: item.description,
-        file: item.file?.path || item.file?.full_url || item.file || null,
-      })),
+      .map((item) => {
+        const file = item.file?.path || item.file?.full_url || item.file
+        return {
+          ...(item.assigned ? { assigned: item.assigned } : {}),
+          description: item.description,
+          // The API stores an empty attachment as an empty string. Do not send
+          // `null`, because that is not a valid value for its file field.
+          ...(file ? { file } : {}),
+        }
+      }),
   })
 
   const scrollToFirstError = () => {

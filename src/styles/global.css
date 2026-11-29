@@ -5300,9 +5300,13 @@ a.secondary-button {
 .document-rename-field input { box-sizing: border-box; width: 100%; min-height: 50px; padding: 0 14px; border: 1px solid #304766; border-radius: 10px; background: #0b121d; color: #f5f7ff; }
 .document-version-modal { width: min(760px, calc(100vw - 36px)) !important; max-width: 760px !important; }
 .document-version-table { display: grid; margin: 18px 0; border-top: 1px solid #304766; }
-.document-version-table > div { display: grid; grid-template-columns: 1fr 1.1fr .55fr; gap: 16px; align-items: center; min-height: 62px; border-bottom: 1px solid #304766; }
+.document-version-table > div { display: grid; grid-template-columns: minmax(220px, 1.4fr) 1fr .55fr auto; gap: 16px; align-items: center; min-height: 62px; border-bottom: 1px solid #304766; }
 .document-version-table > div:first-child { min-height: 40px; color: #b6cff3; font-size: 13px; font-weight: 800; text-transform: uppercase; }
 .document-version-table small { margin-left: 6px; padding: 5px 10px; border: 1px solid #3d6692; border-radius: 999px; color: #c4dcff; font-size: 12px; }
+.document-version-table strong { display: grid; gap: 5px; min-width: 0; }
+.document-version-name { overflow: hidden; padding: 0; border: 0; background: transparent; color: #f5f7ff; font: inherit; font-weight: 700; text-align: left; text-decoration: underline; text-decoration-color: #5078ad; text-underline-offset: 3px; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.document-version-name:hover { color: #b9dcff; }
+.document-version-open { min-height: 34px; padding: 6px 12px; font-size: 13px; }
 .document-version-input { box-sizing: border-box; width: 100%; padding: 14px; border: 1px solid #304766; border-radius: 10px; background: #0b121d; color: #f5f7ff; }
 .document-details-modal { width: min(900px, calc(100vw - 36px)) !important; max-width: 900px !important; }
 .document-details-modal h2 { margin: 0; font-size: 36px; }
