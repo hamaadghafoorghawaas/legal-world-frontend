@@ -3856,9 +3856,42 @@ a.secondary-button {
 
 .lex-message-actions {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 7px;
+  /* Matches .lex-chat-bubble, so the source tag on the right lines up with
+     the edge of the answer instead of running to the edge of the column. */
+  max-width: 820px;
   margin-top: 8px;
   padding-bottom: 30px;
+}
+
+/* What the answer was grounded on, shown once beside the response actions
+   instead of as a warning paragraph above the legal text. */
+.lex-source-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  /* Buttons keep their place on the left; the tag sits at the far right. */
+  margin-left: auto;
+  padding: 3px 9px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: normal;
+}
+
+.lex-source-verified {
+  border-color: rgba(89, 210, 138, 0.3);
+  background: rgba(39, 132, 78, 0.16);
+  color: #b7f0cf;
+}
+
+.lex-source-unverified {
+  border-color: rgba(232, 177, 86, 0.38);
+  background: rgba(184, 119, 24, 0.17);
+  color: #ffe0a8;
 }
 
 .lex-message-actions .lex-response-action {
