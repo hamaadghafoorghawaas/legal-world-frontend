@@ -28,6 +28,34 @@ function App() {
   }, [isPublicInvoicePath, location.pathname, location.search])
 
   useEffect(() => {
+    const resolveSuccessDialogs = () => {
+      document.querySelectorAll('.action-modal-backdrop').forEach((backdrop) => {
+        const modal = backdrop.querySelector('.action-modal')
+        if (!modal || modal.dataset.successResolved === 'true') return
+
+        const modalText = modal.textContent || ''
+        const hasSuccessIcon = Boolean(modal.querySelector('.action-modal-icon.is-success'))
+        const isSuccessDialog = hasSuccessIcon || /(?:created|saved|updated|completed|recorded|sent) successfully/i.test(modalText)
+        if (!isSuccessDialog) return
+
+        modal.dataset.successResolved = 'true'
+        backdrop.dataset.successResolved = 'true'
+
+        const destination = modal.querySelector('a.primary-button[href], a.local-action-flow.primary-button[href]')
+          || modal.querySelector('a.secondary-button[href]')
+        const dismiss = modal.querySelector('button[aria-label="Close"], button.close-button, button.secondary-button, button.primary-button')
+        if (destination instanceof HTMLElement) destination.click()
+        else if (dismiss instanceof HTMLElement) dismiss.click()
+      })
+    }
+
+    resolveSuccessDialogs()
+    const observer = new MutationObserver(resolveSuccessDialogs)
+    observer.observe(document.body, { childList: true, subtree: true })
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
     const handleSessionExpired = (event) => {
       const loginPath = window.location.pathname.startsWith('/super-admin')
         ? '/super-admin/login'

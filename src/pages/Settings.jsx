@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, ArrowLeft, BadgeCheck, Bot, BriefcaseBusiness, Camera, CheckCircle2, CircleHelp, Database, Eye, EyeOff, Files, History, KeyRound, Laptop, Loader2, LockKeyhole, Plus, Save, ShieldCheck, Trash2, Upload, UserRound, Users } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, BadgeCheck, Bot, BriefcaseBusiness, Camera, CheckCircle2, CircleHelp, CreditCard, Database, Eye, EyeOff, Files, History, KeyRound, Laptop, Loader2, LockKeyhole, Plus, Receipt, Save, ShieldCheck, Trash2, Upload, UserRound, Users, X } from 'lucide-react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import ContentCard from '../components/ContentCard'
 import PageHeader from '../components/PageHeader'
@@ -13,12 +13,28 @@ import { fetchLawFirmTeamMembers } from '../services/lawFirmService'
 
 const profileFields = [
   ['full_name', 'Full Name', ''],
-  ['designation', 'Designation', ''],
-  ['area_of_expertise', 'Area of Expertise', ''],
+  ['designation', 'Professional Title', ''],
   ['cnic', 'CNIC', ''],
   ['province', 'Province', ''],
   ['city', 'City', ''],
   ['phone', 'Phone', ''],
+]
+
+const expertiseSuggestions = [
+  'Administrative Law', 'Admiralty and Maritime Law', 'Alternative Dispute Resolution', 'Animal Law', 'Anti-Corruption and Accountability',
+  'Antitrust and Competition Law', 'Aviation Law', 'Arbitration', 'Banking and Finance', 'Bankruptcy and Insolvency',
+  'Business and Commercial Law', 'Civil Litigation', 'Civil Rights', 'Class Actions', 'Commercial Litigation',
+  'Constitutional Law', 'Construction Law', 'Contracts', 'Consumer Protection', 'Corporate Governance', 'Corporate Law',
+  'Criminal Defense', 'Criminal Law', 'Customs and Trade Law', 'Cybercrime', 'Data Protection and Privacy', 'Defamation',
+  'Disability Law', 'Education Law', 'Employment and Labor Law', 'Elections and Political Law', 'Energy and Natural Resources',
+  'Environmental Law', 'Entertainment and Media Law', 'Estate Planning', 'Family Law', 'Financial Regulation', 'Franchising',
+  'Healthcare Law', 'Human Rights', 'Immigration and Nationality Law', 'Insurance Law', 'Intellectual Property',
+  'International Commercial Law', 'International Humanitarian Law', 'International Trade', 'Islamic Banking and Finance', 'Islamic Law',
+  'Judicial Review', 'Juvenile Justice', 'Landlord and Tenant Law', 'Legal Compliance', 'Mediation', 'Medical Negligence',
+  'Mergers and Acquisitions', 'Military Law', 'Mining Law', 'Nonprofit and Charity Law', 'Patents', 'Personal Injury',
+  'Property and Real Estate', 'Public International Law', 'Public Procurement', 'Refugee and Asylum Law', 'Securities and Capital Markets',
+  'Sports Law', 'Succession and Inheritance', 'Tax Law', 'Technology Law', 'Telecommunications Law', 'Trademarks and Copyright',
+  'Trusts and Waqf', 'White-Collar Crime', 'Workers’ Compensation',
 ]
 
 const bankFields = [
@@ -32,7 +48,7 @@ const createBankAccount = () => Object.fromEntries(bankFields.map(([name]) => [n
 
 const defaultPaymentNote = 'Thank you for placing your trust in our legal services. Kindly complete your payment within 7 days using the provided payment details and include your invoice number as a reference. We sincerely appreciate your cooperation and continued confidence in our services.'
 
-const profileInitialValues = Object.fromEntries(profileFields.map(([name]) => [name, '']))
+const profileInitialValues = { ...Object.fromEntries(profileFields.map(([name]) => [name, ''])), area_of_expertise: [] }
 const accountSettingsInitialValues = {
   mfa_enabled: false,
 }
@@ -40,6 +56,18 @@ const invoiceInitialValues = Object.fromEntries([...bankFields.map(([name]) => [
 
 function emptyValue(value) {
   return value === null || value === undefined ? '' : value
+}
+
+function normalizeExpertise(value) {
+  if (Array.isArray(value)) return value.filter(Boolean).map((item) => String(item).trim()).filter(Boolean)
+  if (!value) return []
+  try {
+    const parsed = JSON.parse(value)
+    if (Array.isArray(parsed)) return normalizeExpertise(parsed)
+  } catch {
+    // Support the legacy comma-separated profile field during rollout.
+  }
+  return String(value).split(',').map((item) => item.trim()).filter(Boolean)
 }
 
 const GIGABYTE_IN_BYTES = 1024 ** 3
@@ -159,6 +187,8 @@ function SettingsPage() {
   const [bankAccountError, setBankAccountError] = useState('')
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [profileValues, setProfileValues] = useState(profileInitialValues)
+  const [expertiseInput, setExpertiseInput] = useState('')
+  const [expertiseOpen, setExpertiseOpen] = useState(false)
   const [profileHeader, setProfileHeader] = useState({ full_name: '', designation: '', email: '', profile_image: '' })
   const [profileUpload, setProfileUpload] = useState({ file: null, previewUrl: '', fileName: '', error: '' })
   const [workspaceAccess, setWorkspaceAccess] = useState({})
@@ -322,6 +352,20 @@ function SettingsPage() {
   const updateProfileValue = (name) => (event) => {
     setProfileValues((current) => ({ ...current, [name]: event.target.value }))
   }
+  const addExpertise = (value = expertiseInput) => {
+    const name = String(value || '').trim().replace(/\s+/g, ' ')
+    if (!name) return
+    setProfileValues((current) => {
+      const items = normalizeExpertise(current.area_of_expertise)
+      if (items.some((item) => item.toLowerCase() === name.toLowerCase())) return current
+      return { ...current, area_of_expertise: [...items, name] }
+    })
+    setExpertiseInput('')
+  }
+  const removeExpertise = (value) => setProfileValues((current) => ({
+    ...current,
+    area_of_expertise: normalizeExpertise(current.area_of_expertise).filter((item) => item !== value),
+  }))
   const chooseProfileImage = (file) => {
     if (!file) return
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
@@ -334,8 +378,26 @@ function SettingsPage() {
     })
   }
   const saveProfile = async () => {
+    const payload = {
+      ...profileValues,
+      area_of_expertise: normalizeExpertise(profileValues.area_of_expertise),
+    }
+    // Use JSON for ordinary profile updates so arrays are preserved exactly.
+    // Multipart is only needed when a new profile image is included.
+    if (!profileUpload.file) {
+      return accountRequest('/account/me/', { method: 'PATCH', body: JSON.stringify(payload) })
+    }
+
     const formData = new FormData()
-    Object.entries(profileValues).forEach(([name, value]) => formData.append(name, value ?? ''))
+    Object.entries(payload).forEach(([name, value]) => {
+      if (name === 'area_of_expertise') {
+        const expertise = normalizeExpertise(value)
+        // Indexed multipart keys are parsed as a DRF list. Send an explicit
+        // empty item when all tags were removed so the saved list is cleared.
+        if (expertise.length) expertise.forEach((item, index) => formData.append(`${name}[${index}]`, item))
+        else formData.append(`${name}[0]`, '')
+      } else formData.append(name, value ?? '')
+    })
     if (profileUpload.file) formData.append('profile_image_file', profileUpload.file)
     const userData = await accountRequest('/account/me/', { method: 'PATCH', body: formData, isMultipart: true })
     setProfileUpload((current) => {
@@ -440,7 +502,10 @@ function SettingsPage() {
         accountRequest('/billing-invoice/invoice-settings/'),
         accountRequest('/account/login-history/'),
       ])
-      const profile = mapApiValues(profileFields.map(([name]) => name), userData)
+      const profile = {
+        ...mapApiValues(profileFields.map(([name]) => name), userData),
+        area_of_expertise: normalizeExpertise(userData?.area_of_expertise),
+      }
       setProfileValues(profile)
       setProfileHeader({ full_name: profile.full_name, designation: profile.designation, email: emptyValue(userData.email), profile_image: getProfileImageValue(userData) })
       setWorkspaceAccess(userData?.workspace || {})
@@ -514,28 +579,26 @@ function SettingsPage() {
         action={<button className="primary-button local-action-flow" onClick={handleSave} type="button"><Save size={17} />Save Changes</button>}
       />
 
-      <div className="settings-profile-strip">
-        <div className="settings-avatar">{resolveFileUrl(profileUpload.previewUrl || profileHeader.profile_image) ? <img alt="" src={resolveFileUrl(profileUpload.previewUrl || profileHeader.profile_image)} /> : <UserRound size={28} />}</div>
-        <div>
-          <strong>{profileHeader.full_name}</strong>
-          <span>{profileHeader.designation}</span>
-        </div>
-      </div>
-
       {settingsState.error && <div className="settings-error" role="alert">{settingsState.error}</div>}
       {settingsState.loading && <div className="settings-loading" role="status">Loading settings...</div>}
 
-      <div className="settings-tabs" role="tablist" aria-label="Settings sections">
-        <button {...tabButtonProps('profile')}>Profile Settings</button>
-        <button {...tabButtonProps('invoice')}>Invoice Settings</button>
-        <button {...tabButtonProps('security')}>Security Settings</button>
-        {/* <button {...tabButtonProps('access')}>Workspace Access</button> */}
-        <button {...tabButtonProps('usage')}>Plan & Usage</button>
-      </div>
+      <section className="settings-navigation-card" aria-label="Account settings navigation">
+        <div className="settings-profile-strip">
+          <div className="settings-avatar">{resolveFileUrl(profileUpload.previewUrl || profileHeader.profile_image) ? <img alt="" src={resolveFileUrl(profileUpload.previewUrl || profileHeader.profile_image)} /> : <UserRound size={28} />}</div>
+          <div><strong>{profileHeader.full_name || 'Your account'}</strong><span>{profileHeader.designation || workspaceAccess.role_key || 'Lawyer'}</span></div>
+        </div>
+        <div className="settings-tabs" role="tablist" aria-label="Settings sections">
+          <button {...tabButtonProps('profile')}><UserRound size={18} />Profile</button>
+          <button {...tabButtonProps('invoice')}><Receipt size={18} />Invoices</button>
+          <button {...tabButtonProps('security')}><ShieldCheck size={18} />Security</button>
+          {/* <button {...tabButtonProps('access')}>Workspace Access</button> */}
+          <button {...tabButtonProps('usage')}><CreditCard size={18} />Plan & usage</button>
+        </div>
+      </section>
 
       {activeSettingsTab === 'profile' && (
-        <form aria-label="Profile settings form" className="settings-grid" onSubmit={handleSave}>
-          <ContentCard title="Profile Picture" description={`Shown for this ${workspaceAccess.role_key === 'owner' && isLawFirmWorkspace ? 'law firm account' : 'lawyer account'} only.`}>
+        <form aria-label="Profile settings form" className="settings-grid profile-settings-redesign" onSubmit={handleSave}>
+          <ContentCard title="Profile settings" description="Manage the personal and professional details on your lawyer account." className="profile-settings-photo-card">
             <div className="profile-picture-control">
               <div className="profile-picture-preview">
                 {resolveFileUrl(profileUpload.previewUrl || profileHeader.profile_image)
@@ -543,8 +606,8 @@ function SettingsPage() {
                   : <UserRound aria-hidden="true" size={40} />}
               </div>
               <div>
-                <strong>{profileUpload.fileName || 'Upload a profile picture'}</strong>
-                <span>JPG, PNG, or WebP.</span>
+                <strong>Profile photo</strong>
+                <span>JPG, PNG or WebP · Up to 2 MB</span>
                 {profileUpload.error && <small className="billing-field-error" role="alert">{profileUpload.error}</small>}
                 <input
                   accept="image/jpeg,image/png,image/webp"
@@ -553,13 +616,38 @@ function SettingsPage() {
                   ref={profileFileInputRef}
                   type="file"
                 />
-                <button className="secondary-button" onClick={() => profileFileInputRef.current?.click()} type="button"><Camera size={16} />{profileHeader.profile_image || profileUpload.file ? 'Change Picture' : 'Choose Picture'}</button>
+                <button className="secondary-button" onClick={() => profileFileInputRef.current?.click()} type="button"><Camera size={16} />{profileHeader.profile_image || profileUpload.file ? 'Change photo' : 'Upload photo'}</button>
               </div>
             </div>
           </ContentCard>
-          <ContentCard title="Profile Information" description="Your personal lawyer profile.">
+          <ContentCard title="Professional details" description="Your professional information shown on your Legal World account.">
             <div className="settings-form-grid">
-              {profileFields.map(([name, label]) => (
+              {profileFields.filter(([name]) => ['full_name', 'designation'].includes(name)).map(([name, label]) => (
+                <label key={name}>
+                  <span>{label}</span>
+                  <input name={name} onChange={updateProfileValue(name)} value={profileValues[name] ?? ''} />
+                </label>
+              ))}
+            </div>
+            <div className="expertise-field">
+              <span>Areas of expertise</span>
+              <div className="expertise-chips" aria-label="Selected areas of expertise">
+                {normalizeExpertise(profileValues.area_of_expertise).map((item) => <span key={item}>{item}<button aria-label={`Remove ${item}`} onClick={() => removeExpertise(item)} type="button"><X size={15} /></button></span>)}
+              </div>
+              <div className="expertise-select">
+                <button aria-expanded={expertiseOpen} className="expertise-select-trigger" onClick={() => setExpertiseOpen((current) => !current)} type="button">Choose practice areas <span>{expertiseOpen ? '⌃' : '⌄'}</span></button>
+                {expertiseOpen && <div className="expertise-select-menu">
+                  <label className="expertise-search"><span>Search or enter a practice area</span><input autoFocus onChange={(event) => setExpertiseInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addExpertise(); setExpertiseOpen(false) } }} placeholder="e.g. Family Law" value={expertiseInput} /></label>
+                  <div className="expertise-options">{expertiseSuggestions.filter((item) => item.toLowerCase().includes(expertiseInput.trim().toLowerCase())).map((item) => { const selected = normalizeExpertise(profileValues.area_of_expertise).some((value) => value.toLowerCase() === item.toLowerCase()); return <label key={item}><input checked={selected} onChange={() => selected ? removeExpertise(item) : addExpertise(item)} type="checkbox" />{item}</label> })}</div>
+                  {expertiseInput.trim() && !expertiseSuggestions.some((item) => item.toLowerCase() === expertiseInput.trim().toLowerCase()) && <button className="expertise-custom-add" onClick={() => { addExpertise(); setExpertiseOpen(false) }} type="button"><Plus size={16} />Add “{expertiseInput.trim()}”</button>}
+                </div>}
+              </div>
+              <small>Choose multiple practice areas or add your own.</small>
+            </div>
+          </ContentCard>
+          <ContentCard title="Contact details" description="Keep your professional contact details up to date.">
+            <div className="settings-form-grid">
+              {profileFields.filter(([name]) => !['full_name', 'designation'].includes(name)).map(([name, label]) => (
                 <label key={name}>
                   <span>{label}</span>
                   <input name={name} onChange={updateProfileValue(name)} value={profileValues[name] ?? ''} />
@@ -567,7 +655,6 @@ function SettingsPage() {
               ))}
             </div>
           </ContentCard>
-
         </form>
       )}
 

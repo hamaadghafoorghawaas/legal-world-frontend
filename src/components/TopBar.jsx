@@ -74,11 +74,11 @@ function TopBar({ onMenuClick }) {
       }
     }
 
-    document.addEventListener('mousedown', handleClickOutside)
+    document.addEventListener('pointerdown', handleClickOutside)
     document.addEventListener('keydown', handleEscape)
 
     return () => {
-      document.removeEventListener('mousedown', handleClickOutside)
+      document.removeEventListener('pointerdown', handleClickOutside)
       document.removeEventListener('keydown', handleEscape)
     }
   }, [])
@@ -180,9 +180,9 @@ function TopBar({ onMenuClick }) {
         <div className="notification-menu">
           <button
             aria-expanded={openMenu === 'notifications'}
-            aria-label="Open notifications"
+            aria-label={openMenu === 'notifications' ? 'Close notifications' : 'Open notifications'}
             className="icon-button"
-            onClick={() => setOpenMenu(openMenu === 'notifications' ? null : 'notifications')}
+            onClick={() => setOpenMenu((current) => current === 'notifications' ? null : 'notifications')}
             type="button"
           >
             <Bell size={18} />

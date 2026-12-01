@@ -4,6 +4,7 @@ import {
   Bot,
   BriefcaseBusiness,
   CalendarClock,
+  ChevronRight,
   CheckCircle2,
   Crown,
   FileText,
@@ -13,6 +14,7 @@ import {
   MessageSquareText,
   Plus,
   ShieldCheck,
+  SlidersHorizontal,
   UsersRound,
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
@@ -24,9 +26,9 @@ import { fetchClients } from '../../services/clientService'
 import { fetchBriefcaseSummary } from '../../services/briefcaseService'
 import { fetchInvoiceSummary } from '../../services/billingService'
 import { fetchConflictDashboard } from '../../services/conflictCheckService'
-import { fetchHearingDashboard } from '../../services/hearingService'
+import { fetchHearingDashboard, fetchHearings } from '../../services/hearingService'
 import { fetchSupportDashboard } from '../../services/supportService'
-import { fetchTaskDashboard } from '../../services/taskReminderService'
+import { fetchTaskDashboard, fetchTasks } from '../../services/taskReminderService'
 import { fetchWorkspaceAIUsage } from '../../services/aiUsageService'
 import { fetchLawFirmTeamMembers } from '../../services/lawFirmService'
 import {
@@ -51,6 +53,17 @@ const formatCount = (value) => {
   const amount = Number(value)
   if (!Number.isFinite(amount)) return value || '0'
   return formatNumber(amount)
+}
+
+const formatClockTime = (value) => {
+  const match = String(value || '').trim().match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/)
+  if (!match) return ''
+  const hours = Number(match[1])
+  const minutes = match[2]
+  if (!Number.isFinite(hours) || hours > 23) return ''
+  const suffix = hours >= 12 ? 'PM' : 'AM'
+  const displayHours = hours % 12 || 12
+  return `${displayHours}:${minutes} ${suffix}`
 }
 
 const GIGABYTE_IN_BYTES = 1024 ** 3
@@ -139,6 +152,33 @@ const modules = [
   ['Ask Lex AI', 'Research and drafting', '/ask-lex-ai', Bot],
 ]
 
+const individualModules = [
+  ['Case Management', 'Matters and case stages', '/cases', BriefcaseBusiness],
+  ['Clients', 'Client records and KYC', '/clients', UsersRound],
+  ['My Briefcase', 'Files and case folders', '/documents', Folder],
+  ['Tasks & Reminders', 'Deadlines and reminders', '/calendar', CheckCircle2],
+  ['Hearings & Calendar', 'Agenda and court directory', '/court-deadlines', CalendarClock],
+  ['Conflict Check', 'Screen related parties in your workspace', '/conflict-check', ShieldCheck],
+  ['Billing & Invoicing', 'Invoices and payments', '/billing', BadgeDollarSign],
+  ['Ask Lex AI', 'Briefing, drafting and files', '/ask-lex-ai', Bot],
+  ['Settings', 'Profile and preferences', '/settings', SlidersHorizontal],
+  ['Feedback', 'Share feedback', '/feedback', MessageSquareText],
+]
+
+const lawFirmModules = [
+  ...individualModules.slice(0, 8),
+  ['Approvals', 'Review firm workflows', '/approvals', CheckCircle2],
+  ['Firm Reports', 'Firm performance overview', '/reports', BarChart3],
+  ['Team & Users', 'Roles and permissions', '/team', UsersRound],
+  ['Client Portal', 'Secure client access', '/client-portal', UsersRound],
+  ['Communications', 'Client and matter notes', '/communications', MessageSquareText],
+  ['Trust Accounting', 'Expenses and ledgers', '/accounting', BadgeDollarSign],
+  ['Audit Trail', 'Review activity history', '/audit-trail', FileText],
+  ['Compliance', 'Firm compliance workspace', '/compliance', ShieldCheck],
+  ['Settings', 'Firm profile and preferences', '/settings', SlidersHorizontal],
+  ['Feedback', 'Share feedback', '/feedback', MessageSquareText],
+]
+
 function Dashboard() {
   const [dashboardSummary, setDashboardSummary] = useState({
     hearingsToday: 0,
@@ -159,9 +199,14 @@ function Dashboard() {
   const [workspaceUsage, setWorkspaceUsage] = useState(null)
   const [teamMemberCount, setTeamMemberCount] = useState(null)
   const [aiUsageStatus, setAIUsageStatus] = useState('loading')
+  const [attentionRange, setAttentionRange] = useState('today')
+  const [attentionHearings, setAttentionHearings] = useState([])
+  const [attentionTasks, setAttentionTasks] = useState([])
+  const [attentionLoading, setAttentionLoading] = useState(false)
   const currentWorkspace = getCurrentWorkspace()
   const includeSupportDashboard = isSuperAdminWorkspace(currentWorkspace)
   const isLawFirmWorkspace = isFirmWorkspace(currentWorkspace)
+  const isPracticeWorkspace = !includeSupportDashboard
   const visibleModules = modules.filter(([, , to]) => canAccessRoute(to.replace(/^\//, '')))
   const subscriptionDetails = getSubscriptionDetails(currentWorkspace)
   const usageRows = [
@@ -301,6 +346,44 @@ function Dashboard() {
       ['Outstanding', resolvedOutstanding ?? dashboardSummary.outstanding, 'Billing follow-up', '7%', 'orange', BadgeDollarSign],
     ]
   }, [briefcaseSummary, billingStats, billingStatus, dashboardSummary])
+  const attentionItems = useMemo(() => {
+    const items = []
+    const overdueInvoices = Number(billingStats?.overdue_invoices ?? 0)
+    if (overdueInvoices > 0) {
+      items.push({
+        key: 'overdue-invoices',
+        label: 'Overdue invoices need follow-up',
+        detail: `${formatCount(overdueInvoices)} invoice${overdueInvoices === 1 ? '' : 's'} overdue`,
+        badge: 'Overdue',
+        to: '/billing',
+        action: 'Open billing',
+        tone: 'overdue',
+      })
+    }
+    if (dashboardSummary.hearingDueToday > 0) {
+      items.push({
+        key: 'hearings-due',
+        label: 'Hearings due today',
+        detail: `${formatCount(dashboardSummary.hearingDueToday)} hearing${dashboardSummary.hearingDueToday === 1 ? '' : 's'} require preparation`,
+        badge: 'Hearing prep',
+        to: '/court-deadlines',
+        action: 'Open hearings',
+        tone: 'hearing',
+      })
+    }
+    if (dashboardSummary.taskDueToday > 0) {
+      items.push({
+        key: 'tasks-due',
+        label: 'Tasks due today',
+        detail: `${formatCount(dashboardSummary.taskDueToday)} task${dashboardSummary.taskDueToday === 1 ? '' : 's'} need attention`,
+        badge: 'Due today',
+        to: '/calendar',
+        action: 'Open tasks',
+        tone: 'task',
+      })
+    }
+    return items.slice(0, 4)
+  }, [billingStats, dashboardSummary])
   const invoiceSummary = useMemo(() => {
     if (!billingStats) return null
 
@@ -384,6 +467,130 @@ function Dashboard() {
       })
     return () => { alive = false }
   }, [])
+
+  useEffect(() => {
+    if (!isPracticeWorkspace) return undefined
+
+    let alive = true
+    setAttentionLoading(true)
+    Promise.all([
+      safeDashboardFetch(() => fetchHearings({ tab: attentionRange })),
+      safeDashboardFetch(() => fetchTasks({ period: attentionRange })),
+    ]).then(([hearings, tasks]) => {
+      if (!alive) return
+      setAttentionHearings(Array.isArray(hearings) ? hearings : [])
+      setAttentionTasks(Array.isArray(tasks) ? tasks : [])
+    }).finally(() => {
+      if (alive) setAttentionLoading(false)
+    })
+
+    return () => { alive = false }
+  }, [attentionRange, isPracticeWorkspace])
+
+  if (isPracticeWorkspace) {
+    const todayLabel = new Intl.DateTimeFormat('en-PK', {
+      weekday: 'long', day: 'numeric', month: 'long',
+    }).format(new Date())
+    const practiceUsageRows = usageRows.filter((row) => (
+      ['storage', 'aiTokens'].includes(row.key) || (isLawFirmWorkspace && row.key === 'users')
+    ))
+
+    return (
+      <section className="individual-dashboard" aria-label="Practice dashboard">
+        <section className="individual-dashboard-stats" aria-label="Practice summary">
+          {computedDashboardStats.map(([label, value, detail, , tone, Icon]) => (
+            <Link className={`individual-dashboard-stat is-${tone}`} key={label} to={
+              label === 'Hearings Today' ? '/court-deadlines' : label === 'Active Cases' ? '/cases' : label === 'Pending Tasks' ? '/calendar' : '/billing'
+            }>
+              <span className="individual-dashboard-stat-icon"><Icon size={17} /></span>
+              <span className="individual-dashboard-stat-live">↗ Live</span>
+              <span className="individual-dashboard-stat-label">{label}</span>
+              <strong>{value}</strong>
+              <small>{detail}</small>
+              <Icon aria-hidden="true" className="individual-dashboard-stat-watermark" size={56} strokeWidth={1.25} />
+            </Link>
+          ))}
+        </section>
+
+        <section className="individual-attention-panel" aria-labelledby="attention-title">
+          <header className="individual-panel-header">
+            <div>
+              <h2 id="attention-title">Needs Attention</h2>
+              <p>{attentionRange === 'today' ? todayLabel : 'This week'} · {formatCount(attentionHearings.length)} hearings · {formatCount(attentionTasks.length)} tasks</p>
+            </div>
+            <nav aria-label="Attention actions">
+              <Link className="individual-add-action" to="/court-deadlines/new"><Plus size={14} />Add filing deadline</Link>
+              <button className={`individual-filter-action${attentionRange === 'today' ? ' is-active' : ''}`} onClick={() => setAttentionRange('today')} type="button">Today</button>
+              <button className={`individual-filter-action${attentionRange === 'this_week' ? ' is-active' : ''}`} onClick={() => setAttentionRange('this_week')} type="button">This week</button>
+            </nav>
+          </header>
+          <div className="individual-attention-work-grid">
+            <section className="individual-attention-column is-hearings" aria-labelledby="attention-hearings-title">
+              <header><Gavel size={20} /><div><strong id="attention-hearings-title">Hearings</strong><span>{attentionRange === 'today' ? 'Scheduled today' : 'Scheduled this week'}</span></div></header>
+              <div className="individual-attention-records" role="list">
+                {attentionHearings.slice(0, 6).map((hearing) => {
+                  const scheduled = hearing.hearing_datetime ? new Date(hearing.hearing_datetime) : null
+                  const time = hearing.time || (scheduled && !Number.isNaN(scheduled.getTime()) ? scheduled.toLocaleTimeString('en-PK', { hour: 'numeric', minute: '2-digit' }) : 'Time pending')
+                  return <article key={hearing.id} role="listitem"><time>{time}</time><div><strong>{hearing.case_detail?.name || hearing.case_title || 'Untitled hearing'}</strong><p>{[hearing.court_forum, hearing.purpose].filter(Boolean).join(' · ') || 'Court details pending'}</p></div><Link to={`/court-deadlines/${hearing.id}/details`}>Open<ChevronRight size={15} /></Link></article>
+                })}
+                {!attentionLoading && !attentionHearings.length && <p className="individual-attention-column-empty">No hearings {attentionRange === 'today' ? 'today' : 'this week'}.</p>}
+              </div>
+            </section>
+            <section className="individual-attention-column is-tasks" aria-labelledby="attention-tasks-title">
+              <header><CheckCircle2 size={20} /><div><strong id="attention-tasks-title">Tasks</strong><span>{attentionRange === 'today' ? 'Due today' : 'Due this week'}</span></div></header>
+              <div className="individual-attention-records" role="list">
+                {attentionTasks.slice(0, 6).map((task) => <article key={task.id} role="listitem"><time>{formatClockTime(task.due_time) || task.due_date || 'Due time pending'}</time><div><strong>{task.title || 'Untitled task'}</strong><p>{task.case_name || task.case?.name || task.client_name || 'No linked matter'}</p></div><Link to={`/calendar/new?task=${task.id}&mode=view`}>Open<ChevronRight size={15} /></Link></article>)}
+                {!attentionLoading && !attentionTasks.length && <p className="individual-attention-column-empty">No tasks {attentionRange === 'today' ? 'due today' : 'due this week'}.</p>}
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <section className="individual-modules-panel" aria-labelledby="modules-title">
+          <header className="individual-panel-header">
+            <div><h2 id="modules-title">Modules</h2></div>
+          </header>
+          <nav className="individual-module-grid" aria-label="Practice modules">
+            {(isLawFirmWorkspace ? lawFirmModules : individualModules).filter(([, , to]) => canAccessRoute(to.replace(/^\//, ''))).map(([title, detail, to, Icon]) => (
+              <Link key={title} to={to}>
+                <span><Icon size={16} /></span>
+                <div><strong>{title}</strong><small>{detail}</small></div>
+                <ChevronRight size={15} />
+              </Link>
+            ))}
+          </nav>
+        </section>
+
+        <section className="individual-usage-panel" aria-labelledby="usage-title">
+          <header className="individual-panel-header">
+            <div>
+              <h2 id="usage-title">Plan &amp; Usage</h2>
+              <p>{subscriptionDetails.currentPlan} · Live usage</p>
+            </div>
+            <Link className="individual-filter-action" to="/settings">Manage plan</Link>
+          </header>
+          <div className={`individual-usage-grid${isLawFirmWorkspace ? ' is-law-firm' : ''}`}>
+            {practiceUsageRows.map(({ key, label, percent, used, limit, usedValue, limitValue }) => {
+              const Icon = usageIconMap[key] ?? FileText
+              const parsedPercent = Math.max(0, Math.min(Number.parseInt(percent, 10) || 0, 100))
+              const usedDisplay = used || (typeof usedValue === 'number' ? formatUsageValue(usedValue, key) : '—')
+              const limitDisplay = limit || (typeof limitValue === 'number' ? formatUsageValue(limitValue, key) : '—')
+              return (
+                <article key={key}>
+                  <span className="individual-usage-icon"><Icon size={16} /></span>
+                  <strong>{label}</strong>
+                  <div className="individual-usage-values"><span><b>{usedDisplay}</b>Used</span><span><b>{limitDisplay}</b>Limit</span></div>
+                  <div className="individual-usage-meter"><i style={{ width: `${parsedPercent}%` }} /></div>
+                  <small>{typeof limitValue === 'number' && typeof usedValue === 'number' ? getUsageRemaining({ key, limitValue, usedValue }) : 'Usage is updating'}</small>
+                  {key === 'users' && <Link className="individual-manage-users" to="/team">Manage users <ChevronRight size={13} /></Link>}
+                </article>
+              )
+            })}
+          </div>
+        </section>
+      </section>
+    )
+  }
 
   return (
     <section className="dashboard-page">
