@@ -103,6 +103,12 @@ export async function fetchClient(clientId) {
   return request(`/billing-invoice/clients/${clientId}/`)
 }
 
+export async function fetchClientCases(clientId) {
+  const data = await request(`/case-management/cases/${toQuery({ client: clientId, archived: false })}`)
+  if (Array.isArray(data)) return data
+  return data?.results || data?.items || []
+}
+
 export function fetchClientActivity(clientId, page) {
   return request(`/billing-invoice/clients/${clientId}/activity/${toQuery({ page })}`)
 }

@@ -48,7 +48,7 @@ const createBankAccount = () => Object.fromEntries(bankFields.map(([name]) => [n
 
 const defaultPaymentNote = 'Thank you for placing your trust in our legal services. Kindly complete your payment within 7 days using the provided payment details and include your invoice number as a reference. We sincerely appreciate your cooperation and continued confidence in our services.'
 
-const profileInitialValues = { ...Object.fromEntries(profileFields.map(([name]) => [name, ''])), area_of_expertise: [] }
+const profileInitialValues = { ...Object.fromEntries(profileFields.map(([name]) => [name, ''])), areas_of_expertise: [] }
 const accountSettingsInitialValues = {
   mfa_enabled: false,
 }
@@ -356,15 +356,15 @@ function SettingsPage() {
     const name = String(value || '').trim().replace(/\s+/g, ' ')
     if (!name) return
     setProfileValues((current) => {
-      const items = normalizeExpertise(current.area_of_expertise)
+      const items = normalizeExpertise(current.areas_of_expertise)
       if (items.some((item) => item.toLowerCase() === name.toLowerCase())) return current
-      return { ...current, area_of_expertise: [...items, name] }
+      return { ...current, areas_of_expertise: [...items, name] }
     })
     setExpertiseInput('')
   }
   const removeExpertise = (value) => setProfileValues((current) => ({
     ...current,
-    area_of_expertise: normalizeExpertise(current.area_of_expertise).filter((item) => item !== value),
+    areas_of_expertise: normalizeExpertise(current.areas_of_expertise).filter((item) => item !== value),
   }))
   const chooseProfileImage = (file) => {
     if (!file) return
@@ -380,7 +380,7 @@ function SettingsPage() {
   const saveProfile = async () => {
     const payload = {
       ...profileValues,
-      area_of_expertise: normalizeExpertise(profileValues.area_of_expertise),
+      areas_of_expertise: normalizeExpertise(profileValues.areas_of_expertise),
     }
     // Use JSON for ordinary profile updates so arrays are preserved exactly.
     // Multipart is only needed when a new profile image is included.
@@ -390,7 +390,7 @@ function SettingsPage() {
 
     const formData = new FormData()
     Object.entries(payload).forEach(([name, value]) => {
-      if (name === 'area_of_expertise') {
+      if (name === 'areas_of_expertise') {
         const expertise = normalizeExpertise(value)
         // Indexed multipart keys are parsed as a DRF list. Send an explicit
         // empty item when all tags were removed so the saved list is cleared.
@@ -504,7 +504,7 @@ function SettingsPage() {
       ])
       const profile = {
         ...mapApiValues(profileFields.map(([name]) => name), userData),
-        area_of_expertise: normalizeExpertise(userData?.area_of_expertise),
+        areas_of_expertise: normalizeExpertise(userData?.areas_of_expertise),
       }
       setProfileValues(profile)
       setProfileHeader({ full_name: profile.full_name, designation: profile.designation, email: emptyValue(userData.email), profile_image: getProfileImageValue(userData) })
@@ -632,13 +632,13 @@ function SettingsPage() {
             <div className="expertise-field">
               <span>Areas of expertise</span>
               <div className="expertise-chips" aria-label="Selected areas of expertise">
-                {normalizeExpertise(profileValues.area_of_expertise).map((item) => <span key={item}>{item}<button aria-label={`Remove ${item}`} onClick={() => removeExpertise(item)} type="button"><X size={15} /></button></span>)}
+                {normalizeExpertise(profileValues.areas_of_expertise).map((item) => <span key={item}>{item}<button aria-label={`Remove ${item}`} onClick={() => removeExpertise(item)} type="button"><X size={15} /></button></span>)}
               </div>
               <div className="expertise-select">
                 <button aria-expanded={expertiseOpen} className="expertise-select-trigger" onClick={() => setExpertiseOpen((current) => !current)} type="button">Choose practice areas <span>{expertiseOpen ? '⌃' : '⌄'}</span></button>
                 {expertiseOpen && <div className="expertise-select-menu">
                   <label className="expertise-search"><span>Search or enter a practice area</span><input autoFocus onChange={(event) => setExpertiseInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addExpertise(); setExpertiseOpen(false) } }} placeholder="e.g. Family Law" value={expertiseInput} /></label>
-                  <div className="expertise-options">{expertiseSuggestions.filter((item) => item.toLowerCase().includes(expertiseInput.trim().toLowerCase())).map((item) => { const selected = normalizeExpertise(profileValues.area_of_expertise).some((value) => value.toLowerCase() === item.toLowerCase()); return <label key={item}><input checked={selected} onChange={() => selected ? removeExpertise(item) : addExpertise(item)} type="checkbox" />{item}</label> })}</div>
+                  <div className="expertise-options">{expertiseSuggestions.filter((item) => item.toLowerCase().includes(expertiseInput.trim().toLowerCase())).map((item) => { const selected = normalizeExpertise(profileValues.areas_of_expertise).some((value) => value.toLowerCase() === item.toLowerCase()); return <label key={item}><input checked={selected} onChange={() => selected ? removeExpertise(item) : addExpertise(item)} type="checkbox" />{item}</label> })}</div>
                   {expertiseInput.trim() && !expertiseSuggestions.some((item) => item.toLowerCase() === expertiseInput.trim().toLowerCase()) && <button className="expertise-custom-add" onClick={() => { addExpertise(); setExpertiseOpen(false) }} type="button"><Plus size={16} />Add “{expertiseInput.trim()}”</button>}
                 </div>}
               </div>

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import ClientIdentity from './ClientIdentity'
 import ClientActivity from './ClientActivity'
-import { createCompanyContact, removeCompanyContact, updateCompanyContact, fetchClient, fetchCompanyContacts, fetchCompanyDocuments, removeCompanyDocument, updateClient, uploadCompanyDocument } from '../../services/clientService'
+import { createCompanyContact, removeCompanyContact, updateCompanyContact, fetchClient, fetchClientCases, fetchCompanyContacts, fetchCompanyDocuments, removeCompanyDocument, updateClient, uploadCompanyDocument } from '../../services/clientService'
 
 const formatDate = (value) => {
   if (!value) return '—'
@@ -25,6 +25,8 @@ function ClientDetails() {
   const [activeTab, setActiveTab] = useState('Overview')
   const [contacts, setContacts] = useState([])
   const [documents, setDocuments] = useState([])
+  const [linkedCases, setLinkedCases] = useState([])
+  const [casesLoading, setCasesLoading] = useState(false)
   const [modal, setModal] = useState(null)
   const [form, setForm] = useState({})
   const [saving, setSaving] = useState(false)
@@ -51,6 +53,17 @@ function ClientDetails() {
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client?.id, client?.client_type])
+
+  useEffect(() => {
+    if (activeTab !== 'Cases') return undefined
+    let active = true
+    setCasesLoading(true)
+    fetchClientCases(id)
+      .then((items) => active && setLinkedCases(Array.isArray(items) ? items : []))
+      .catch((requestError) => active && setError(requestError.message || 'Unable to load linked cases.'))
+      .finally(() => active && setCasesLoading(false))
+    return () => { active = false }
+  }, [activeTab, id])
 
   const clientType = useMemo(() => client?.client_type || 'Individual', [client])
   if (error) return <section className="client-detail-page"><Link className="client-detail-back" to="/clients"><ArrowLeft size={20} />Back to Clients</Link><p className="client-detail-error" role="alert">{error}</p></section>
@@ -226,7 +239,10 @@ function ClientDetails() {
               <DetailCard label="Address">{client.address}</DetailCard>
             </div>
           </section>
-        </div> : activeTab === 'Client Identity' ? <ClientIdentity client={client} key={client.id} onChange={setClient} /> : activeTab === 'Activity History' ? <ClientActivity clientId={client.id} key={client.id} /> : <div className="client-detail-empty"><h2>{activeTab}</h2><p>This client does not have any {activeTab.toLowerCase()} to display yet.</p></div>}
+        </div> : activeTab === 'Cases' ? <section className="client-linked-cases" aria-label="Linked cases">
+          <div className="client-linked-cases-heading"><div><p>Matters connected to this client</p><h2>Linked Cases</h2></div><Link className="primary-button" to={`/cases/new?clientId=${client.id}`}><Plus size={17} />Create Case</Link></div>
+          {casesLoading ? <p className="client-linked-cases-empty">Loading linked cases…</p> : linkedCases.length ? <div className="client-linked-cases-list">{linkedCases.map((caseItem) => <article key={caseItem.id}><div><strong>{caseItem.name || 'Untitled case'}</strong><p>{[caseItem.case_no || caseItem.case_number, caseItem.case_type, caseItem.court].filter(Boolean).join(' · ') || 'Case details pending'}</p></div><div><span className={`client-case-status is-${String(caseItem.status || 'active').toLowerCase().replace(/\s+/g, '-')}`}>{caseItem.status || 'Active'}</span><small>Updated {formatDate(caseItem.updated_at || caseItem.created_at)}</small></div><Link className="secondary-button" to={`/cases/view/${caseItem.id}`}>Open Case</Link></article>)}</div> : <div className="client-linked-cases-empty"><h2>No linked cases yet</h2><p>Create a case for this client to see it here.</p><Link className="secondary-button" to={`/cases/new?clientId=${client.id}`}>Create Case</Link></div>}
+        </section> : activeTab === 'Client Identity' ? <ClientIdentity client={client} key={client.id} onChange={setClient} /> : activeTab === 'Activity History' ? <ClientActivity clientId={client.id} key={client.id} /> : <div className="client-detail-empty"><h2>{activeTab}</h2><p>This client does not have any {activeTab.toLowerCase()} to display yet.</p></div>}
       </section>
       {modal && <div className="company-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && closeModal()}><form className="company-modal local-action-flow" onSubmit={saveModal}><button aria-label="Close" className="company-modal-close" onClick={closeModal} type="button"><X size={21} /></button><h2>{modal === 'company' ? 'Edit Company Details' : modal === 'edit-contact' ? 'Edit Contact Person' : 'Add Contact Person'}</h2><p>{modal === 'company' ? 'These fields are optional and can be completed after registration.' : 'Add a contact person for this company.'}</p>{formError && <div className="company-form-error" role="alert">{formError}</div>}<div className="company-form-grid">{modal === 'company' ? <><label>Registration Number<input value={form.registration_number} onChange={(event) => updateField('registration_number', event.target.value)} /></label><label>NTN<input value={form.ntn_number} onChange={(event) => updateField('ntn_number', event.target.value)} /></label><label>Authorized Representative<input value={form.authorized_representative} onChange={(event) => updateField('authorized_representative', event.target.value)} /></label><label>Business Address<input value={form.address} onChange={(event) => updateField('address', event.target.value)} /></label></> : <><label>Full Name *<input required value={form.full_name} onChange={(event) => updateField('full_name', event.target.value)} /></label><label>Designation / Role<input value={form.designation} onChange={(event) => updateField('designation', event.target.value)} /></label><label>Mobile Number<input value={form.mobile_number} onChange={(event) => updateField('mobile_number', event.target.value)} /></label><label>Email Address<input type="email" value={form.email} onChange={(event) => updateField('email', event.target.value)} /></label></>}</div>{modal !== 'company' && <label className="company-primary-toggle"><input checked={Boolean(form.is_primary)} onChange={(event) => updateField('is_primary', event.target.checked)} type="checkbox" /> Set as Primary Contact</label>}<div className="company-modal-actions"><button className="secondary-button" onClick={closeModal} type="button">Cancel</button><button className="primary-button" disabled={saving} type="submit">{saving ? 'Saving…' : modal === 'company' ? 'Save Details' : 'Save Contact'}</button></div></form></div>}
     </section>

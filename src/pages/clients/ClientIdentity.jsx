@@ -50,7 +50,7 @@ export default function ClientIdentity({ client, onChange }) {
           <article className="client-detail-field" key={label}><span>{label}</span><strong>{value || '—'}</strong></article>
         ))}
       </div>
-      <form onSubmit={(event) => {
+      <form id="client-identity-form" onSubmit={(event) => {
         event.preventDefault()
         if (!busy) run(async () => onChange(await updateClient(client.id, form)), 'Identity verification saved.')
       }}>
@@ -73,7 +73,6 @@ export default function ClientIdentity({ client, onChange }) {
             </label>
           </div>
           <p className="client-identity-note">Record the checks performed and any follow-up needed.</p>
-          <div className="company-modal-actions"><button className="primary-button" type="submit">Save Identity Verification</button></div>
           <details>
             <summary>Advanced KYC / AML (only when required)</summary>
             <label>Additional checks and follow-up notes
@@ -129,6 +128,9 @@ export default function ClientIdentity({ client, onChange }) {
           <span>No supporting documents yet.</span>
         </div>}
       </section>
+      <div className="client-identity-save-action">
+        <button className="primary-button" disabled={busy} form="client-identity-form" type="submit">Save Identity Verification</button>
+      </div>
     </div>
   )
 }

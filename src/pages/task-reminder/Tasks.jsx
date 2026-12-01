@@ -39,7 +39,6 @@ function Tasks() {
   const selectedPriority = filterValues.Priority
   const selectedStatus = filterValues.Status
   const selectedLawyer = showLawyerFilter ? filterValues.Lawyer : undefined
-  const selectedPeriod = filterValues.Period
 
   const listFilters = useMemo(() => {
     const filters = [
@@ -81,7 +80,7 @@ function Tasks() {
         priority: selectedPriority || undefined,
         status: selectedStatus || undefined,
         lawyer: selectedLawyer || undefined,
-        period: tabFilters[activeTab]?.period || selectedPeriod || undefined,
+        period: tabFilters[activeTab]?.period || undefined,
       })
       setTasks(Array.isArray(taskData) ? taskData : [])
     } catch (err) {
@@ -90,7 +89,7 @@ function Tasks() {
     } finally {
       setLoading(false)
     }
-  }, [activeTab, searchValue, selectedPriority, selectedStatus, selectedLawyer, selectedPeriod])
+  }, [activeTab, searchValue, selectedPriority, selectedStatus, selectedLawyer])
 
   useEffect(() => {
     const timeoutId = window.setTimeout(loadSummary, 0)
@@ -181,22 +180,6 @@ function Tasks() {
           onFilterChange={(label, value) => setFilterValues((current) => ({ ...current, [label]: value }))}
           actions={<ViewToggle onChange={setViewMode} value={viewMode} />}
         />
-        <div className="pipeline" aria-label="Task stages">
-          {['All', 'High', 'Today', 'This Week', 'Overdue', 'Completed'].map((stage) => (
-            <button
-              key={stage}
-              onClick={() => {
-                if (stage === 'All') { setActiveTab(0); setFilterValues({}) }
-                if (stage === 'High') setFilterValues((current) => ({ ...current, Priority: 'High' }))
-                if (stage === 'Today') setActiveTab(1)
-                if (stage === 'This Week') { setActiveTab(0); setFilterValues((current) => ({ ...current, Period: 'this_week' })) }
-                if (stage === 'Overdue') setActiveTab(2)
-                if (stage === 'Completed') setFilterValues((current) => ({ ...current, Status: 'Completed' }))
-              }}
-              type="button"
-            >{stage}</button>
-          ))}
-        </div>
         {viewMode === 'list' ? (
           <div className="data-table tasks-table" aria-label="Task list table">
             <div className="data-row data-head">

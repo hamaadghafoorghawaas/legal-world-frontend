@@ -14,3 +14,32 @@
 .hearing-details-panel input, .hearing-details-panel textarea { width: 100%; min-width: 0; border: 1px solid #30435f; border-radius: 8px; background: transparent; color: inherit; padding: 10px; }
 .hearing-details [role="alert"], .hearing-details [role="status"] { margin-top: 12px; }
 @media (max-width: 850px) { .hearing-details-columns { grid-template-columns: 1fr; } }
+
+/* A compact, touch-friendly hearing record for phones. */
+@media (max-width: 620px) {
+  .hearing-details { padding: 16px 14px 32px; }
+  .hearing-details > .add-case-back { margin-bottom: 14px; font-size: 13px; }
+  .hearing-details h1 { margin-top: 0; font-size: 28px; line-height: 1.12; }
+  .hearing-details > p { margin-top: 8px; font-size: 14px; line-height: 1.45; }
+  .hearing-details-columns { gap: 12px; margin-top: 18px; }
+  .hearing-details-panel { padding: 15px; border-radius: 14px; }
+  .hearing-details-panel header { align-items: flex-start; gap: 10px; }
+  .hearing-details-panel header > div { min-width: 0; }
+  .hearing-details-panel h2 { font-size: 19px; line-height: 1.25; overflow-wrap: anywhere; }
+  .hearing-details-panel header p { margin-top: 4px; font-size: 12px; overflow-wrap: anywhere; }
+  .hearing-details-status { flex: 0 0 auto; padding: 5px 8px; font-size: 11px; }
+  .hearing-details-panel dl > div { grid-template-columns: 1fr; gap: 4px; padding: 10px 0; }
+  .hearing-details-panel dt { font-size: 11px; font-weight: 800; text-transform: uppercase; }
+  .hearing-details-panel dd { font-size: 14px; line-height: 1.45; }
+  .hearing-details-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; margin-top: 4px; }
+  .hearing-details-actions > * { display: inline-flex; align-items: center; justify-content: center; min-width: 0; min-height: 42px; padding-inline: 8px; font-size: 12px; text-align: center; }
+  .hearing-details-actions > :first-child { grid-column: 1 / -1; }
+  .hearing-details-panel fieldset { margin-top: 14px; }
+  .hearing-details-panel label { gap: 6px; margin-bottom: 11px; font-size: 13px; }
+  .hearing-details-panel input, .hearing-details-panel textarea { box-sizing: border-box; min-height: 42px; padding: 10px; font-size: 16px; }
+  .hearing-details-panel textarea { min-height: 96px; }
+  .hearing-details-panel fieldset > h3 { font-size: 16px; line-height: 1.3; }
+  .hearing-details-panel fieldset > .primary-button { width: 100%; min-height: 44px; justify-content: center; }
+  .hearing-details .action-toast { align-items: stretch; flex-direction: column; gap: 10px; }
+  .hearing-details .action-toast button { width: 100%; }
+}

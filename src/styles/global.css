@@ -160,6 +160,8 @@ button { cursor: pointer; }
 .client-identity summary { cursor: pointer; }
 .client-identity details label { margin-top: 14px; }
 .client-identity-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.client-identity-save-action { display: flex; justify-content: flex-end; margin-top: 24px; }
+.client-identity-save-action .primary-button { min-width: 230px; }
 .client-identity-upload { min-height: 42px; }
 .client-identity-document-empty { display: grid; justify-items: center; gap: 10px; padding: 32px 16px; margin-top: 20px; border: 1px dashed #30435f; border-radius: 12px; color: var(--muted); text-align: center; }
 .client-identity-preview iframe, .client-identity-preview img { display: block; width: 100%; margin-top: 12px; }
@@ -809,6 +811,76 @@ input[type='week']:disabled::-webkit-calendar-picker-indicator {
   .rename-folder-modal { padding: 24px; }
   .rename-folder-modal h2 { font-size: 25px; }
 }
+
+@media (max-width: 620px) {
+  .client-identity-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .client-identity-grid .client-identity-status {
+    min-height: 76px;
+    justify-content: center;
+    font-size: 16px;
+  }
+
+  .client-identity-grid > label:not(.client-identity-status) {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 620px) {
+  .client-identity-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .client-identity-actions .secondary-button {
+    width: 100% !important;
+    min-width: 0;
+    justify-content: center;
+  }
+
+  .client-identity-save-action {
+    display: grid;
+    margin-top: 18px;
+  }
+
+  .client-identity-save-action .primary-button {
+    width: 100%;
+  }
+}
+
+/* Linked cases in the client profile. */
+.client-linked-cases { padding-top: 26px; }
+.client-linked-cases-heading { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.client-linked-cases-heading p { margin: 0 0 5px; color: #91a8c9; font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; }
+.client-linked-cases-heading h2 { margin: 0; color: var(--ink); font: 800 22px var(--font-heading); }
+.client-linked-cases-list { display: grid; gap: 10px; }
+.client-linked-cases-list article { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 16px; border: 1px solid #30435f; border-radius: 12px; background: rgba(7, 14, 23, .58); padding: 16px; }
+.client-linked-cases-list strong { display: block; color: var(--ink); font-size: 16px; }
+.client-linked-cases-list p { margin: 5px 0 0; color: var(--muted); font-size: 13px; }
+.client-linked-cases-list article > div:nth-child(2) { display: grid; justify-items: end; gap: 7px; }
+.client-case-status { border: 1px solid rgba(45, 212, 191, .42); border-radius: 999px; background: rgba(20, 184, 166, .12); color: #5eead4; padding: 4px 8px; font-size: 11px; font-weight: 800; }
+.client-case-status.is-closed { border-color: rgba(148, 163, 184, .42); background: rgba(100, 116, 139, .16); color: #cbd5e1; }
+.client-case-status.is-drafting,
+.client-case-status.is-under-hearing { border-color: rgba(196, 181, 253, .48); background: rgba(124, 58, 237, .16); color: #ddd6fe; }
+.client-linked-cases-list small { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.client-linked-cases-list .secondary-button { min-width: 108px; }
+.client-linked-cases-empty { display: grid; justify-items: start; gap: 8px; min-height: 150px; margin: 0; border: 1px dashed #30435f; border-radius: 12px; color: var(--muted); padding: 24px; }
+.client-linked-cases-empty h2 { margin: 0; color: var(--ink); font: 800 18px var(--font-heading); }
+.client-linked-cases-empty p { margin: 0; }
+
+@media (max-width: 620px) {
+  .client-linked-cases { padding-top: 18px; }
+  .client-linked-cases-heading { align-items: flex-start; flex-direction: column; }
+  .client-linked-cases-heading .primary-button { width: 100%; justify-content: center; }
+  .client-linked-cases-list article { grid-template-columns: 1fr; gap: 12px; }
+  .client-linked-cases-list article > div:nth-child(2) { justify-items: start; }
+  .client-linked-cases-list .secondary-button { width: 100%; justify-content: center; }
+}
+
 
 .duplicate-client-intro small {
   display: block;
@@ -11859,18 +11931,59 @@ a.secondary-button {
 }
 
 @media (max-width: 620px) {
+  .individual-dashboard { gap: 14px; }
+  .individual-dashboard-stats { gap: 10px; margin-bottom: 0; }
+  .individual-dashboard-stat { min-height: 178px; padding: 16px; }
+  .individual-dashboard-stat-icon { width: 42px; height: 42px; margin-bottom: 17px; }
+  .individual-dashboard-stat-live { top: 16px; right: 14px; padding: 5px 7px; font-size: 11px; }
+  .individual-dashboard-stat-label { margin-bottom: 8px; font-size: 14px; line-height: 1.25; }
+  .individual-dashboard-stat > strong { font-size: 36px; }
+  .individual-dashboard-stat > small { margin-top: 9px; font-size: 12px; line-height: 1.25; }
+  .individual-dashboard-stat-watermark { right: 14px; bottom: 15px; width: 58px; height: 58px; }
+
+  .individual-attention-panel .individual-panel-header { padding: 18px 16px; }
+  .individual-attention-panel .individual-panel-header h2 { font-size: 26px; }
+  .individual-attention-panel .individual-panel-header p { font-size: 15px; line-height: 1.4; }
   .individual-panel-header { align-items: flex-start; flex-direction: column; }
-  .individual-panel-header nav { width: 100%; overflow-x: auto; padding-bottom: 2px; }
-  .individual-panel-header nav > * { flex: 0 0 auto; }
+  .individual-panel-header nav { width: 100%; overflow: visible; padding-bottom: 0; }
+  .individual-attention-panel .individual-panel-header nav { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; }
+  .individual-attention-panel .individual-add-action,
+  .individual-attention-panel .individual-filter-action { min-height: 44px; padding: 7px 10px; font-size: 13px; white-space: nowrap; }
   .individual-attention-row { grid-template-columns: 4px minmax(0, 1fr) auto; }
   .individual-row-action { grid-column: 2 / -1; justify-self: start; }
   .individual-attention-work-grid { grid-template-columns: 1fr; }
   .individual-attention-work-grid > section + section { border-top: 1px solid rgba(71, 104, 137, .38); border-left: 0; }
-  .individual-attention-records article { grid-template-columns: 82px minmax(0, 1fr); padding: 12px 16px; }
-  .individual-attention-records article a { grid-column: 2; justify-self: start; }
+  .individual-attention-work-grid > section > header { padding: 15px 16px; }
+  .individual-attention-work-grid > section > header strong { font-size: 17px; }
+  .individual-attention-records { min-height: 108px; padding: 10px; }
+  .individual-attention-records article { grid-template-columns: minmax(0, 1fr) auto; min-height: 128px; gap: 12px; padding: 13px 14px; }
+  .individual-attention-records time { grid-column: 1 / -1; align-self: auto; min-height: 28px; border-right: 0; border-bottom: 1px solid rgba(71, 104, 137, .32); color: #d8c7ff; font-size: 15px; }
+  .individual-attention-records article > div { min-width: 0; }
+  .individual-attention-records article strong { overflow: visible; font-size: 15px; line-height: 1.28; text-overflow: clip; white-space: normal; }
+  .individual-attention-records article p { overflow: visible; font-size: 12px; line-height: 1.35; text-overflow: clip; white-space: normal; }
+  .individual-attention-records article a { grid-column: 2; grid-row: 2; justify-self: end; align-self: center; }
+  .individual-attention-column-empty { min-height: 108px; font-size: 13px; }
   .individual-module-grid,
   .individual-usage-grid,
+  .individual-usage-grid.is-law-firm { gap: 10px; }
+  .individual-module-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .individual-module-grid a { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 10px; min-height: 156px; padding: 14px; }
+  .individual-module-grid a > span { width: 44px; height: 44px; align-self: auto; }
+  .individual-module-grid > a > svg { display: none; }
+  .individual-module-grid a > div { min-width: 0; }
+  .individual-module-grid strong { font-size: 16px; line-height: 1.22; }
+  .individual-module-grid small { display: -webkit-box; overflow: hidden; font-size: 12px; line-height: 1.32; text-overflow: clip; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+
+  .individual-usage-panel { padding: 0 12px 12px; }
+  .individual-usage-panel .individual-panel-header { padding: 16px 4px; flex-direction: row; align-items: center; }
+  .individual-usage-panel .individual-panel-header h2 { font-size: 22px; }
+  .individual-usage-panel .individual-panel-header p { font-size: 13px; }
+  .individual-usage-panel .individual-filter-action { min-height: 38px; padding: 6px 9px; font-size: 12px; white-space: nowrap; }
+  .individual-usage-grid,
   .individual-usage-grid.is-law-firm { grid-template-columns: 1fr; }
+  .individual-usage-grid article { min-height: 172px; padding: 14px; }
+  .individual-usage-grid article > strong { font-size: 16px; }
+  .individual-usage-values b { font-size: 18px; }
 }
 
 .lex-page .page-header {
@@ -29113,4 +29226,709 @@ canvas {
   .case-hearing-tracker .case-work-row > .case-work-row-actions,
   .case-task-tracker .case-work-row > .case-work-row-actions { display:flex; grid-column:1 / -1; justify-content:stretch; width:100%; }
   .case-work-row .case-work-row-actions .secondary-button { flex:1; width:auto; }
+}
+
+/* Final Add Client mobile override: keep both client types visible together. */
+@media (max-width: 620px) {
+  .add-client-page .client-type-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px;
+  }
+
+  .add-client-page .client-type-grid label > span {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 10px;
+    min-height: 154px;
+    padding: 14px;
+  }
+
+  .add-client-page .client-type-grid label > span > svg {
+    width: 32px;
+    height: 32px;
+  }
+
+  .add-client-page .client-type-grid label > span > i {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    width: 21px;
+    height: 21px;
+  }
+
+  .add-client-page .client-type-copy {
+    gap: 6px;
+    padding-right: 4px;
+  }
+
+  .add-client-page .client-type-copy strong {
+    font-size: 16px;
+    line-height: 1.2;
+  }
+
+  .add-client-page .client-type-copy small {
+    font-size: 12px;
+    line-height: 1.35;
+  }
+}
+
+/* Client Details: dedicated phone layout. */
+@media (max-width: 620px) {
+  .client-detail-page { padding: 16px 14px 36px; }
+  .client-detail-back { margin-bottom: 14px; font-size: 13px; }
+
+  .client-detail-hero { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 14px; min-height: 0; border-radius: 16px; padding: 18px; }
+  .client-detail-avatar { flex-basis: 58px; width: 58px; height: 58px; border-radius: 16px; font-size: 22px; }
+  .client-detail-heading p { margin-bottom: 5px; font-size: 9px; letter-spacing: .09em; }
+  .client-detail-heading h1 { margin-bottom: 9px; font-size: 24px; line-height: 1.15; overflow-wrap: anywhere; }
+  .client-detail-badges { gap: 5px; }
+  .client-detail-badges span { padding: 4px 7px; font-size: 10px; }
+
+  .client-detail-actions { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; }
+  .client-detail-actions .secondary-button,
+  .client-detail-actions .primary-button { min-width: 0; min-height: 42px; padding: 0 8px; font-size: 12px; }
+  .client-detail-actions .primary-button { grid-column: 1 / -1; order: -1; }
+
+  .client-detail-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 14px 0; }
+  .client-detail-stats .client-detail-field { min-height: 92px; padding: 14px; }
+  .client-detail-stats .client-detail-field:last-child { grid-column: 1 / -1; min-height: 78px; }
+  .client-detail-field span { font-size: 11px; }
+  .client-detail-field strong { font-size: 15px; }
+
+  .client-detail-content { border-radius: 14px; padding: 0 14px 20px; }
+  .client-detail-tabs { gap: 8px; margin: 0 -14px; padding: 0 14px; scroll-snap-type: x proximity; }
+  .client-detail-tabs button { flex: 0 0 auto; padding: 15px 8px 12px; font-size: 12px; scroll-snap-align: start; }
+  .client-detail-section { padding: 18px 0 2px; }
+  .client-detail-section + .client-detail-section { margin-top: 18px; }
+  .client-detail-section-heading { align-items: flex-start; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+  .client-detail-section-heading h2 { font-size: 20px; }
+  .client-detail-section-heading > span { padding: 5px 9px; font-size: 11px; }
+  .client-detail-overview .client-detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; }
+  .client-detail-overview .client-detail-grid .client-detail-field { min-height: 88px; padding: 14px; }
+  .client-detail-overview .client-detail-grid .client-detail-field.is-address { grid-column: 1 / -1; }
+  .client-detail-overview .client-detail-grid .client-detail-field strong { overflow-wrap: anywhere; word-break: break-word; }
+
+  .company-overview-section { padding: 18px 0; }
+  .company-overview > .client-detail-overview + .company-overview-section { margin-top: 18px; }
+  .company-overview-heading { gap: 12px; }
+  .company-overview-heading h2 { font-size: 20px; }
+  .company-overview-heading button { width: 100%; justify-content: center; }
+  .company-detail-list { gap: 10px; margin-top: 16px; }
+  .company-detail-list .client-detail-field { min-height: 88px; padding: 14px; }
+  .company-contact-list, .company-document-list { gap: 10px; margin-top: 16px; }
+  .company-contact-list article, .company-document-list article { gap: 12px; border-radius: 12px; padding: 14px; }
+  .company-contact-list strong, .company-document-list a { font-size: 16px; }
+  .company-contact-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .company-contact-actions button { min-width: 0; }
+
+  .client-linked-cases { padding-top: 18px; }
+  .client-linked-cases-heading { gap: 12px; margin-bottom: 14px; }
+  .client-linked-cases-heading h2 { font-size: 20px; }
+  .client-linked-cases-list article { border-radius: 10px; padding: 14px; }
+  .client-linked-cases-empty { min-height: 130px; padding: 18px; }
+}
+
+/* Case Details: phone layout keeps the record easy to scan without turning
+   the status, tabs, and related work into a long single-column wall. */
+@media (max-width: 620px) {
+  .case-details-page {
+    gap: 12px;
+    padding-bottom: 28px;
+  }
+
+  .case-details-page .page-header {
+    align-items: flex-start;
+    gap: 14px;
+    margin-bottom: 0;
+  }
+
+  .case-details-page .page-header h2 {
+    font-size: clamp(25px, 8vw, 30px);
+    letter-spacing: -.035em;
+    line-height: 1.14;
+  }
+
+  .case-details-page .page-header .eyebrow {
+    margin-top: 8px;
+    font-size: 10px;
+    line-height: 1.35;
+  }
+
+  .case-detail-header-actions {
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .case-detail-status-select {
+    grid-column: 1 / -1;
+  }
+
+  .case-detail-status-select select,
+  .case-detail-close-button,
+  .case-detail-reopen-button,
+  .case-detail-header-actions .secondary-button {
+    min-height: 44px;
+    font-size: 13px;
+  }
+
+  .case-detail-close-button,
+  .case-detail-reopen-button,
+  .case-detail-header-actions .secondary-button {
+    grid-column: auto;
+    justify-content: center;
+    padding-inline: 8px;
+  }
+
+  .case-detail-reopen-button:only-child {
+    grid-column: 1 / -1;
+  }
+
+  .case-detail-meta-strip {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 0;
+  }
+
+  .case-detail-meta-strip > span,
+  .case-detail-meta-strip > span:not(.case-details-status) {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    min-height: 38px;
+    gap: 6px;
+    padding: 8px 10px;
+    border: 1px solid rgba(64, 92, 125, .62);
+    border-radius: 10px;
+    background: rgba(11, 21, 34, .7);
+    font-size: 11px;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+
+  /* The status is already editable in the header. On a phone, use this space
+     for the useful case context and keep every item in the same two-column grid. */
+  .case-detail-meta-strip > .case-details-status {
+    display: none;
+  }
+
+  .case-detail-meta-strip > .case-detail-stage {
+    grid-column: auto;
+  }
+
+  .case-detail-meta-strip svg { flex: 0 0 auto; }
+
+  .case-detail-tabs {
+    gap: 4px;
+    margin-inline: -2px;
+    padding: 2px 2px 0;
+    scroll-padding-inline: 2px;
+    scroll-snap-type: x proximity;
+  }
+
+  .case-detail-tabs button {
+    padding: 11px 11px 13px;
+    font-size: 12px;
+    scroll-snap-align: start;
+  }
+
+  .case-detail-tabs button::after {
+    right: 10px;
+    left: 10px;
+  }
+
+  .case-detail-tab-panel { gap: 12px; }
+
+  .case-details-page .content-card {
+    padding: 15px;
+    border-radius: 14px;
+  }
+
+  .case-details-page .card-header {
+    align-items: flex-start;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .case-details-page .card-header > :last-child:not(:first-child) {
+    justify-self: stretch;
+    width: 100%;
+  }
+
+  .case-details-page .card-header > .primary-button {
+    justify-content: center;
+  }
+
+  .case-detail-overview-grid { gap: 12px; }
+
+  .case-detail-info-list > div,
+  .case-detail-glance-list > div {
+    grid-template-columns: 1fr;
+    align-items: start;
+    gap: 4px;
+    min-height: 0;
+    padding: 10px 0;
+  }
+
+  .case-detail-info-list dd,
+  .case-detail-glance-list dd {
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  .case-detail-summary { font-size: 13px; }
+
+  .case-reference-card {
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .case-reference-card strong,
+  .case-reference-card span { overflow-wrap: anywhere; }
+
+  .case-work-row,
+  .case-hearing-tracker .case-work-row,
+  .case-task-tracker .case-work-row {
+    position: relative;
+    gap: 12px;
+    grid-template-columns: 38px minmax(0, 1fr);
+    padding: 13px;
+  }
+
+  .case-work-row-icon,
+  .case-hearing-tracker .case-work-row > .case-work-row-icon,
+  .case-task-tracker .case-work-row > .case-work-row-icon {
+    align-self: start;
+    grid-row: auto;
+    height: 38px;
+    min-height: 38px;
+    width: 38px;
+  }
+
+  .case-work-row strong { font-size: 14px; }
+  .case-work-row small { font-size: 12px; line-height: 1.45; }
+
+  .case-work-row-content {
+    padding-right: 104px;
+  }
+
+  .case-work-status,
+  .case-task-complete,
+  .case-task-done-button,
+  .case-hearing-tracker .case-work-row > .case-work-status,
+  .case-task-tracker .case-work-row > .case-task-complete,
+  .case-task-tracker .case-work-row > .case-task-done-button {
+    position: absolute;
+    top: 13px;
+    right: 13px;
+    grid-column: auto;
+    justify-self: auto;
+    width: auto !important;
+  }
+
+  .case-work-row-actions,
+  .case-hearing-tracker .case-work-row > .case-work-row-actions,
+  .case-task-tracker .case-work-row > .case-work-row-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .case-work-row .secondary-button,
+  .case-work-row .case-work-row-actions .secondary-button {
+    min-width: 0;
+    min-height: 40px;
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+
+  .case-document-tracker article {
+    gap: 10px;
+    padding: 13px;
+  }
+
+  .case-document-tracker strong {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .case-detail-view-link { margin-left: 46px; }
+
+  .case-opposing-party-list article {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .case-opposing-party-list article > div { flex-basis: calc(100% - 54px); }
+  .case-party-remove { margin-left: 54px; }
+
+  .case-history-filters { grid-template-columns: 1fr 1fr; }
+  .case-history-filters button { padding-inline: 8px; font-size: 12px; }
+}
+
+/* Hearings & Calendar: render a complete seven-day month grid on phones.
+   The previous desktop min-width cropped the last calendar columns. */
+@media (max-width: 620px) {
+  .hearings-page .content-card:has(.hearing-agenda) {
+    padding: 12px;
+  }
+
+  .hearing-agenda {
+    border-radius: 14px;
+  }
+
+  .hearing-calendar-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 14px;
+    padding: 15px;
+  }
+
+  .hearing-calendar-toolbar h3 { font-size: 22px; }
+  .hearing-calendar-toolbar p { font-size: 13px; line-height: 1.45; }
+
+  .hearing-calendar-actions {
+    display: grid;
+    grid-template-columns: 42px minmax(0, 1fr) 42px;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .hearing-calendar-actions button {
+    min-height: 40px;
+    padding-inline: 8px;
+  }
+
+  .hearing-calendar-weekdays,
+  .hearing-calendar-grid {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .hearing-calendar-weekdays span {
+    padding: 9px 1px;
+    font-size: 9px;
+    letter-spacing: -.02em;
+  }
+
+  .hearing-calendar-day,
+  .hearing-calendar-empty {
+    min-width: 0;
+    min-height: 54px;
+  }
+
+  .hearing-calendar-day {
+    align-items: center;
+    gap: 3px;
+    padding: 6px 2px;
+    font-size: 13px;
+    text-align: center;
+  }
+
+  .hearing-calendar-day.is-today > span {
+    width: 23px;
+    height: 23px;
+  }
+
+  .hearing-calendar-day small {
+    display: none;
+  }
+
+  .hearing-calendar-day.has-hearings::after {
+    width: 5px;
+    height: 5px;
+    margin-top: 1px;
+  }
+
+  .hearing-agenda-details {
+    padding: 16px;
+  }
+
+  .hearing-agenda-items button {
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+    padding: 11px;
+  }
+
+  .hearing-agenda-items button > span {
+    min-width: 0;
+  }
+
+  .hearing-agenda-items time {
+    grid-column: 1 / -1;
+    font-size: 12px;
+  }
+
+  .hearing-agenda-items strong,
+  .hearing-agenda-items small {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .hearing-agenda-items strong {
+    font-size: 16px;
+    line-height: 1.35;
+  }
+}
+
+/* Hearings & Calendar workspace: keep controls and records comfortable on a
+   narrow viewport, while preserving the desktop table and calendar layouts. */
+@media (max-width: 620px) {
+  .hearings-page {
+    gap: 12px;
+    padding-bottom: 28px;
+  }
+
+  .hearings-page .page-header {
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .hearings-page .page-header h2 {
+    max-width: 100%;
+    font-size: clamp(26px, 8vw, 30px);
+    line-height: 1.12;
+    white-space: normal;
+  }
+
+  .hearings-page .page-header p {
+    font-size: 13px;
+    line-height: 1.45;
+  }
+
+  .hearings-page .page-header .toolbar-actions,
+  .hearings-page .page-header .primary-button {
+    width: 100%;
+  }
+
+  .hearings-page .page-header .primary-button {
+    justify-content: center;
+    min-height: 44px;
+  }
+
+  .hearings-page .content-card {
+    padding: 14px;
+    border-radius: 14px;
+  }
+
+  .hearings-page .card-header {
+    align-items: flex-start;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .hearings-page .card-header h3 { font-size: 20px; }
+
+  .hearing-workspace-switch {
+    width: calc(100% + 2px);
+    max-width: none;
+    gap: 7px;
+    margin-inline: -1px;
+    overflow-x: auto;
+    padding: 1px 1px 5px;
+    scrollbar-width: none;
+  }
+
+  .hearing-workspace-switch::-webkit-scrollbar { display: none; }
+
+  .hearing-workspace-switch button {
+    flex: 0 0 auto;
+    min-height: 40px;
+    padding-inline: 11px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .hearings-page .toolbar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .hearings-page .toolbar .search-field {
+    grid-column: 1 / -1;
+  }
+
+  .hearings-page .toolbar .select-field,
+  .hearings-page .toolbar .toolbar-actions {
+    grid-column: auto;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .hearings-page .toolbar .toolbar-actions { display: none; }
+
+  .hearings-page .tab {
+    flex: 0 0 auto;
+    padding-inline: 12px;
+    font-size: 12px;
+  }
+
+  .hearings-page .data-table {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    border-radius: 12px;
+  }
+
+  .hearings-page .hearing-table .data-row {
+    min-width: 760px;
+  }
+
+  .hearings-page .module-grid-view {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .hearings-page .module-grid-card { padding: 14px; }
+  .hearings-page .module-grid-card-head { gap: 10px; }
+  .hearings-page .module-grid-card-head strong { min-width: 0; overflow-wrap: anywhere; }
+  .hearings-page .module-grid-card-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .hearings-page .module-grid-card-meta > span { min-width: 0; overflow-wrap: anywhere; }
+}
+
+/* Task create, edit, and detail use the same record screen. Keep controls
+   compact and readable on phones without changing the desktop form. */
+@media (max-width: 620px) {
+  .add-task-page.add-case-reference-page.add-case-entry-page {
+    padding: 14px 14px 170px;
+  }
+
+  .add-task-page .add-case-header {
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .add-task-page .add-case-header h1 {
+    margin-top: 12px;
+    font-size: clamp(28px, 8.5vw, 34px);
+    line-height: 1.1;
+  }
+
+  .add-task-page .add-case-header p {
+    font-size: 13px;
+    line-height: 1.45;
+  }
+
+  .add-task-page .add-case-header-actions {
+    width: 100%;
+  }
+
+  .add-task-page .case-create-shell { min-width: 0; }
+  .add-task-page .client-short-form { padding-bottom: 0; }
+
+  .add-task-page .add-case-ref-accordion .client-accordion-head {
+    min-height: 68px;
+    padding: 14px;
+  }
+
+  .add-task-page .add-case-ref-accordion .client-accordion-body {
+    padding: 0 14px 18px;
+  }
+
+  .add-task-page .case-form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 10px;
+  }
+
+  .add-task-page .case-form-grid label,
+  .add-task-page .case-form-grid > div {
+    min-width: 0;
+  }
+
+  .add-task-page .case-form-grid label > span,
+  .add-task-page .task-type-picker > span {
+    font-size: 11px;
+    line-height: 1.3;
+  }
+
+  .add-task-page .add-case-ref-accordion input,
+  .add-task-page .add-case-ref-accordion select,
+  .add-task-page .add-case-ref-accordion textarea {
+    box-sizing: border-box;
+    min-height: 46px;
+    padding-inline: 11px;
+    font-size: 16px;
+  }
+
+  .add-task-page .add-case-ref-accordion textarea {
+    min-height: 96px;
+    padding-block: 11px;
+  }
+
+  .add-task-page .task-type-picker > div,
+  .add-task-page .task-reminder-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .add-task-page .task-type-picker button,
+  .add-task-page .task-reminder-options button {
+    min-width: 0;
+    min-height: 42px;
+    height: auto;
+    padding: 8px;
+    font-size: 12px;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+
+  .add-task-page .task-reminder-options button:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .add-task-page .task-reminder-schedule {
+    gap: 10px !important;
+    padding: 12px;
+  }
+
+  .add-task-page .task-reminder-schedule > small {
+    font-size: 11px;
+    line-height: 1.4;
+  }
+
+  .add-task-page .task-custom-reminder {
+    display: grid;
+    gap: 7px;
+  }
+
+  .add-task-page .task-custom-reminder span { font-size: 12px; }
+
+  .add-task-page .add-case-reference-footer {
+    gap: 8px;
+    padding: 12px;
+  }
+
+  .add-task-page .add-case-reference-footer > span {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .add-task-page .add-case-reference-footer > span > .primary-button {
+    grid-column: 1 / -1;
+    order: -1;
+  }
+
+  .add-task-page .add-case-reference-footer .secondary-button,
+  .add-task-page .add-case-reference-footer .primary-button {
+    min-height: 42px;
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 380px) {
+  .add-task-page .case-form-grid { grid-template-columns: 1fr; }
 }
