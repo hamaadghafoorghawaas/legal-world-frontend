@@ -45,15 +45,14 @@ const navOrder = [
   'ask-lex-ai',
   'clients',
   'cases',
+  'documents',
+  'billing',
   'court-deadlines',
   'calendar',
-  'documents',
   'conflict-check',
-  'billing',
-  'reports',
   'team',
-  'feedback',
   'settings',
+  'feedback',
 ]
 
 const superAdminRoutes = [

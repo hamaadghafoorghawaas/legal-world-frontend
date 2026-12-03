@@ -58,12 +58,14 @@ function FeedbackConversation({ id, onClose }) {
   useEffect(() => {
     dialog.current.showModal()
     let active = true
-    fetchFeedbackDetail(id).then((data) => {
+    const loadConversation = () => fetchFeedbackDetail(id).then((data) => {
       if (active) setTicket(data)
     }).catch((err) => {
       if (active) setError(err.message)
     })
-    return () => { active = false }
+    loadConversation()
+    const refreshTimer = window.setInterval(loadConversation, 10000)
+    return () => { active = false; window.clearInterval(refreshTimer) }
   }, [id])
 
   async function submit(event) {
@@ -73,8 +75,12 @@ function FeedbackConversation({ id, onClose }) {
     setError('')
     try {
       const activity = await sendFeedbackReply(id, reply.trim())
-      setTicket((current) => ({ ...current, activities: [...current.activities, activity] }))
+      setTicket((current) => ({ ...current, activities: [...(current?.activities || []), activity] }))
       setReply('')
+      // The optimistic update keeps the conversation responsive; this refresh makes
+      // the thread authoritative if another participant posted at the same time.
+      const refreshedTicket = await fetchFeedbackDetail(id)
+      setTicket(refreshedTicket)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -91,11 +97,13 @@ function FeedbackConversation({ id, onClose }) {
         {(ticket.module || ticket.screen) && <p>{[ticket.module, ticket.screen].filter(Boolean).join(' · ')}</p>}
         <p>{ticket.description}</p>
         {ticket.resolution_notes && <p>{ticket.resolution_notes}</p>}
-        <h3>Conversation</h3>
-        {replies.length ? <ul>{replies.map((item) => <li key={item.id}>{item.notes}</li>)}</ul> : <p>No replies yet.</p>}
+        <section className="feedback-conversation" aria-label="Feedback conversation">
+          <div className="feedback-conversation-heading"><h3>Conversation</h3><span>{replies.length} {replies.length === 1 ? 'message' : 'messages'}</span></div>
+          {replies.length ? <div className="feedback-message-list">{replies.map((item) => <article className={`feedback-message ${item.actor_is_staff ? 'is-admin' : 'is-client'}`} key={item.id}><header><strong>{item.actor_is_staff ? 'Legal World support' : item.actor_name || 'You'}</strong><time dateTime={item.created_at}>{new Date(item.created_at).toLocaleString('en-PK', { dateStyle: 'medium', timeStyle: 'short' })}</time></header><p>{item.notes}</p></article>)}</div> : <p className="feedback-empty-conversation">No messages yet. Add details or ask a follow-up below.</p>}
+        </section>
         {!['Resolved', 'Closed', 'Rejected'].includes(ticket.status) && <form onSubmit={submit}>
-          <label>Your reply<textarea maxLength={4000} required rows={3} value={reply} onChange={(event) => setReply(event.target.value)} /></label>
-          <button className="primary-button" disabled={busy || !reply.trim()} type="submit">{busy ? 'Sending…' : 'Send Reply'}</button>
+          <label className="feedback-reply-compose"><span>Add a message</span><textarea maxLength={4000} placeholder="Add more context, answer a question, or share an update…" required rows={4} value={reply} onChange={(event) => setReply(event.target.value)} /><small>{reply.length}/4000</small></label>
+          <button className="primary-button" disabled={busy || !reply.trim()} type="submit">{busy ? 'Sending…' : 'Send Message'}</button>
         </form>}
       </> : !error && <p role="status">Loading feedback…</p>}
       {error && <p role="alert">{error}</p>}

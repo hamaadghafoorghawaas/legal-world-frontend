@@ -60,6 +60,18 @@ export function sendFeedbackReply(id, message) {
   return request(`/feedback/${id}/replies/`, { method: 'POST', body: JSON.stringify({ message }) })
 }
 
+export function fetchAdminFeedback() {
+  return request('/feedback/admin/')
+}
+
+export function fetchAdminFeedbackDetail(id) {
+  return request(`/feedback/admin/${id}/`)
+}
+
+export function sendAdminFeedbackReply(id, message) {
+  return request(`/feedback/admin/${id}/replies/`, { method: 'POST', body: JSON.stringify({ message }) })
+}
+
 export async function updateFeedback(feedbackId, payload) {
   return request(`/feedback/${feedbackId}/`, {
     method: 'PATCH',

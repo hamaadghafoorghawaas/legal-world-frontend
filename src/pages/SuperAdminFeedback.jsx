@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   AlertTriangle,
   ArrowLeft,
@@ -20,6 +20,7 @@ import { Link } from 'react-router-dom'
 import ContentCard from '../components/ContentCard'
 import PageHeader from '../components/PageHeader'
 import { Badge, Toolbar } from '../components/UI'
+import { fetchAdminFeedback, fetchAdminFeedbackDetail, sendAdminFeedbackReply } from '../services/feedbackService'
 
 const feedbackStats = [
   ['Total Feedback', '186', 'Submitted items', '12%', 'blue', MessageSquareText],
@@ -79,6 +80,55 @@ function SuperAdminFeedback() {
   const [flow, setFlow] = useState('idle')
   const [selectedAction, setSelectedAction] = useState('')
   const [selectedFeedback, setSelectedFeedback] = useState('')
+  const [feedbackItems, setFeedbackItems] = useState([])
+  const [conversationItem, setConversationItem] = useState(null)
+  const [reply, setReply] = useState('')
+  const [replyError, setReplyError] = useState('')
+  const [sendingReply, setSendingReply] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    fetchAdminFeedback().then((data) => {
+      const items = Array.isArray(data) ? data : data.results || []
+      if (active) setFeedbackItems(items)
+    }).catch(() => {})
+    return () => { active = false }
+  }, [])
+
+  useEffect(() => {
+    if (!conversationItem) return undefined
+    let active = true
+    const loadConversation = async () => {
+      try {
+        const detail = await fetchAdminFeedbackDetail(conversationItem.id)
+        if (!active) return
+        setConversationItem((current) => current?.id === detail.id ? { ...current, ...detail } : current)
+        setFeedbackItems((items) => items.map((item) => item.id === detail.id ? { ...item, ...detail } : item))
+      } catch (error) {
+        if (active) setReplyError(error.message || 'Unable to load the conversation.')
+      }
+    }
+    loadConversation()
+    const refreshTimer = window.setInterval(loadConversation, 10000)
+    return () => { active = false; window.clearInterval(refreshTimer) }
+  }, [conversationItem?.id])
+
+  async function submitAdminReply(event) {
+    event.preventDefault()
+    if (!conversationItem || !reply.trim() || sendingReply) return
+    setSendingReply(true)
+    setReplyError('')
+    try {
+      const activity = await sendAdminFeedbackReply(conversationItem.id, reply.trim())
+      setConversationItem((current) => ({ ...current, activities: [...(current.activities || []), activity] }))
+      setFeedbackItems((items) => items.map((item) => item.id === conversationItem.id ? { ...item, activities: [...(item.activities || []), activity] } : item))
+      setReply('')
+    } catch (error) {
+      setReplyError(error.message || 'Unable to send the reply.')
+    } finally {
+      setSendingReply(false)
+    }
+  }
 
   function openFlow(action, feedback = 'FB-1021') {
     setSelectedAction(action)
@@ -141,19 +191,13 @@ function SuperAdminFeedback() {
         />
         <div className="data-table super-admin-feedback-table" aria-label="Feedback queue table">
           <div className="data-row data-head"><span>ID</span><span>Subject</span><span>Customer</span><span>Module</span><span>Type</span><span>Priority</span><span>Status</span><span>Attachments</span><span>Action</span></div>
-          {feedbackRows.map(([id, subject, customer, module, type, priority, status, attachments]) => (
+          {(feedbackItems.length ? feedbackItems.map((item) => [item.ticket_number, item.subject, item.workspace_name, item.module, item.category, item.priority, item.status, `${item.attachments_count || 0} files`, item]) : feedbackRows.map((row) => [...row, null])).map(([id, subject, customer, module, type, priority, status, attachments, item]) => (
             <div className="data-row" key={id}>
-              <strong>{id}</strong>
-              <span>{subject}</span>
-              <span>{customer}</span>
-              <span>{module}</span>
-              <span>{type}</span>
-              <Badge tone={getTone(priority)}>{priority}</Badge>
-              <Badge tone={getTone(status)}>{status}</Badge>
-              <span>{attachments}</span>
+              <strong>{id}</strong><span>{subject}</span><span>{customer}</span><span>{module}</span><span>{type}</span>
+              <Badge tone={getTone(priority)}>{priority}</Badge><Badge tone={getTone(status)}>{status}</Badge><span>{attachments}</span>
               <div className="super-admin-row-actions">
                 {feedbackActions.map(([action, Icon]) => (
-                  <button aria-label={`${action} ${id}`} key={action} onClick={() => openFlow(action, id)} type="button">
+                  <button aria-label={`${action} ${id}`} key={action} onClick={() => item && ['Open Feedback', 'Send Response'].includes(action) ? setConversationItem(item) : openFlow(action, id)} type="button">
                     <Icon size={15} />
                   </button>
                 ))}
@@ -239,6 +283,7 @@ function SuperAdminFeedback() {
           </section>
         </div>
       )}
+      {conversationItem && <div className="action-modal-backdrop" role="presentation"><section aria-label="Feedback conversation" aria-modal="true" className="action-modal feedback-detail-modal" role="dialog"><div className="action-modal-heading"><span className="action-modal-icon"><MessageSquareText size={21} /></span><div><strong>{conversationItem.subject}</strong><p>{conversationItem.ticket_number}</p></div></div><div className="feedback-detail-message"><span>Customer feedback</span><p>{conversationItem.description}</p></div><section className="feedback-conversation"><div className="feedback-conversation-heading"><h3>Conversation</h3><span>{(conversationItem.activities || []).filter((item) => item.action === 'reply').length} messages</span></div><div className="feedback-message-list">{(conversationItem.activities || []).filter((item) => item.action === 'reply').length ? (conversationItem.activities || []).filter((item) => item.action === 'reply').map((item) => <article className={`feedback-message ${item.actor_is_staff ? 'is-admin' : 'is-client'}`} key={item.id}><header><strong>{item.actor_is_staff ? 'Legal World support' : item.actor_name || 'Customer'}</strong><time>{new Date(item.created_at).toLocaleString()}</time></header><p>{item.notes}</p></article>) : <p className="feedback-empty-conversation">No messages yet. Send the first response below.</p>}</div></section>{!['Resolved', 'Closed', 'Rejected'].includes(conversationItem.status) && <form onSubmit={submitAdminReply}><label className="feedback-reply-compose"><span>Reply to customer</span><textarea maxLength={4000} onChange={(event) => setReply(event.target.value)} placeholder="Write a helpful response…" required rows={4} value={reply} /><small>{reply.length}/4000</small></label>{replyError && <p role="alert">{replyError}</p>}<button className="primary-button" disabled={sendingReply || !reply.trim()} type="submit">{sendingReply ? 'Sending…' : 'Send Reply'}</button></form>}<button className="secondary-button" onClick={() => setConversationItem(null)} type="button">Close</button></section></div>}
     </section>
   )
 }

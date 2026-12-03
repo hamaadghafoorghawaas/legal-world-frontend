@@ -10,3 +10,18 @@
 .my-feedback-dialog p, .my-feedback-dialog li { white-space: pre-wrap; }
 .my-feedback-dialog textarea { display: block; width: 100%; margin: 8px 0; padding: 10px; border-radius: 8px; border: 1px solid #405777; background: transparent; color: inherit; }
 .my-feedback-dialog button { width: 100%; margin-top: 10px; }
+.feedback-conversation { margin: 22px 0 14px; }
+.feedback-conversation-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.feedback-conversation-heading h3 { margin: 0; }
+.feedback-conversation-heading span, .feedback-reply-compose small { color: var(--muted, #9baac1); font-size: 12px; }
+.feedback-message-list { display: grid; gap: 10px; margin-top: 10px; max-height: 310px; overflow-y: auto; padding-right: 4px; }
+.feedback-message { max-width: 88%; padding: 12px; border: 1px solid #405777; border-radius: 12px; background: #1a2432; }
+.feedback-message.is-admin { justify-self: start; border-left: 3px solid #7c3aed; }
+.feedback-message.is-client { justify-self: end; background: #17365c; border-right: 3px solid #54a8ff; }
+.feedback-message header { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 6px; font-size: 12px; }
+.feedback-message time { color: var(--muted, #9baac1); white-space: nowrap; }
+.feedback-message p { margin: 0; }
+.feedback-empty-conversation { margin: 10px 0; color: var(--muted, #9baac1); }
+.feedback-reply-compose { display: block; margin-top: 14px; }
+.feedback-reply-compose > span { display: block; font-weight: 700; }
+.feedback-reply-compose small { display: block; text-align: right; }

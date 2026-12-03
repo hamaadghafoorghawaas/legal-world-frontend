@@ -2,6 +2,7 @@ import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronDown, CircleHelp, Loader
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import WatchGuide from '../components/WatchGuide'
+import { isIndividualWorkspace } from '../data/workspaceAccess'
 import { submitFeedback, uploadFeedbackAttachment } from '../services/feedbackService'
 import MyFeedback from './MyFeedback'
 
@@ -12,6 +13,7 @@ const sections = [
 
 const initialFeedbackValues = { subject: '', category: '', details: '', expected_result: '', module: '', screen: '', blocking_work: false }
 const feedbackModules = ['Dashboard', 'Ask Lex AI', 'Clients', 'Case Management', 'Hearings & Calendar', 'Tasks & Reminders', 'My Briefcase', 'Conflict Check', 'Billing & Invoices', 'Firm Reports', 'Team & Users', 'Settings', 'Other']
+const individualLawyerExcludedModules = new Set(['Firm Reports', 'Team & Users'])
 const feedbackDetailsLabels = {
   Bug: 'What happened?',
   'Feature request': 'What would you like to do more easily?',
@@ -50,6 +52,9 @@ function Feedback() {
   const [pendingFeedbackId, setPendingFeedbackId] = useState(null)
   const [feedbackValues, setFeedbackValues] = useState(initialFeedbackValues)
   const [guideNotice, setGuideNotice] = useState('')
+  const visibleFeedbackModules = isIndividualWorkspace()
+    ? feedbackModules.filter((module) => !individualLawyerExcludedModules.has(module))
+    : feedbackModules
   const detailsLabel = feedbackDetailsLabels[feedbackValues.category] || 'Details'
   const isBugReport = feedbackValues.category === 'Bug'
 
@@ -196,7 +201,7 @@ function Feedback() {
                   <label><span>Category *</span><select name="category" onChange={updateFeedbackValue} required value={feedbackValues.category}><option value="" disabled>Select category</option><option>Bug</option><option>Feature request</option><option>Workflow improvement</option><option>Support question</option></select></label>
                   <label><span>Module</span><select name="module" onChange={updateFeedbackValue} value={feedbackValues.module}>
                     <option value="">Select module</option>
-                    {feedbackModules.map((module) => <option key={module}>{module}</option>)}
+                    {visibleFeedbackModules.map((module) => <option key={module}>{module}</option>)}
                   </select></label>
                   <label><span>Screen</span><input name="screen" maxLength={120} onChange={updateFeedbackValue} placeholder="e.g. Agenda" value={feedbackValues.screen} /></label>
                   <label className="case-wide"><span>{detailsLabel} *</span><textarea name="details" onChange={(event) => { updateFeedbackValue(event); resizeFeedbackDetails(event.currentTarget) }} placeholder="Explain the issue or request in detail..." ref={(element) => { detailsRef.current = element; resizeFeedbackDetails(element) }} required value={feedbackValues.details} /></label>
