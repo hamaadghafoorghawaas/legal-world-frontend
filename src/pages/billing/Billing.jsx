@@ -464,12 +464,6 @@ function Billing() {
                   <span><b>Client</b>{invoice.client_name || invoice.client || '--'}</span><span><b>Case</b>{invoice.case_reference || '--'}</span><span><b>Date</b>{parseToDateValue(invoice.invoice_date)}</span><span><b>Due</b>{parseToDateValue(invoice.due_date)}</span>
                   <span><b>Total</b>{moneyFormat(invoice.total_amount)}</span><span><b>Paid</b>{moneyFormat(invoice.paid_amount)}</span><span><b>Balance</b>{moneyFormat(invoice.balance_amount)}</span><span><b>Status</b><Badge tone={statusTone[invoice.status] || 'neutral'}>{invoice.status || 'Draft'}</Badge></span>
                 </div>
-                <ActionMenu
-                  disabledItems={disabledActions(invoice)}
-                  itemRoutes={invoiceActionRoutes}
-                  items={isArchiveView ? archivedInvoiceMenuItems : menuItemsForInvoice(invoice)}
-                  onAction={(action, trigger) => handleAction(action, invoice, trigger)}
-                />
               </article>
             ))}
           </div>

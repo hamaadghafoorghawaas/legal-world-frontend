@@ -138,6 +138,955 @@
   .page-header-actions, .add-case-header-actions, .toolbar-actions { grid-template-columns: 1fr; }
 }
 
+/* My Briefcase has three file actions plus the guide. Keep their labels intact
+   by treating them as one action grid rather than allowing the nested toolbar
+   and guide button to compete for space. */
+@media (max-width: 620px) {
+  .briefcase-page .page-header {
+    align-items: stretch;
+    gap: 14px;
+  }
+
+  .briefcase-page .page-header-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+  }
+
+  .briefcase-page .page-header-actions > .toolbar-actions {
+    display: contents;
+  }
+
+  .briefcase-page .page-header-actions > .toolbar-actions > *,
+  .briefcase-page .page-header-actions > .watch-guide-button {
+    box-sizing: border-box;
+    justify-content: center;
+    min-width: 0;
+    min-height: 44px;
+    width: 100%;
+    padding-inline: 10px;
+    white-space: nowrap;
+  }
+
+  .briefcase-page .page-header-actions > .toolbar-actions > .primary-button {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+}
+
+/* Recycle Bin records use the same scan-friendly card treatment as the
+   Briefcase grid, instead of requiring horizontal scrolling on a phone. */
+@media (max-width: 620px) {
+  .recycle-bin-modal {
+    padding: 20px 14px !important;
+  }
+
+  .recycle-bin-modal h2 {
+    font-size: 25px;
+    line-height: 1.15;
+  }
+
+  .recycle-bin-modal > p {
+    font-size: 14px;
+    line-height: 1.45;
+  }
+
+  .recycle-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+    margin: 16px 0;
+  }
+
+  .recycle-tabs button {
+    min-width: 0;
+    min-height: 42px;
+    padding: 7px 4px;
+    font-size: 11px;
+    line-height: 1.2;
+  }
+
+  .recycle-bin-table {
+    min-width: 0;
+    gap: 10px;
+    border-top: 0;
+  }
+
+  .recycle-bin-head {
+    display: none;
+  }
+
+  .recycle-bin-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    padding: 14px;
+    border: 1px solid rgba(117, 145, 179, .28);
+    border-radius: 14px;
+    background: linear-gradient(135deg, rgba(23, 37, 57, .96), rgba(7, 13, 22, .98));
+  }
+
+  .recycle-bin-row > strong,
+  .recycle-bin-row > .recycle-bin-restore {
+    grid-column: 1 / -1;
+  }
+
+  .recycle-bin-row > strong {
+    font-size: 16px;
+    line-height: 1.35;
+  }
+
+  .recycle-bin-row > span:not(.recycle-bin-restore) {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    color: var(--ink);
+    font-size: 13px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+
+  .recycle-bin-row > span[data-label]::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+  }
+
+  .recycle-bin-restore .secondary-button {
+    justify-content: center;
+    width: 100%;
+  }
+}
+
+/* Folder details: documents follow the Briefcase card pattern on phones.
+   All file information remains visible without the desktop table's squeeze. */
+@media (max-width: 620px) {
+  .folder-document-table {
+    gap: 10px;
+  }
+
+  .folder-workspace {
+    padding: 14px 12px 28px;
+  }
+
+  .folder-documents-panel {
+    padding: 16px 12px 20px;
+  }
+
+  .folder-document-head {
+    display: none;
+  }
+
+  .folder-document-row:not(.folder-document-head) {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 10px;
+    min-height: 0;
+    padding: 14px;
+    border-color: rgba(117, 145, 179, .28);
+    border-radius: 14px;
+    background: linear-gradient(135deg, rgba(23, 37, 57, .96), rgba(7, 13, 22, .98));
+  }
+
+  .folder-document-row:not(.folder-document-head) > .folder-row-checkbox {
+    position: absolute;
+    top: 16px;
+    left: 14px;
+    align-self: start;
+  }
+
+  .folder-document-row:not(.folder-document-head) > strong {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr);
+    align-items: start;
+    gap: 8px 10px;
+    grid-column: 1 / -1;
+    grid-row: 1;
+    min-width: 0;
+    padding: 0 56px 0 38px;
+  }
+
+  .folder-document-row:not(.folder-document-head) > .action-menu {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+  }
+
+  .folder-document-row:not(.folder-document-head) > :nth-child(3),
+  .folder-document-row:not(.folder-document-head) > :nth-child(5) {
+    grid-column: 1;
+  }
+
+  .folder-document-row:not(.folder-document-head) > :nth-child(4),
+  .folder-document-row:not(.folder-document-head) > :nth-child(6) {
+    grid-column: 2;
+  }
+
+  .folder-document-row:not(.folder-document-head) > :nth-child(3),
+  .folder-document-row:not(.folder-document-head) > :nth-child(4),
+  .folder-document-row:not(.folder-document-head) > :nth-child(5),
+  .folder-document-row:not(.folder-document-head) > :nth-child(6) {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+    color: var(--ink);
+    font-size: 12px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+
+  .folder-document-row:not(.folder-document-head) > :nth-child(3)::before,
+  .folder-document-row:not(.folder-document-head) > :nth-child(4)::before,
+  .folder-document-row:not(.folder-document-head) > :nth-child(5)::before,
+  .folder-document-row:not(.folder-document-head) > :nth-child(6)::before {
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+  }
+
+  .folder-document-row:not(.folder-document-head) > :nth-child(3)::before { content: 'Type'; }
+  .folder-document-row:not(.folder-document-head) > :nth-child(4)::before { content: 'Size'; }
+  .folder-document-row:not(.folder-document-head) > :nth-child(5)::before { content: 'Sharing'; }
+  .folder-document-row:not(.folder-document-head) > :nth-child(6)::before { content: 'Updated'; }
+
+  .folder-document-row:not(.folder-document-head) .document-file-name {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .folder-document-row:not(.folder-document-head) strong > svg {
+    grid-column: 1;
+    grid-row: 1;
+    margin-top: 2px;
+  }
+
+  .folder-document-row:not(.folder-document-head) .document-version-badge {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: start;
+    margin: 0;
+  }
+}
+
+/* Document dialogs: make version history and file details easy to scan and
+   operate in the constrained height and width of a phone screen. */
+@media (max-width: 620px) {
+  .document-version-modal,
+  .document-details-modal {
+    width: calc(100vw - 20px) !important;
+    max-height: calc(100dvh - 20px);
+    overflow-y: auto;
+    padding: 18px 14px;
+  }
+
+  .document-version-modal .action-modal-heading {
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .document-version-modal .action-modal-heading strong {
+    font-size: 19px;
+    line-height: 1.25;
+  }
+
+  .document-version-modal .action-modal-heading p,
+  .document-version-modal .folder-type-help {
+    font-size: 12px;
+    line-height: 1.45;
+  }
+
+  .document-version-table {
+    gap: 10px;
+    margin: 14px 0;
+    border-top: 0;
+  }
+
+  .document-version-table > div:first-child {
+    display: none;
+  }
+
+  .document-version-table > div:not(:first-child) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    min-height: 0;
+    padding: 14px;
+    border: 1px solid rgba(117, 145, 179, .28);
+    border-radius: 14px;
+    background: linear-gradient(135deg, rgba(23, 37, 57, .96), rgba(7, 13, 22, .98));
+  }
+
+  .document-version-table > div:not(:first-child) > strong,
+  .document-version-table > div:not(:first-child) > .document-version-open {
+    grid-column: 1 / -1;
+  }
+
+  .document-version-table > div:not(:first-child) > strong {
+    gap: 7px;
+  }
+
+  .document-version-table > div:not(:first-child) > strong > span {
+    color: #b9dcff;
+    font-size: 13px;
+  }
+
+  .document-version-name {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 15px;
+    line-height: 1.4;
+  }
+
+  .document-version-table > div:not(:first-child) > :nth-child(2),
+  .document-version-table > div:not(:first-child) > :nth-child(3) {
+    display: grid;
+    gap: 3px;
+    color: var(--ink);
+    font-size: 12px;
+  }
+
+  .document-version-table > div:not(:first-child) > :nth-child(2)::before,
+  .document-version-table > div:not(:first-child) > :nth-child(3)::before {
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+  }
+
+  .document-version-table > div:not(:first-child) > :nth-child(2)::before { content: 'Uploaded'; }
+  .document-version-table > div:not(:first-child) > :nth-child(3)::before { content: 'Size'; }
+
+  .document-version-open {
+    justify-content: center;
+    min-height: 40px;
+    width: 100%;
+  }
+
+  .document-version-input {
+    min-height: 48px;
+    padding: 10px;
+  }
+
+  .document-details-modal h2 {
+    font-size: 25px;
+    line-height: 1.15;
+  }
+
+  .document-detail-summary {
+    gap: 6px;
+    margin: 14px 0 16px;
+    padding: 14px;
+  }
+
+  .document-detail-summary strong {
+    font-size: 16px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
+  .document-detail-summary span {
+    font-size: 12px;
+  }
+
+  .document-detail-tabs {
+    flex-wrap: nowrap;
+    gap: 7px;
+    margin: 0 -1px 16px;
+    overflow-x: auto;
+    padding: 1px 1px 5px;
+    scrollbar-width: none;
+  }
+
+  .document-detail-tabs::-webkit-scrollbar { display: none; }
+
+  .document-detail-tabs button {
+    flex: 0 0 auto;
+    min-height: 40px;
+    padding: 8px 12px;
+    font-size: 12px;
+  }
+
+  .document-detail-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .document-detail-grid div {
+    gap: 5px;
+    padding: 12px;
+    border: 1px solid rgba(117, 145, 179, .28);
+    border-radius: 12px;
+    background: rgba(6, 14, 24, .58);
+  }
+
+  .document-detail-grid span { font-size: 11px; }
+  .document-detail-grid strong { font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
+
+  .document-detail-panel {
+    min-height: 0;
+    padding: 14px;
+    border-radius: 12px;
+  }
+
+  .document-detail-panel p {
+    padding: 11px 0;
+    font-size: 13px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+
+  .document-detail-panel strong { font-size: 14px; }
+}
+
+/* Billing actions are a compact action set on phones: create the invoice
+   first, then keep the routine actions in easy-to-scan pairs. */
+@media (max-width: 620px) {
+  .billing-page .page-header {
+    align-items: stretch;
+    gap: 14px;
+  }
+
+  .billing-page .page-header-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+  }
+
+  .billing-page .page-header-actions > .toolbar-actions {
+    display: contents;
+  }
+
+  .billing-page .page-header-actions > .toolbar-actions > *,
+  .billing-page .page-header-actions > .watch-guide-button {
+    box-sizing: border-box;
+    justify-content: center;
+    min-width: 0;
+    min-height: 44px;
+    width: 100%;
+    padding-inline: 7px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .billing-page .page-header-actions > .toolbar-actions > .primary-button {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    min-height: 46px;
+    font-size: 14px;
+  }
+}
+
+/* Invoice creation: service lines become compact cards so long service names,
+   amounts, and edit controls do not compete for the same narrow row. */
+@media (max-width: 620px) {
+  .invoice-form-page .invoice-services-table {
+    overflow: visible;
+    display: grid;
+    gap: 10px;
+    border: 0;
+    background: transparent;
+  }
+
+  .invoice-form-page .invoice-services-table-head {
+    display: none;
+  }
+
+  .invoice-form-page .invoice-services-table-row {
+    display: grid;
+    grid-template-columns: 30px minmax(0, 1fr) 46px;
+    grid-template-rows: auto auto;
+    gap: 8px 10px;
+    min-height: 0;
+    padding: 14px;
+    border: 1px solid rgba(117, 145, 179, .34);
+    border-radius: 14px;
+    background: linear-gradient(135deg, rgba(23, 37, 57, .96), rgba(7, 13, 22, .98));
+  }
+
+  .invoice-form-page .invoice-services-table-row > * {
+    padding: 0;
+  }
+
+  .invoice-form-page .invoice-service-number {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    align-self: start;
+    justify-content: flex-start;
+    padding-top: 2px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .invoice-form-page .invoice-service-text,
+  .invoice-form-page .invoice-service-description {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: start;
+    min-height: 0;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.35;
+  }
+
+  .invoice-form-page .invoice-service-description input {
+    min-height: 42px;
+    font-size: 16px;
+  }
+
+  .invoice-form-page .invoice-service-value,
+  .invoice-form-page .invoice-service-amount {
+    grid-column: 2;
+    grid-row: 2;
+    justify-content: flex-start;
+    align-self: end;
+    min-height: 0;
+    color: var(--ink);
+    font-size: 16px;
+    font-weight: 800;
+  }
+
+  .invoice-form-page .invoice-service-value::before {
+    content: 'Amount';
+    margin-right: 7px;
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+  }
+
+  .invoice-form-page .invoice-service-amount input {
+    min-height: 42px;
+    text-align: left;
+  }
+
+  .invoice-form-page .invoice-service-actions {
+    grid-column: 3;
+    grid-row: 1 / -1;
+    align-self: center;
+    display: grid;
+    gap: 7px;
+  }
+
+  .invoice-form-page .invoice-service-actions .icon-button {
+    width: 42px;
+    height: 42px;
+    border-radius: 11px;
+  }
+
+  .invoice-form-page .invoice-add-service {
+    min-height: 46px;
+    margin-top: 14px;
+  }
+}
+
+/* The live invoice preview remains a readable document on a phone instead of
+   a scaled-down desktop layout. */
+@media (max-width: 620px) {
+  .invoice-form-page .invoice-live-preview {
+    position: static;
+    width: 100%;
+  }
+
+  .invoice-form-page .invoice-live-preview .case-card {
+    padding: 12px;
+    border-radius: 14px;
+  }
+
+  .invoice-form-page .invoice-paper-preview {
+    gap: 12px;
+    padding: 12px;
+    border-radius: 12px;
+  }
+
+  .invoice-form-page .invoice-paper-head {
+    padding: 8px 4px;
+  }
+
+  .invoice-form-page .invoice-paper-logo-tile {
+    width: 46px;
+    height: 46px;
+    border-radius: 10px;
+  }
+
+  .invoice-form-page .invoice-paper-brand {
+    gap: 10px;
+  }
+
+  .invoice-form-page .invoice-paper-head strong {
+    font-size: 15px;
+    overflow-wrap: anywhere;
+  }
+
+  .invoice-form-page .invoice-paper-meta {
+    gap: 12px;
+    margin-top: 10px;
+    padding-block: 10px;
+  }
+
+  .invoice-form-page .invoice-paper-head .invoice-paper-title b {
+    font-size: 18px;
+  }
+
+  .invoice-form-page .invoice-paper-parties {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .invoice-form-page .invoice-paper-parties > div {
+    padding: 11px;
+    border: 1px solid rgba(148, 163, 184, .18);
+    border-radius: 9px;
+    background: rgba(6, 14, 24, .46);
+  }
+
+  .invoice-form-page .invoice-paper-parties small {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .invoice-form-page .invoice-paper-line-head {
+    display: none;
+  }
+
+  .invoice-form-page .invoice-paper-line {
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 8px;
+    padding: 11px 10px;
+    font-size: 12px;
+  }
+
+  .invoice-form-page .invoice-paper-line span:nth-child(2) {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .invoice-form-page .invoice-paper-line strong {
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .invoice-form-page .invoice-paper-totals {
+    justify-self: stretch;
+    width: 100%;
+    padding-top: 2px;
+  }
+
+  .invoice-form-page .invoice-paper-totals > div {
+    font-size: 12px;
+  }
+
+  .invoice-form-page .invoice-paper-totals .is-total {
+    padding: 11px;
+  }
+
+  .invoice-form-page .invoice-paper-payment {
+    gap: 9px;
+    padding: 12px;
+  }
+
+  .invoice-form-page .invoice-paper-payment > div {
+    grid-template-columns: 86px minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .invoice-form-page .invoice-paper-payment > div b {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .invoice-form-page .invoice-live-preview > .invoice-preview-total {
+    margin-top: 10px;
+    padding: 13px;
+  }
+}
+
+/* Invoice preview dialog: preserve the structure of an invoice without
+   leaving a stranded amount field or oversized empty areas on a phone. */
+@media (max-width: 620px) {
+  .action-modal.invoice-preview-modal {
+    width: calc(100vw - 20px);
+    max-height: calc(100dvh - 20px);
+    overflow-y: auto;
+    border-radius: 16px;
+  }
+
+  .invoice-preview-header {
+    gap: 16px;
+    padding: 18px;
+  }
+
+  .invoice-preview-firm {
+    min-width: 0;
+    padding-right: 38px;
+  }
+
+  .invoice-preview-firm strong {
+    overflow-wrap: anywhere;
+  }
+
+  .invoice-preview-content {
+    max-height: none;
+    overflow: visible;
+    padding: 18px;
+  }
+
+  .invoice-preview-parties {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    justify-items: stretch;
+    align-items: stretch;
+    gap: 12px;
+    margin-bottom: 18px;
+    width: 100%;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--panel-2);
+  }
+
+  .invoice-preview-parties > div {
+    box-sizing: border-box;
+    grid-column: 1;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .invoice-preview-parties > div > strong {
+    font-size: 18px;
+  }
+
+  .invoice-preview-dates {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    box-sizing: border-box;
+    min-width: 0;
+    width: 100% !important;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+    grid-column: 1;
+  }
+
+  .invoice-preview-dates div {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .invoice-preview-dates div:nth-child(3) {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 40px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(148, 163, 184, .16);
+  }
+
+  .invoice-preview-dates div:nth-child(3) dd {
+    margin: 0;
+  }
+
+  .invoice-preview-dates dd {
+    overflow-wrap: anywhere;
+  }
+
+  .invoice-preview-line {
+    gap: 10px;
+    padding: 14px;
+  }
+
+  .invoice-preview-line > :first-child {
+    padding-bottom: 2px;
+    font-size: 15px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
+  .invoice-preview-line > :nth-child(4) {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 42px;
+    padding: 9px 10px;
+    border: 1px solid rgba(124, 58, 237, .32);
+    border-radius: 8px;
+    background: rgba(124, 58, 237, .1);
+    text-align: right;
+  }
+
+  .invoice-preview-line > :nth-child(4)::before {
+    margin: 0;
+  }
+
+  .invoice-preview-line > :nth-child(2),
+  .invoice-preview-line > :nth-child(3) {
+    padding: 8px;
+    border-radius: 8px;
+    background: rgba(6, 14, 24, .46);
+  }
+
+  .invoice-preview-bottom {
+    gap: 18px;
+    margin-top: 18px;
+  }
+
+  .invoice-preview-totals {
+    gap: 8px;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel-2);
+  }
+
+  .invoice-preview-totals .invoice-preview-balance {
+    margin-inline: -2px;
+  }
+}
+
+/* Conflict Check uses the app's standard mobile cards rather than retaining a
+   dense desktop table on a narrow viewport. */
+@media (max-width: 620px) {
+  .conflict-page .cases-stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  .conflict-page .cases-stat {
+    min-height: 146px;
+    padding: 13px 12px 14px;
+    border-radius: 16px;
+  }
+
+  .conflict-page .cases-stat-icon {
+    width: 42px;
+    height: 42px;
+    margin-bottom: 13px;
+  }
+
+  .conflict-page .cases-stat p {
+    margin-bottom: 6px;
+    font-size: 12px;
+  }
+
+  .conflict-page .cases-stat strong { font-size: 32px; }
+  .conflict-page .cases-stat small { margin-top: 6px; font-size: 11px; }
+  .conflict-page .cases-stat-watermark { right: 10px; bottom: 10px; width: 54px; height: 54px; }
+
+  .conflict-page .content-card {
+    padding: 14px;
+    border-radius: 14px;
+  }
+
+  .conflict-page .conflict-table {
+    display: grid;
+    gap: 10px;
+    overflow: visible;
+    background: transparent;
+  }
+
+  .conflict-page .conflict-table .data-head {
+    display: none;
+  }
+
+  .conflict-page .conflict-table .data-row:not(.data-head) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 10px;
+    min-width: 0;
+    min-height: 0;
+    padding: 14px;
+    border: 1px solid rgba(117, 145, 179, .28);
+    border-radius: 14px;
+    background: linear-gradient(135deg, rgba(23, 37, 57, .96), rgba(7, 13, 22, .98));
+  }
+
+  .conflict-page .conflict-table .data-row:not(.data-head) > strong,
+  .conflict-page .conflict-table .data-row:not(.data-head) > .conflict-view-link {
+    grid-column: 1 / -1;
+  }
+
+  .conflict-page .conflict-table .data-row:not(.data-head) > strong {
+    padding-bottom: 10px;
+    border-bottom: 1px solid rgba(148, 163, 184, .16);
+    font-size: 16px;
+  }
+
+  .conflict-page .conflict-table .data-row:not(.data-head) > span {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    color: var(--ink);
+    font-size: 13px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+
+  .conflict-page .conflict-table .data-row:not(.data-head) > :nth-child(2)::before,
+  .conflict-page .conflict-table .data-row:not(.data-head) > :nth-child(3)::before,
+  .conflict-page .conflict-table .data-row:not(.data-head) > :nth-child(4)::before,
+  .conflict-page .conflict-table .data-row:not(.data-head) > :nth-child(6)::before,
+  .conflict-page .conflict-table.is-firm .data-row:not(.data-head) > :nth-child(7)::before {
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+  }
+
+  .conflict-page .conflict-table .data-row:not(.data-head) > :nth-child(2)::before { content: 'Client'; }
+  .conflict-page .conflict-table .data-row:not(.data-head) > :nth-child(3)::before { content: 'Opposing party'; }
+  .conflict-page .conflict-table .data-row:not(.data-head) > :nth-child(4)::before { content: 'Matter'; }
+  .conflict-page .conflict-table.is-individual .data-row:not(.data-head) > :nth-child(6)::before { content: 'Decision'; }
+  .conflict-page .conflict-table.is-firm .data-row:not(.data-head) > :nth-child(6)::before { content: 'Reviewer'; }
+  .conflict-page .conflict-table.is-firm .data-row:not(.data-head) > :nth-child(7)::before { content: 'Decision'; }
+
+  .conflict-page .conflict-table .data-row:not(.data-head) > .badge {
+    align-self: end;
+    justify-self: start;
+  }
+
+  .conflict-page .conflict-view-link {
+    justify-content: center;
+    min-height: 40px;
+    width: 100%;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sidebar, .nav-item { transition: none !important; }
 }
