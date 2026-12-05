@@ -167,20 +167,16 @@ function Hero() {
             <button className="bw-btn bw-btn-outline bw-btn-lg" onClick={() => scrollToSection('features')} type="button">Explore Features <PlayCircle size={17} /></button>
           </div>
         </div>
-        <div className="bw-orbit" aria-hidden="true">
-          <div className="bw-orbit-ring is-outer" />
-          <div className="bw-orbit-ring is-inner" />
-          <div className="bw-orbit-ring is-core" />
-          <div className="bw-orbit-center"><img src="/legal-world-logo.jpg" alt="" /></div>
-          {orbitModules.map(([title, Icon], index) => {
-            const angle = ((-90 + index * 45) * Math.PI) / 180
-            return (
-              <div className="bw-orbit-node" key={title} style={{ left: `${50 + 41 * Math.cos(angle)}%`, top: `${50 + 41 * Math.sin(angle)}%` }}>
-                <span><Icon size={24} /></span>
+        <div className="bw-modules" aria-hidden="true">
+          <div className="bw-modules-bar"><i /><i /><i /></div>
+          <div className="bw-modules-grid">
+            {orbitModules.map(([title, Icon]) => (
+              <div className="bw-module" key={title}>
+                <span><Icon size={20} /></span>
                 <strong>{title}</strong>
               </div>
-            )
-          })}
+            ))}
+          </div>
         </div>
       </div>
     </section>
