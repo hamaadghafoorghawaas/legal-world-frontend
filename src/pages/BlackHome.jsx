@@ -6,6 +6,7 @@ import {
   Bot,
   CalendarCheck,
   CheckCircle2,
+  Cloud,
   ChevronDown,
   FileText,
   FolderKanban,
@@ -18,6 +19,7 @@ import {
   ShieldCheck,
   UsersRound,
   X,
+  Zap,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { trackConversion, trackEvent } from '../utils/analytics'
@@ -84,13 +86,43 @@ const faqs = [
 ]
 
 const socials = [
-  ['Facebook', 'f', 'https://www.facebook.com/legalworldOS'],
-  ['X', 'X', 'https://x.com/Legalworldos'],
-  ['LinkedIn', 'in', 'https://www.linkedin.com/company/legalworldpak'],
-  ['Instagram', 'IG', 'https://www.instagram.com/legalworldos/'],
-  ['TikTok', 'TT', 'https://www.tiktok.com/@legalworldos'],
-  ['YouTube', 'YT', 'https://www.youtube.com/@legalworldos'],
+  ['Facebook', 'facebook', 'https://www.facebook.com/legalworldOS'],
+  ['X', 'x', 'https://x.com/Legalworldos'],
+  ['LinkedIn', 'linkedin', 'https://www.linkedin.com/company/legalworldpak'],
+  ['Instagram', 'instagram', 'https://www.instagram.com/legalworldos/'],
+  ['TikTok', 'tiktok', 'https://www.tiktok.com/@legalworldos'],
+  ['YouTube', 'youtube', 'https://www.youtube.com/@legalworldos'],
 ]
+
+function WhatsAppIcon() {
+  return (
+    <svg aria-hidden="true" focusable="false" viewBox="0 0 32 32">
+      <path d="M16.04 2.8A13.12 13.12 0 0 0 4.7 26.5L3 31l4.67-1.54A13.11 13.11 0 1 0 16.04 2.8Zm0 2.4a10.72 10.72 0 0 1 9.1 16.38 10.69 10.69 0 0 1-12.9 4.12l-.48-.22-2.78.92.9-2.66-.26-.5A10.72 10.72 0 0 1 16.04 5.2Zm-4.4 5.32c-.24 0-.62.08-.95.45-.33.36-1.25 1.22-1.25 2.98s1.28 3.46 1.46 3.7c.18.24 2.47 3.96 6.12 5.4 3.03 1.2 3.66.96 4.32.9.66-.06 2.13-.87 2.43-1.72.3-.85.3-1.57.21-1.72-.09-.15-.33-.24-.69-.42-.36-.18-2.13-1.05-2.46-1.17-.33-.12-.57-.18-.81.18-.24.36-.93 1.17-1.14 1.41-.21.24-.42.27-.78.09-.36-.18-1.52-.56-2.9-1.78-1.07-.96-1.8-2.14-2.01-2.5-.21-.36-.02-.56.16-.74.16-.16.36-.42.54-.63.18-.21.24-.36.36-.6.12-.24.06-.45-.03-.63-.09-.18-.81-1.95-1.11-2.67-.29-.7-.59-.6-.81-.61l-.68-.02Z" />
+    </svg>
+  )
+}
+
+function SocialIcon({ id }) {
+  const icons = {
+    facebook: <path d="M17.5 8.25h-2.3c-1.8 0-2.15.86-2.15 2.1v2.76h4.3l-.56 4.34h-3.74V28H8.57V17.45H4.83v-4.34h3.74V9.92c0-3.72 2.27-5.74 5.59-5.74 1.59 0 2.95.12 3.35.17v3.9Z" />,
+    x: <path d="M18.48 14.2 29.42 2.5h-2.6L17.33 12.65 9.75 2.5H1l11.47 15.35L1 30.12h2.6l10.12-10.83 8.08 10.83h8.75L18.48 14.2Zm-3.58 3.83-1.17-1.54L4.49 4.46h4.5l7.46 9.72 1.17 1.54 9.7 12.63h-4.5l-7.92-10.32Z" />,
+    linkedin: <path d="M7.15 9.98H2.68v14.4h4.47V9.98ZM4.92 3.62a2.59 2.59 0 1 0 0 5.18 2.59 2.59 0 0 0 0-5.18Zm20.47 16.3v-7.84c0-4.2-2.24-6.16-5.23-6.16-2.42 0-3.5 1.33-4.1 2.26V9.98h-4.47v14.4h4.47v-8.04c0-2.12.4-4.16 3.02-4.16 2.58 0 2.61 2.42 2.61 4.3v7.9h4.7Z" />,
+    instagram: (
+      <>
+        <path d="M15 2.7c3.34 0 3.75.02 5.07.08 1.23.06 1.9.26 2.34.43.59.23 1.01.5 1.45.95.44.44.72.86.95 1.45.17.44.37 1.11.43 2.34.06 1.32.08 1.73.08 5.07s-.02 3.75-.08 5.07c-.06 1.23-.26 1.9-.43 2.34a3.9 3.9 0 0 1-.95 1.45 3.9 3.9 0 0 1-1.45.95c-.44.17-1.11.37-2.34.43-1.32.06-1.73.08-5.07.08s-3.75-.02-5.07-.08c-1.23-.06-1.9-.26-2.34-.43a3.9 3.9 0 0 1-1.45-.95 3.9 3.9 0 0 1-.95-1.45c-.17-.44-.37-1.11-.43-2.34-.06-1.32-.08-1.73-.08-5.07s.02-3.75.08-5.07c.06-1.23.26-1.9.43-2.34.23-.59.5-1.01.95-1.45.44-.44.86-.72 1.45-.95.44-.17 1.11-.37 2.34-.43 1.32-.06 1.73-.08 5.07-.08Zm0-2.26c-3.4 0-3.82.02-5.17.08-1.34.06-2.26.27-3.06.58a6.17 6.17 0 0 0-2.23 1.45 6.17 6.17 0 0 0-1.45 2.23c-.31.8-.52 1.72-.58 3.06-.06 1.35-.08 1.77-.08 5.17s.02 3.82.08 5.17c.06 1.34.27 2.26.58 3.06a6.17 6.17 0 0 0 1.45 2.23 6.17 6.17 0 0 0 2.23 1.45c.8.31 1.72.52 3.06.58 1.35.06 1.77.08 5.17.08s3.82-.02 5.17-.08c1.34-.06 2.26-.27 3.06-.58a6.43 6.43 0 0 0 3.68-3.68c.31-.8.52-1.72.58-3.06.06-1.35.08-1.77.08-5.17s-.02-3.82-.08-5.17c-.06-1.34-.27-2.26-.58-3.06a6.17 6.17 0 0 0-1.45-2.23A6.17 6.17 0 0 0 23.23 1.1c-.8-.31-1.72-.52-3.06-.58C18.82.46 18.4.44 15 .44Z" />
+        <path d="M15 7.37A7.63 7.63 0 1 0 15 22.63 7.63 7.63 0 0 0 15 7.37Zm0 12.58A4.95 4.95 0 1 1 15 10a4.95 4.95 0 0 1 0 9.9Zm7.93-12.89a1.78 1.78 0 1 1-3.56 0 1.78 1.78 0 0 1 3.56 0Z" />
+      </>
+    ),
+    tiktok: <path d="M21.68 8.18a8.2 8.2 0 0 0 4.8 1.54V5.2a4.2 4.2 0 0 1-.99-.12v3.56a8.2 8.2 0 0 1-4.8-1.54v9.26c0 4.63-3.76 8.38-8.39 8.38a8.36 8.36 0 0 1-4.66-1.41 8.38 8.38 0 0 0 14.04-6.17V8.18Zm1.25-3.5a4.8 4.8 0 0 1-1.25-2.8h-4.14v16.3a3.84 3.84 0 0 1-6.78 2.47 3.84 3.84 0 0 0 6.03-3.15V.99h4.12c.1 1.03.52 1.96 1.2 2.68.25.28.53.53.84.75l-.02.06ZM10.56 12.8a8.37 8.37 0 0 0-6.85 8.24c0 1.63.46 3.15 1.27 4.44a8.38 8.38 0 0 1 6.85-13.08v4.38a3.87 3.87 0 0 0-1.18-.18c-.24 0-.47.02-.7.06v-3.56c.23-.03.46-.05.7-.05.4 0 .78.03 1.16.09V8.55a8.7 8.7 0 0 0-1.25-.09v4.34Z" />,
+    youtube: <path d="M29.38 7.78a3.76 3.76 0 0 0-2.65-2.66C24.4 4.5 15 4.5 15 4.5s-9.4 0-11.73.62A3.76 3.76 0 0 0 .62 7.78C0 10.11 0 15 0 15s0 4.89.62 7.22a3.76 3.76 0 0 0 2.65 2.66c2.33.62 11.73.62 11.73.62s9.4 0 11.73-.62a3.76 3.76 0 0 0 2.65-2.66C30 19.89 30 15 30 15s0-4.89-.62-7.22ZM12 19.5v-9l7.8 4.5L12 19.5Z" />,
+  }
+
+  return (
+    <svg aria-hidden="true" focusable="false" viewBox="0 0 30 30">
+      {icons[id]}
+    </svg>
+  )
+}
 
 function scrollToSection(id) {
   const target = document.getElementById(id)
@@ -413,7 +445,7 @@ function Footer() {
         <div>
           <Brand />
           <p>Legal World helps lawyers and law firms manage legal work, AI research, drafting, documents, clients, billing, and secure operations in one platform.</p>
-          <div className="bw-highlights"><span>Secure</span><span>AI Powered</span><span>Cloud Based</span></div>
+          <div className="bw-highlights"><span><ShieldCheck size={15} />Secure</span><span><Zap size={15} />AI Powered</span><span><Cloud size={15} />Cloud Based</span></div>
         </div>
         <nav aria-label="Footer quick links" className="bw-quick-links">
           <strong>Quick Links</strong>
@@ -428,6 +460,7 @@ function Footer() {
         <div>
           <strong className="bw-footer-title">Need help?</strong>
           <div className="bw-whatsapp">
+            <span className="bw-whatsapp-icon"><WhatsAppIcon /></span>
             <h3>Message Legal World directly on <u>WhatsApp</u>.</h3>
             <p>Our team is here to help you with anything you need.</p>
             <a className="bw-btn bw-btn-solid" href={`https://wa.me/${whatsappNumber}`} rel="noopener noreferrer" target="_blank">Chat on WhatsApp <ArrowRight size={16} /></a>
@@ -437,8 +470,8 @@ function Footer() {
           <strong className="bw-footer-title">Follow Legal World</strong>
           <p>Stay connected with Legal World across social platforms.</p>
           <div className="bw-socials">
-            {socials.map(([label, short, href]) => (
-              <a aria-label={label} href={href} key={label} rel="noopener noreferrer" target="_blank">{short}</a>
+            {socials.map(([label, id, href]) => (
+              <a aria-label={label} href={href} key={label} rel="noopener noreferrer" target="_blank"><SocialIcon id={id} /></a>
             ))}
           </div>
           <button className="bw-btn bw-btn-outline" onClick={() => scrollToSection('home')} type="button"><ArrowUp size={16} /> Back to Top</button>
