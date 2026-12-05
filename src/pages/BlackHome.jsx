@@ -14,6 +14,7 @@ import {
   Phone,
   PlayCircle,
   Search,
+  Smartphone,
   ShieldCheck,
   UsersRound,
   X,
@@ -71,9 +72,6 @@ const sharedFeatures = [
 const plans = [
   { audience: 'Individual Lawyer', name: 'Basic', monthly: 'PKR 1,500', yearly: 'PKR 15,000', route: '/signup/individual', button: 'Start Free Trial', features: ['1 User', '5 GB Storage', '100K AI Tokens / Month'] },
   { audience: 'Individual Lawyer', name: 'Pro', popular: true, monthly: 'PKR 3,000', yearly: 'PKR 30,000', route: '/signup/individual', button: 'Start Free Trial', features: ['1 User', '25 GB Storage', '500K AI Tokens / Month'] },
-  { audience: 'Law Firm', name: 'Starter', monthly: 'PKR 15,000', yearly: 'PKR 150,000', route: '/signup/law-firm', button: 'Book Demo', features: ['Up to 5 Users', '100 GB Storage', '1M AI Tokens / Month'] },
-  { audience: 'Law Firm', name: 'Growth', monthly: 'PKR 30,000', yearly: 'PKR 300,000', route: '/signup/law-firm', button: 'Book Demo', features: ['Up to 20 Users', '500 GB Storage', '5M AI Tokens / Month'] },
-  { audience: 'Law Firm', name: 'Enterprise', monthly: 'Custom Pricing', yearly: 'Custom Pricing', route: '/signup/law-firm', button: 'Contact Sales', features: ['Custom Users', 'Custom Storage', 'Custom AI Tokens / Month'] },
 ]
 
 const faqs = [
@@ -254,6 +252,45 @@ function Pricing() {
               </article>
             )
           })}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function AppDownload() {
+  const stores = [
+    ['Get it on', 'Google Play'],
+    ['Download on the', 'App Store'],
+  ]
+
+  return (
+    <section className="bw-section" id="app">
+      <div className="bw-container bw-app bw-reveal">
+        <div className="bw-app-copy">
+          <span className="bw-eyebrow">MOBILE APP</span>
+          <h2>Legal World in your pocket</h2>
+          <p>Manage your cases, clients, hearings and documents from your phone. The Legal World mobile app is coming soon for Android and iPhone.</p>
+          <div className="bw-stores">
+            {stores.map(([small, name]) => (
+              <a aria-label={`${small} ${name}`} className="bw-store" href="#app" key={name} onClick={() => trackEvent('app_download_click', { store: name, source: 'website_home' })}>
+                <Smartphone size={22} />
+                <span><small>{small}</small><strong>{name}</strong></span>
+              </a>
+            ))}
+          </div>
+        </div>
+        <div className="bw-phone" aria-hidden="true">
+          <div className="bw-phone-notch" />
+          <div className="bw-phone-head">
+            <img src="/legal-world-logo.jpg" alt="" />
+            <strong>LEGAL WORLD</strong>
+          </div>
+          <div className="bw-phone-list">
+            {orbitModules.slice(0, 5).map(([title, Icon]) => (
+              <div key={title}><span><Icon size={16} /></span>{title}</div>
+            ))}
+          </div>
         </div>
       </div>
     </section>
@@ -454,6 +491,7 @@ function BlackHome() {
         <Hero />
         <Features />
         <Pricing />
+        <AppDownload />
         <About />
         <FAQ />
         <Contact />
