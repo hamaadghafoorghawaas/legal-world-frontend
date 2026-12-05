@@ -167,7 +167,7 @@ function AskLexAI() {
   const [feedbackReasons, setFeedbackReasons] = useState([])
   const [feedbackSaving, setFeedbackSaving] = useState(false)
   const [feedbackTarget, setFeedbackTarget] = useState(null)
-  const [expandedResponseId, setExpandedResponseId] = useState('')
+  const [isConversationExpanded, setIsConversationExpanded] = useState(false)
   const [isRecording, setIsRecording] = useState(false)
   const [isHistoryOpen, setIsHistoryOpen] = useState(false)
   const [loadingChat, setLoadingChat] = useState(false)
@@ -845,14 +845,27 @@ function AskLexAI() {
   }
 
   return (
-    <section className="lex-command-page lex-integrated-page" aria-label="Ask Lex AI workspace">
+    <section className={`lex-command-page lex-integrated-page${isConversationExpanded ? ' is-conversation-expanded' : ''}`} aria-label="Ask Lex AI workspace">
       <main className="lex-command-main">
         <div className="lex-mobile-topline">
           <Link className="add-case-back page-header-back lex-back-link" state={{ preserveListState: true }} to="/dashboard"><ArrowLeft size={14} />Back to Dashboard</Link>
           <button aria-expanded={isHistoryOpen} className="lex-mobile-history-toggle" onClick={() => setIsHistoryOpen(true)} type="button"><Archive size={16} />Chats</button>
         </div>
 
-        <section className={`lex-command-hero ${messages.length ? 'has-chat' : ''}`} aria-label="Ask Lex AI command center">
+        <section className={`lex-command-hero ${messages.length ? 'has-chat' : ''}${isConversationExpanded ? ' is-conversation-expanded' : ''}`} aria-label="Ask Lex AI command center">
+          {messages.length > 0 && !loadingChat && (
+            <button
+              aria-label={isConversationExpanded ? 'Minimize conversation' : 'Maximize conversation'}
+              aria-pressed={isConversationExpanded}
+              className="lex-conversation-size-control"
+              onClick={() => setIsConversationExpanded((current) => !current)}
+              title={isConversationExpanded ? 'Minimize conversation' : 'Maximize conversation'}
+              type="button"
+            >
+              {isConversationExpanded ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
+              <span>{isConversationExpanded ? 'Minimize' : 'Maximize'}</span>
+            </button>
+          )}
           {!messages.length && !loadingChat && (
             <>
               <div className="lex-brand-mark">
@@ -883,9 +896,7 @@ function AskLexAI() {
             ) : messages.length ? (
               messages.map((message) => {
                 const responseId = String(message.id || `${message.created_at}-${message.token}`)
-                const isLongResponse = !message.is_question && String(message.token || message.data || '').trim().length >= 900
-                const isExpanded = expandedResponseId === responseId
-                return <article className={`lex-chat-message ${message.is_question ? 'is-user' : 'is-ai'}${isExpanded ? ' is-response-expanded' : ''}`} key={responseId}>
+                return <article className={`lex-chat-message ${message.is_question ? 'is-user' : 'is-ai'}`} key={responseId}>
                   <span className="lex-chat-avatar">{message.is_question ? 'You' : <Bot size={18} />}</span>
                   <div>
                     <div className="lex-chat-meta">
@@ -893,7 +904,6 @@ function AskLexAI() {
                       <time>{formatChatTime(message.created_at)}</time>
                     </div>
                     <div className="lex-chat-bubble">
-                      {isLongResponse && <button aria-label={isExpanded ? 'Restore response view' : 'Expand response view'} className="lex-response-expand-control" onClick={() => setExpandedResponseId(isExpanded ? '' : responseId)} title={isExpanded ? 'Restore view' : 'Expand view'} type="button">{isExpanded ? <Minimize2 size={18} /> : <Maximize2 size={18} />}</button>}
                       {message.is_question ? (
                         <p className="lex-plain-text">{message.token || message.data}</p>
                       ) : (

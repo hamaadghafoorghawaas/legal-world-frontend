@@ -2,6 +2,7 @@ import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronDown, CircleHelp, KeyRou
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
+import { showSuccessToast } from '../../utils/appToast'
 import { createLawFirmRole, fetchLawFirmPermissions, fetchLawFirmRoles, updateLawFirmRole } from '../../services/lawFirmService'
 
 function buildDraftRole(index = 0) {
@@ -128,12 +129,7 @@ function TeamPermissions() {
     })
   }
 
-  const requestLeave = (event, target) => {
-    if (!hasUnsavedChanges()) return
-    event.preventDefault()
-    setLeaveTarget(target)
-    setFlow('leave')
-  }
+  const requestLeave = () => {}
 
   const toggleRolePermission = (roleId, permissionId) => {
     if (!roleId || !permissionId) return
@@ -182,10 +178,11 @@ function TeamPermissions() {
       if (savedRoles.length > 0) {
         setOpenSection(String(savedRoles[0].id))
       }
-      setFlow('success')
+      showSuccessToast('Permissions updated successfully.')
+      navigate('/team')
     } catch (saveError) {
       setError(saveError.message || 'Unable to save permissions.')
-      setFlow('confirm')
+      setFlow('idle')
     }
   }
 
@@ -219,7 +216,7 @@ function TeamPermissions() {
         {error && <div className="form-alert form-alert-error">{error}</div>}
         {isLoading && <div className="form-alert">Loading role permissions...</div>}
         {!isLoading && visibleRoles.length === 0 && !error && <div className="form-alert form-alert-error">No roles available yet. Create one below.</div>}
-        <form aria-label="Role permission cards" className="case-create-form client-short-form" id="team-permissions-form" ref={formRef} onSubmit={(event) => { event.preventDefault(); setFlow('confirm') }}>
+        <form aria-label="Role permission cards" className="case-create-form client-short-form" id="team-permissions-form" ref={formRef} onSubmit={(event) => { event.preventDefault(); processAction() }}>
           {visibleRoles.map((roleRecord, index) => (
             <SectionCard
               index={index + 1}

@@ -745,6 +745,7 @@ function ContactSection() {
 function OnePagePricingSection() {
   const [billingCycle, setBillingCycle] = useState('monthly')
   const [salesModal, setSalesModal] = useState(null)
+  const [demoComingSoon, setDemoComingSoon] = useState(null)
   const [salesSubmitted, setSalesSubmitted] = useState(false)
   const [plans, setPlans] = useState([])
   const [plansLoading, setPlansLoading] = useState(true)
@@ -788,6 +789,7 @@ function OnePagePricingSection() {
     setSalesModal(null)
     setSalesSubmitted(false)
   }
+  const closeDemoComingSoon = () => setDemoComingSoon(null)
   const submitSalesForm = (event) => {
     event.preventDefault()
     trackConversion('contact_sales_submission', { plan_name: salesModal || 'unknown', source: 'website_pricing' })
@@ -831,7 +833,11 @@ function OnePagePricingSection() {
               ))}
             </ul>
             {plan.audience === 'Law Firm' ? (
-              <button className="website-pricing-button" onClick={() => { trackEvent('pricing_plan_selected', { plan_name: plan.name, audience: plan.audience, billing_cycle: billingCycle, source: 'website_pricing' }); setSalesModal(plan.name) }} type="button">{plan.button}</button>
+              <button className="website-pricing-button" onClick={() => {
+                trackEvent('pricing_plan_selected', { plan_name: plan.name, audience: plan.audience, billing_cycle: billingCycle, source: 'website_pricing' })
+                if (plan.name !== 'Enterprise') setDemoComingSoon(plan.name)
+                else setSalesModal(plan.name)
+              }} type="button">{plan.button}</button>
             ) : (
               <Link className="website-pricing-button" onClick={() => trackEvent('pricing_plan_selected', { plan_name: plan.name, audience: plan.audience, billing_cycle: billingCycle, source: 'website_pricing' })} to={plan.route}>{plan.button}</Link>
             )}
@@ -868,6 +874,19 @@ function OnePagePricingSection() {
                 </form>
               </>
             )}
+          </div>
+        </div>
+      )}
+      {demoComingSoon && (
+        <div className="pricing-sales-modal" role="dialog" aria-modal="true" aria-labelledby="website-demo-title">
+          <div className="pricing-sales-panel pricing-coming-soon-panel">
+            <button aria-label="Close Coming Soon" className="pricing-sales-close" onClick={closeDemoComingSoon} type="button"><X size={18} /></button>
+            <div className="pricing-sales-success">
+              <CheckCircle2 size={42} />
+              <h3 id="website-demo-title">Coming Soon</h3>
+              <p>Demo booking for the Law Firm {demoComingSoon} plan will be available soon.</p>
+              <button className="website-pricing-button" onClick={closeDemoComingSoon} type="button">Close</button>
+            </div>
           </div>
         </div>
       )}

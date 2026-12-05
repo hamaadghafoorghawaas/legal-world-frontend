@@ -2,6 +2,7 @@ import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, ChevronDown, Circle
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
+import { showSuccessToast } from '../../utils/appToast'
 import useCaseOptions from '../../hooks/useCaseOptions'
 import useClientOptions from '../../hooks/useClientOptions'
 
@@ -44,7 +45,7 @@ function AddExpense() {
       formRef.current?.querySelector(':invalid')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       return
     }
-    setFlow('confirm')
+    processAction()
   }
   const hasUnsavedChanges = () => {
     const form = formRef.current
@@ -55,15 +56,13 @@ function AddExpense() {
       return field.value !== field.defaultValue
     })
   }
-  const requestLeave = (event, target) => {
-    if (!hasUnsavedChanges()) return
-    event.preventDefault()
-    setLeaveTarget(target)
-    setFlow('leave')
-  }
+  const requestLeave = () => {}
   const processAction = () => {
     setFlow('saving')
-    window.setTimeout(() => setFlow('success'), 750)
+    window.setTimeout(() => {
+      showSuccessToast('Expense created successfully.')
+      navigate('/accounting')
+    }, 750)
   }
   const saveAndLeave = () => {
     setFlow('saving')

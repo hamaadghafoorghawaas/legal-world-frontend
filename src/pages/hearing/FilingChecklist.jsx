@@ -15,6 +15,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
+import { showSuccessToast } from '../../utils/appToast'
 import useClientOptions from '../../hooks/useClientOptions'
 import useCaseOptions from '../../hooks/useCaseOptions'
 import useTeamMemberOptions, { getTeamMemberLabel } from '../../hooks/useTeamMemberOptions'
@@ -184,7 +185,7 @@ function FilingChecklist() {
       return
     }
 
-    setFlow('confirm')
+    handleConfirm()
   }
 
   const handleConfirm = async () => {
@@ -194,7 +195,8 @@ function FilingChecklist() {
     try {
       if (checklistId) await updateFilingChecklist(checklistId, toPayload())
       else await createFilingChecklist(toPayload())
-      setFlow('success')
+      showSuccessToast(`Filing checklist ${checklistId ? 'updated' : 'created'} successfully.`)
+      navigate('/court-deadlines')
     } catch (error) {
       setSavingError(error.message || 'Unable to save checklist.')
       setFlow('idle')
@@ -223,12 +225,7 @@ function FilingChecklist() {
     })
   }
 
-  const requestLeave = (event, target) => {
-    if (!hasUnsavedChanges()) return
-    event.preventDefault()
-    setLeaveTarget(target)
-    setFlow('leave')
-  }
+  const requestLeave = () => {}
 
   const saveAndLeave = async () => {
     setFlow('saving')

@@ -2,6 +2,7 @@ import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, ChevronDown, Circle
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
+import { showSuccessToast } from '../../utils/appToast'
 import { createLawFirmTeamMember, fetchLawFirmRoles, fetchLawFirmTeamMember, fetchLawFirmTeamMembers, updateLawFirmTeamMember } from '../../services/lawFirmService'
 import { normalizeRolePermissions } from './teamPermissionOptions'
 
@@ -138,7 +139,7 @@ function AddMember() {
       formRef.current?.querySelector(':invalid')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       return
     }
-    setFlow('confirm')
+    processAction()
   }
 
   const hasUnsavedChanges = () => {
@@ -146,12 +147,7 @@ function AddMember() {
     return Object.entries(initialForm).some(([key, value]) => String(memberForm[key] || '') !== String(value || ''))
   }
 
-  const requestLeave = (event, target) => {
-    if (!hasUnsavedChanges()) return
-    event.preventDefault()
-    setLeaveTarget(target)
-    setFlow('leave')
-  }
+  const requestLeave = () => {}
 
   useEffect(() => {
     let mounted = true
@@ -208,10 +204,11 @@ function AddMember() {
       } else {
         await createLawFirmTeamMember(payload)
       }
-      setFlow('success')
+      showSuccessToast(`Team member ${isEditMode ? 'updated' : 'created'} successfully.`)
+      navigate('/team')
     } catch (error) {
       setSubmitError(error.message || 'Unable to add team member. Please try again.')
-      setFlow('confirm')
+      setFlow('idle')
     }
   }
 

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { showSuccessToast } from '../../utils/appToast'
 import { baseUrl, isLoggedIn } from '../../@utils/constants'
 import WatchGuide from '../../components/WatchGuide'
 import { isFirmWorkspace } from '../../data/workspaceAccess'
@@ -350,7 +351,7 @@ function AddCase() {
       scrollToFirstError()
       return
     }
-    setFlow('confirm')
+    handleConfirm()
   }
 
   const handleConfirm = async ({ leaveAfterSave = false } = {}) => {
@@ -361,11 +362,8 @@ function AddCase() {
         body: JSON.stringify(buildPayload()),
         method: id ? 'PUT' : 'POST',
       })
-      if (leaveAfterSave) {
-        navigate(leaveTarget ?? '/cases')
-        return
-      }
-      setFlow('success')
+      showSuccessToast(`Case ${id ? 'updated' : 'created'} successfully.`)
+      navigate(leaveAfterSave ? (leaveTarget ?? '/cases') : '/cases')
     } catch (error) {
       setFlow('idle')
       showNotice(error.message)
@@ -376,12 +374,7 @@ function AddCase() {
 
   const hasUnsavedChanges = () => JSON.stringify(values) !== JSON.stringify(initialValues)
 
-  const requestLeave = (event, target) => {
-    if (!hasUnsavedChanges()) return
-    event.preventDefault()
-    setLeaveTarget(target)
-    setFlow('leave')
-  }
+  const requestLeave = () => {}
 
   const resetFlow = () => {
     setValues(initialValues)

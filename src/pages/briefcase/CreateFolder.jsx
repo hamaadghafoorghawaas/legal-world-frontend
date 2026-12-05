@@ -16,8 +16,9 @@ import {
   Star,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
+import { showSuccessToast } from '../../utils/appToast'
 import useCaseOptions from '../../hooks/useCaseOptions'
 import useClientOptions from '../../hooks/useClientOptions'
 import { createBriefcaseFolder, createBriefcaseFolderType, deleteBriefcaseFolderType, fetchBriefcaseFolder, fetchBriefcaseFolderTypes, renameBriefcaseFolderType, updateBriefcaseFolder } from '../../services/briefcaseService'
@@ -69,10 +70,12 @@ function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, c
 
 function CreateFolder() {
   const formRef = useRef(null)
+  const location = useLocation()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const editingFolderId = searchParams.get('edit')
   const returnTarget = searchParams.get('returnTo') || '/documents'
+  const returnSelectFolder = searchParams.get('returnSelectFolder') === '1'
   const { clients, clientsLoading, clientsError } = useClientOptions()
   const { cases, casesLoading, casesError } = useCaseOptions()
   const [openSection, setOpenSection] = useState('folder-details')
@@ -266,20 +269,27 @@ function CreateFolder() {
       ...(client ? { client: Number(client) } : {}),
       ...(caseId ? { case: Number(caseId) } : {}),
     }
-    setPendingPayload(payload)
-    setFlow('confirm')
+    handleConfirm(payload)
   }
 
-  const handleConfirm = async () => {
+  const handleConfirm = async (payload = pendingPayload) => {
     setFlow('saving')
     try {
-      if (editingFolderId) await updateBriefcaseFolder(editingFolderId, pendingPayload)
-      else await createBriefcaseFolder(pendingPayload)
+      const savedFolder = editingFolderId
+        ? await updateBriefcaseFolder(editingFolderId, payload)
+        : await createBriefcaseFolder(payload)
       if (searchParams.get('returnTo')) {
-        navigate(returnTarget)
+        showSuccessToast(`Folder ${editingFolderId ? 'updated' : 'created'} successfully.`)
+        if (returnSelectFolder && !editingFolderId && savedFolder?.id) {
+          const separator = returnTarget.includes('?') ? '&' : '?'
+          navigate(`${returnTarget}${separator}selectedFolder=${encodeURIComponent(savedFolder.id)}`, { state: location.state })
+        } else {
+          navigate(returnTarget)
+        }
         return
       }
-      setFlow('success')
+      showSuccessToast(`Folder ${editingFolderId ? 'updated' : 'created'} successfully.`)
+      navigate('/documents')
     } catch (err) {
       setError(err.message || 'Unable to create folder.')
       setFlow('idle')
@@ -299,12 +309,7 @@ function CreateFolder() {
     return Object.entries(initialFolderForm).some(([key, value]) => folderForm[key] !== value)
   }
 
-  const requestLeave = (event, target) => {
-    if (!hasUnsavedChanges()) return
-    event.preventDefault()
-    setLeaveTarget(target)
-    setFlow('leave')
-  }
+  const requestLeave = () => {}
 
   const saveAndLeave = () => {
     setFlow('saving')

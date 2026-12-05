@@ -2,6 +2,7 @@ import { AlertTriangle, ArrowLeft, ArrowRight, BriefcaseBusiness, CalendarDays, 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
+import { showSuccessToast } from '../../utils/appToast'
 import { assignWork, fetchAssignWorkOptions, fetchLawFirmTeamMembers } from '../../services/lawFirmService'
 
 const sections = [
@@ -101,7 +102,7 @@ function AssignWork() {
       formRef.current?.querySelector(':invalid')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       return
     }
-    setFlow('confirm')
+    processAction()
   }
   const hasUnsavedChanges = () => {
     const form = formRef.current
@@ -111,16 +112,11 @@ function AssignWork() {
       return field.value !== field.defaultValue
     })
   }
-  const requestLeave = (event, target) => {
-    if (!hasUnsavedChanges()) return
-    event.preventDefault()
-    setLeaveTarget(target)
-    setFlow('leave')
-  }
+  const requestLeave = () => {}
   const processAction = async () => {
     setFlow('saving'); setError('')
-    try { await assignWork({ member_id: Number(member), priority, type, item_id: work ? Number(work) : null, due_date: dueDate || null, reminder, instructions }); setFlow('success') }
-    catch (requestError) { setError(requestError.message || 'Unable to assign work.'); setFlow('confirm') }
+    try { await assignWork({ member_id: Number(member), priority, type, item_id: work ? Number(work) : null, due_date: dueDate || null, reminder, instructions }); showSuccessToast('Work assigned successfully.'); navigate('/team') }
+    catch (requestError) { setError(requestError.message || 'Unable to assign work.'); setFlow('idle') }
   }
   const saveAndLeave = () => {
     setFlow('saving')

@@ -169,6 +169,23 @@ function MainLayout() {
   }, [location.pathname])
 
   useEffect(() => {
+    let dismissTimer
+    const showToast = (event) => {
+      const message = event.detail?.message
+      if (!message) return
+      window.clearTimeout(dismissTimer)
+      setActionToast(message)
+      dismissTimer = window.setTimeout(() => setActionToast(null), 3200)
+    }
+
+    window.addEventListener('legal-world:toast', showToast)
+    return () => {
+      window.removeEventListener('legal-world:toast', showToast)
+      window.clearTimeout(dismissTimer)
+    }
+  }, [])
+
+  useEffect(() => {
     if (!isSidebarOpen) return undefined
 
     const previousOverflow = document.body.style.overflow
@@ -215,14 +232,9 @@ function MainLayout() {
       return
     }
 
-    const actionIntent = actionElement ? getActionIntent(actionElement) : null
-
-    if (actionIntent) {
-      event.preventDefault()
-      setPendingAction(actionIntent)
-      return
-    }
-
+    // Navigation and non-destructive form actions proceed immediately. Each
+    // module owns any validation it needs, while destructive actions retain
+    // their purpose-built confirmations.
   }
 
   const closeActionModal = () => {

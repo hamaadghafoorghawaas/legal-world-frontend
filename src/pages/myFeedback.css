@@ -25,3 +25,28 @@
 .feedback-reply-compose { display: block; margin-top: 14px; }
 .feedback-reply-compose > span { display: block; font-weight: 700; }
 .feedback-reply-compose small { display: block; text-align: right; }
+
+:root[data-theme='light'] .my-feedback-dialog {
+  border-color: #E2E8F0;
+  background: #FFFFFF;
+  color: #0F172A;
+}
+:root[data-theme='light'] .feedback-message {
+  border-color: #DDD6FE;
+  background: #F5F3FF;
+  color: #1E1B4B;
+}
+:root[data-theme='light'] .feedback-message.is-client {
+  border-color: #BFDBFE;
+  background: #EFF6FF;
+  color: #172554;
+}
+:root[data-theme='light'] .feedback-message header strong,
+:root[data-theme='light'] .feedback-message p {
+  color: inherit;
+}
+:root[data-theme='light'] .feedback-message time,
+:root[data-theme='light'] .feedback-conversation-heading span,
+:root[data-theme='light'] .feedback-empty-conversation {
+  color: #64748B;
+}

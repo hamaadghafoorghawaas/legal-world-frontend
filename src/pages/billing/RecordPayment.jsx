@@ -14,6 +14,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
+import { showSuccessToast } from '../../utils/appToast'
 import { fetchClients } from '../../services/clientService'
 import { fetchInvoice, fetchInvoiceSettings, fetchInvoices, recordInvoicePayment } from '../../services/billingService'
 
@@ -242,12 +243,7 @@ function RecordPayment() {
     processAction()
   }
 
-  const requestLeave = (event, target) => {
-    if (!hasUnsavedChanges) return
-    event.preventDefault()
-    setLeaveTarget(target)
-    setFlow('leave')
-  }
+  const requestLeave = () => {}
 
   const processAction = async () => {
     if (paymentLockRef.current) return
@@ -271,7 +267,8 @@ function RecordPayment() {
       })
       setInvoiceDetail(updatedInvoice)
       setRecordedStatus(updatedInvoice.status || 'Updated')
-      setFlow('success')
+      showSuccessToast('Payment recorded successfully.')
+      navigate('/billing')
       setInvoices((current) => current.filter((invoice) => String(invoice.id) !== String(formData.invoiceId)))
       setFormData((current) => ({ ...current, amountPaid: '', referenceNumber: '', remarks: '' }))
     } catch (errorValue) {

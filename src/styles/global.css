@@ -3395,7 +3395,7 @@ a.secondary-button {
 .lex-conversation {
   display: grid;
   align-items: center;
-  min-height: 44px;
+  min-height: 56px;
   padding: 0 14px;
   border-color: rgba(48, 67, 92, .72) !important;
   border-radius: 11px !important;
@@ -3587,48 +3587,6 @@ a.secondary-button {
   background: rgba(12, 20, 31, .82);
   color: var(--ink);
   line-height: 1.55;
-}
-
-.lex-response-expand-control {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  z-index: 2;
-  display: grid;
-  width: 34px;
-  height: 34px;
-  place-items: center;
-  border: 1px solid rgba(148, 163, 184, .35);
-  border-radius: 9px;
-  background: rgba(8, 14, 21, .9);
-  color: #c4b5fd;
-  cursor: pointer;
-}
-
-.lex-response-expand-control:hover,
-.lex-response-expand-control:focus-visible { border-color: #8b5cf6; color: #e9d5ff; outline: 0; }
-.lex-chat-bubble:has(.lex-response-expand-control) > .lex-markdown { padding-right: 38px; }
-
-.lex-chat-message.is-response-expanded {
-  position: fixed;
-  inset: 20px;
-  z-index: 100;
-  grid-template-columns: 46px minmax(0, 1fr);
-  align-content: start;
-  padding: clamp(18px, 3vw, 40px);
-  overflow: auto;
-  border: 1px solid rgba(139, 92, 246, .52);
-  border-radius: 18px;
-  background: #09111c;
-  box-shadow: 0 24px 80px rgba(0, 0, 0, .68);
-}
-
-.lex-chat-message.is-response-expanded .lex-chat-bubble { max-width: none; min-height: calc(100vh - 150px); padding: clamp(20px, 3vw, 38px); }
-.lex-chat-message.is-response-expanded .lex-message-actions { padding-bottom: 0; }
-
-@media (max-width: 640px) {
-  .lex-chat-message.is-response-expanded { inset: 8px; grid-template-columns: 34px minmax(0, 1fr); padding: 14px; }
-  .lex-chat-message.is-response-expanded .lex-chat-avatar { width: 34px; height: 34px; border-radius: 12px; }
 }
 
 .lex-chat-message.is-user .lex-chat-bubble {
@@ -4086,12 +4044,22 @@ a.secondary-button {
   gap: 6px;
   overflow: hidden;
   color: #c7d2e3;
-  font-size: 15px;
-  font-weight: 500;
+  font-size: 18px;
+  font-weight: 700;
   letter-spacing: -.01em;
-  line-height: 1.3;
+  line-height: 1.45;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Keep chat names readable in the narrow conversation rail. */
+.lex-command-sidebar .lex-conversation {
+  min-height: 60px;
+}
+
+.lex-command-sidebar .lex-conversation-title {
+  font-size: 17px !important;
+  font-weight: 600 !important;
 }
 
 .lex-conversation-title svg {
@@ -8704,7 +8672,7 @@ a.secondary-button {
 .invoice-paper-line-head, .invoice-paper-line { display: grid; grid-template-columns: 32px minmax(0, 1fr) 92px; align-items: center; gap: 8px; padding: 9px 10px; }
 .invoice-paper-line-head { background: rgba(30, 41, 59, .78); color: #e2e8f0; font-size: 10px; font-weight: 900; }
 .invoice-paper-line { border-top: 1px solid rgba(148, 163, 184, .15); color: var(--soft); font-size: 11px; }
-.invoice-paper-line span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.invoice-paper-line span:nth-child(2) { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
 .invoice-paper-line strong { color: var(--ink); font-size: 11px; text-align: right; }
 .invoice-paper-totals { display: grid; justify-self: end; width: min(100%, 235px); gap: 7px; }
 .invoice-paper-totals > div { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 11px; }
@@ -29946,4 +29914,1174 @@ canvas {
 
 @media (max-width: 380px) {
   .add-task-page .case-form-grid { grid-template-columns: 1fr; }
+}
+
+/* Light-theme consolidation. This intentionally sits at the end of the
+   stylesheet so late, module-specific dark surfaces cannot leak into the
+   application shell, menus, or dialogs. */
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='light'] select,
+:root[data-theme='light'] select option,
+:root[data-theme='light'] select optgroup {
+  color-scheme: light;
+  background-color: #FFFFFF;
+  color: #111827;
+}
+
+:root[data-theme='light'] .app-panel,
+:root[data-theme='light'] .main-content {
+  background: transparent;
+  color: #111827;
+}
+
+:root[data-theme='light'] .action-modal-backdrop {
+  background: rgba(15, 23, 42, .34);
+}
+
+:root[data-theme='light'] .action-modal,
+:root[data-theme='light'] .action-popover,
+:root[data-theme='light'] .topbar-popover,
+:root[data-theme='light'] .profile-popover,
+:root[data-theme='light'] .notification-popover,
+:root[data-theme='light'] .content-card,
+:root[data-theme='light'] .case-card,
+:root[data-theme='light'] .client-accordion,
+:root[data-theme='light'] .stat-card,
+:root[data-theme='light'] .module-grid-card,
+:root[data-theme='light'] .folder-grid-card,
+:root[data-theme='light'] .case-grid-card,
+:root[data-theme='light'] .client-grid-card,
+:root[data-theme='light'] .data-table,
+:root[data-theme='light'] .data-row,
+:root[data-theme='light'] .folder-document-row,
+:root[data-theme='light'] .invoice-services-table,
+:root[data-theme='light'] .invoice-services-table-row,
+:root[data-theme='light'] .invoice-paper-preview,
+:root[data-theme='light'] .invoice-preview-parties,
+:root[data-theme='light'] .invoice-preview-lines,
+:root[data-theme='light'] .invoice-preview-totals,
+:root[data-theme='light'] .conflict-check-card,
+:root[data-theme='light'] .conflict-detail-card,
+:root[data-theme='light'] .conflict-match-card,
+:root[data-theme='light'] .conflict-detail-match {
+  border-color: #E2E8F0 !important;
+  background: #FFFFFF !important;
+  color: #111827;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, .06);
+}
+
+:root[data-theme='light'] .data-head,
+:root[data-theme='light'] .invoice-services-table-head,
+:root[data-theme='light'] .invoice-preview-line-head,
+:root[data-theme='light'] .recycle-bin-head {
+  border-color: #E2E8F0 !important;
+  background: #F8FAFC !important;
+  color: #475569;
+}
+
+:root[data-theme='light'] .secondary-button,
+:root[data-theme='light'] .icon-button,
+:root[data-theme='light'] .tab,
+:root[data-theme='light'] .segmented-control button,
+:root[data-theme='light'] .action-menu-item,
+:root[data-theme='light'] input:not([type='checkbox']):not([type='radio']),
+:root[data-theme='light'] textarea,
+:root[data-theme='light'] .select-field,
+:root[data-theme='light'] .search-field,
+:root[data-theme='light'] .folder-document-search {
+  border-color: #CBD5E1;
+  background: #FFFFFF;
+  color: #111827;
+}
+
+:root[data-theme='light'] input::placeholder,
+:root[data-theme='light'] textarea::placeholder {
+  color: #94A3B8;
+}
+
+:root[data-theme='light'] .action-modal p,
+:root[data-theme='light'] .action-modal small,
+:root[data-theme='light'] .action-modal label,
+:root[data-theme='light'] .data-row span,
+:root[data-theme='light'] .module-grid-card-meta b,
+:root[data-theme='light'] .folder-grid-card-meta b,
+:root[data-theme='light'] .invoice-preview-label,
+:root[data-theme='light'] .invoice-preview-dates dt,
+:root[data-theme='light'] .invoice-preview-totals dt {
+  color: #64748B;
+}
+
+:root[data-theme='light'] .action-modal strong,
+:root[data-theme='light'] .action-modal h2,
+:root[data-theme='light'] .data-row strong,
+:root[data-theme='light'] .module-grid-card strong,
+:root[data-theme='light'] .folder-grid-card strong,
+:root[data-theme='light'] .invoice-preview-parties strong,
+:root[data-theme='light'] .invoice-preview-dates dd,
+:root[data-theme='light'] .invoice-preview-totals dd {
+  color: #0F172A;
+}
+
+:root[data-theme='light'] .secondary-button:hover,
+:root[data-theme='light'] .icon-button:hover,
+:root[data-theme='light'] .data-row:hover,
+:root[data-theme='light'] .module-grid-card:hover,
+:root[data-theme='light'] .folder-grid-card:hover {
+  border-color: #93C5FD;
+  background: #F8FAFC !important;
+}
+
+/* Practice dashboard has its own visual system, so it needs explicit light
+   surfaces rather than inheriting its dark-only colors. */
+:root[data-theme='light'] .individual-dashboard {
+  color: #0F172A;
+}
+
+:root[data-theme='light'] .individual-dashboard-stat {
+  border-color: color-mix(in srgb, var(--stat-accent) 38%, #CBD5E1) !important;
+  background: radial-gradient(circle at 85% 70%, color-mix(in srgb, var(--stat-accent) 14%, transparent), transparent 9rem), #FFFFFF !important;
+  color: #0F172A;
+}
+
+:root[data-theme='light'] .individual-dashboard-stat-label,
+:root[data-theme='light'] .individual-dashboard-stat > strong {
+  color: #0F172A;
+}
+
+:root[data-theme='light'] .individual-dashboard-stat > small {
+  color: #64748B;
+}
+
+:root[data-theme='light'] .individual-dashboard-stat-live {
+  background: color-mix(in srgb, var(--stat-accent) 10%, #FFFFFF);
+}
+
+:root[data-theme='light'] .individual-attention-panel,
+:root[data-theme='light'] .individual-modules-panel,
+:root[data-theme='light'] .individual-usage-panel,
+:root[data-theme='light'] .individual-attention-records article,
+:root[data-theme='light'] .individual-attention-column-empty,
+:root[data-theme='light'] .individual-module-grid a,
+:root[data-theme='light'] .individual-usage-grid article {
+  border-color: #E2E8F0 !important;
+  background: #FFFFFF !important;
+  color: #0F172A;
+}
+
+:root[data-theme='light'] .individual-attention-work-grid {
+  border-color: #E2E8F0;
+  background: #F8FAFC;
+}
+
+:root[data-theme='light'] .individual-attention-work-grid > section + section,
+:root[data-theme='light'] .individual-attention-work-grid > section > header,
+:root[data-theme='light'] .individual-attention-list,
+:root[data-theme='light'] .individual-attention-row,
+:root[data-theme='light'] .individual-attention-records time {
+  border-color: #E2E8F0;
+}
+
+:root[data-theme='light'] .individual-panel-header h2,
+:root[data-theme='light'] .individual-attention-row strong,
+:root[data-theme='light'] .individual-attention-work-grid > section > header strong,
+:root[data-theme='light'] .individual-attention-records article strong,
+:root[data-theme='light'] .individual-module-grid strong,
+:root[data-theme='light'] .individual-usage-grid article > strong,
+:root[data-theme='light'] .individual-usage-values b {
+  color: #0F172A;
+}
+
+:root[data-theme='light'] .individual-panel-header p,
+:root[data-theme='light'] .individual-attention-row p,
+:root[data-theme='light'] .individual-attention-work-grid > section > header span,
+:root[data-theme='light'] .individual-attention-records article p,
+:root[data-theme='light'] .individual-module-grid small,
+:root[data-theme='light'] .individual-usage-values span,
+:root[data-theme='light'] .individual-usage-grid article > small,
+:root[data-theme='light'] .individual-attention-column-empty {
+  color: #64748B;
+}
+
+:root[data-theme='light'] .individual-add-action,
+:root[data-theme='light'] .individual-filter-action,
+:root[data-theme='light'] .individual-row-action {
+  border-color: #CBD5E1;
+  background: #FFFFFF;
+  color: #1E293B;
+}
+
+:root[data-theme='light'] .individual-usage-meter {
+  background: #E2E8F0;
+}
+
+/* Ask Lex and the shared workspace panels use several late dark-only rules.
+   Keep every rail, conversation and composer on the same light surface. */
+:root[data-theme='light'] .lex-command-page,
+:root[data-theme='light'] .lex-command-main,
+:root[data-theme='light'] .lex-command-sidebar,
+:root[data-theme='light'] .lex-stage,
+:root[data-theme='light'] .lex-chat-page,
+:root[data-theme='light'] .asklex-page,
+:root[data-theme='light'] .asklex-minimal {
+  background: #F8FAFC !important;
+  color: #0F172A;
+}
+
+:root[data-theme='light'] .lex-action-card,
+:root[data-theme='light'] .lex-side-card,
+:root[data-theme='light'] .lex-conversation,
+:root[data-theme='light'] .lex-empty-state,
+:root[data-theme='light'] .lex-case-context,
+:root[data-theme='light'] .lex-chat-composer,
+:root[data-theme='light'] .lex-chat-rail,
+:root[data-theme='light'] .lex-chat-rail button,
+:root[data-theme='light'] .asklex-simple-rail,
+:root[data-theme='light'] .asklex-rail-actions,
+:root[data-theme='light'] .asklex-rail-group,
+:root[data-theme='light'] .asklex-rail-actions button,
+:root[data-theme='light'] .asklex-rail-group button,
+:root[data-theme='light'] .asklex-board,
+:root[data-theme='light'] .asklex-side,
+:root[data-theme='light'] .asklex-chat,
+:root[data-theme='light'] .asklex-panel,
+:root[data-theme='light'] .asklex-message,
+:root[data-theme='light'] .asklex-suggestions button,
+:root[data-theme='light'] .asklex-composer,
+:root[data-theme='light'] .asklex-composer textarea,
+:root[data-theme='light'] .asklex-input-bar,
+:root[data-theme='light'] .asklex-input-bar input {
+  border-color: #E2E8F0 !important;
+  background: #FFFFFF !important;
+  color: #0F172A !important;
+}
+
+:root[data-theme='light'] .lex-command-page h1,
+:root[data-theme='light'] .lex-command-page h2,
+:root[data-theme='light'] .lex-command-page h3,
+:root[data-theme='light'] .lex-command-page strong,
+:root[data-theme='light'] .asklex-page h1,
+:root[data-theme='light'] .asklex-page h2,
+:root[data-theme='light'] .asklex-page h3,
+:root[data-theme='light'] .asklex-page strong {
+  color: #0F172A !important;
+}
+
+:root[data-theme='light'] .lex-command-page p,
+:root[data-theme='light'] .lex-command-page small,
+:root[data-theme='light'] .lex-command-page span,
+:root[data-theme='light'] .asklex-page p,
+:root[data-theme='light'] .asklex-page small,
+:root[data-theme='light'] .asklex-page span {
+  color: #64748B;
+}
+
+:root[data-theme='light'] .lex-command-page .primary-button,
+:root[data-theme='light'] .lex-command-page .send,
+:root[data-theme='light'] .asklex-page .primary-button,
+:root[data-theme='light'] .asklex-page .send {
+  color: #FFFFFF !important;
+}
+
+:root[data-theme='light'] .lex-command-page .lex-conversation.is-active,
+:root[data-theme='light'] .lex-command-page .lex-chat-rail button.is-active,
+:root[data-theme='light'] .asklex-page .asklex-rail-group button.is-active {
+  border-color: #BFDBFE !important;
+  background: #EFF6FF !important;
+}
+
+/* Shared metric cards are used by Clients, Cases, Billing, Hearings, Reports,
+   Conflict Check and admin modules. Their original rules are dark-theme-first,
+   so explicitly set each text layer for a readable light theme. */
+:root[data-theme='light'] .cases-stat,
+:root[data-theme='light'] .cases-stat-blue,
+:root[data-theme='light'] .cases-stat-teal,
+:root[data-theme='light'] .cases-stat-purple,
+:root[data-theme='light'] .cases-stat-orange,
+:root[data-theme='light'] .cases-stat-green {
+  border-color: #E2E8F0 !important;
+  background:
+    radial-gradient(circle at 85% 70%, color-mix(in srgb, var(--stat-accent) 12%, transparent), transparent 9rem),
+    #FFFFFF !important;
+  color: #0F172A !important;
+}
+
+:root[data-theme='light'] .cases-stat p {
+  color: #334155 !important;
+}
+
+:root[data-theme='light'] .cases-stat strong {
+  color: #0F172A !important;
+}
+
+:root[data-theme='light'] .cases-stat small {
+  color: #475569 !important;
+}
+
+:root[data-theme='light'] .cases-stat-trend {
+  background: color-mix(in srgb, var(--stat-accent) 12%, #FFFFFF) !important;
+  color: var(--stat-accent) !important;
+}
+
+:root[data-theme='light'] .cases-stat-watermark {
+  color: var(--stat-accent) !important;
+  opacity: .2;
+}
+
+/* Shared controls: list pagination, badges and account/menu initials must not
+   inherit dark-surface colors when the light theme is active. */
+:root[data-theme='light'] .cases-pagination button,
+:root[data-theme='light'] .security-history-pagination button {
+  border-color: #CBD5E1 !important;
+  background: #FFFFFF !important;
+  color: #334155 !important;
+}
+
+:root[data-theme='light'] .cases-pagination button:hover:not(:disabled),
+:root[data-theme='light'] .security-history-pagination button:hover:not(:disabled) {
+  border-color: #93C5FD !important;
+  background: #EFF6FF !important;
+  color: #1D4ED8 !important;
+}
+
+:root[data-theme='light'] .cases-pagination button.is-active {
+  border-color: #A78BFA !important;
+  background: #EDE9FE !important;
+  color: #4C1D95 !important;
+}
+
+:root[data-theme='light'] .badge {
+  border-color: #CBD5E1;
+  background: #F8FAFC;
+  color: #334155;
+}
+
+:root[data-theme='light'] .avatar,
+:root[data-theme='light'] .data-row .avatar,
+:root[data-theme='light'] .client-grid-card .avatar {
+  background: #2563EB !important;
+  color: #FFFFFF !important;
+}
+
+:root[data-theme='light'] .topbar-profile .user-chip,
+:root[data-theme='light'] .profile-popover-head .user-chip,
+:root[data-theme='light'] .sidebar-avatar {
+  background: #E2E8F0 !important;
+  color: #334155 !important;
+}
+
+/* Case Management and Billing share this advanced-filter trigger. */
+:root[data-theme='light'] .case-filter-toggle {
+  border-color: #CBD5E1 !important;
+  background: #FFFFFF !important;
+  color: #334155 !important;
+}
+
+:root[data-theme='light'] .case-filter-toggle:hover,
+:root[data-theme='light'] .case-filter-toggle.is-active {
+  border-color: #A78BFA !important;
+  background: #F5F3FF !important;
+  color: #5B21B6 !important;
+}
+
+/* The sidebar logo has a dark-theme lockup declared late in the stylesheet. */
+:root[data-theme='light'] .sidebar .brand {
+  border-bottom-color: #DDD6FE !important;
+  background:
+    radial-gradient(circle at 18% 45%, rgba(124, 58, 237, .14), transparent 68%),
+    linear-gradient(90deg, #F5F3FF, #FFFFFF) !important;
+}
+
+:root[data-theme='light'] .sidebar .brand .brand-mark {
+  border-color: #7C3AED !important;
+  background: #FFFFFF !important;
+  box-shadow: 0 8px 20px rgba(124, 58, 237, .18) !important;
+}
+
+:root[data-theme='light'] .sidebar .brand-name {
+  color: #312E81 !important;
+}
+
+/* Team & Users has page-specific dark rows that need the same light surfaces
+   and text hierarchy as the rest of the application. */
+:root[data-theme='light'] .team-page .content-card,
+:root[data-theme='light'] .team-page .team-table .data-row,
+:root[data-theme='light'] .team-page .data-head,
+:root[data-theme='light'] .team-mini-list div,
+:root[data-theme='light'] .team-page .segmented-control,
+:root[data-theme='light'] .team-permission-grid label {
+  border-color: #E2E8F0 !important;
+  background: #FFFFFF !important;
+  color: #0F172A !important;
+}
+
+:root[data-theme='light'] .team-mini-list span,
+:root[data-theme='light'] .team-page .page-header p {
+  color: #475569 !important;
+}
+
+:root[data-theme='light'] .team-mini-list strong {
+  color: #0F172A !important;
+}
+
+/* Settings > Professional details: custom practice-area picker. */
+:root[data-theme='light'] .expertise-select-trigger {
+  border-color: #CBD5E1 !important;
+  background: #FFFFFF !important;
+  color: #334155 !important;
+}
+
+:root[data-theme='light'] .expertise-select-trigger:hover,
+:root[data-theme='light'] .expertise-select-trigger[aria-expanded='true'] {
+  border-color: #A78BFA !important;
+  background: #F5F3FF !important;
+  color: #5B21B6 !important;
+}
+
+:root[data-theme='light'] .expertise-select-trigger span {
+  color: #5B21B6 !important;
+}
+
+:root[data-theme='light'] .expertise-select-menu {
+  border-color: #E2E8F0 !important;
+  background: #FFFFFF !important;
+  color: #0F172A !important;
+  box-shadow: 0 14px 28px rgba(15, 23, 42, .12) !important;
+}
+
+/* Settings: bank accounts, invoice branding, security and plan usage all
+   provide dark-first component surfaces, so define their light palette here. */
+:root[data-theme='light'] .bank-account-card,
+:root[data-theme='light'] .bank-account-card.is-primary,
+:root[data-theme='light'] .invoice-settings-assets .content-card,
+:root[data-theme='light'] .invoice-settings-grid .settings-upload,
+:root[data-theme='light'] .invoice-settings-grid .settings-upload-card,
+:root[data-theme='light'] .invoice-settings-grid .settings-upload-card:first-child,
+:root[data-theme='light'] .invoice-settings-grid .settings-upload-card:nth-child(2),
+:root[data-theme='light'] .settings-password,
+:root[data-theme='light'] .security-password-rules,
+:root[data-theme='light'] .workspace-access-summary div,
+:root[data-theme='light'] .workspace-route-list div,
+:root[data-theme='light'] .usage-limit-grid article {
+  border-color: #E2E8F0 !important;
+  background: #FFFFFF !important;
+  color: #0F172A !important;
+  box-shadow: none !important;
+}
+
+:root[data-theme='light'] .bank-account-card.is-primary {
+  border-color: #C4B5FD !important;
+  background: linear-gradient(135deg, #FAF5FF, #FFFFFF) !important;
+}
+
+:root[data-theme='light'] .bank-account-card > header,
+:root[data-theme='light'] .bank-account-fields label {
+  border-color: #E2E8F0 !important;
+}
+
+:root[data-theme='light'] .bank-account-card strong,
+:root[data-theme='light'] .security-password-rules strong,
+:root[data-theme='light'] .workspace-access-summary strong,
+:root[data-theme='light'] .workspace-route-list strong,
+:root[data-theme='light'] .usage-limit-grid strong,
+:root[data-theme='light'] .usage-limit-grid b {
+  color: #0F172A !important;
+}
+
+:root[data-theme='light'] .bank-account-card small,
+:root[data-theme='light'] .bank-account-fields label span,
+:root[data-theme='light'] .workspace-access-summary span,
+:root[data-theme='light'] .workspace-route-list span,
+:root[data-theme='light'] .usage-limit-grid span,
+:root[data-theme='light'] .usage-limit-grid small,
+:root[data-theme='light'] .security-password-rules {
+  color: #64748B !important;
+}
+
+:root[data-theme='light'] .bank-account-fields input,
+:root[data-theme='light'] .settings-password input {
+  border-color: #CBD5E1 !important;
+  background: #FFFFFF !important;
+  color: #0F172A !important;
+}
+
+:root[data-theme='light'] .bank-account-number,
+:root[data-theme='light'] .usage-limit-grid b {
+  border-color: #C4B5FD !important;
+  background: #F5F3FF !important;
+  color: #5B21B6 !important;
+}
+
+:root[data-theme='light'] .settings-upload-placeholder,
+:root[data-theme='light'] .settings-upload-preview {
+  border-color: #CBD5E1 !important;
+  background: #F8FAFC !important;
+}
+
+:root[data-theme='light'] .settings-upload-copy strong {
+  color: #0F172A !important;
+}
+
+:root[data-theme='light'] .settings-upload-copy > span,
+:root[data-theme='light'] .settings-upload-status.is-success {
+  color: #475569 !important;
+}
+
+:root[data-theme='light'] .settings-upload-actions button {
+  border-color: #C4B5FD !important;
+  background: #F5F3FF !important;
+  color: #5B21B6 !important;
+}
+
+/* Task Details: type and reminder option chips. */
+:root[data-theme='light'] .task-type-picker button,
+:root[data-theme='light'] .task-reminder-options button {
+  border-color: #CBD5E1 !important;
+  background: #FFFFFF !important;
+  color: #334155 !important;
+}
+
+:root[data-theme='light'] .task-type-picker button:hover,
+:root[data-theme='light'] .task-reminder-options button:hover {
+  border-color: #A78BFA !important;
+  background: #F5F3FF !important;
+  color: #5B21B6 !important;
+}
+
+:root[data-theme='light'] .task-type-picker button.is-selected,
+:root[data-theme='light'] .task-reminder-options button.is-selected {
+  border-color: #A855F7 !important;
+  background: #EDE9FE !important;
+  color: #5B21B6 !important;
+}
+
+:root[data-theme='light'] .task-reminder-schedule {
+  border-color: #DBEAFE !important;
+  background: linear-gradient(135deg, #EFF6FF, #FAF5FF) !important;
+}
+
+:root[data-theme='light'] .task-reminder-schedule > span {
+  color: #334155 !important;
+}
+
+:root[data-theme='light'] .task-reminder-schedule small {
+  color: #64748B !important;
+}
+
+/* Invoice Builder live preview. */
+:root[data-theme='light'] .invoice-paper-preview {
+  border-color: #E2E8F0 !important;
+  background: #FFFFFF !important;
+  color: #0F172A !important;
+}
+
+:root[data-theme='light'] .invoice-paper-head strong,
+:root[data-theme='light'] .invoice-paper-dates strong,
+:root[data-theme='light'] .invoice-paper-parties strong,
+:root[data-theme='light'] .invoice-paper-line strong,
+:root[data-theme='light'] .invoice-paper-totals strong,
+:root[data-theme='light'] .invoice-paper-payment > div b {
+  color: #0F172A !important;
+}
+
+:root[data-theme='light'] .invoice-paper-head small,
+:root[data-theme='light'] .invoice-paper-head span,
+:root[data-theme='light'] .invoice-paper-dates em,
+:root[data-theme='light'] .invoice-paper-parties small,
+:root[data-theme='light'] .invoice-paper-line,
+:root[data-theme='light'] .invoice-paper-totals > div,
+:root[data-theme='light'] .invoice-paper-payment > div span,
+:root[data-theme='light'] .invoice-paper-payment p {
+  color: #64748B !important;
+}
+
+:root[data-theme='light'] .invoice-paper-meta,
+:root[data-theme='light'] .invoice-paper-lines,
+:root[data-theme='light'] .invoice-paper-line {
+  border-color: #E2E8F0 !important;
+}
+
+:root[data-theme='light'] .invoice-paper-line-head {
+  background: #F8FAFC !important;
+  color: #475569 !important;
+}
+
+:root[data-theme='light'] .invoice-paper-head .invoice-paper-title b,
+:root[data-theme='light'] .invoice-paper-parties span,
+:root[data-theme='light'] .invoice-paper-payment > strong {
+  color: #6D28D9 !important;
+}
+
+:root[data-theme='light'] .invoice-paper-title span {
+  background: #EDE9FE !important;
+  color: #5B21B6 !important;
+}
+
+:root[data-theme='light'] .invoice-paper-totals .is-total,
+:root[data-theme='light'] .invoice-live-preview > .invoice-preview-total {
+  border-color: #C4B5FD !important;
+  background: #F5F3FF !important;
+  color: #4C1D95 !important;
+}
+
+:root[data-theme='light'] .invoice-paper-totals .is-total strong,
+:root[data-theme='light'] .invoice-paper-totals .is-total small,
+:root[data-theme='light'] .invoice-live-preview > .invoice-preview-total span,
+:root[data-theme='light'] .invoice-live-preview > .invoice-preview-total strong {
+  color: #4C1D95 !important;
+}
+
+:root[data-theme='light'] .invoice-paper-payment {
+  border-color: #DDD6FE !important;
+  background: #FAF5FF !important;
+}
+
+/* Billing > Smart Payment Reminder dialog. */
+:root[data-theme='light'] .payment-reminder-modal,
+:root[data-theme='light'] .payment-reminder-form {
+  border-color: #E2E8F0 !important;
+  background: #FFFFFF !important;
+  color: #0F172A !important;
+  box-shadow: 0 24px 70px rgba(15, 23, 42, .16) !important;
+}
+
+:root[data-theme='light'] .payment-reminder-heading,
+:root[data-theme='light'] .payment-reminder-actions {
+  border-color: #E2E8F0 !important;
+  background: #FFFFFF !important;
+}
+
+:root[data-theme='light'] .payment-reminder-heading h1,
+:root[data-theme='light'] .payment-reminder-summary h2,
+:root[data-theme='light'] .payment-reminder-summary strong,
+:root[data-theme='light'] .payment-reminder-fields label,
+:root[data-theme='light'] .payment-reminder-message {
+  color: #0F172A !important;
+}
+
+:root[data-theme='light'] .payment-reminder-heading p,
+:root[data-theme='light'] .payment-reminder-summary span,
+:root[data-theme='light'] .payment-reminder-summary-meta,
+:root[data-theme='light'] .payment-reminder-message-meta,
+:root[data-theme='light'] .payment-reminder-note {
+  color: #64748B !important;
+}
+
+:root[data-theme='light'] .payment-reminder-fields input,
+:root[data-theme='light'] .payment-reminder-fields select,
+:root[data-theme='light'] .payment-reminder-message textarea,
+:root[data-theme='light'] .payment-reminder-fields input[readonly] {
+  border-color: #CBD5E1 !important;
+  background: #FFFFFF !important;
+  color: #0F172A !important;
+}
+
+:root[data-theme='light'] .payment-reminder-summary {
+  border-color: #BFDBFE !important;
+  background: #F8FAFC !important;
+}
+
+:root[data-theme='light'] .payment-reminder-summary span + span {
+  border-color: #E2E8F0 !important;
+}
+
+:root[data-theme='light'] .payment-reminder-heading > span {
+  color: #FFFFFF !important;
+}
+
+/* My Briefcase > Folder details upload and activity sections. */
+:root[data-theme='light'] .folder-upload-zone {
+  border-color: #93C5FD !important;
+  background: #EFF6FF !important;
+  color: #0F172A !important;
+}
+
+:root[data-theme='light'] .folder-upload-zone strong {
+  color: #1E3A8A !important;
+}
+
+:root[data-theme='light'] .folder-upload-zone span {
+  color: #475569 !important;
+}
+
+:root[data-theme='light'] .folder-activity-panel,
+:root[data-theme='light'] .folder-activity-item {
+  border-color: #E2E8F0 !important;
+  background: #FFFFFF !important;
+  color: #0F172A !important;
+}
+
+:root[data-theme='light'] .folder-activity-panel.is-expanded .folder-activity-header {
+  border-color: #E2E8F0 !important;
+  background: #FAF5FF !important;
+}
+
+:root[data-theme='light'] .folder-activity-header strong,
+:root[data-theme='light'] .folder-activity-field strong {
+  color: #0F172A !important;
+}
+
+:root[data-theme='light'] .folder-activity-header small,
+:root[data-theme='light'] .folder-activity-field > span,
+:root[data-theme='light'] .folder-activity-field time,
+:root[data-theme='light'] .folder-activity-empty {
+  color: #64748B !important;
+}
+
+/* Shared review-summary cards used by creation workflows. */
+:root[data-theme='light'] .case-review-item,
+:root[data-theme='light'] .case-review-grid div {
+  border-color: #E2E8F0 !important;
+  background: #F8FAFC !important;
+  color: #0F172A !important;
+}
+
+:root[data-theme='light'] .case-review-item span,
+:root[data-theme='light'] .case-review-grid span {
+  color: #64748B !important;
+}
+
+:root[data-theme='light'] .case-review-item strong,
+:root[data-theme='light'] .case-review-grid strong {
+  color: #0F172A !important;
+}
+
+/* Case Details: shared tab records, references and history timeline. */
+:root[data-theme='light'] .case-reference-card,
+:root[data-theme='light'] .case-work-row,
+:root[data-theme='light'] .case-document-tracker article,
+:root[data-theme='light'] .case-history-card {
+  border-color: #E2E8F0 !important;
+  background: #FFFFFF !important;
+  color: #0F172A !important;
+}
+
+:root[data-theme='light'] .case-work-row:hover {
+  border-color: #BFDBFE !important;
+}
+
+:root[data-theme='light'] .case-reference-card strong,
+:root[data-theme='light'] .case-work-row strong,
+:root[data-theme='light'] .case-document-tracker strong,
+:root[data-theme='light'] .case-history-card strong {
+  color: #0F172A !important;
+}
+
+:root[data-theme='light'] .case-reference-card small,
+:root[data-theme='light'] .case-reference-card span,
+:root[data-theme='light'] .case-reference-note,
+:root[data-theme='light'] .case-work-row small,
+:root[data-theme='light'] .case-document-tracker small,
+:root[data-theme='light'] .case-history-card small,
+:root[data-theme='light'] .case-history-card p {
+  color: #64748B !important;
+}
+
+:root[data-theme='light'] .case-history-filters button {
+  border-color: #CBD5E1 !important;
+  background: #FFFFFF !important;
+  color: #334155 !important;
+}
+
+:root[data-theme='light'] .case-history-filters button.is-active {
+  border-color: #7C3AED !important;
+  background: #6D28D9 !important;
+  color: #FFFFFF !important;
+}
+
+:root[data-theme='light'] .case-history-search input {
+  border-color: #CBD5E1 !important;
+  background: #FFFFFF !important;
+  color: #0F172A !important;
+}
+
+:root[data-theme='light'] .case-history-dot {
+  background: #F5F3FF !important;
+  box-shadow: 0 0 0 3px #EDE9FE !important;
+}
+
+:root[data-theme='light'] .case-work-status {
+  border-color: #93C5FD !important;
+  background: #EFF6FF !important;
+  color: #1D4ED8 !important;
+}
+
+:root[data-theme='light'] .case-task-complete {
+  border-color: #86EFAC !important;
+  background: #ECFDF5 !important;
+  color: #047857 !important;
+}
+
+/* Client creation: client type selection and supporting-document upload. */
+:root[data-theme='light'] .add-client-page .client-type-grid label > span {
+  border-color: #CBD5E1 !important;
+  background: #FFFFFF !important;
+  color: #0F172A !important;
+  box-shadow: none !important;
+}
+
+:root[data-theme='light'] .add-client-page .client-type-grid input:checked + span {
+  border-color: #A855F7 !important;
+  background: #F5F3FF !important;
+  box-shadow: 0 0 0 1px rgba(168, 85, 247, .14) !important;
+}
+
+:root[data-theme='light'] .add-client-page .client-type-copy strong {
+  color: #0F172A !important;
+}
+
+:root[data-theme='light'] .add-client-page .client-type-copy small {
+  color: #64748B !important;
+}
+
+:root[data-theme='light'] .add-client-page .client-type-grid label > span > i {
+  border-color: #94A3B8 !important;
+}
+
+:root[data-theme='light'] .client-kyc-dropzone {
+  border-color: #C4B5FD !important;
+  background: #FAF5FF !important;
+}
+
+:root[data-theme='light'] .client-kyc-dropzone:hover:not(:has(input:disabled)) {
+  border-color: #A855F7 !important;
+  background: #F5F3FF !important;
+}
+
+:root[data-theme='light'] .client-kyc-upload-copy {
+  color: #7C3AED !important;
+}
+
+:root[data-theme='light'] .client-kyc-upload-copy strong {
+  color: #0F172A !important;
+}
+
+:root[data-theme='light'] .client-kyc-upload-copy small {
+  color: #64748B !important;
+}
+
+/* Client Details workspace. */
+:root[data-theme='light'] .client-detail-hero,
+:root[data-theme='light'] .client-detail-content,
+:root[data-theme='light'] .client-detail-field,
+:root[data-theme='light'] .client-identity select,
+:root[data-theme='light'] .client-identity textarea,
+:root[data-theme='light'] .client-identity-status,
+:root[data-theme='light'] .client-identity details,
+:root[data-theme='light'] .client-identity-note {
+  border-color: #E2E8F0 !important;
+  background: #FFFFFF !important;
+  color: #0F172A !important;
+}
+
+:root[data-theme='light'] .client-detail-back,
+:root[data-theme='light'] .client-detail-heading p,
+:root[data-theme='light'] .client-detail-field span,
+:root[data-theme='light'] .client-detail-section-heading p,
+:root[data-theme='light'] .client-detail-empty p,
+:root[data-theme='light'] .client-detail-loading,
+:root[data-theme='light'] .client-detail-error {
+  color: #64748B !important;
+}
+
+:root[data-theme='light'] .client-detail-heading h1,
+:root[data-theme='light'] .client-detail-field strong,
+:root[data-theme='light'] .client-detail-section-heading h2,
+:root[data-theme='light'] .client-detail-empty h2 {
+  color: #0F172A !important;
+}
+
+:root[data-theme='light'] .client-detail-tabs,
+:root[data-theme='light'] .client-detail-section + .client-detail-section {
+  border-color: #E2E8F0 !important;
+}
+
+:root[data-theme='light'] .client-detail-tabs button {
+  color: #64748B !important;
+}
+
+:root[data-theme='light'] .client-detail-tabs button:hover,
+:root[data-theme='light'] .client-detail-tabs button.is-active {
+  color: #4C1D95 !important;
+}
+
+:root[data-theme='light'] .client-detail-badges span,
+:root[data-theme='light'] .client-detail-section-heading > span {
+  border-color: #CBD5E1 !important;
+  background: #F8FAFC;
+  color: #475569 !important;
+}
+
+:root[data-theme='light'] .client-detail-badges .is-status,
+:root[data-theme='light'] .client-detail-badges .is-verified,
+:root[data-theme='light'] .client-detail-section-heading .is-verified {
+  border-color: #6EE7B7 !important;
+  background: #ECFDF5 !important;
+  color: #047857 !important;
+}
+
+:root[data-theme='light'] .client-detail-badges .is-review,
+:root[data-theme='light'] .client-detail-section-heading .is-review {
+  border-color: #FCD34D !important;
+  background: #FFFBEB !important;
+  color: #92400E !important;
+}
+
+:root[data-theme='light'] .client-identity-status:has(input:checked) {
+  border-color: #C4B5FD !important;
+  background: #F5F3FF !important;
+}
+
+:root[data-theme='light'] .client-identity-document-empty {
+  border-color: #CBD5E1 !important;
+  color: #64748B !important;
+}
+
+/* Ask Lex action icons and chat rail controls. */
+:root[data-theme='light'] .lex-action-card > span,
+:root[data-theme='light'] .lex-action-card > span svg,
+:root[data-theme='light'] .lex-side-card > svg {
+  color: #FFFFFF !important;
+}
+
+:root[data-theme='light'] .lex-sidebar-search,
+:root[data-theme='light'] .lex-side-heading .lex-chat-list-actions button {
+  border-color: #E2E8F0 !important;
+  background: #FFFFFF !important;
+  color: #334155 !important;
+}
+
+:root[data-theme='light'] .lex-sidebar-search input,
+:root[data-theme='light'] .lex-sidebar-search select {
+  color: #0F172A !important;
+}
+
+:root[data-theme='light'] .lex-sidebar-search input::placeholder {
+  color: #94A3B8 !important;
+}
+
+:root[data-theme='light'] .lex-sidebar-search svg,
+:root[data-theme='light'] .lex-side-heading .lex-chat-list-actions button svg {
+  color: #475569 !important;
+}
+
+:root[data-theme='light'] .lex-side-heading .lex-chat-list-actions button:hover,
+:root[data-theme='light'] .lex-side-heading .lex-chat-list-actions button.is-active {
+  border-color: #C4B5FD !important;
+  background: #F5F3FF !important;
+  color: #5B21B6 !important;
+}
+
+/* Client Details: linked cases, identity documents and activity history. */
+:root[data-theme='light'] .client-linked-cases-list article,
+:root[data-theme='light'] .company-contact-list article,
+:root[data-theme='light'] .company-document-list article {
+  border-color: #E2E8F0 !important;
+  background: #FFFFFF !important;
+  color: #0F172A !important;
+}
+
+:root[data-theme='light'] .client-linked-cases-heading p,
+:root[data-theme='light'] .client-linked-cases-list p,
+:root[data-theme='light'] .client-linked-cases-list small,
+:root[data-theme='light'] .company-overview-heading p,
+:root[data-theme='light'] .company-document-list p {
+  color: #64748B !important;
+}
+
+:root[data-theme='light'] .client-linked-cases-heading h2,
+:root[data-theme='light'] .client-linked-cases-list strong,
+:root[data-theme='light'] .company-document-list strong,
+:root[data-theme='light'] .company-contact-list strong {
+  color: #0F172A !important;
+}
+
+:root[data-theme='light'] .client-linked-cases-empty {
+  border-color: #CBD5E1 !important;
+  background: #F8FAFC;
+  color: #64748B !important;
+}
+
+:root[data-theme='light'] .client-linked-cases-empty h2 {
+  color: #0F172A !important;
+}
+
+/* Dashboard > Needs Attention record metadata and row actions. */
+:root[data-theme='light'] .individual-attention-records time {
+  border-color: #E2E8F0 !important;
+  color: #7C3AED !important;
+}
+
+:root[data-theme='light'] .individual-attention-records article a,
+:root[data-theme='light'] .individual-row-action {
+  border-color: #C4B5FD !important;
+  background: #F5F3FF !important;
+  color: #5B21B6 !important;
+}
+
+:root[data-theme='light'] .individual-attention-records article a:hover,
+:root[data-theme='light'] .individual-row-action:hover {
+  border-color: #A855F7 !important;
+  background: #EDE9FE !important;
+  color: #4C1D95 !important;
+}
+
+/* Ask Lex: expand the entire active conversation while keeping its composer available. */
+.lex-conversation-size-control {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid rgba(196, 181, 253, .54);
+  border-radius: 11px;
+  background: rgba(15, 23, 42, .92);
+  color: #EDE9FE;
+  box-shadow: 0 10px 28px rgba(2, 6, 23, .26);
+  cursor: pointer;
+}
+
+.lex-conversation-size-control span {
+  color: inherit;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.lex-conversation-size-control:hover,
+.lex-conversation-size-control:focus-visible {
+  border-color: #A78BFA;
+  background: #24134A;
+  color: #FFFFFF;
+  outline: 0;
+}
+
+.lex-command-page.is-conversation-expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: block;
+  width: 100%;
+  max-width: none;
+  min-height: 100dvh;
+  background: #07111D;
+  overflow: hidden;
+}
+
+.lex-command-page.is-conversation-expanded .lex-command-main {
+  width: 100%;
+  max-width: none;
+  min-height: 100dvh;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.lex-command-page.is-conversation-expanded .lex-command-sidebar,
+.lex-command-page.is-conversation-expanded .lex-mobile-topline {
+  display: none;
+}
+
+.lex-command-page.is-conversation-expanded .lex-command-hero.has-chat {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  min-height: 100dvh;
+  padding: 68px clamp(16px, 4vw, 64px) 16px;
+  background: #07111D;
+  overflow: hidden;
+}
+
+.lex-command-page.is-conversation-expanded .lex-live-chat {
+  flex: 1 1 auto;
+  width: min(100%, 1160px);
+  min-height: 0;
+  margin: 0 auto;
+  padding: 0 4px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.lex-command-page.is-conversation-expanded .lex-premium-composer {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  flex: 0 0 auto;
+  width: min(100%, 1080px);
+  margin: 0 auto;
+}
+
+:root[data-theme='light'] .lex-conversation-size-control {
+  border-color: #C4B5FD !important;
+  background: #FFFFFF !important;
+  color: #5B21B6 !important;
+  box-shadow: 0 8px 22px rgba(71, 85, 105, .14);
+}
+
+:root[data-theme='light'] .lex-conversation-size-control span {
+  color: #5B21B6 !important;
+}
+
+:root[data-theme='light'] .lex-conversation-size-control:hover,
+:root[data-theme='light'] .lex-conversation-size-control:focus-visible {
+  border-color: #8B5CF6 !important;
+  background: #F5F3FF !important;
+  color: #4C1D95 !important;
+}
+
+:root[data-theme='light'] .lex-conversation-size-control:hover span,
+:root[data-theme='light'] .lex-conversation-size-control:focus-visible span {
+  color: #4C1D95 !important;
+}
+
+:root[data-theme='light'] .lex-command-page.is-conversation-expanded,
+:root[data-theme='light'] .lex-command-page.is-conversation-expanded .lex-command-hero.has-chat {
+  background: #F8FAFC !important;
+}
+
+@media (max-width: 640px) {
+  .lex-conversation-size-control {
+    top: 10px;
+    right: 10px;
+    width: 40px;
+    min-width: 40px;
+    min-height: 40px;
+    padding: 0;
+    border-radius: 12px;
+  }
+
+  .lex-conversation-size-control span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .lex-command-page.is-conversation-expanded .lex-command-hero.has-chat {
+    padding: 60px 12px 10px;
+  }
+
+  .lex-command-page.is-conversation-expanded .lex-live-chat {
+    padding: 0 2px 12px;
+  }
+
+  .lex-command-page.is-conversation-expanded .lex-premium-composer {
+    width: 100%;
+    min-height: 116px;
+  }
 }

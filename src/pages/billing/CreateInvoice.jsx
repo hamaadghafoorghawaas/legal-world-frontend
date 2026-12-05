@@ -19,6 +19,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
+import { showSuccessToast } from '../../utils/appToast'
 import { fetchClients } from '../../services/clientService'
 import { createInvoice, fetchExchangeRate, fetchInvoice, fetchInvoiceSettings, updateInvoice } from '../../services/billingService'
 import { baseUrl, isLoggedIn } from '../../@utils/constants'
@@ -523,13 +524,7 @@ function CreateInvoice() {
     formRef.current?.querySelector(':invalid')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }
 
-  const requestLeave = (event, target) => {
-    if (readonly || !hasUnsavedChanges) return
-    event.preventDefault()
-    saveDraftLocally('Draft saved locally. You can safely return to it later.')
-    setLeaveTarget(target)
-    setFlow('leave')
-  }
+  const requestLeave = () => {}
 
   const handleSubmit = (event) => {
     event.preventDefault()
@@ -549,11 +544,17 @@ function CreateInvoice() {
     if (isEdit && !editedThisVisit) {
       setError('')
       setSuccessDetail('No changes to save.')
-      setFlow('success')
+      showSuccessToast('No invoice changes to save.')
+      navigate('/billing')
       return
     }
 
-    setFlow('confirm')
+    void saveInvoice().then((savedInvoice) => {
+      if (savedInvoice) {
+        showSuccessToast(`Invoice ${isEdit ? 'updated' : 'created'} successfully.`)
+        navigate('/billing')
+      }
+    })
   }
 
   const saveInvoice = async (statusOverride = '') => {

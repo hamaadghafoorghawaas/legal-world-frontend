@@ -10,27 +10,32 @@ import {
   UploadCloud,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
+import { showSuccessToast } from '../../utils/appToast'
 import { fetchBriefcaseFolders, uploadBriefcaseFiles } from '../../services/briefcaseService'
 
 function UploadDocuments() {
   const formRef = useRef(null)
   const fileInputRef = useRef(null)
+  const location = useLocation()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const initialFolderId = searchParams.get('folder') || ''
+  const returnedUploadDraft = location.state?.uploadDraft
+  const initialFolderId = searchParams.get('folder') || searchParams.get('selectedFolder') || returnedUploadDraft?.selectedFolderId || ''
   const initialDocumentType = searchParams.get('documentType') || ''
   const initialTags = searchParams.get('tags') || ''
-  const isFolderUpload = Boolean(initialFolderId)
+  const isFolderUpload = Boolean(searchParams.get('folder'))
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
-  const [selectedFiles, setSelectedFiles] = useState([])
+  const [selectedFiles, setSelectedFiles] = useState(returnedUploadDraft?.selectedFiles || [])
   const [folders, setFolders] = useState([])
   const [selectedFolderId, setSelectedFolderId] = useState(initialFolderId)
-  const [documentType, setDocumentType] = useState(initialDocumentType)
-  const [tags, setTags] = useState(initialTags)
-  const [processingOptions, setProcessingOptions] = useState({
+  const [documentType, setDocumentType] = useState(returnedUploadDraft?.documentType || initialDocumentType)
+  const [isCustomDocumentType, setIsCustomDocumentType] = useState(Boolean(returnedUploadDraft?.isCustomDocumentType))
+  const [customDocumentType, setCustomDocumentType] = useState(returnedUploadDraft?.customDocumentType || '')
+  const [tags, setTags] = useState(returnedUploadDraft?.tags || initialTags)
+  const [processingOptions, setProcessingOptions] = useState(returnedUploadDraft?.processingOptions || {
     run_ocr: true,
     create_ai_summary: true,
     share_with_client_portal: false,
@@ -90,7 +95,8 @@ function UploadDocuments() {
         })
         setUploadProgress((current) => current.map((row) => row.id === rowId ? { ...row, progress: 100, status: 'success' } : row))
       }
-      setFlow('success')
+      showSuccessToast(`${selectedFiles.length > 1 ? 'Documents uploaded' : 'Document uploaded'} successfully.`)
+      navigate('/documents')
     } catch (err) {
       setUploadProgress((current) => current.map((row) => row.status === 'uploading' ? { ...row, status: 'error', error: err.message || 'Upload failed.' } : row))
       setError(err.message || 'Unable to save documents.')
@@ -105,6 +111,8 @@ function UploadDocuments() {
     setUploadProgress([])
     setSelectedFolderId(initialFolderId)
     setDocumentType(initialDocumentType)
+    setIsCustomDocumentType(false)
+    setCustomDocumentType('')
     setTags(initialTags)
     setProcessingOptions({
       run_ocr: true,
@@ -133,6 +141,41 @@ function UploadDocuments() {
     setProcessingOptions((current) => ({ ...current, [name]: checked }))
   }
 
+  const startFolderCreation = () => {
+    navigate(`/documents/create-folder?returnTo=${encodeURIComponent('/documents/upload')}&returnSelectFolder=1`, {
+      state: {
+        uploadDraft: {
+          selectedFiles,
+          selectedFolderId,
+          documentType,
+          isCustomDocumentType,
+          customDocumentType,
+          tags,
+          processingOptions,
+        },
+      },
+    })
+  }
+
+  const handleFolderChange = (event) => {
+    if (event.target.value === '__create_folder__') {
+      startFolderCreation()
+      return
+    }
+    setSelectedFolderId(event.target.value)
+  }
+
+  const handleDocumentTypeChange = (event) => {
+    if (event.target.value === '__custom_document_type__') {
+      setDocumentType('')
+      setIsCustomDocumentType(true)
+      return
+    }
+    setDocumentType(event.target.value)
+    setIsCustomDocumentType(false)
+    setCustomDocumentType('')
+  }
+
   const hasUnsavedChanges = () => {
     const form = formRef.current
     if (!form) return false
@@ -145,12 +188,7 @@ function UploadDocuments() {
     })
   }
 
-  const requestLeave = (event, target) => {
-    if (!hasUnsavedChanges()) return
-    event.preventDefault()
-    setLeaveTarget(target)
-    setFlow('leave')
-  }
+  const requestLeave = () => {}
 
   const saveAndLeave = () => {
     setFlow('saving')
@@ -202,8 +240,8 @@ function UploadDocuments() {
               <div className="form-grid case-form-grid">
                 {isFolderUpload
                   ? <input name="folder" readOnly type="hidden" value={initialFolderId} />
-                  : <label><span>Folder *</span><select name="folder" onChange={(event) => setSelectedFolderId(event.target.value)} required value={selectedFolderId}><option value="" disabled>Select folder</option>{folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}</select></label>}
-                <label><span>Document Type</span><select name="document_type" onChange={(event) => setDocumentType(event.target.value)} value={documentType}><option value="">Select type</option><option>Pleading</option><option>Evidence</option><option>Court Order</option><option>CNIC / KYC</option><option>Contract</option></select></label>
+                  : <label><span>Folder *</span><select name="folder" onChange={handleFolderChange} required value={selectedFolderId}><option value="" disabled>Select folder</option>{folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}<option value="__create_folder__">+ Create new folder…</option></select></label>}
+                <label><span>Document Type</span>{isCustomDocumentType ? <input autoFocus maxLength="40" name="document_type" onChange={(event) => setCustomDocumentType(event.target.value)} placeholder="Enter document type" value={customDocumentType} /> : <select name="document_type" onChange={handleDocumentTypeChange} value={documentType}><option value="">Select type</option><option>Pleading</option><option>Evidence</option><option>Court Order</option><option>CNIC / KYC</option><option>Contract</option><option value="__custom_document_type__">+ Add document type…</option></select>}{isCustomDocumentType && <small>Enter a type for these uploaded documents.</small>}</label>
                 <label className="case-wide"><span>Tags</span><input name="tags" onChange={(event) => setTags(event.target.value)} placeholder="urgent, affidavit, exhibit A, hearing" value={tags} /></label>
               </div>
               <label className={`briefcase-portal-share ${processingOptions.share_with_client_portal ? 'is-enabled' : ''}`}>

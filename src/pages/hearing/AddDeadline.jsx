@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { showSuccessToast } from '../../utils/appToast'
 import WatchGuide from '../../components/WatchGuide'
 import useCaseOptions from '../../hooks/useCaseOptions'
 import useClientOptions from '../../hooks/useClientOptions'
@@ -254,7 +255,7 @@ function AddDeadline() {
       return
     }
 
-    setFlow('confirm')
+    handleConfirm()
   }
 
   const handleConfirm = async () => {
@@ -264,7 +265,8 @@ function AddDeadline() {
     try {
       if (isEditMode) await updateHearingDeadline(id, toPayload())
       else await createHearingDeadline(toPayload())
-      setFlow('success')
+      showSuccessToast(`Deadline ${isEditMode ? 'updated' : 'created'} successfully.`)
+      navigate('/court-deadlines')
     } catch (error) {
       setSavingError(error.message || 'Unable to save deadline.')
       setFlow('idle')
@@ -296,12 +298,7 @@ function AddDeadline() {
     })
   }
 
-  const requestLeave = (event, target) => {
-    if (!hasUnsavedChanges()) return
-    event.preventDefault()
-    setLeaveTarget(target)
-    setFlow('leave')
-  }
+  const requestLeave = () => {}
 
   const saveAndLeave = async () => {
     setFlow('saving')

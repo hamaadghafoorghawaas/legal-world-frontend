@@ -16,9 +16,10 @@ import {
   UserRound,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { baseUrlNoApi } from '../../@utils/constants'
 import WatchGuide from '../../components/WatchGuide'
+import { showSuccessToast } from '../../utils/appToast'
 import {
   createClient,
   checkClientDuplicates,
@@ -219,8 +220,10 @@ function ClientInput({ label, name, value, required, children, type = 'text', di
 
 function AddClient() {
   const [searchParams] = useSearchParams()
+  const location = useLocation()
   const navigate = useNavigate()
   const formRef = useRef(null)
+  const clientCreationDraftRef = useRef(null)
 
   const clientId = searchParams.get('clientId')
   const readonly = searchParams.get('readonly') === '1'
@@ -289,6 +292,25 @@ function AddClient() {
   }), [clientType, formData, uploadedFiles])
 
   const title = isEdit ? (readonly ? 'Client Profile' : 'Edit Client') : 'Add New Client'
+  const returnedClientDraft = location.state?.clientCreationDraft || clientCreationDraftRef.current
+  const isExistingClientPreview = readonly && Boolean(returnedClientDraft)
+
+  useEffect(() => {
+    if (isEdit) return
+
+    const draft = location.state?.clientCreationDraft || clientCreationDraftRef.current
+    if (!draft?.formData) return
+
+    const restoredFormData = { ...initialForm, ...draft.formData }
+    setFormData(restoredFormData)
+    setClientType(draft.clientType || restoredFormData.clientType || 'individual')
+    setUploadedFiles(draft.uploadedFiles || [])
+    setInitialValues(initialForm)
+    setInitialUploadedFiles([])
+    setOpenSection(draft.openSection || '')
+    setDuplicateMatches([])
+    setFlow('idle')
+  }, [isEdit, location.key, location.state])
 
   useEffect(() => {
     let active = true
@@ -428,10 +450,8 @@ function AddClient() {
   }
 
   const requestLeave = (event, target) => {
-    if (!hasUnsavedChanges) return
-    event.preventDefault()
-    setLeaveTarget(target)
-    setFlow('leave')
+    // Client creation intentionally leaves directly; users can return to the
+    // list without an extra unsaved-changes modal.
   }
 
   const checkForDuplicates = async () => {
@@ -447,7 +467,11 @@ function AddClient() {
       })
       const matches = result.matches || []
       setDuplicateMatches(matches)
-      setFlow(matches.length ? 'duplicate' : 'confirm')
+      if (matches.length) {
+        setFlow('duplicate')
+        return
+      }
+      saveClient()
     } catch (errorValue) {
       setFlow('idle')
       setError(errorValue.message || 'Unable to check for matching clients.')
@@ -462,13 +486,8 @@ function AddClient() {
       return
     }
 
-    if (!hasUnsavedChanges && isEdit) {
-      setFlow('success')
-      return
-    }
-
     if (isEdit && !duplicateIdentifiersChanged) {
-      setFlow('confirm')
+      saveClient()
       return
     }
 
@@ -503,7 +522,8 @@ function AddClient() {
       } else {
         await createClient(payload)
       }
-      setFlow('success')
+      showSuccessToast(`Client ${isEdit ? 'updated' : 'created'} successfully.`)
+      navigate('/clients')
       return true
     } catch (errorValue) {
       setFlow('idle')
@@ -520,11 +540,27 @@ function AddClient() {
   }
 
   const openExistingClient = (existingClientId) => {
-    // This is the same component with different search parameters. Clear the
-    // duplicate-dialog state first so it cannot remain over the profile view.
+    const clientCreationDraft = {
+      clientType,
+      formData,
+      uploadedFiles,
+      openSection,
+    }
+    // Keep the unfinished creation form available for both the in-app Back
+    // button and the browser Back action after reviewing the matching client.
+    clientCreationDraftRef.current = clientCreationDraft
     setDuplicateMatches([])
     setFlow('idle')
-    navigate(`/clients/new?clientId=${existingClientId}&readonly=1`)
+    navigate(`/clients/new?clientId=${existingClientId}&readonly=1`, { state: { clientCreationDraft } })
+  }
+
+  const returnToClientCreation = () => {
+    if (!returnedClientDraft) {
+      navigate('/clients')
+      return
+    }
+    clientCreationDraftRef.current = returnedClientDraft
+    navigate('/clients/new', { replace: true, state: { clientCreationDraft: returnedClientDraft } })
   }
 
   const saveDuplicateAnyway = async () => {
@@ -549,7 +585,11 @@ function AddClient() {
     <section className="add-case-page add-client-page add-case-page--clean add-case-entry-page add-case-reference-page" aria-label="Add client workspace">
       <header className="add-case-header">
         <div>
-          <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, '/clients')} to="/clients"><ArrowLeft size={14} />Back to Clients</Link>
+          {isExistingClientPreview ? (
+            <button className="add-case-back local-action-flow" onClick={returnToClientCreation} type="button"><ArrowLeft size={14} />Back to New Client</button>
+          ) : (
+            <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, '/clients')} to="/clients"><ArrowLeft size={14} />Back to Clients</Link>
+          )}
           <h1>{title}</h1>
           <p>Create a client profile and link it with cases, billing, documents, and portal access.</p>
         </div>
@@ -885,9 +925,17 @@ function AddClient() {
       </section>
 
       <footer className="client-sticky-footer add-case-reference-footer">
-        <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/clients')} to="/clients"><ArrowLeft size={15} />Back</Link>
+        {isExistingClientPreview ? (
+          <button className="secondary-button local-action-flow" onClick={returnToClientCreation} type="button"><ArrowLeft size={15} />Back to New Client</button>
+        ) : (
+          <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/clients')} to="/clients"><ArrowLeft size={15} />Back</Link>
+        )}
         <span>
-          <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/clients')} to="/clients">Cancel</Link>
+          {isExistingClientPreview ? (
+            <button className="secondary-button local-action-flow" onClick={returnToClientCreation} type="button">Back to New Client</button>
+          ) : (
+            <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/clients')} to="/clients">Cancel</Link>
+          )}
           {!readonly && <button className="primary-button local-action-flow" form="add-client-form" type="submit"><Save size={16} />{isEdit ? 'Update Client' : 'Save Client'} <ArrowRight size={16} /></button>}
         </span>
       </footer>

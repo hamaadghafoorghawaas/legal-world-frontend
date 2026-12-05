@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import WatchGuide from '../components/WatchGuide'
 import { isIndividualWorkspace } from '../data/workspaceAccess'
 import { submitFeedback, uploadFeedbackAttachment } from '../services/feedbackService'
+import { showSuccessToast } from '../utils/appToast'
 import MyFeedback from './MyFeedback'
 
 const sections = [
@@ -43,7 +44,7 @@ function Feedback() {
   const detailsRef = useRef(null)
   const navigate = useNavigate()
   const [openSection, setOpenSection] = useState('feedback-submit')
-  const [showHistory, setShowHistory] = useState(false)
+  const [showHistory, setShowHistory] = useState(true)
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -90,12 +91,7 @@ function Feedback() {
     setOpenSection('feedback-submit')
     window.requestAnimationFrame(() => document.getElementById(guide.key === 'attachment' ? 'feedback-attachment' : 'feedback-subject')?.focus())
   }
-  const requestLeave = (event, target) => {
-    if (!hasUnsavedChanges()) return
-    event.preventDefault()
-    setLeaveTarget(target)
-    setFlow('leave')
-  }
+  const requestLeave = () => {}
   const handleSubmit = (event) => {
     event.preventDefault()
     setError('')
@@ -117,7 +113,7 @@ function Feedback() {
         return
       }
     }
-    setFlow('confirm')
+    processAction()
   }
   const processAction = async () => {
     if (!formRef.current) return
@@ -151,7 +147,10 @@ function Feedback() {
       }
       setError('')
       setPendingFeedbackId(null)
-      setFlow('success')
+      showSuccessToast('Feedback submitted successfully.')
+      navigate('/feedback', { replace: true })
+      setShowHistory(true)
+      setFlow('idle')
     } catch (submitError) {
       setFlow('idle')
       setError(feedbackId ? 'Feedback was submitted, but the attachment could not upload. Please try sending again.' : submitError.message || 'Unable to send feedback.')
@@ -175,20 +174,17 @@ function Feedback() {
           <p>Send issues, ideas, and improvement requests to the Legal World team.</p>
         </div>
         <div className="add-case-header-actions">
-          <button aria-pressed={showHistory} className="secondary-button local-action-flow" type="button" onClick={() => setShowHistory((current) => !current)}>My Feedback</button>
+          <button aria-pressed={showHistory} className="secondary-button local-action-flow" type="button" onClick={() => setShowHistory(true)}>My Feedback</button>
+          <button className="primary-button local-action-flow" type="button" onClick={() => {
+            setShowHistory(false)
+            window.requestAnimationFrame(() => document.getElementById('feedback-subject')?.focus())
+          }}><Send size={16} />Create Feedback</button>
           <WatchGuide moduleKey="Feedback" />
         </div>
       </header>
 
       {showHistory && <>
       <hr className="feedback-history-divider" />
-        <div className="feedback-submit-toolbar">
-          <button className="secondary-button local-action-flow" type="button" aria-controls="feedback-form" aria-expanded={false} onClick={() => {
-            setOpenSection('feedback-submit')
-            setShowHistory(false)
-            window.requestAnimationFrame(() => document.getElementById('feedback-subject')?.focus())
-          }}>+ Submit Feedback</button>
-        </div>
         <MyFeedback />
       </>}
       <section className="case-create-shell" hidden={showHistory} style={showHistory ? { display: 'none' } : undefined}>

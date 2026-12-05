@@ -12,6 +12,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
+import { showSuccessToast } from '../../utils/appToast'
 import { isFirmWorkspace } from '../../data/workspaceAccess'
 import useCaseOptions from '../../hooks/useCaseOptions'
 import { createTask, fetchTask, fetchTaskUsers, updateTask } from '../../services/taskReminderService'
@@ -213,7 +214,7 @@ function AddTask() {
       return
     }
 
-    setFlow('confirm')
+    handleConfirm()
   }
 
   const handleConfirm = async () => {
@@ -221,7 +222,8 @@ function AddTask() {
     try {
       if (isEditMode) await updateTask(taskId, getTaskPayload())
       else await createTask(getTaskPayload())
-      setFlow('success')
+      showSuccessToast(`Task ${isEditMode ? 'updated' : 'created'} successfully.`)
+      navigate('/calendar')
     } catch (error) {
       setSavingError(error.message || 'Unable to save task.')
       setFlow('idle')
@@ -239,13 +241,7 @@ function AddTask() {
     return Object.entries(initialTaskForm).some(([key, value]) => taskForm[key] !== value)
   }
 
-  const requestLeave = (event, target) => {
-    if (isViewMode) return
-    if (!hasUnsavedChanges()) return
-    event.preventDefault()
-    setLeaveTarget(target)
-    setFlow('leave')
-  }
+  const requestLeave = () => {}
 
   const saveAndLeave = () => {
     setFlow('saving')

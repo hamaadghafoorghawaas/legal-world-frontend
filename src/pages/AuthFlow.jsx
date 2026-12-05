@@ -462,6 +462,7 @@ function WorkspaceSelector({ selectedWorkspace, setSelectedWorkspace }) {
         </span>
         {selectedWorkspace === 'individual' && <CheckCircle2 className="auth-selected-check" size={20} />}
       </button>
+      {/* Law Firm signup is temporarily hidden. Keep this UI for later.
       <button
         className={selectedWorkspace === 'lawFirm' ? 'is-active' : ''}
         onClick={() => setSelectedWorkspace('lawFirm')}
@@ -474,6 +475,7 @@ function WorkspaceSelector({ selectedWorkspace, setSelectedWorkspace }) {
         </span>
         {selectedWorkspace === 'lawFirm' && <CheckCircle2 className="auth-selected-check" size={20} />}
       </button>
+      */}
     </div>
   )
 }
@@ -566,13 +568,13 @@ function PlanCard({ billingCycle, plan, selectedPlanId, onSelect }) {
 
 function PlanSelector({ plansLoading, plans, billingCycle, isOpen, onOpen, onSelectBillingCycle, selectedPlanId, selectedWorkspace, onSelectPlan, setBillingCycle, showBillingOptions }) {
   const individualPlans = plans.filter((plan) => plan.audience === 'Individual Lawyer')
-  const firmPlans = plans.filter((plan) => plan.audience === 'Law Firm')
+  // const firmPlans = plans.filter((plan) => plan.audience === 'Law Firm')
   const chooseBillingCycle = (cycle) => {
     setBillingCycle(cycle)
     onSelectBillingCycle?.()
   }
 
-  const currentPlans = selectedWorkspace === 'individual' ? individualPlans : firmPlans
+  const currentPlans = individualPlans
 
   return (
     <div className={`auth-flow-section auth-mobile-step-panel ${isOpen ? 'is-open' : 'is-collapsed'}`}>
@@ -590,12 +592,14 @@ function PlanSelector({ plansLoading, plans, billingCycle, isOpen, onOpen, onSel
                 {individualPlans.map((plan) => <PlanCard billingCycle={billingCycle} key={plan.id} onSelect={onSelectPlan} plan={plan} selectedPlanId={selectedPlanId} />)}
               </div>
             </div>
+            {/* Law Firm plans are temporarily hidden. Keep this markup for later.
             <div className={`auth-plan-group ${selectedWorkspace === 'lawFirm' ? 'is-selected-workspace' : 'is-hidden-mobile-workspace'}`}>
               <span>Law Firm Plans</span>
               <div className="auth-plan-grid is-firm">
                 {firmPlans.map((plan) => <PlanCard billingCycle={billingCycle} key={plan.id} onSelect={onSelectPlan} plan={plan} selectedPlanId={selectedPlanId} />)}
               </div>
             </div>
+            */}
             <p className="auth-plan-note">All plans include 7-day free trial | Cancel anytime | No long term commitment</p>
             {showBillingOptions && (
               <div className="auth-billing-inline">
@@ -792,7 +796,8 @@ function EnterpriseFields({ isOpen, onBack, onOpen, submitted }) {
 function AuthFlow({ mode = '/login' }) {
   const isLogin = mode === '/login'
   const isAdmin = mode === '/super-admin/login'
-  const defaultWorkspace = mode === '/signup/law-firm' ? 'lawFirm' : 'individual'
+  // const defaultWorkspace = mode === '/signup/law-firm' ? 'lawFirm' : 'individual'
+  const defaultWorkspace = 'individual'
   const [selectedWorkspace, setSelectedWorkspace] = useState(defaultWorkspace)
   const [plans, setPlans] = useState([])
   const [plansLoading, setPlansLoading] = useState(true)
@@ -806,10 +811,11 @@ function AuthFlow({ mode = '/login' }) {
   const [mobileSignupStep, setMobileSignupStep] = useState('account')
   const [showForgotPassword, setShowForgotPassword] = useState(false)
   
-  const firmPlans = plans.filter(p => p.audience === 'Law Firm')
+  // const firmPlans = plans.filter(p => p.audience === 'Law Firm')
   const individualPlans = plans.filter(p => p.audience === 'Individual Lawyer')
-  const currentWorkspacePlans = selectedWorkspace === 'lawFirm' ? firmPlans : individualPlans
-  const fallbackPlan = { name: plansLoading ? 'Loading...' : 'No Plan', audience: selectedWorkspace === 'lawFirm' ? 'Law Firm' : 'Individual Lawyer', enterprise: false, price: '-', users: '-', storage: '-', tokens: '-' }
+  // const currentWorkspacePlans = selectedWorkspace === 'lawFirm' ? firmPlans : individualPlans
+  const currentWorkspacePlans = individualPlans
+  const fallbackPlan = { name: plansLoading ? 'Loading...' : 'No Plan', audience: 'Individual Lawyer', enterprise: false, price: '-', users: '-', storage: '-', tokens: '-' }
   const selectedPlan = currentWorkspacePlans.find((plan) => plan.id === selectedPlanId) ?? currentWorkspacePlans[0] ?? fallbackPlan
 
   useEffect(() => {
@@ -868,8 +874,10 @@ function AuthFlow({ mode = '/login' }) {
   }, [isAdmin, isLogin, mode])
 
   const changeWorkspace = (workspace) => {
-    setSelectedWorkspace(workspace)
-    const nextPlans = workspace === 'lawFirm' ? firmPlans : individualPlans
+    // setSelectedWorkspace(workspace)
+    // const nextPlans = workspace === 'lawFirm' ? firmPlans : individualPlans
+    const nextPlans = individualPlans
+    setSelectedWorkspace('individual')
     if (nextPlans.length > 0) {
       setSelectedPlanId(nextPlans[0].id)
     }
@@ -878,7 +886,8 @@ function AuthFlow({ mode = '/login' }) {
   }
   const selectPlan = (plan) => {
     setSelectedPlanId(plan.id)
-    setSelectedWorkspace(plan.audience === 'Law Firm' ? 'lawFirm' : 'individual')
+    // setSelectedWorkspace(plan.audience === 'Law Firm' ? 'lawFirm' : 'individual')
+    setSelectedWorkspace('individual')
     setEnterpriseSubmitted(false)
     setMobileSignupStep(plan.enterprise ? 'details' : 'plan')
   }
@@ -1141,8 +1150,10 @@ function AuthFlow({ mode = '/login' }) {
                       <label><span>Full Name</span><div className="auth-input"><UserRound size={18} /><input name="full_name" required placeholder="Full Name" /></div></label>
                       <label><span>Email Address</span><div className="auth-input"><Mail size={18} /><input name="email" required type="email" placeholder="Email Address" /></div></label>
                       <label><span>Phone Number</span><div className="auth-input"><Phone size={18} /><input name="phone" required placeholder="Phone Number" /></div></label>
+                      {/* Law Firm account fields are temporarily hidden.
                       {selectedWorkspace === 'lawFirm' && <label><span>Law Firm Name</span><div className="auth-input"><Building2 size={18} /><input name="law_firm_name" required placeholder="Law Firm Name" /></div></label>}
                       {selectedWorkspace === 'lawFirm' && <label><span>Role / Designation</span><div className="auth-input"><UsersRound size={18} /><input name="designation" required placeholder="Role / Designation" /></div></label>}
+                      */}
                       <label><span>Password</span><PasswordInput required placeholder="Password" /></label>
                       <label><span>Confirm Password</span><PasswordInput autoComplete="new-password" name="confirm_password" required placeholder="Confirm Password" /></label>
                     </div>

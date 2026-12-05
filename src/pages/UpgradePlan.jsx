@@ -117,6 +117,7 @@ function selectPlan(plan, billingCycle = 'monthly', shouldNavigate = true) {
 function UpgradePlan() {
   const [billingCycle, setBillingCycle] = useState('monthly')
   const [salesModal, setSalesModal] = useState(null)
+  const [demoComingSoon, setDemoComingSoon] = useState(null)
   const [salesSubmitted, setSalesSubmitted] = useState(false)
   const location = useLocation()
   const isPublicPricing = location.pathname === '/pricing'
@@ -124,6 +125,7 @@ function UpgradePlan() {
     setSalesModal(null)
     setSalesSubmitted(false)
   }
+  const closeDemoComingSoon = () => setDemoComingSoon(null)
   const submitSalesForm = (event) => {
     event.preventDefault()
     trackConversion('contact_sales_submission', { plan_name: salesModal || 'unknown', source: isPublicPricing ? 'public_pricing' : 'app_pricing' })
@@ -136,6 +138,11 @@ function UpgradePlan() {
       billing_cycle: billingCycle,
       source: isPublicPricing ? 'public_pricing' : 'app_pricing',
     })
+
+    if (plan.audience === 'Law Firm' && plan.name !== 'Enterprise') {
+      setDemoComingSoon(plan.name)
+      return
+    }
 
     if (plan.audience === 'Law Firm') {
       selectPlan(plan, billingCycle, false)
@@ -265,6 +272,19 @@ function UpgradePlan() {
                 </form>
               </>
             )}
+          </div>
+        </div>
+      )}
+      {demoComingSoon && (
+        <div className="pricing-sales-modal" role="dialog" aria-modal="true" aria-labelledby="pricing-demo-title">
+          <div className="pricing-sales-panel pricing-coming-soon-panel">
+            <button aria-label="Close Coming Soon" className="pricing-sales-close" onClick={closeDemoComingSoon} type="button"><X size={18} /></button>
+            <div className="pricing-sales-success">
+              <BadgeCheck size={42} />
+              <h3 id="pricing-demo-title">Coming Soon</h3>
+              <p>Demo booking for the Law Firm {demoComingSoon} plan will be available soon.</p>
+              <button className="pricing-select-button" onClick={closeDemoComingSoon} type="button">Close</button>
+            </div>
           </div>
         </div>
       )}

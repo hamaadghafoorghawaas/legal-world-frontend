@@ -257,12 +257,7 @@ function SettingsPage() {
       return field.value !== field.defaultValue
     })
   }
-  const requestLeave = (event, target) => {
-    if (!hasUnsavedChanges()) return
-    event.preventDefault()
-    setLeaveTarget(target)
-    setFlow('leave')
-  }
+  const requestLeave = () => {}
   const hasCompleteBankAccount = () => (invoiceValues.bank_accounts || []).some((account) => (
     String(account.bank_name || '').trim()
     && String(account.account_holder_name || '').trim()
@@ -280,7 +275,7 @@ function SettingsPage() {
     setBankAccountError('')
     setSettingsState((current) => ({ ...current, error: '' }))
     setFlowError('')
-    setFlow(scope === 'all' ? 'confirm-all' : 'confirm')
+    processAction(scope)
   }
   const processAction = async (scope = 'active') => {
     setFlow('saving')

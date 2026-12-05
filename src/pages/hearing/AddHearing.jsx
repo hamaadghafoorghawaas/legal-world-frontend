@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { showSuccessToast } from '../../utils/appToast'
 import WatchGuide from '../../components/WatchGuide'
 import { COURT_OPTIONS } from '../../data/courtOptions'
 import { isFirmWorkspace } from '../../data/workspaceAccess'
@@ -369,7 +370,7 @@ function AddHearing() {
       return
     }
 
-    setFlow('confirm')
+    handleConfirm()
   }
 
   const persistHearing = async () => {
@@ -385,11 +386,8 @@ function AddHearing() {
       const response = await persistHearing()
       setSavedHearingId(String(response?.id || savedHearingId || id || ''))
       setInitialSnapshot(hearingForm)
-      if (!isDetailMode) {
-        navigate('/court-deadlines', { replace: true })
-        return
-      }
-      setFlow('success')
+      showSuccessToast(`Hearing ${isDetailMode ? 'updated' : 'created'} successfully.`)
+      navigate('/court-deadlines', { replace: true })
     } catch (error) {
       setSavingError(error.message || 'Unable to save hearing.')
       setFlow('idle')
@@ -415,12 +413,7 @@ function AddHearing() {
     return Object.entries(initialSnapshot).some(([key, value]) => hearingForm[key] !== value)
   }
 
-  const requestLeave = (event, target) => {
-    if (!hasUnsavedChanges()) return
-    event.preventDefault()
-    setLeaveTarget(target)
-    setFlow('leave')
-  }
+  const requestLeave = () => {}
 
   const saveAndLeave = async () => {
     setFlow('saving')

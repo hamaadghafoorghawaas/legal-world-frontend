@@ -16,6 +16,7 @@ import {
 import { useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
+import { showSuccessToast } from '../../utils/appToast'
 import useCaseOptions from '../../hooks/useCaseOptions'
 import useClientOptions from '../../hooks/useClientOptions'
 import { createCaseNote } from '../../services/caseCollaborationService'
@@ -91,12 +92,7 @@ function AddCommunicationNote() {
     })
   }
 
-  const requestLeave = (event, target) => {
-    if (!hasUnsavedChanges()) return
-    event.preventDefault()
-    setLeaveTarget(target)
-    setFlow('leave')
-  }
+  const requestLeave = () => {}
 
   const handleSubmit = async (event) => {
     event.preventDefault()
@@ -120,7 +116,8 @@ function AddCommunicationNote() {
         follow_up_required: note.follow_up_required,
         follow_up_at: note.follow_up_at || null,
       })
-      setFlow('success')
+      showSuccessToast('Communication note created successfully.')
+      navigate('/communications')
     } catch (error) {
       setFlow('idle')
       window.alert(error.message)
