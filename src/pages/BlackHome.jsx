@@ -1,6 +1,15 @@
 import { useEffect, useState } from 'react'
 import {
+  AudioLines,
   ArrowRight,
+  BriefcaseBusiness,
+  Send,
+  PencilLine,
+  Paperclip,
+  Mic,
+  MessageSquareText,
+  FolderPlus,
+  FileCheck2,
   ArrowUp,
   BadgeDollarSign,
   Bot,
@@ -37,6 +46,13 @@ const orbitModules = [
   ['Billing & Invoicing', BadgeDollarSign],
   ['Reports & Analytics', Bot],
   ['AI Drafting', FileText],
+]
+
+const lexModes = [
+  ['Legal Research', Search],
+  ['Drafting', PencilLine],
+  ['Document Review', FileCheck2],
+  ['Legal Strategy', ShieldCheck],
 ]
 
 const features = [
@@ -191,21 +207,41 @@ function Hero() {
         <div className="bw-hero-copy">
           <span className="bw-pill"><ShieldCheck size={15} />Secure. Trusted. Built for Legal Professionals.</span>
           <h1>Pakistan&apos;s Most <em>Advanced</em> AI Powered Legal Operating System</h1>
+          <p className="bw-hero-sub">Research, draft and manage your cases in one place, built for Pakistani lawyers.</p>
           <div className="bw-rule" />
           <div className="bw-hero-actions">
             <button className="bw-btn bw-btn-solid bw-btn-lg" onClick={() => scrollToSection('pricing')} type="button">Get Started Now <ArrowRight size={16} /></button>
             <button className="bw-btn bw-btn-outline bw-btn-lg" onClick={() => scrollToSection('features')} type="button">Explore Features <PlayCircle size={17} /></button>
           </div>
         </div>
-        <div className="bw-modules" aria-hidden="true">
-          <div className="bw-modules-bar"><i /><i /><i /></div>
-          <div className="bw-modules-grid">
-            {orbitModules.map(([title, Icon]) => (
-              <div className="bw-module" key={title}>
-                <span><Icon size={20} /></span>
-                <strong>{title}</strong>
+        <div className="bw-preview" aria-label="Ask Lex AI workspace preview" role="img">
+          <div className="bw-modules-bar"><i /><i /><i /><span>Ask Lex AI</span></div>
+          <div className="bw-preview-body">
+            <aside className="bw-preview-side" aria-hidden="true">
+              <small>Get Started</small>
+              <div className="is-active"><MessageSquareText size={15} />New Chat</div>
+              <div><Search size={15} />Search Chats</div>
+              <small>Cases</small>
+              <div><FolderPlus size={15} />New Case</div>
+              <div><BriefcaseBusiness size={15} />Recent Cases</div>
+            </aside>
+            <div className="bw-preview-main" aria-hidden="true">
+              <img alt="" src="/legal-world-logo.jpg" />
+              <strong>Ask Lex AI</strong>
+              <small>AI Legal Research, Drafting &amp; Case Intelligence Assistant</small>
+              <div className="bw-preview-modes">
+                {lexModes.map(([title, Icon]) => (
+                  <div key={title}><Icon size={16} />{title}</div>
+                ))}
               </div>
-            ))}
+              <div className="bw-preview-composer">
+                <p>Ask anything about law, statutes, judgments, drafting, contracts...</p>
+                <div>
+                  <span><Paperclip size={13} />Attach</span>
+                  <span className="bw-preview-tools"><Mic size={14} /><AudioLines size={14} /><b><Send size={13} /></b></span>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
