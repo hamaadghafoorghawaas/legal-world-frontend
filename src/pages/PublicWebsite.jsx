@@ -34,6 +34,7 @@ import {
 } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { trackConversion, trackEvent } from '../utils/analytics'
+import BlackHome from './BlackHome'
 
 const features = [
   ['Ask Lex AI', Bot, 'Legal research, drafting, review, and matter intelligence in one assistant.'],
@@ -1984,6 +1985,10 @@ function PublicWebsite({ page = 'home' }) {
       document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     })
   }, [location.hash, page])
+
+  if (page === 'home') {
+    return <BlackHome />
+  }
 
   return (
     <section className="website-page" aria-label="Legal World public website">
