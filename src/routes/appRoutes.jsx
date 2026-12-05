@@ -1,3 +1,4 @@
+import { lazy } from 'react'
 import {
   BadgeDollarSign,
   Bell,
@@ -27,67 +28,67 @@ import {
   Users,
   UsersRound,
 } from 'lucide-react'
-import AskLexAI from '../pages/AskLexAI'
-import AccountingExpenses from '../pages/AccountingExpenses'
-import AuthFlow from '../pages/AuthFlow'
-import AddCase from '../pages/AddCase'
-import AddClient from '../pages/AddClient'
-import AddCommunicationNote from '../pages/AddCommunicationNote'
-import AddDeadline from '../pages/AddDeadline'
-import AddExpense from '../pages/AddExpense'
-import AddHearing from '../pages/AddHearing'
-import AddMember from '../pages/AddMember'
-import AddTask from '../pages/AddTask'
-import ApprovalsWorkflow from '../pages/ApprovalsWorkflow'
-import AssignWork from '../pages/AssignWork'
-import AuditTrail from '../pages/AuditTrail'
-import Billing from '../pages/Billing'
-import Clients from '../pages/Clients'
-import ClientPortal from '../pages/ClientPortal'
-import ClientPortalAction from '../pages/ClientPortalAction'
-import ClientLedger from '../pages/ClientLedger'
-import CommunicationsNotes from '../pages/CommunicationsNotes'
-import Compliance from '../pages/Compliance'
-import ConflictCheck from '../pages/ConflictCheck'
-import CourtDeadlines from '../pages/CourtDeadlines'
-import CreateInvoice from '../pages/CreateInvoice'
-import CreateFolder from '../pages/CreateFolder'
-import Cases from '../pages/Cases'
-import CaseDraftSaved from '../pages/CaseDraftSaved'
-import CaseOpened from '../pages/CaseOpened'
-import Dashboard from '../pages/Dashboard'
-import Documents from '../pages/Documents'
-import Drafting from '../pages/Drafting'
-import Feedback from '../pages/Feedback'
-import FilingChecklist from '../pages/FilingChecklist'
-import IntakeEngagement from '../pages/IntakeEngagement'
-import PartnerReports from '../pages/PartnerReports'
-import PaymentReminder from '../pages/PaymentReminder'
+const AskLexAI = lazy(() => import('../pages/AskLexAI'))
+const AccountingExpenses = lazy(() => import('../pages/AccountingExpenses'))
+const AuthFlow = lazy(() => import('../pages/AuthFlow'))
+const AddCase = lazy(() => import('../pages/AddCase'))
+const AddClient = lazy(() => import('../pages/AddClient'))
+const AddCommunicationNote = lazy(() => import('../pages/AddCommunicationNote'))
+const AddDeadline = lazy(() => import('../pages/AddDeadline'))
+const AddExpense = lazy(() => import('../pages/AddExpense'))
+const AddHearing = lazy(() => import('../pages/AddHearing'))
+const AddMember = lazy(() => import('../pages/AddMember'))
+const AddTask = lazy(() => import('../pages/AddTask'))
+const ApprovalsWorkflow = lazy(() => import('../pages/ApprovalsWorkflow'))
+const AssignWork = lazy(() => import('../pages/AssignWork'))
+const AuditTrail = lazy(() => import('../pages/AuditTrail'))
+const Billing = lazy(() => import('../pages/Billing'))
+const Clients = lazy(() => import('../pages/Clients'))
+const ClientPortal = lazy(() => import('../pages/ClientPortal'))
+const ClientPortalAction = lazy(() => import('../pages/ClientPortalAction'))
+const ClientLedger = lazy(() => import('../pages/ClientLedger'))
+const CommunicationsNotes = lazy(() => import('../pages/CommunicationsNotes'))
+const Compliance = lazy(() => import('../pages/Compliance'))
+const ConflictCheck = lazy(() => import('../pages/ConflictCheck'))
+const CourtDeadlines = lazy(() => import('../pages/CourtDeadlines'))
+const CreateInvoice = lazy(() => import('../pages/CreateInvoice'))
+const CreateFolder = lazy(() => import('../pages/CreateFolder'))
+const Cases = lazy(() => import('../pages/Cases'))
+const CaseDraftSaved = lazy(() => import('../pages/CaseDraftSaved'))
+const CaseOpened = lazy(() => import('../pages/CaseOpened'))
+const Dashboard = lazy(() => import('../pages/Dashboard'))
+const Documents = lazy(() => import('../pages/Documents'))
+const Drafting = lazy(() => import('../pages/Drafting'))
+const Feedback = lazy(() => import('../pages/Feedback'))
+const FilingChecklist = lazy(() => import('../pages/FilingChecklist'))
+const IntakeEngagement = lazy(() => import('../pages/IntakeEngagement'))
+const PartnerReports = lazy(() => import('../pages/PartnerReports'))
+const PaymentReminder = lazy(() => import('../pages/PaymentReminder'))
 import PublicWebsite from '../pages/PublicWebsite'
-import RecordPayment from '../pages/RecordPayment'
-import RunConflictCheck from '../pages/RunConflictCheck'
-import SettingsPage from '../pages/Settings'
-import SuperAdminAuditLogs from '../pages/SuperAdminAuditLogs'
-import SuperAdminAnalyticsSettings from '../pages/SuperAdminAnalyticsSettings'
-import SuperAdminBillingPayments from '../pages/SuperAdminBillingPayments'
-import SuperAdminAITokens from '../pages/SuperAdminAITokens'
-import SuperAdminIndividualLawyers from '../pages/SuperAdminIndividualLawyers'
-import SuperAdmin from '../pages/SuperAdmin'
-import SuperAdminContentTemplates from '../pages/SuperAdminContentTemplates'
-import SuperAdminFeedback from '../pages/SuperAdminFeedback'
-import SuperAdminLawFirms from '../pages/SuperAdminLawFirms'
-import SuperAdminNotifications from '../pages/SuperAdminNotifications'
-import SuperAdminRolesPermissions from '../pages/SuperAdminRolesPermissions'
-import SuperAdminStorage from '../pages/SuperAdminStorage'
-import SuperAdminSubscriptions from '../pages/SuperAdminSubscriptions'
-import SuperAdminSupportTickets from '../pages/SuperAdminSupportTickets'
-import SuperAdminSystemSettings from '../pages/SuperAdminSystemSettings'
-import SuperAdminUsers from '../pages/SuperAdminUsers'
-import Tasks from '../pages/Tasks'
-import Team from '../pages/Team'
-import TeamPermissions from '../pages/TeamPermissions'
-import UpgradePlan from '../pages/UpgradePlan'
-import UploadDocuments from '../pages/UploadDocuments'
+const RecordPayment = lazy(() => import('../pages/RecordPayment'))
+const RunConflictCheck = lazy(() => import('../pages/RunConflictCheck'))
+const SettingsPage = lazy(() => import('../pages/Settings'))
+const SuperAdminAuditLogs = lazy(() => import('../pages/SuperAdminAuditLogs'))
+const SuperAdminAnalyticsSettings = lazy(() => import('../pages/SuperAdminAnalyticsSettings'))
+const SuperAdminBillingPayments = lazy(() => import('../pages/SuperAdminBillingPayments'))
+const SuperAdminAITokens = lazy(() => import('../pages/SuperAdminAITokens'))
+const SuperAdminIndividualLawyers = lazy(() => import('../pages/SuperAdminIndividualLawyers'))
+const SuperAdmin = lazy(() => import('../pages/SuperAdmin'))
+const SuperAdminContentTemplates = lazy(() => import('../pages/SuperAdminContentTemplates'))
+const SuperAdminFeedback = lazy(() => import('../pages/SuperAdminFeedback'))
+const SuperAdminLawFirms = lazy(() => import('../pages/SuperAdminLawFirms'))
+const SuperAdminNotifications = lazy(() => import('../pages/SuperAdminNotifications'))
+const SuperAdminRolesPermissions = lazy(() => import('../pages/SuperAdminRolesPermissions'))
+const SuperAdminStorage = lazy(() => import('../pages/SuperAdminStorage'))
+const SuperAdminSubscriptions = lazy(() => import('../pages/SuperAdminSubscriptions'))
+const SuperAdminSupportTickets = lazy(() => import('../pages/SuperAdminSupportTickets'))
+const SuperAdminSystemSettings = lazy(() => import('../pages/SuperAdminSystemSettings'))
+const SuperAdminUsers = lazy(() => import('../pages/SuperAdminUsers'))
+const Tasks = lazy(() => import('../pages/Tasks'))
+const Team = lazy(() => import('../pages/Team'))
+const TeamPermissions = lazy(() => import('../pages/TeamPermissions'))
+const UpgradePlan = lazy(() => import('../pages/UpgradePlan'))
+const UploadDocuments = lazy(() => import('../pages/UploadDocuments'))
 
 export const appRoutes = [
   {

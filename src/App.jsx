@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { Suspense, useEffect } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import MainLayout from './layouts/MainLayout'
 import { appRoutes } from './routes/appRoutes'
@@ -27,7 +27,7 @@ function App() {
           <Route
             key={path}
             path={path}
-            element={canAccessRoute(path) ? element : <Navigate to="/dashboard" replace />}
+            element={canAccessRoute(path) ? <Suspense fallback={<div className="route-loading" />}>{element}</Suspense> : <Navigate to="/dashboard" replace />}
           />
         ))}
         <Route path="*" element={<NotFound />} />
