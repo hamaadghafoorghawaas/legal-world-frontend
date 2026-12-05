@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ArrowRight,
   ArrowUp,
@@ -170,6 +170,7 @@ function Hero() {
         <div className="bw-orbit" aria-hidden="true">
           <div className="bw-orbit-ring is-outer" />
           <div className="bw-orbit-ring is-inner" />
+          <div className="bw-orbit-ring is-core" />
           <div className="bw-orbit-center"><img src="/legal-world-logo.jpg" alt="" /></div>
           {orbitModules.map(([title, Icon], index) => {
             const angle = ((-90 + index * 45) * Math.PI) / 180
@@ -190,14 +191,14 @@ function Features() {
   return (
     <section className="bw-section" id="features">
       <div className="bw-container">
-        <div className="bw-split-head">
+        <div className="bw-split-head bw-reveal">
           <div>
             <span className="bw-eyebrow">FEATURES</span>
             <h2>Everything legal teams need in one secure place</h2>
           </div>
           <p>Legal World brings AI, matter management, documents, clients, billing, and daily legal operations into one connected platform.</p>
         </div>
-        <div className="bw-feature-grid">
+        <div className="bw-feature-grid bw-reveal">
           {features.map(([title, description], index) => (
             <article key={title}>
               <span>{String(index + 1).padStart(2, '0')}</span>
@@ -217,7 +218,7 @@ function Pricing() {
   return (
     <section className="bw-section" id="pricing">
       <div className="bw-container">
-        <div className="bw-center-head">
+        <div className="bw-center-head bw-reveal">
           <h2>Choose the Right Plan for Your Legal Practice</h2>
           <p>Start with a 7-day free trial. Cancel anytime.</p>
           <div className="bw-toggle-row">
@@ -229,7 +230,7 @@ function Pricing() {
             <small>Save more with yearly billing</small>
           </div>
         </div>
-        <div className="bw-pricing-grid">
+        <div className="bw-pricing-grid bw-reveal">
           {plans.map((plan) => {
             const custom = plan.monthly === 'Custom Pricing'
             const price = yearly ? plan.yearly : plan.monthly
@@ -266,7 +267,7 @@ function Pricing() {
 function About() {
   return (
     <section className="bw-section" id="about">
-      <div className="bw-container bw-about">
+      <div className="bw-container bw-about bw-reveal">
         <figure>
           <div className="bw-about-frame">
             <img src="/ceo-founder-madiha-afzal.png" alt="Co-Founder and CEO Mrs. Madiha Afzal" decoding="async" loading="lazy" />
@@ -289,7 +290,7 @@ function About() {
 function FAQ() {
   return (
     <section className="bw-section" id="faq">
-      <div className="bw-container bw-faq">
+      <div className="bw-container bw-faq bw-reveal">
         <div>
           <span className="bw-eyebrow">FAQ</span>
           <h2>Frequently Asked Questions</h2>
@@ -335,7 +336,7 @@ function Contact() {
 
   return (
     <section className="bw-section" id="contact">
-      <div className="bw-container bw-contact">
+      <div className="bw-container bw-contact bw-reveal">
         <div>
           <span className="bw-pill"><Mail size={14} />Contact Us</span>
           <h2 className="bw-contact-title">Talk to Legal World</h2>
@@ -427,7 +428,29 @@ function Footer() {
   )
 }
 
+function useReveal() {
+  useEffect(() => {
+    const items = document.querySelectorAll('.bw-reveal')
+    if (!('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      items.forEach((item) => item.classList.add('is-visible'))
+      return undefined
+    }
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('is-visible')
+          observer.unobserve(entry.target)
+        }
+      })
+    }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' })
+    items.forEach((item) => observer.observe(item))
+    return () => observer.disconnect()
+  }, [])
+}
+
 function BlackHome() {
+  useReveal()
+
   return (
     <div className="bw-page">
       <Nav />
