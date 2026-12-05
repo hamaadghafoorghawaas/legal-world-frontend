@@ -333,3 +333,34 @@
   .bw-phone { flex-basis: 250px; height: 500px; }
 }
 .bw-store small, .bw-store strong { white-space: nowrap; }
+
+/* Footer bottom bar: one balanced row */
+.bw-footer-bottom-inner { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 20px 32px; padding-top: 26px; padding-bottom: 26px; font-size: 13px; }
+.bw-footer-bottom-inner > span:first-child { font-weight: 400; letter-spacing: .01em; }
+.bw-footer-bottom-inner nav { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0; }
+.bw-footer-bottom-inner nav a { position: relative; padding: 4px 14px; font-weight: 400; text-decoration: none !important; }
+.bw-footer-bottom-inner nav a + a::before { content: ""; position: absolute; left: -2px; top: 50%; width: 3px; height: 3px; margin-top: -1.5px; border-radius: 50%; background: var(--bw-white); }
+.bw-footer-bottom-inner nav a::after { content: ""; position: absolute; left: 14px; right: 14px; bottom: 0; height: 1px; background: var(--bw-white); transform: scaleX(0); transform-origin: left; transition: transform .35s var(--bw-ease); }
+.bw-footer-bottom-inner nav a:hover::after { transform: scaleX(1); }
+.bw-footer-bottom-inner > span:last-child { justify-self: end; display: inline-flex; align-items: center; gap: 8px; padding: 8px 16px 8px 12px; border: 1px solid var(--bw-white); border-radius: 999px; font-size: 12px; font-weight: 500; letter-spacing: .02em; white-space: nowrap; }
+@media (max-width: 1100px) {
+  .bw-footer-bottom-inner { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+  .bw-footer-bottom-inner > span:last-child { justify-self: center; }
+  .bw-footer-bottom-inner > span:first-child { order: 3; }
+}
+@media (max-width: 480px) {
+  .bw-footer-bottom-inner > span:last-child { white-space: normal; }
+}
+@media (min-width: 1101px) {
+  .bw-footer-bottom-inner { grid-template-columns: auto 1fr auto; }
+  .bw-footer-bottom-inner > span:first-child { white-space: nowrap; }
+}
+.bw-footer-bottom-inner > span:last-child svg { flex-shrink: 0; width: 15px; height: 15px; }
+/* Two-tier bottom bar: links on top, copyright and tagline below */
+@media (min-width: 1101px) {
+  .bw-footer-bottom-inner { grid-template-columns: 1fr auto; row-gap: 22px; }
+  .bw-footer-bottom-inner nav { grid-column: 1 / -1; grid-row: 1; justify-content: center; padding-bottom: 22px; border-bottom: 1px solid var(--bw-white); }
+  .bw-footer-bottom-inner > span:first-child { grid-row: 2; }
+  .bw-footer-bottom-inner > span:last-child { grid-row: 2; }
+}
+.bw-footer-bottom-inner nav a { white-space: nowrap; }
