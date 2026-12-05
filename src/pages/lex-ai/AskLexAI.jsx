@@ -71,9 +71,6 @@ const dislikeReasons = [
   ['other', 'Other'],
 ]
 
-const UNVERIFIED_CAVEAT =
-  'Not database-verified — answered from general knowledge. Confirm any section number, case or date before relying on it.'
-
 /**
  * What a reply was grounded on, as one line beside the response actions.
  *
@@ -607,12 +604,11 @@ function AskLexAI() {
     }
   }
 
+  // Copy puts the answer on the clipboard and nothing else. The source line
+  // belongs on the page, beside these buttons; prefixing it to the copied
+  // text turned every paste into a disclaimer with an answer attached.
   const copyMessage = async (message, renderedElement) => {
-    const body = message.token || message.data || ''
-    const unverified = sourceIndicator(message)?.tone === 'unverified'
-    // The page can show the status beside the buttons; a paste into a court
-    // submission or an email cannot. The caveat travels with the text.
-    const text = unverified ? `${UNVERIFIED_CAVEAT}\n\n${body}` : body
+    const text = message.token || message.data || ''
 
     const copyPlainText = async () => {
       if (navigator.clipboard?.writeText) {
@@ -635,11 +631,8 @@ function AskLexAI() {
       const html = renderedElement?.innerHTML
       if (html && navigator.clipboard?.write && window.ClipboardItem) {
         try {
-          const richHtml = unverified
-            ? `<p><strong>${UNVERIFIED_CAVEAT}</strong></p>${html}`
-            : html
           await navigator.clipboard.write([new window.ClipboardItem({
-            'text/html': new Blob([richHtml], { type: 'text/html' }),
+            'text/html': new Blob([html], { type: 'text/html' }),
             'text/plain': new Blob([text], { type: 'text/plain' }),
           })])
         } catch {
