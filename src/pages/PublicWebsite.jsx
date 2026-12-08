@@ -804,7 +804,7 @@ function OnePagePricingSection() {
         <div className="website-pricing-toggle" aria-label="Billing cycle">
           <button className={billingCycle === 'monthly' ? 'is-active' : ''} onClick={() => setBillingCycle('monthly')} type="button">Monthly</button>
           <button className={billingCycle === 'yearly' ? 'is-active' : ''} onClick={() => setBillingCycle('yearly')} type="button">Yearly</button>
-          <span>Save 20%</span>
+          <span>Save 16.67%</span>
           <small>Save more with yearly billing</small>
         </div>
       </div>
