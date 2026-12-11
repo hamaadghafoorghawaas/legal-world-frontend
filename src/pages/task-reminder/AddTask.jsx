@@ -101,6 +101,9 @@ function AddTask() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const taskId = searchParams.get('task')
+  // Where to go after saving, e.g. back to the case the task was edited from.
+  // Only paths inside the app are accepted.
+  const returnTo = /^\/(?!\/)/.test(searchParams.get('returnTo') || '') ? searchParams.get('returnTo') : '/calendar'
   const isViewMode = taskId && searchParams.get('mode') === 'view'
   const isEditMode = Boolean(taskId) && !isViewMode
   const isLawFirmWorkspace = isFirmWorkspace()
@@ -223,7 +226,7 @@ function AddTask() {
       if (isEditMode) await updateTask(taskId, getTaskPayload())
       else await createTask(getTaskPayload())
       showSuccessToast(`Task ${isEditMode ? 'updated' : 'created'} successfully.`)
-      navigate('/calendar')
+      navigate(returnTo)
     } catch (error) {
       setSavingError(error.message || 'Unable to save task.')
       setFlow('idle')
@@ -247,7 +250,7 @@ function AddTask() {
     setFlow('saving')
     const saveRequest = isEditMode ? updateTask(taskId, getTaskPayload()) : createTask(getTaskPayload())
     saveRequest
-      .then(() => window.setTimeout(() => navigate(leaveTarget ?? '/calendar'), 650))
+      .then(() => window.setTimeout(() => navigate(leaveTarget ?? returnTo), 650))
       .catch((error) => {
         setSavingError(error.message || 'Unable to save task.')
         setFlow('idle')
@@ -255,14 +258,14 @@ function AddTask() {
   }
 
   const leaveWithoutSaving = () => {
-    navigate(leaveTarget ?? '/calendar')
+    navigate(leaveTarget ?? returnTo)
   }
 
   return (
     <section className="add-case-page add-case-page--clean add-case-entry-page add-case-reference-page add-task-page" aria-label="Add task workspace">
       <header className="add-case-header">
         <div>
-          <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, '/calendar')} to="/calendar"><ArrowLeft size={14} />Back to Tasks</Link>
+          <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, returnTo)} to={returnTo}><ArrowLeft size={14} />{returnTo.startsWith('/cases/') ? 'Back to Case' : 'Back to Tasks'}</Link>
           <h1>{isViewMode ? 'Task Details' : isEditMode ? 'Edit Task' : 'Add Task'}</h1>
           <p>{isViewMode ? 'Review the complete task record.' : isEditMode ? `Update task details, schedule${isLawFirmWorkspace ? ', and assignment' : ''}.` : 'Create a task, reminder, hearing preparation, or filing deadline.'}</p>
         </div>
@@ -312,9 +315,9 @@ function AddTask() {
       </section>
 
       <footer className="client-sticky-footer add-case-reference-footer">
-        <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/calendar')} to="/calendar"><ArrowLeft size={15} />Back</Link>
+        <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, returnTo)} to={returnTo}><ArrowLeft size={15} />Back</Link>
         <span>
-          <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/calendar')} to="/calendar">Cancel</Link>
+          <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, returnTo)} to={returnTo}>Cancel</Link>
           {!isViewMode && <button className="secondary-button" form="add-task-form" type="submit"><Save size={16} />Save Task</button>}
           {isViewMode ? <Link className="primary-button local-action-flow" to={`/calendar/new?task=${taskId}&mode=edit`}>Edit Task <ArrowRight size={16} /></Link> : <button className="primary-button local-action-flow" form="add-task-form" type="submit">{isEditMode ? 'Save Changes' : 'Create Task'} <ArrowRight size={16} /></button>}
         </span>

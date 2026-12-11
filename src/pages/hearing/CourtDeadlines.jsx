@@ -1,3 +1,4 @@
+import { formatPakistanDate, formatPakistanDateTime, formatPakistanTime, pakistanDateKey, pakistanDateTimeValue, pakistanToday } from '../../utils/pakistanTime'
 import { AlarmClock, CalendarDays, ChevronLeft, ChevronRight, ClipboardCheck, Gavel, List, Plus, TrendingUp } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
@@ -33,33 +34,11 @@ const hearingStatusOptions = [
   'Cancelled',
 ]
 
-function toDisplayDate(value) {
-  if (!value) return '--'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-}
-
-function toDisplayDateTime(value) {
-  if (!value) return '--'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  return date.toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-}
-
-function todayInputValue() {
-  const today = new Date()
-  const month = String(today.getMonth() + 1).padStart(2, '0')
-  const day = String(today.getDate()).padStart(2, '0')
-  return `${today.getFullYear()}-${month}-${day}`
-}
-
-function dateKey(value) {
-  if (!value) return ''
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return ''
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-}
+// Hearing dates are shown, grouped and compared in Pakistan time.
+const toDisplayDate = (value) => formatPakistanDate(value)
+const toDisplayDateTime = (value) => formatPakistanDateTime(value)
+const todayInputValue = () => pakistanToday()
+const dateKey = (value) => pakistanDateKey(value)
 
 function monthLabel(month) {
   return month.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
@@ -279,7 +258,7 @@ function CourtDeadlines() {
         const note = `[Next date verified from ${actionValues.source}] ${actionValues.notes || ''}`.trim()
         updatedHearing = await updateHearing(item.id, {
           status: 'Adjourned',
-          next_hearing_datetime: `${actionValues.nextDate}:00`,
+          next_hearing_datetime: pakistanDateTimeValue(...String(actionValues.nextDate).split('T')),
           outcome: [item.outcome, note].filter(Boolean).join('\n'),
         })
       }
@@ -307,7 +286,9 @@ function CourtDeadlines() {
     .filter((item) => activeTabKey !== 'outcomes' || String(item.outcome || '').trim())
     .map((item) => ({
     id: item.id,
-    time: item.time || '--',
+    date: formatPakistanDate(item.hearing_date || item.hearing_datetime),
+    time: item.time_not_fixed ? 'Time not fixed' : (formatPakistanTime(item.hearing_datetime) || item.time || '--'),
+    timeNotFixed: Boolean(item.time_not_fixed),
     court: item.court_forum || '--',
     matter: item.case_detail?.name || item.case_title || '--',
     purpose: item.purpose || '--',
@@ -337,8 +318,10 @@ function CourtDeadlines() {
     return Array.from({ length: Math.ceil((firstWeekday + totalDays) / 7) * 7 }, (_, index) => {
       const day = index - firstWeekday + 1
       if (day < 1 || day > totalDays) return null
-      const date = new Date(year, month, day)
-      return { day, key: dateKey(date), isToday: dateKey(date) === todayInputValue() }
+      // Grid cells are calendar days, not instants: build the key from the
+      // numbers so it never shifts with the browser's time zone.
+      const key = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+      return { day, key, isToday: key === todayInputValue() }
     })
   }, [calendarMonth])
 
@@ -441,7 +424,7 @@ function CourtDeadlines() {
             </div>
             <section className="hearing-agenda-details" aria-live="polite">
               <div><span>Selected date</span><h3>{toDisplayDate(selectedCalendarDate)}</h3></div>
-              {loading ? <p>Loading hearings...</p> : selectedDayHearings.length ? <div className="hearing-agenda-items">{selectedDayHearings.map((item) => <button key={item.id} onClick={() => openRecord('hearing', item)} type="button"><time>{item.time}</time><span><strong>{item.matter}</strong><small>{item.court} · {item.purpose}</small></span><Badge tone="info">{item.status}</Badge></button>)}</div> : <p>No hearings scheduled for this date.</p>}
+              {loading ? <p>Loading hearings...</p> : selectedDayHearings.length ? <div className="hearing-agenda-items">{selectedDayHearings.map((item) => <button key={item.id} onClick={() => openRecord('hearing', item)} type="button"><time className={item.timeNotFixed ? 'is-time-not-fixed' : undefined}>{item.time}</time><span><strong>{item.matter}</strong><small>{item.court} · {item.purpose}</small></span><Badge tone="info">{item.status}</Badge></button>)}</div> : <p>No hearings scheduled for this date.</p>}
             </section>
           </div>
         ) : <>
@@ -457,24 +440,24 @@ function CourtDeadlines() {
         />
         {activeTabKey === 'outcomes' ? (
           <div className={`data-table hearing-table${showLawyerColumn ? '' : ' hearing-table--without-lawyer'}`} aria-label="Hearing results list">
-            <div className="data-row data-head"><span>Time</span><span>Court</span><span>Case</span><span>Purpose</span>{showLawyerColumn && <span>Lawyer</span>}<span>Status</span><span>Action</span></div>
+            <div className="data-row data-head"><span>Date &amp; time</span><span>Court</span><span>Case</span><span>Purpose</span>{showLawyerColumn && <span>Lawyer</span>}<span>Status</span><span>Action</span></div>
             {loading && <p className="cases-table-placeholder">Loading hearing results...</p>}
             {!loading && hearingRows.length === 0 && <p className="cases-table-placeholder">No hearing results recorded yet.</p>}
             {!loading && hearingRows.map((item) => (
               <div className="data-row" key={item.id}>
-                <strong>{item.time}</strong><span>{item.court}</span><span><Link className="list-detail-link" to={`/court-deadlines/${item.id}/details`}>{item.matter}</Link></span><span className="hearing-result-text">{item.outcome}</span>{showLawyerColumn && <span>{item.lawyer}</span>}<Badge tone="info">{item.status}</Badge>
+                <strong className="hearing-date-cell">{item.date}<small className={item.timeNotFixed ? 'is-time-not-fixed' : undefined}>{item.time}</small></strong><span>{item.court}</span><span><Link className="list-detail-link" to={`/court-deadlines/${item.id}/details`}>{item.matter}</Link></span><span className="hearing-result-text">{item.outcome}</span>{showLawyerColumn && <span>{item.lawyer}</span>}<Badge tone="info">{item.status}</Badge>
                 <ActionMenu items={['View details', 'Edit hearing', 'Mark completed', 'Delete']} itemRoutes={actionItemRoutes} onAction={(action) => handleHearingAction(action, item.id)} />
               </div>
             ))}
           </div>
         ) : viewMode === 'list' ? (
           <div className={`data-table hearing-table${showLawyerColumn ? '' : ' hearing-table--without-lawyer'}`} aria-label="Cause list table">
-            <div className="data-row data-head"><span>Time</span><span>Court</span><span>Case</span><span>Purpose</span>{showLawyerColumn && <span>Lawyer</span>}<span>Status</span><span>Action</span></div>
+            <div className="data-row data-head"><span>Date &amp; time</span><span>Court</span><span>Case</span><span>Purpose</span>{showLawyerColumn && <span>Lawyer</span>}<span>Status</span><span>Action</span></div>
             {loading && <p className="cases-table-placeholder">Loading hearing list...</p>}
             {!loading && hearingRows.length === 0 && <p className="cases-table-placeholder">No hearing entries found.</p>}
             {!loading && hearingRows.map((item) => (
               <div className="data-row" key={item.id}>
-                <strong>{item.time}</strong><span>{item.court}</span><span><Link className="list-detail-link" to={`/court-deadlines/${item.id}/details`}>{item.matter}</Link></span><span>{item.purpose}</span>{showLawyerColumn && <span>{item.lawyer}</span>}
+                <strong className="hearing-date-cell">{item.date}<small className={item.timeNotFixed ? 'is-time-not-fixed' : undefined}>{item.time}</small></strong><span>{item.court}</span><span><Link className="list-detail-link" to={`/court-deadlines/${item.id}/details`}>{item.matter}</Link></span><span>{item.purpose}</span>{showLawyerColumn && <span>{item.lawyer}</span>}
                 <Badge tone="info">{item.status}</Badge>
                 <ActionMenu
                   items={['View details', 'Edit hearing', 'Mark completed', 'Delete']}
@@ -496,7 +479,7 @@ function CourtDeadlines() {
                   onAction={(action) => handleHearingAction(action, item.id)}
                 /></div>
                 <div className="module-grid-card-meta">
-                  <span><b>Time</b>{item.time}</span><span><b>Court</b>{item.court}</span><span><b>Purpose</b>{item.purpose}</span>{showLawyerColumn && <span><b>Lawyer</b>{item.lawyer}</span>}
+                  <span><b>Date</b>{item.date}</span><span><b>Time</b>{item.time}</span><span><b>Court</b>{item.court}</span><span><b>Purpose</b>{item.purpose}</span>{showLawyerColumn && <span><b>Lawyer</b>{item.lawyer}</span>}
                   <span><b>Status</b><Badge tone="info">{item.status}</Badge></span>
                   {activeTabKey === 'outcomes' && <><span><b>Outcome</b>{item.outcome}</span><span><b>Next Date</b>{toDisplayDateTime(item.nextDate)}</span></>}
                 </div>
@@ -559,7 +542,7 @@ function CourtDeadlines() {
                 <section className="hearing-record-section"><h3>Hearing details</h3><div className="hearing-record-facts">
                   <div><small>Case</small><strong>{recordDialog.details.case_detail?.name || recordDialog.details.case_title || recordDialog.item.matter || '--'}</strong></div>
                   <div><small>Court / forum</small><strong>{recordDialog.details.court_forum || recordDialog.item.court || '--'}</strong></div>
-                  <div><small>Hearing date</small><strong>{toDisplayDateTime(recordDialog.details.hearing_datetime || recordDialog.item.rawDate)}</strong></div>
+                  <div><small>Hearing date</small><strong>{recordDialog.details.time_not_fixed ? `${formatPakistanDate(recordDialog.details.hearing_datetime)} · Time not fixed` : toDisplayDateTime(recordDialog.details.hearing_datetime || recordDialog.item.rawDate)}</strong></div>
                   <div><small>Case number</small><strong>{recordDialog.details.case_number || recordDialog.item.caseNumber || '--'}</strong></div>
                   <div><small>Status</small><strong>{recordDialog.details.status || recordDialog.item.status || '--'}</strong></div>
                   <div><small>Purpose</small><strong>{recordDialog.details.purpose || recordDialog.item.purpose || '--'}</strong></div>

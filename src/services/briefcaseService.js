@@ -251,3 +251,26 @@ export async function downloadBriefcaseFile(fileId, filename = 'document') {
   link.remove()
   window.URL.revokeObjectURL(url)
 }
+
+const officeExtensions = new Set(['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx'])
+
+// Briefcase files are private: each open asks the API for a fresh signed link
+// that expires after a few minutes. The tab is opened before the request so
+// pop-up blockers treat it as part of the click.
+export async function openBriefcaseFile(file, { versionId, name } = {}) {
+  const tab = window.open('', '_blank')
+  if (!tab) throw new Error('Your browser blocked the new document tab. Please allow pop-ups and try again.')
+  tab.opener = null
+  try {
+    const query = versionId ? `?version=${encodeURIComponent(versionId)}` : ''
+    const { url } = await request(`/briefcase/files/${file.id}/link/${query}`)
+    if (!url) throw new Error('This document does not have an available file.')
+    const extension = String(name || file.original_name || '').split('.').pop()?.toLowerCase()
+    tab.location.replace(officeExtensions.has(extension)
+      ? `https://view.officeapps.live.com/op/view.aspx?src=${encodeURIComponent(url)}`
+      : url)
+  } catch (error) {
+    tab.close()
+    throw error
+  }
+}

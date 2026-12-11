@@ -31085,3 +31085,153 @@ canvas {
     min-height: 116px;
   }
 }
+
+/* Top-bar universal search */
+.global-search .global-search-spinner {
+  flex: none;
+  color: var(--muted);
+  animation: global-search-spin .8s linear infinite;
+}
+.global-search input[type='search']::-webkit-search-cancel-button { cursor: pointer; }
+.global-search .search-popover {
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
+}
+.global-search-group { display: grid; gap: 8px; }
+.global-search .topbar-result.is-active {
+  border-color: rgba(139, 92, 246, .55);
+  background: rgba(124, 58, 237, .14);
+}
+@keyframes global-search-spin { to { transform: rotate(360deg); } }
+
+/* Add Case: inline error under a required field */
+.case-field-error { display: block; margin-top: 6px; color: #fca5a5; font-size: 12px; font-weight: 650; }
+:root[data-theme='light'] .case-field-error { color: #b91c1c; }
+
+/* Toast with an action button (e.g. "Case archived. Undo") */
+.action-toast-with-action { display: flex; align-items: center; gap: 14px; }
+.action-toast-with-action button {
+  flex: none;
+  padding: 5px 10px;
+  border: 1px solid currentColor;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.action-toast-with-action button:hover { background: rgba(255, 255, 255, .08); }
+
+/* Case page: archived notice */
+.case-archived-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border: 1px solid rgba(251, 146, 60, .45);
+  border-radius: var(--radius);
+  background: rgba(251, 146, 60, .1);
+  color: #fed7aa;
+}
+.case-archived-banner > div { display: flex; align-items: center; gap: 10px; }
+.case-archived-banner p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+:root[data-theme='light'] .case-archived-banner { color: #9a3412; }
+
+/* Settings: task reminder channels */
+.notification-settings-list { display: grid; gap: 10px; }
+.notification-settings-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  cursor: pointer;
+}
+.notification-settings-row strong { display: block; color: var(--ink); }
+.notification-settings-row small { color: var(--muted); }
+.notification-settings-row input { width: 18px; height: 18px; accent-color: #8b5cf6; }
+.notification-settings-icon { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: rgba(124, 58, 237, .14); color: #c4b5fd; }
+.notification-settings-note { margin: 12px 0 0; color: var(--muted); font-size: 13px; }
+.notification-settings-note.is-warning { color: #fcd34d; }
+
+/* Add Hearing: searchable case picker */
+.hearing-case-field { display: grid; gap: 6px; }
+.hearing-case-field > label span { font-weight: 600; }
+.hearing-case-search { width: 100%; }
+.hearing-case-field small[role="alert"] { color: #fca5a5; }
+.hearing-case-field .link-button { background: none; border: 0; padding: 0; color: #c4b5fd; text-decoration: underline; cursor: pointer; font: inherit; }
+
+/* Dashboard Needs Attention: overdue tasks stand out */
+.individual-attention-records time.is-overdue { color: #fca5a5; font-weight: 700; }
+.individual-attention-records .attention-item-day { display: block; color: var(--muted, #94a3b8); font-size: 12px; font-weight: 600; margin-bottom: 2px; }
+
+/* Global search on small screens: an icon in the top bar opens a full-width bar. */
+.global-search-toggle, .global-search-close { display: none; }
+@media (max-width: 860px) {
+  .global-search-toggle { display: inline-flex; }
+  .search-box.global-search.is-mobile-open {
+    display: flex;
+    position: fixed;
+    top: 10px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+    z-index: 80;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, .45);
+  }
+  .global-search.is-mobile-open .global-search-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+  }
+  .global-search.is-mobile-open .search-popover {
+    left: 0;
+    right: 0;
+    width: auto;
+    max-height: min(70vh, 520px);
+    overflow-y: auto;
+  }
+  .global-search.is-mobile-open kbd { display: none; }
+}
+
+/* Client profile: billing, next hearing, tasks and documents at a glance */
+.client-work-summary { display: grid; gap: 14px; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: -8px 0 24px; }
+.client-work-card { align-items: flex-start; background: #101925; border: 1px solid #30435f; border-radius: 13px; color: #9cb3d4; cursor: pointer; display: grid; gap: 4px; grid-template-columns: auto 1fr; padding: 14px 16px; text-align: left; }
+.client-work-card:hover, .client-work-card:focus-visible { border-color: #5f86c8; }
+.client-work-card svg { color: #8fb3ff; grid-row: span 1; }
+.client-work-card span { font-size: 12px; }
+.client-work-card strong, .client-work-card small { grid-column: 1 / -1; }
+.client-work-card strong { color: #f4f6ff; font: 800 18px/1.3 var(--font-heading); overflow-wrap: anywhere; }
+.client-work-card small { color: #8193ad; font-size: 12px; min-height: 1em; }
+.client-work-card.is-overdue { border-color: rgba(248, 113, 113, .55); }
+.client-work-card.is-overdue small { color: #fca5a5; }
+.client-work-section { margin-top: 24px; }
+.client-work-section p.is-overdue { color: #fca5a5; }
+.client-work-section .client-linked-cases-list article { grid-template-columns: minmax(0, 1fr) auto; }
+@media (max-width: 860px) {
+  .client-work-summary { gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: -4px 0 14px; }
+  .client-work-section .client-linked-cases-list article { grid-template-columns: 1fr; }
+}
+
+/* Hearings list: the date of each hearing above its Pakistan time */
+.hearing-table .hearing-date-cell { display: grid; gap: 2px; }
+.hearing-table .hearing-date-cell small { color: #9cb3d4; font-size: 12px; font-weight: 600; }
+.is-time-not-fixed { color: #fbbf24 !important; font-style: italic; }
+/* Case Add Hearing: time with a "Time not fixed" option */
+.hearing-time-field { align-items: end; display: grid; gap: 12px; grid-template-columns: 1fr auto; }
+.hearing-time-field > label:first-child { display: grid; gap: 8px; }
+.hearing-time-not-fixed { align-items: center; color: #c9d6ea; cursor: pointer; display: inline-flex; font-size: 14px; gap: 8px; min-height: 44px; }
+.hearing-field-hint { color: #8193ad; font-size: 12px; }

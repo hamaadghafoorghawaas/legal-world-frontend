@@ -1,3 +1,4 @@
+import { pakistanDateKey, pakistanDateTimeValue, pakistanTimeValue } from '../../utils/pakistanTime'
 import {
   AlertTriangle,
   ArrowLeft,
@@ -10,7 +11,7 @@ import {
   Plus,
   Save,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { showSuccessToast } from '../../utils/appToast'
 import WatchGuide from '../../components/WatchGuide'
@@ -92,20 +93,6 @@ function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, c
   )
 }
 
-function normalizeDate(value) {
-  if (!value) return ''
-  if (/^\d{4}-\d{2}-\d{2}/.test(value)) return value.slice(0, 10)
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10)
-}
-
-function normalizeTime(value) {
-  if (!value) return ''
-  if (/^\d{2}:\d{2}/.test(value)) return value.slice(0, 5)
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(11, 16)
-}
-
 function upsertOption(items, nextItem) {
   if (!nextItem?.id) return items
   const existing = items.find((item) => String(item.id) === String(nextItem.id))
@@ -126,6 +113,7 @@ function AddHearing() {
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [savingError, setSavingError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState({})
   const [detailLoading, setDetailLoading] = useState(false)
   const [savedHearingId, setSavedHearingId] = useState(id || '')
   const [hearingForm, setHearingForm] = useState(initialHearingForm)
@@ -142,6 +130,7 @@ function AddHearing() {
   const [casesLoading, setCasesLoading] = useState(false)
   const [casesLoaded, setCasesLoaded] = useState(false)
   const [casesError, setCasesError] = useState('')
+  const [caseSearch, setCaseSearch] = useState('')
 
   const sectionStatuses = useMemo(() => {
     return {
@@ -211,6 +200,7 @@ function AddHearing() {
 
   const updateHearingInput = (event) => {
     const { name, value } = event.target
+    if (fieldErrors[name]) setFieldErrors((current) => ({ ...current, [name]: '' }))
 
     if (name === 'client') {
       setCasesLoaded(false)
@@ -258,7 +248,7 @@ function AddHearing() {
     firstInvalid?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }
 
-  const loadCaseOptions = async (force = false) => {
+  const loadCaseOptions = useCallback(async (force = false) => {
     if (casesLoading || (casesLoaded && !force)) return
     setCasesLoading(true)
     setCasesError('')
@@ -275,7 +265,30 @@ function AddHearing() {
     } finally {
       setCasesLoading(false)
     }
-  }
+  }, [casesLoading, casesLoaded, hearingForm.client])
+
+  // Load the cases as soon as the form opens. Loading them on the first click
+  // opened the native list before the request finished, so it was empty and
+  // the required Case field could never be filled.
+  useEffect(() => {
+    if (casesLoaded || casesLoading || casesError) return undefined
+    const timeoutId = window.setTimeout(() => { void loadCaseOptions() }, 0)
+    return () => window.clearTimeout(timeoutId)
+  }, [casesLoaded, casesLoading, casesError, loadCaseOptions])
+
+  const visibleCaseOptions = useMemo(() => {
+    // Active cases only: closed matters do not get new hearings (the case of
+    // the hearing being edited stays, so the edit can still be saved).
+    const activeCases = caseOptions.filter((item) => String(item.status || '').toLowerCase() !== 'closed')
+    const term = caseSearch.trim().toLowerCase()
+    const matches = term
+      ? activeCases.filter((item) => [item.name, item.case_number, item.case_no, item.client_detail?.name, item.client_name, item.court]
+        .some((value) => String(value || '').toLowerCase().includes(term)))
+      : activeCases
+    // Keep the chosen case in the list while searching for another one.
+    if (selectedCase && !matches.includes(selectedCase)) return [selectedCase, ...matches]
+    return matches
+  }, [caseOptions, caseSearch, selectedCase])
 
   const loadHearingDetail = async () => {
     if (!id) return
@@ -292,8 +305,8 @@ function AddHearing() {
         city: data.city || '',
         caseNo: data.case_number || data.case_detail?.case_number || '',
         judgeBench: data.judge_bench_officer || '',
-        hearingDate: normalizeDate(data.hearing_datetime),
-        hearingTime: normalizeTime(data.hearing_datetime),
+        hearingDate: pakistanDateKey(data.hearing_datetime),
+        hearingTime: data.time_not_fixed ? '' : pakistanTimeValue(data.hearing_datetime),
         purpose: data.purpose || '',
         causeListNo: data.cause_list_no || '',
         hearingNotes: data.notes || '',
@@ -336,7 +349,8 @@ function AddHearing() {
       case_number: selectedCase?.case_number || hearingForm.caseNo.trim(),
       city: hearingForm.city.trim(),
       judge_bench_officer: hearingForm.judgeBench.trim(),
-      hearing_datetime: hearingDate ? `${hearingDate}T${hearingTime}:00` : '',
+      hearing_datetime: pakistanDateTimeValue(hearingDate, hearingTime),
+      time_not_fixed: !hearingForm.hearingTime.trim(),
       purpose: hearingForm.purpose,
       notes: hearingForm.hearingNotes.trim(),
       cause_list_no: hearingForm.causeListNo.trim(),
@@ -349,8 +363,15 @@ function AddHearing() {
     }
   }
 
+  // Required fields, in the order they appear, with the message shown under each.
+  const requiredHearingFields = [
+    ['caseId', 'Choose a case.'],
+    ['court', 'Choose a court.'],
+    ['hearingDate', 'Choose a hearing date.'],
+  ]
+
   const getMissingRequiredSection = () => {
-    if (!hearingForm.caseId || !hearingForm.court || !hearingForm.hearingDate) return 'hearing-court'
+    if (requiredHearingFields.some(([field]) => !hearingForm[field])) return 'hearing-court'
     return ''
   }
 
@@ -360,10 +381,16 @@ function AddHearing() {
 
     const missingSection = getMissingRequiredSection()
     if (missingSection) {
+      // Say what is missing instead of stopping silently.
+      const errors = Object.fromEntries(requiredHearingFields.filter(([field]) => !hearingForm[field]))
+      setFieldErrors(errors)
+      setSavingError(`Hearing not saved: ${Object.values(errors).join(' ')}`)
       jumpToSection(missingSection)
-      window.requestAnimationFrame(() => formRef.current?.reportValidity())
+      const firstMissing = requiredHearingFields.find(([field]) => errors[field])?.[0]
+      window.requestAnimationFrame(() => formRef.current?.querySelector(`[name="${firstMissing}"]`)?.focus())
       return
     }
+    setFieldErrors({})
 
     if (!formRef.current?.reportValidity()) {
       scrollToFirstError()
@@ -460,17 +487,22 @@ function AddHearing() {
             >
               {sectionId === 'hearing-court' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Case *</span><select disabled={detailLoading} name="caseId" onChange={updateHearingInput} onFocus={() => loadCaseOptions()} onMouseDown={() => loadCaseOptions()} required value={hearingForm.caseId}>
-                    <option value="" disabled>{casesLoading ? 'Loading cases...' : 'Select case'}</option>
-                    {caseOptions.map((item) => <option key={item.id} value={String(item.id)}>{item.name || `Case ${item.id}`}</option>)}
-                  </select>{casesError && <small role="alert">{casesError}</small>}</label>
-                  <div className="hearing-purpose-field hearing-court-field"><span>Court</span><div className="hearing-purpose-select-control"><select disabled={detailLoading} name="court" onChange={updateHearingInput} value={hearingForm.court}>
+                  <div className="hearing-case-field"><label htmlFor="hearing-case-select"><span>Case *</span></label>
+                    <input aria-label="Search cases" className="hearing-case-search" disabled={detailLoading || casesLoading || Boolean(casesError)} onChange={(event) => setCaseSearch(event.target.value)} placeholder="Search by case, number or client" type="search" value={caseSearch} />
+                    <select disabled={detailLoading || casesLoading} id="hearing-case-select" name="caseId" onChange={updateHearingInput} required value={hearingForm.caseId}>
+                      <option value="" disabled>{casesLoading ? 'Loading cases...' : visibleCaseOptions.length || caseSearch ? (visibleCaseOptions.length ? 'Select case' : 'No case matches your search') : 'No active cases. Create a case first.'}</option>
+                      {visibleCaseOptions.map((item) => <option key={item.id} value={String(item.id)}>{[item.name || `Case ${item.id}`, item.case_number || item.case_no, item.client_detail?.name].filter(Boolean).join(' · ')}</option>)}
+                    </select>
+                    {fieldErrors.caseId && <small className="case-field-error" role="alert">{fieldErrors.caseId}</small>}
+                    {casesError && <small role="alert">{casesError} <button className="link-button" onClick={() => { setCasesError(''); setCasesLoaded(false) }} type="button">Retry</button></small>}
+                  </div>
+                  <div className="hearing-purpose-field hearing-court-field"><span>Court *</span><div className="hearing-purpose-select-control"><select aria-describedby={fieldErrors.court ? 'hearing-court-error' : undefined} aria-invalid={Boolean(fieldErrors.court)} disabled={detailLoading} name="court" onChange={updateHearingInput} required value={hearingForm.court}>
                     <option value="" disabled>Select court</option>
                     {hearingCourts.map((court) => <option key={court}>{court}</option>)}
-                  </select><button aria-expanded={addingCourt} aria-label="Add new court" className="add-hearing-purpose-button" disabled={detailLoading} onClick={() => { setCourtError(''); setAddingCourt((current) => !current) }} title="Add court" type="button"><Plus size={16} /></button></div>{addingCourt && <div className="hearing-purpose-entry"><input aria-label="New court name" disabled={detailLoading} maxLength={220} onChange={(event) => setNewCourt(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); saveNewCourt() } }} placeholder="Enter court name" value={newCourt} /><button className="secondary-button" disabled={detailLoading || !newCourt.trim()} onClick={saveNewCourt} type="button">Add</button></div>}{courtError && <small role="alert">{courtError}</small>}</div>
+                  </select><button aria-expanded={addingCourt} aria-label="Add new court" className="add-hearing-purpose-button" disabled={detailLoading} onClick={() => { setCourtError(''); setAddingCourt((current) => !current) }} title="Add court" type="button"><Plus size={16} /></button></div>{fieldErrors.court && <small className="case-field-error" id="hearing-court-error" role="alert">{fieldErrors.court}</small>}{addingCourt && <div className="hearing-purpose-entry"><input aria-label="New court name" disabled={detailLoading} maxLength={220} onChange={(event) => setNewCourt(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); saveNewCourt() } }} placeholder="Enter court name" value={newCourt} /><button className="secondary-button" disabled={detailLoading || !newCourt.trim()} onClick={saveNewCourt} type="button">Add</button></div>}{courtError && <small role="alert">{courtError}</small>}</div>
                   <label><span>Case Number <em>(Optional)</em></span><input disabled={detailLoading} name="caseNo" onChange={updateHearingInput} placeholder="e.g. Civil Suit 148/2026" value={hearingForm.caseNo} /></label>
-                  <label><span>Hearing Date *</span><input disabled={detailLoading} name="hearingDate" onChange={updateHearingInput} required type="date" value={hearingForm.hearingDate} /></label>
-                  <label><span>Time <em>(Optional)</em></span><input disabled={detailLoading} name="hearingTime" onChange={updateHearingInput} type="time" value={hearingForm.hearingTime} /></label>
+                  <label><span>Hearing Date *</span><input disabled={detailLoading} name="hearingDate" onChange={updateHearingInput} required type="date" value={hearingForm.hearingDate} />{fieldErrors.hearingDate && <small className="case-field-error" role="alert">{fieldErrors.hearingDate}</small>}</label>
+                  <label><span>Time (Pakistan) <em>(leave empty if not fixed)</em></span><input disabled={detailLoading} name="hearingTime" onChange={updateHearingInput} type="time" value={hearingForm.hearingTime} />{!hearingForm.hearingTime && <small className="is-time-not-fixed">Saved as “Time not fixed”</small>}</label>
                   <div className="hearing-purpose-field">
                     <span>Purpose <em>(Optional)</em></span>
                     <div className="hearing-purpose-select-control">

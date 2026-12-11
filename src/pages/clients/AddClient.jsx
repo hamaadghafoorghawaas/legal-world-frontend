@@ -56,6 +56,15 @@ const getDocumentUrl = (documentItem) => {
   return `${baseUrlNoApi.replace(/\/$/, '')}/${path.replace(/^\//, '')}`
 }
 
+// The field takes a Pakistani CNIC or a passport number. As soon as the value
+// contains a letter it is treated as a passport (letters and digits, upper
+// case, no mask); an all-digit value gets the 5-7-1 CNIC mask.
+const formatCnicOrPassport = (value) => {
+  const source = String(value || '')
+  if (/[a-z]/i.test(source)) return source.replace(/[^a-z0-9]/gi, '').toUpperCase().slice(0, 20)
+  return formatCnic(source)
+}
+
 const formatCnic = (value) => {
   const digits = String(value || '').replace(/\D/g, '').slice(0, 13)
   if (digits.length <= 5) return digits
@@ -75,23 +84,64 @@ const formatPakistaniPhone = (value) => {
   return `${digits.slice(0, 3)} ${digits.slice(3)}`
 }
 
-const normalizeDuplicateIdentifier = (field, value) => {
-  const source = String(value || '').trim()
-  return field === 'cnic_number'
-    ? source.replace(/\D/g, '')
-    : source.replace(/[^a-zA-Z0-9]/g, '').toUpperCase()
+// Format checks, the same rules as the server (billing_invoice/client_validation.py).
+// Empty values return '': the required attribute handles missing fields.
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+
+const cnicOrPassportError = (value) => {
+  const text = String(value || '').trim()
+  if (!text) return ''
+  if (/[a-z]/i.test(text)) {
+    const compact = text.replace(/[\s-]/g, '')
+    return /^[a-z0-9]{6,20}$/i.test(compact) && /\d/.test(compact) ? '' : 'Passport number must be 6 to 20 letters and digits.'
+  }
+  return text.replace(/\D/g, '').length === 13 ? '' : 'CNIC must have 13 digits (e.g. 35202-1234567-1).'
 }
 
-function PhoneNumberInput({ disabled, label, name, required, value, onChange, placeholder = '300 1234567' }) {
+const nationalDigits = (value) => {
+  let digits = String(value || '').replace(/\D/g, '')
+  if (digits.startsWith('92')) digits = digits.slice(2)
+  if (digits.startsWith('0')) digits = digits.slice(1)
+  return digits
+}
+
+const phoneError = (value, { mobile = false } = {}) => {
+  if (!String(value || '').trim()) return ''
+  const digits = nationalDigits(value)
+  if (mobile) return /^3\d{9}$/.test(digits) ? '' : 'Enter a mobile number with 10 digits after +92 (e.g. +92 300 1234567).'
+  return [9, 10].includes(digits.length) ? '' : 'Enter a phone number with 9 or 10 digits after +92 (e.g. +92 51 1234567).'
+}
+
+const emailError = (value) => {
+  const text = String(value || '').trim()
+  if (!text) return ''
+  return EMAIL_PATTERN.test(text) ? '' : 'Enter a full email address (e.g. name@example.com).'
+}
+
+// A section with an invalid value is never "Completed", even if every field is filled.
+const withFormatErrors = (status, errors, fields) => (
+  status === 'Completed' && fields.some((field) => errors[field]) ? 'In progress' : status
+)
+
+const normalizeDuplicateIdentifier = (field, value) => {
+  const source = String(value || '').trim()
+  // cnic_number may hold a passport number, so letters must survive here too.
+  return source.replace(/[^a-zA-Z0-9]/g, '').toUpperCase()
+}
+
+function PhoneNumberInput({ disabled, label, name, required, value, onChange, onBlur, error, placeholder = '300 1234567' }) {
   const localNumber = formatPakistaniPhone(value)
   const displayPlaceholder = placeholder.startsWith('+92') ? placeholder : `+92 ${placeholder}`
 
   return (
-    <ClientInput label={label} name={name} required={required} value={value}>
+    <ClientInput error={error} label={label} name={name} required={required} value={value}>
       <span className="phone-number-field">
         <input
+          aria-invalid={Boolean(error)}
           autoComplete="tel"
           disabled={disabled}
+          name={name}
+          onBlur={onBlur}
           inputMode="tel"
           placeholder={displayPlaceholder}
           required={required}
@@ -199,7 +249,7 @@ function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, c
   )
 }
 
-function ClientInput({ label, name, value, required, children, type = 'text', disabled, onChange, ...rest }) {
+function ClientInput({ label, name, value, required, children, type = 'text', disabled, onChange, error, ...rest }) {
   return (
     <label>
       <span>{label}{required ? ' *' : ''}</span>
@@ -214,6 +264,7 @@ function ClientInput({ label, name, value, required, children, type = 'text', di
           {...rest}
         />
       )}
+      {error && <small className="case-field-error" role="alert">{error}</small>}
     </label>
   )
 }
@@ -245,14 +296,26 @@ function AddClient() {
   const [initialValues, setInitialValues] = useState(initialForm)
   const [formData, setFormData] = useState(initialForm)
 
+  // Format errors per field. Shown once the field has been left (or on save),
+  // and they keep the section badge at "In progress".
+  const [touchedFields, setTouchedFields] = useState({})
+  const formatErrors = useMemo(() => ({
+    cnic_number: clientType === 'company' ? '' : cnicOrPassportError(formData.cnic_number),
+    phone: phoneError(formData.phone, { mobile: clientType !== 'company' }),
+    whatsapp: phoneError(formData.whatsapp, { mobile: true }),
+    email: emailError(formData.email),
+  }), [clientType, formData.cnic_number, formData.phone, formData.whatsapp, formData.email])
+  const markTouched = (field) => setTouchedFields((current) => (current[field] ? current : { ...current, [field]: true }))
+  const shownError = (field) => (touchedFields[field] ? formatErrors[field] : '')
+
   const sectionStatuses = useMemo(() => ({
-    information: statusFromFields([
+    information: withFormatErrors(statusFromFields([
       clientType,
       formData.name,
       formData.phone,
       ...(clientType === 'company' ? [] : [formData.cnic_number]),
       formData.source,
-    ]),
+    ]), formatErrors, ['phone', 'cnic_number', 'email']),
     identity: statusFromFields([
       ...(clientType === 'company'
         ? [formData.ntn_number, formData.registration_number]
@@ -261,14 +324,14 @@ function AddClient() {
       formData.kyc_notes,
       uploadedFiles,
     ]),
-    contact: statusFromFields([
+    contact: withFormatErrors(statusFromFields([
       formData.phone,
       formData.whatsapp,
       formData.email,
       formData.city,
       formData.country,
       formData.address,
-    ]),
+    ]), formatErrors, ['phone', 'whatsapp', 'email']),
     conflict: statusFromFields([
       formData.related_parties,
       formData.related_companies,
@@ -289,7 +352,7 @@ function AddClient() {
       formData.preferred_update_channel,
       formData.portal_internal_notes,
     ]),
-  }), [clientType, formData, uploadedFiles])
+  }), [clientType, formData, formatErrors, uploadedFiles])
 
   const title = isEdit ? (readonly ? 'Client Profile' : 'Edit Client') : 'Add New Client'
   const returnedClientDraft = location.state?.clientCreationDraft || clientCreationDraftRef.current
@@ -481,6 +544,18 @@ function AddClient() {
   const handleSubmit = (event) => {
     event.preventDefault()
 
+    const invalidFields = Object.keys(formatErrors).filter((field) => formatErrors[field])
+    if (invalidFields.length) {
+      setTouchedFields((current) => ({ ...current, ...Object.fromEntries(invalidFields.map((field) => [field, true])) }))
+      setError(`Please fix the highlighted fields: ${invalidFields.map((field) => formatErrors[field]).join(' ')}`)
+      window.requestAnimationFrame(() => {
+        const target = formRef.current?.querySelector(`[name="${invalidFields[0]}"]`)
+        target?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        target?.focus()
+      })
+      return
+    }
+
     if (!formRef.current?.reportValidity()) {
       scrollToFirstError()
       return
@@ -653,12 +728,12 @@ function AddClient() {
                 <ClientInput label="Full Name" name="name" required value={formData.name}>
                   <input autoComplete="name" disabled={readonly} placeholder="Ahmed Raza" required value={formData.name} onChange={(event) => setField('name', event.target.value)} />
                 </ClientInput>
-                <ClientInput label="CNIC / Passport Number" name="cnic_number" required value={formData.cnic_number}>
-                  <input disabled={readonly} inputMode="numeric" placeholder="35202-1234567-1" required value={formatCnic(formData.cnic_number)} onChange={(event) => setField('cnic_number', formatCnic(event.target.value))} />
+                <ClientInput error={shownError('cnic_number')} label="CNIC / Passport Number" name="cnic_number" required value={formData.cnic_number}>
+                  <input aria-invalid={Boolean(shownError('cnic_number'))} autoCapitalize="characters" disabled={readonly} inputMode="text" name="cnic_number" onBlur={() => markTouched('cnic_number')} placeholder="35202-1234567-1 or AB1234567" required value={formatCnicOrPassport(formData.cnic_number)} onChange={(event) => setField('cnic_number', formatCnicOrPassport(event.target.value))} />
                 </ClientInput>
-                <PhoneNumberInput disabled={readonly} label="Mobile Number" name="phone" onChange={(value) => setField('phone', value)} required value={formData.phone} />
-                <ClientInput label="Email Address" name="email" required value={formData.email}>
-                  <input autoComplete="email" disabled={readonly} placeholder="ahmed.raza@email.com" required type="email" value={formData.email} onChange={(event) => setField('email', event.target.value)} />
+                <PhoneNumberInput disabled={readonly} error={shownError('phone')} label="Mobile Number" name="phone" onBlur={() => markTouched('phone')} onChange={(value) => setField('phone', value)} required value={formData.phone} />
+                <ClientInput error={shownError('email')} label="Email Address" name="email" required value={formData.email}>
+                  <input aria-invalid={Boolean(shownError('email'))} autoComplete="email" name="email" onBlur={() => markTouched('email')} disabled={readonly} placeholder="ahmed.raza@email.com" required type="email" value={formData.email} onChange={(event) => setField('email', event.target.value)} />
                 </ClientInput>
                 <ClientInput label="Residential Address" name="address" value={formData.address}>
                   <textarea disabled={readonly} placeholder="House No. 123, Street 5, Islamabad" value={formData.address} onChange={(event) => setField('address', event.target.value)} />
@@ -683,10 +758,10 @@ function AddClient() {
                 <ClientInput label="NTN / Tax ID" name="ntn_number" value={formData.ntn_number}>
                   <input disabled={readonly} placeholder="1234567-8" value={formData.ntn_number} onChange={(event) => setField('ntn_number', event.target.value)} />
                 </ClientInput>
-                <ClientInput label="Official Email" name="email" required value={formData.email}>
-                  <input autoComplete="email" disabled={readonly} placeholder="info@company.com" required type="email" value={formData.email} onChange={(event) => setField('email', event.target.value)} />
+                <ClientInput error={shownError('email')} label="Official Email" name="email" required value={formData.email}>
+                  <input aria-invalid={Boolean(shownError('email'))} autoComplete="email" name="email" onBlur={() => markTouched('email')} disabled={readonly} placeholder="info@company.com" required type="email" value={formData.email} onChange={(event) => setField('email', event.target.value)} />
                 </ClientInput>
-                <PhoneNumberInput disabled={readonly} label="Office Number" name="phone" onChange={(value) => setField('phone', value)} required value={formData.phone} placeholder="51 1234567" />
+                <PhoneNumberInput disabled={readonly} error={shownError('phone')} label="Office Number" name="phone" onBlur={() => markTouched('phone')} onChange={(value) => setField('phone', value)} required value={formData.phone} placeholder="51 1234567" />
                 <ClientInput label="Business Address" name="address" value={formData.address}>
                   <textarea disabled={readonly} placeholder="Office No. 4, 3rd Floor, Islamabad" value={formData.address} onChange={(event) => setField('address', event.target.value)} />
                 </ClientInput>
@@ -780,8 +855,8 @@ function AddClient() {
                   <ClientInput label="Mobile" name="phone" required value={formData.phone}>
                     <input disabled={readonly} placeholder="+92 300 1234567" required value={formData.phone} onChange={(event) => setField('phone', event.target.value)} />
                   </ClientInput>
-                  <ClientInput label="WhatsApp" name="whatsapp" value={formData.whatsapp}>
-                    <input disabled={readonly} placeholder="+92 300 1234567" value={formData.whatsapp} onChange={(event) => setField('whatsapp', event.target.value)} />
+                  <ClientInput error={shownError('whatsapp')} label="WhatsApp" name="whatsapp" value={formData.whatsapp}>
+                    <input aria-invalid={Boolean(shownError('whatsapp'))} disabled={readonly} name="whatsapp" onBlur={() => markTouched('whatsapp')} placeholder="+92 300 1234567" value={formData.whatsapp} onChange={(event) => setField('whatsapp', event.target.value)} />
                   </ClientInput>
                   <ClientInput label="Email" name="email" value={formData.email}>
                     <input disabled={readonly} placeholder="client@example.com" type="email" value={formData.email} onChange={(event) => setField('email', event.target.value)} />

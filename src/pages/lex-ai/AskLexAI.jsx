@@ -323,32 +323,21 @@ function AskLexAI() {
     }
   }
 
-  const importBriefcaseAttachment = async (document) => {
+  // A Briefcase document is attached by reference: the server checks access
+  // and reads the file from Briefcase itself, so no copy is uploaded and no
+  // storage address reaches the chat.
+  const importBriefcaseAttachment = (document) => {
     if (!document?.id) return
     if (!hasToken) {
       showNotice('Please sign in before analyzing a document.')
       return
     }
-
-    setUploading(true)
-    try {
-      const response = await fetch(`${baseUrl}/briefcase/files/${document.id}/download/`, { headers: getFileAuthHeaders() })
-      if (!response.ok) throw new Error('Unable to prepare this briefcase document for Ask Lex AI.')
-      const blob = await response.blob()
-      const file = new File([blob], document.name || 'briefcase-document', { type: document.type || blob.type || 'application/octet-stream' })
-      const payload = new FormData()
-      payload.append('folder', 'lex_attachments/')
-      payload.append('file', file)
-      const uploadResponse = await fetch(`${baseUrl}/account/uploadfile/`, { body: payload, headers: getFileAuthHeaders(), method: 'POST' })
-      const data = await uploadResponse.json().catch(() => ({}))
-      if (!uploadResponse.ok) throw new Error(data.detail || data.message || 'Unable to attach this document to Ask Lex AI.')
-      setAttachments((current) => [...current, { file: data.full_url || data.file || data.url, name: file.name, type: file.type }].filter((item) => item.file))
-      showNotice(`${file.name} is attached. Ask Lex AI a question when you're ready.`)
-    } catch (error) {
-      showNotice(error.message || 'Unable to attach this briefcase document.')
-    } finally {
-      setUploading(false)
-    }
+    const name = document.name || 'Briefcase document'
+    setAttachments((current) => [
+      ...current.filter((item) => String(item.briefcase_file_id) !== String(document.id)),
+      { briefcase_file_id: document.id, name, type: document.type || '' },
+    ])
+    showNotice(`${name} is attached. Ask Lex AI a question when you're ready.`)
   }
 
   const uploadAudio = async (blob) => {
@@ -450,7 +439,9 @@ function AskLexAI() {
       setStreaming(true)
 
       const payload = {
-        attachments: promptAttachments.map((item) => ({ file: item.file })),
+        attachments: promptAttachments.map((item) => (item.briefcase_file_id
+          ? { briefcase_file_id: item.briefcase_file_id, name: item.name, type: item.type }
+          : { file: item.file, name: item.name, type: item.type })),
         question: cleanPrompt,
         sender: '',
       }
@@ -959,7 +950,7 @@ function AskLexAI() {
                       )}
                       {message.attachments?.length > 0 && (
                         <div className="lex-message-files">
-                          {message.attachments.map((item, index) => <span key={`${item.file}-${index}`}><Paperclip size={13} />{item.name || item.file}</span>)}
+                          {message.attachments.map((item, index) => <span key={`${item.briefcase_file_id || item.file}-${index}`}><Paperclip size={13} />{item.name || 'Attachment'}</span>)}
                         </div>
                       )}
                     </div>
@@ -1039,7 +1030,7 @@ function AskLexAI() {
               {attachments.length > 0 && (
                 <div className="lex-composer-attachments" aria-label="Attached files">
                   {attachments.map((file, index) => (
-                    <span className="lex-composer-attachment" key={`${file.file}-${index}`}>
+                    <span className="lex-composer-attachment" key={`${file.briefcase_file_id || file.file}-${index}`}>
                       <Paperclip size={14} />
                       <b>{file.name || 'Attachment'}</b>
                       <Check aria-label="Attached" className="lex-attachment-check" size={15} />

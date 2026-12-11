@@ -258,3 +258,9 @@ export async function performPortalAction(clientId, payload) {
     body: JSON.stringify(payload),
   })
 }
+
+
+// Billing, upcoming hearings, open tasks and documents for the client profile.
+export async function fetchClientOverview(clientId) {
+  return request(`/billing-invoice/clients/${clientId}/overview/`)
+}

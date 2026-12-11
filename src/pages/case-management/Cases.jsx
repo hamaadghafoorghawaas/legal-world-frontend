@@ -1,5 +1,5 @@
 import { Archive, ArrowLeft, ArrowRight, BriefcaseBusiness, CalendarDays, CheckCheck, Filter, Gavel, MessageSquareText, Plus, TrendingUp } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { baseUrl, isLoggedIn } from '../../@utils/constants'
 import ContentCard from '../../components/ContentCard'
@@ -7,6 +7,7 @@ import PageHeader from '../../components/PageHeader'
 import { ActionMenu, Badge, Tabs, Toolbar, ViewToggle } from '../../components/UI'
 import { isFirmWorkspace } from '../../data/workspaceAccess'
 import { fetchHearings } from '../../services/hearingService'
+import { formatPakistanDate, pakistanDateKey, pakistanToday } from '../../utils/pakistanTime'
 
 const statusTone = {
   'Under Hearing': 'warning',
@@ -47,13 +48,12 @@ const isActiveCase = (item) => !isClosedCase(item)
 
 const isUpcomingHearing = (hearing) => {
   const status = String(hearing?.status || '').trim().toLowerCase()
-  const hearingDate = new Date(hearing?.hearing_datetime)
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
+  // Compare Pakistan calendar days, so a 9 PM hearing counts on its own day.
+  const hearingDay = pakistanDateKey(hearing?.hearing_datetime)
 
   return !['completed', 'cancelled'].includes(status)
-    && !Number.isNaN(hearingDate.getTime())
-    && hearingDate >= today
+    && Boolean(hearingDay)
+    && hearingDay >= pakistanToday()
 }
 
 const getCaseValue = (item, key, fallback = '--') => item?.[key] || fallback
@@ -96,17 +96,24 @@ function Cases() {
   const [upcomingHearings, setUpcomingHearings] = useState([])
   const [filterValues, setFilterValues] = useState({})
   const [loading, setLoading] = useState(false)
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState(null)
+  const noticeTimerRef = useRef(null)
+  const [pendingArchive, setPendingArchive] = useState(null)
   const [searchValue, setSearchValue] = useState('')
   const [viewMode, setViewMode] = useState('list')
   const [activeCaseTab, setActiveCaseTab] = useState(0)
   const [isArchiveView, setIsArchiveView] = useState(false)
+  // Workspace-wide counts from the server, the same numbers the Dashboard
+  // shows. They do not follow the search box, filters or the archive view.
+  const [caseSummary, setCaseSummary] = useState(null)
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false)
   const [advancedFilters, setAdvancedFilters] = useState({ openedFrom: '', openedTo: '', court: '', hearing: '' })
 
-  const showNotice = (text) => {
-    setNotice(text)
-    window.setTimeout(() => setNotice(''), 2400)
+  // action: optional { label, onClick } shown as a button in the toast (Undo).
+  const showNotice = (text, action = null) => {
+    window.clearTimeout(noticeTimerRef.current)
+    setNotice({ text, action })
+    noticeTimerRef.current = window.setTimeout(() => setNotice(null), action ? 8000 : 2400)
   }
 
   const fetchCases = async (force = false) => {
@@ -135,6 +142,23 @@ function Cases() {
   useEffect(() => {
     fetchCases()
   }, [filterValues, searchValue, isArchiveView])
+
+  const requestCaseSummary = () => fetch(`${baseUrl}/case-management/cases/summary/`, { headers: getAuthHeaders() })
+    .then((response) => (response.ok ? response.json() : null))
+    // Cards show a dash until the summary loads; the list still works.
+    .catch(() => null)
+
+  const fetchCaseSummary = () => {
+    if (!isLoggedIn()) return
+    requestCaseSummary().then((summary) => { if (summary) setCaseSummary(summary) })
+  }
+
+  useEffect(() => {
+    if (!isLoggedIn()) return undefined
+    let isCurrent = true
+    requestCaseSummary().then((summary) => { if (isCurrent && summary) setCaseSummary(summary) })
+    return () => { isCurrent = false }
+  }, [])
 
   useEffect(() => {
     if (!isLoggedIn()) return undefined
@@ -209,32 +233,43 @@ function Cases() {
     return matchesSearch && matchesStatus && matchesClient && matchesType && matchesCourt && matchesOpenedFrom && matchesOpenedTo && matchesAdvancedCourt && matchesHearing && matchesTab
   })
 
+  const summaryCount = (key) => (caseSummary ? String(caseSummary[key] ?? 0) : '—')
   const stats = [
-    ['Total Cases', String(displayRows.length), 'All your cases', 'Live', 'blue', BriefcaseBusiness],
-    ['Active Cases', String(displayRows.filter(isActiveCase).length), 'Open and ongoing', 'Live', 'teal', Gavel],
+    ['Total Cases', summaryCount('total'), 'All cases, including archived', 'Live', 'blue', BriefcaseBusiness],
+    ['Active Cases', summaryCount('active'), 'Open and ongoing, not archived', 'Live', 'teal', Gavel],
     ['Upcoming Hearings', String(upcomingHearings.length), 'Scheduled hearings', 'Live', 'purple', CalendarDays],
-    ['Archived Cases', String(displayRows.filter(isClosedCase).length), 'Archived cases', 'Live', 'orange', Archive],
+    ['Archived Cases', summaryCount('archived'), 'Moved to the archive', 'Live', 'orange', Archive],
   ]
 
-  const archiveCase = async (item) => {
+  // Archive and Restore are the same request with the flag flipped, so Undo
+  // after an archive is simply a restore.
+  const setCaseArchived = async (item, archived, { undoable = true } = {}) => {
     if (String(item.id).startsWith('demo-')) return
 
     setLoading(true)
     try {
       const response = await fetch(`${baseUrl}/case-management/cases/${item.id}/`, {
-        body: JSON.stringify({ is_archived: true }),
+        body: JSON.stringify({ is_archived: archived }),
         headers: getAuthHeaders(),
         method: 'PATCH',
       })
-      if (!response.ok) throw new Error('Unable to archive case.')
-      showNotice('Case archived successfully.')
+      if (!response.ok) throw new Error(archived ? 'Unable to archive case.' : 'Unable to restore case.')
+      const undo = undoable ? { label: 'Undo', onClick: () => setCaseArchived(item, !archived, { undoable: false }) } : null
+      showNotice(archived ? `Case archived. ${item.title || ''}`.trim() : 'Case restored to active cases.', undo)
       caseListCache.clear()
       fetchCases(true)
+      fetchCaseSummary()
     } catch (error) {
       showNotice(error.message)
     } finally {
       setLoading(false)
     }
+  }
+
+  const confirmArchive = () => {
+    const item = pendingArchive
+    setPendingArchive(null)
+    if (item) setCaseArchived(item, true)
   }
 
   const renderActions = (item) => (
@@ -243,11 +278,11 @@ function Cases() {
         Open: `/cases/view/${item.id}`,
         Edit: `/cases/edit/${item.id}`,
       }}
-      items={isArchiveView ? ['Open', 'Edit'] : ['Open', 'Edit', 'Archive']}
+      items={isArchiveView ? ['Open', 'Edit', 'Restore'] : ['Open', 'Edit', 'Archive']}
       placement="left"
       onAction={(action) => {
-        if (action !== 'Archive') return
-        archiveCase(item)
+        if (action === 'Archive') setPendingArchive(item)
+        if (action === 'Restore') setCaseArchived(item, false)
       }}
     />
   )
@@ -331,7 +366,7 @@ function Cases() {
               <article className="case-grid-card" key={item.id}>
                 <div className="case-grid-card-head"><div><strong><Link className="list-detail-link" to={`/cases/view/${item.id}`}>{item.title}</Link></strong><span>{item.client}</span></div>{renderActions(item)}</div>
                 <div className="case-grid-card-meta">
-                  <span><b>Type</b>{item.type}</span><span><b>Court</b>{item.court}</span><span><b>Case No.</b>{item.number}</span><span><b>Next Date</b>{formatDate(upcomingHearingsByCaseId.get(String(item.id))?.hearing_datetime || item.raw?.next_hearing || item.raw?.end_date)}</span>
+                  <span><b>Type</b>{item.type}</span><span><b>Court</b>{item.court}</span><span><b>Case No.</b>{item.number}</span><span><b>Next Date</b>{formatPakistanDate(upcomingHearingsByCaseId.get(String(item.id))?.hearing_datetime || item.raw?.next_hearing || item.raw?.end_date)}</span>
                   <span><b>Status</b><Badge tone={statusTone[item.status] || 'neutral'}>{item.status}</Badge></span>
                 </div>
               </article>
@@ -347,7 +382,29 @@ function Cases() {
           </div>
         </div>
       </ContentCard>
-      {notice && <div className="action-toast" role="status">{notice}</div>}
+      {pendingArchive && (
+        <div className="action-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setPendingArchive(null) }} role="presentation">
+          <section aria-labelledby="archive-case-title" aria-modal="true" className="action-modal" role="dialog">
+            <div className="action-modal-heading">
+              <span className="action-modal-icon is-warning"><Archive size={21} /></span>
+              <div>
+                <strong id="archive-case-title">Archive this case?</strong>
+                <p>{pendingArchive.title} will move out of your active cases. Its tasks, documents and history are kept, and you can restore it any time from View Archived.</p>
+              </div>
+            </div>
+            <div className="action-modal-actions">
+              <button autoFocus className="secondary-button" onClick={() => setPendingArchive(null)} type="button">Cancel</button>
+              <button className="primary-button" disabled={loading} onClick={confirmArchive} type="button"><Archive size={16} />Archive Case</button>
+            </div>
+          </section>
+        </div>
+      )}
+      {notice && (
+        <div className="action-toast action-toast-with-action" role="status">
+          <span>{notice.text}</span>
+          {notice.action && <button onClick={() => { setNotice(null); notice.action.onClick() }} type="button">{notice.action.label}</button>}
+        </div>
+      )}
     </section>
   )
 }

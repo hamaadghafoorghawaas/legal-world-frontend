@@ -7,6 +7,7 @@ import { ActionMenu, Badge, Tabs, Toolbar, ViewToggle } from '../../components/U
 import { fetchHearings, fetchHearingCases } from '../../services/hearingService'
 import { deactivateLawFirmTeamMember, fetchLawFirmTeamMembers, updateLawFirmTeamMember } from '../../services/lawFirmService'
 import { fetchTasks } from '../../services/taskReminderService'
+import { formatPakistanDateTime } from '../../utils/pakistanTime'
 
 const tabs = ['All', 'Lawyers', 'Staff', 'Limited', 'Inactive']
 const valueOf = (value) => String(value ?? '').trim()
@@ -229,7 +230,7 @@ function Team() {
 
       {assignedWorkMember && <div className="action-modal-backdrop" onClick={(event) => event.target === event.currentTarget && setAssignedWorkMember(null)} role="presentation"><section className="action-modal team-assigned-work-modal" aria-label={`Work assigned to ${memberName(assignedWorkMember)}`} aria-modal="true" role="dialog"><div className="action-modal-heading"><span className="action-modal-icon"><BriefcaseBusiness size={21} /></span><div><strong>Assigned Work</strong><p>{memberName(assignedWorkMember)} · {roleOf(assignedWorkMember)}</p></div><button aria-label="Close assigned work" className="icon-button" onClick={() => setAssignedWorkMember(null)} type="button"><X size={18} /></button></div>{assignedWorkLoading ? <p className="cases-table-placeholder">Loading this member’s assignments…</p> : <>{assignedWorkError && <p className="form-alert" role="alert">{assignedWorkError}</p>}<div className="team-assigned-work-sections">{[
         ['Tasks & Reminders', assignedWork.tasks, (item) => item.title || item.name || 'Untitled task', (item) => item.due_date || item.due || item.status || '—', (item) => `/calendar/new?task=${encodeURIComponent(item.id)}&mode=view`],
-        ['Hearings', assignedWork.hearings, (item) => item.case_title || item.name || item.matter || 'Untitled hearing', (item) => item.hearing_datetime || item.time || item.status || '—', (item) => `/court-deadlines/${encodeURIComponent(item.id)}`],
+        ['Hearings', assignedWork.hearings, (item) => item.case_title || item.name || item.matter || 'Untitled hearing', (item) => (item.hearing_datetime ? formatPakistanDateTime(item.hearing_datetime) : item.time || item.status || '—'), (item) => `/court-deadlines/${encodeURIComponent(item.id)}`],
         ['Cases', assignedWork.cases, (item) => item.name || item.case_title || `Case ${item.id}`, (item) => item.status || item.matter_status || '—', (item) => `/cases/edit/${encodeURIComponent(item.id)}`],
       ].map(([title, records, getTitle, getDetail, getLink]) => <section className="team-assigned-work-group" key={title}><h3>{title}<span>{records.length}</span></h3>{records.length ? records.map((item) => <Link className="team-assigned-work-item" key={item.id} onClick={() => setAssignedWorkMember(null)} to={getLink(item)}><strong>{getTitle(item)}</strong><small>{getDetail(item)}</small></Link>) : <p>No {title.toLowerCase()} assigned.</p>}</section>)}</div></>}<div className="action-modal-actions"><button className="secondary-button" onClick={() => setAssignedWorkMember(null)} type="button">Close</button></div></section></div>}
 

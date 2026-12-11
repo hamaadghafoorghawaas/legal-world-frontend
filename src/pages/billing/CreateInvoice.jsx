@@ -104,10 +104,24 @@ function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, c
   )
 }
 
+// Round to 2 decimals, half up, the way the server rounds invoice amounts.
+// toPrecision first removes binary noise (1.005 * 100 = 100.49999…).
 function toTwoDecimal(value) {
   const num = Number(value)
-  if (Number.isNaN(num)) return 0
-  return Number(num.toFixed(2))
+  if (!Number.isFinite(num)) return 0
+  const rounded = Math.sign(num) * Math.round(Number(Math.abs(num * 100).toPrecision(15))) / 100
+  return rounded === 0 ? 0 : rounded
+}
+
+// Same steps as Invoice.calculate_totals on the server: each line, the tax
+// and the total are rounded to 2 decimals.
+function calculateInvoiceTotals(items, discountValue, taxRateValue) {
+  const subtotal = toTwoDecimal(items.reduce((acc, item) => acc + toTwoDecimal(toTwoDecimal(item.quantity || 0) * toTwoDecimal(item.amount || 0)), 0))
+  const discountAmount = Math.max(toTwoDecimal(discountValue), 0)
+  const taxRate = toTwoDecimal(taxRateValue)
+  const taxAmount = Math.max(toTwoDecimal(((subtotal - discountAmount) * taxRate) / 100), 0)
+  const totalAmount = Math.max(toTwoDecimal(subtotal - discountAmount + taxAmount), 0)
+  return { subtotal, discountAmount, taxRate, taxAmount, totalAmount }
 }
 
 function moneyFormat(value, currency = 'PKR') {
@@ -133,11 +147,7 @@ function normalizePayload(values) {
     quantity: toTwoDecimal(item.quantity || 1),
     amount: toTwoDecimal(item.amount || 0),
   }))
-  const subtotal = parsedItems.reduce((acc, item) => acc + (item.quantity || 0) * (item.amount || 0), 0)
-  const discountAmount = toTwoDecimal(values.discountAmount)
-  const taxRate = toTwoDecimal(values.taxRate)
-  const taxAmount = ((subtotal - discountAmount) * taxRate) / 100
-  const totalAmount = Math.max(subtotal - discountAmount + taxAmount, 0)
+  const { subtotal, discountAmount, taxRate, taxAmount, totalAmount } = calculateInvoiceTotals(parsedItems, values.discountAmount, values.taxRate)
 
   return {
     client: Number(values.client),
@@ -261,11 +271,7 @@ function CreateInvoice() {
 
   const title = isEdit ? (readonly ? 'Invoice Details' : 'Edit Invoice') : 'Create New Invoice'
   const totals = useMemo(() => {
-    const subtotal = formData.items.reduce((acc, item) => acc + toTwoDecimal(item.quantity || 0) * toTwoDecimal(item.amount || 0), 0)
-    const discountAmount = toTwoDecimal(formData.discountAmount)
-    const taxRate = toTwoDecimal(formData.taxRate)
-    const taxAmount = ((subtotal - discountAmount) * taxRate) / 100
-    const totalAmount = Math.max(subtotal - discountAmount + taxAmount, 0)
+    const { subtotal, discountAmount, taxAmount, totalAmount } = calculateInvoiceTotals(formData.items, formData.discountAmount, formData.taxRate)
     return { subtotal, discountAmount, taxAmount, totalAmount }
   }, [formData.items, formData.discountAmount, formData.taxRate])
   const pkrEquivalent = useMemo(() => totals.totalAmount * Number(exchangeRate?.rate || 0), [exchangeRate?.rate, totals.totalAmount])

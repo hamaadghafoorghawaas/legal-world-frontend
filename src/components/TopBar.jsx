@@ -1,31 +1,10 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import {
-  Bell,
-  Bot,
-  CalendarClock,
-  ChevronDown,
-  CreditCard,
-  FileText,
-  LogOut,
-  Menu,
-  Moon,
-  Palette,
-  Search,
-  Settings,
-  ShieldCheck,
-  Sun,
-  UserRound,
-} from 'lucide-react'
+import { Bell, Bot, ChevronDown, CreditCard, LogOut, Menu, MessageSquareText, Moon, Palette, Settings, ShieldCheck, Sun } from 'lucide-react'
+import GlobalSearch from './GlobalSearch'
 import { resolveFileUrl } from '../@utils/constants'
 import { clearAccountSession, getCurrentWorkspace, getSubscriptionDetails } from '../data/workspaceAccess'
 import { fetchNotifications, markAllNotificationsRead, markNotificationRead } from '../services/notificationService'
-
-const searchResults = [
-  // ['Case', 'Khan v Federation', 'Next hearing today at Sindh High Court'],
-  // ['Client', 'Apex Textiles', '5 open matters, PKR 1.25M outstanding'],
-  // ['Document', 'Writ petition draft.pdf', 'AI summary ready'],
-]
 
 const formatNotificationTime = (value) => {
   const date = new Date(value)
@@ -101,11 +80,14 @@ function TopBar({ onMenuClick }) {
     void loadNotifications()
     const intervalId = window.setInterval(loadNotifications, 60_000)
     window.addEventListener('focus', refreshOnFocus)
+    // Pages that just created a notification (e.g. a test reminder) ask for a refresh.
+    window.addEventListener('notifications:refresh', loadNotifications)
     document.addEventListener('visibilitychange', refreshOnFocus)
     return () => {
       active = false
       window.clearInterval(intervalId)
       window.removeEventListener('focus', refreshOnFocus)
+      window.removeEventListener('notifications:refresh', loadNotifications)
       document.removeEventListener('visibilitychange', refreshOnFocus)
     }
   }, [])
@@ -153,26 +135,7 @@ function TopBar({ onMenuClick }) {
         <button aria-label="Open navigation menu" className="icon-button menu-button" onClick={onMenuClick} type="button">
           <Menu size={20} />
         </button>
-        <label className="search-box">
-          <Search size={17} />
-          <input placeholder="Search cases, clients, documents..." />
-          <kbd>Ctrl + K</kbd>
-          <div className="topbar-popover search-popover">
-            <strong>Universal search</strong>
-            {searchResults.map(([type, title, detail]) => (
-              <div className="topbar-result" key={title}>
-                {type === 'Case' && <CalendarClock size={16} />}
-                {type === 'Client' && <UserRound size={16} />}
-                {type === 'Document' && <FileText size={16} />}
-                <div>
-                  <span>{type}</span>
-                  <p>{title}</p>
-                  <small>{detail}</small>
-                </div>
-              </div>
-            ))}
-          </div>
-        </label>
+        <GlobalSearch />
       </div>
 
       <div className="topbar-actions" ref={actionsRef}>
@@ -243,7 +206,7 @@ function TopBar({ onMenuClick }) {
               <Palette size={16} />Theme Settings
             </button>
             <Link onClick={() => setOpenMenu(null)} to="/settings"><CreditCard size={16} />Plan and Usage</Link>
-            <Link onClick={() => setOpenMenu(null)} to="/feedback"><Bell size={16} />Feedback</Link>
+            <Link onClick={() => setOpenMenu(null)} to="/feedback"><MessageSquareText size={16} />Feedback</Link>
             <Link className="profile-logout" onClick={() => { clearAccountSession(); setOpenMenu(null) }} to="/login"><LogOut size={16} />Sign Out</Link>
           </div>
         </div>

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, ArrowLeft, BadgeCheck, Bot, BriefcaseBusiness, Camera, CheckCircle2, CircleHelp, CreditCard, Database, Eye, EyeOff, Files, History, KeyRound, Laptop, Loader2, LockKeyhole, Plus, Receipt, Save, ShieldCheck, Trash2, Upload, UserRound, Users, X } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, BadgeCheck, Bell, Bot, BriefcaseBusiness, Camera, CheckCircle2, CircleHelp, CreditCard, Database, Eye, EyeOff, Files, History, KeyRound, Laptop, Loader2, LockKeyhole, Plus, Receipt, Save, ShieldCheck, Trash2, Upload, UserRound, Users, X } from 'lucide-react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import ContentCard from '../components/ContentCard'
+import NotificationSettings from '../components/NotificationSettings'
 import PageHeader from '../components/PageHeader'
 import { baseUrl, baseUrlNoApi, isLoggedIn, resolveFileUrl } from '../@utils/constants'
 import { formatTokens, firmOnlyRoutes } from '../data/workspaceAccess'
@@ -181,7 +182,7 @@ function SettingsPage() {
   const returnLabel = location.state?.returnLabel || 'Go to Dashboard'
   const requestedTab = searchParams.get('tab')
   const [activeTab, setActiveTab] = useState('profile')
-  const activeSettingsTab = ['invoice', 'security', 'usage'].includes(requestedTab) ? requestedTab : activeTab
+  const activeSettingsTab = ['invoice', 'security', 'usage', 'notifications'].includes(requestedTab) ? requestedTab : activeTab
   const [flow, setFlow] = useState('idle')
   const [flowError, setFlowError] = useState('')
   const [bankAccountError, setBankAccountError] = useState('')
@@ -586,6 +587,7 @@ function SettingsPage() {
           <button {...tabButtonProps('profile')}><UserRound size={18} />Profile</button>
           <button {...tabButtonProps('invoice')}><Receipt size={18} />Invoices</button>
           <button {...tabButtonProps('security')}><ShieldCheck size={18} />Security</button>
+          <button {...tabButtonProps('notifications')}><Bell size={18} />Notifications</button>
           {/* <button {...tabButtonProps('access')}>Workspace Access</button> */}
           <button {...tabButtonProps('usage')}><CreditCard size={18} />Plan & usage</button>
         </div>
@@ -749,6 +751,8 @@ function SettingsPage() {
 
         </form>
       )}
+
+      {activeSettingsTab === 'notifications' && <NotificationSettings />}
 
       {activeSettingsTab === 'security' && (
         <form aria-label="Security settings form" className="security-settings-page" onSubmit={handleSave}>

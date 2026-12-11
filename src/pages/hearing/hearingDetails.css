@@ -43,3 +43,6 @@
   .hearing-details .action-toast { align-items: stretch; flex-direction: column; gap: 10px; }
   .hearing-details .action-toast button { width: 100%; }
 }
+
+.hearing-next-link { margin: 0; font-size: 13px; color: var(--muted, #a1a1aa); }
+.hearing-next-link a { color: #c4b5fd; }

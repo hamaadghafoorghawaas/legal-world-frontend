@@ -278,7 +278,7 @@ function Clients() {
           tabs={['All', 'Individuals', 'Companies']}
         />
         <Toolbar
-          placeholder="Search by name, phone, email or ID..."
+          placeholder="Search by name, CNIC, phone, email or ID (CL-022)..."
           searchValue={search}
           onSearchChange={onSearchChange}
           filters={[

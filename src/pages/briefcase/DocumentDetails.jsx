@@ -12,11 +12,10 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { resolveFileUrl } from '../../@utils/constants'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
 import { Badge, EmptyState } from '../../components/UI'
-import { downloadBriefcaseFile, fetchBriefcaseFile } from '../../services/briefcaseService'
+import { downloadBriefcaseFile, fetchBriefcaseFile, openBriefcaseFile } from '../../services/briefcaseService'
 
 const getStatus = (status) => {
   if (status === 'Completed') return ['success', 'AI processing complete']
@@ -49,6 +48,14 @@ function DocumentDetails() {
       })
     return () => { mounted = false }
   }, [fileId])
+
+  const handleOpen = async () => {
+    try {
+      await openBriefcaseFile(file)
+    } catch (err) {
+      setError(err.message || 'Unable to open document.')
+    }
+  }
 
   const handleDownload = async () => {
     try {
@@ -88,10 +95,6 @@ function DocumentDetails() {
   const [statusTone, statusLabel] = getStatus(file.ai_processing_status)
   const extension = String(file.original_name || '').split('.').pop().toLowerCase()
   const isOfficeDocument = ['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx'].includes(extension)
-  const fileUrl = resolveFileUrl(file.file_url)
-  const browserUrl = isOfficeDocument && fileUrl
-    ? `https://view.officeapps.live.com/op/view.aspx?src=${encodeURIComponent(fileUrl)}`
-    : fileUrl
 
   return (
     <section className="briefcase-page document-detail-page" aria-label="Document details">
@@ -118,7 +121,7 @@ function DocumentDetails() {
             <div className="document-file-tile">
               <FileText size={30} />
               <div><strong>{file.original_name}</strong><span>{isOfficeDocument ? 'Opens in Microsoft Office for the web.' : 'Opens using your browser’s default file viewer.'}</span></div>
-              {browserUrl && <a className="primary-button" href={browserUrl} rel="noreferrer" target="_blank"><ExternalLink size={16} />Open Document</a>}
+              {file.file_url && <button className="primary-button" onClick={handleOpen} type="button"><ExternalLink size={16} />Open Document</button>}
             </div>
           </ContentCard>
 

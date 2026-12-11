@@ -1,3 +1,4 @@
+import { formatPakistanDayDate, formatPakistanTime } from '../../utils/pakistanTime'
 import {
   BarChart3,
   BadgeDollarSign,
@@ -132,11 +133,38 @@ const fetchDashboardResources = (includeSupportDashboard = false) => {
   return dashboardRequest
 }
 
+// The invoice summary API sends the outstanding balance as total_unpaid_amount
+// (a decimal string such as "278750.00"), the same figure the Billing page shows.
+const outstandingAmount = (invoiceData) => {
+  const value = Number(invoiceData?.total_unpaid_amount)
+  return Number.isFinite(value) ? value : null
+}
+
 const billingDataToOutstanding = (invoiceData) => {
-  if (invoiceData && typeof invoiceData.pending_revenue === 'number') {
-    return formatMoney(invoiceData.pending_revenue)
-  }
-  return 'PKR 0'
+  const value = outstandingAmount(invoiceData)
+  return value === null ? 'PKR 0' : formatMoney(value)
+}
+
+const localDateKey = (date = new Date()) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+
+// Open task whose due date has passed.
+const isOverdueTask = (task) => Boolean(task?.due_date)
+  && String(task.status || '').toLowerCase() !== 'completed'
+  && String(task.due_date).slice(0, 10) < localDateKey()
+
+const formatTaskDate = (value) => {
+  if (!value) return ''
+  const date = new Date(`${String(value).slice(0, 10)}T00:00:00`)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+}
+
+// "1 hearing", "2 hearings".
+const pluralCount = (count, noun) => `${formatCount(count)} ${noun}${Number(count) === 1 ? '' : 's'}`
+
+const overdueBillingLabel = (invoiceData) => {
+  const overdue = Number(invoiceData?.overdue_invoices || 0)
+  if (!overdue) return 'Billing follow-up'
+  return `${overdue} overdue · ${formatMoney(Number(invoiceData.overdue_amount || 0))}`
 }
 
 const modules = [
@@ -334,8 +362,8 @@ function Dashboard() {
       : billingStatus === 'ready' && typeof briefcaseSummary?.cases_count === 'number'
         ? briefcaseSummary.cases_count
         : null
-    const resolvedOutstanding = billingStatus === 'ready' && typeof billingStats?.pending_revenue === 'number'
-      ? formatMoney(billingStats.pending_revenue)
+    const resolvedOutstanding = billingStatus === 'ready' && outstandingAmount(billingStats) !== null
+      ? formatMoney(outstandingAmount(billingStats))
       : null
 
     return [
@@ -343,7 +371,7 @@ function Dashboard() {
       ['Active Cases', resolvedCaseCount != null ? formatCount(resolvedCaseCount) : formatCount(dashboardSummary.activeCases), 'Currently moving', '8%', 'teal', BriefcaseBusiness],
       // ['Clients', formatCount(dashboardSummary.clientCount), 'Active client records', 'Live', 'blue', UsersRound],
       ['Pending Tasks', formatCount(dashboardSummary.pendingTasks), 'Assigned to team', '5%', 'purple', CheckCircle2],
-      ['Outstanding', resolvedOutstanding ?? dashboardSummary.outstanding, 'Billing follow-up', '7%', 'orange', BadgeDollarSign],
+      ['Outstanding', resolvedOutstanding ?? dashboardSummary.outstanding, overdueBillingLabel(billingStats), '7%', 'orange', BadgeDollarSign],
     ]
   }, [briefcaseSummary, billingStats, billingStatus, dashboardSummary])
   const attentionItems = useMemo(() => {
@@ -475,7 +503,8 @@ function Dashboard() {
     setAttentionLoading(true)
     Promise.all([
       safeDashboardFetch(() => fetchHearings({ tab: attentionRange })),
-      safeDashboardFetch(() => fetchTasks({ period: attentionRange })),
+      // Open tasks in the period plus any already overdue, so overdue work is never hidden.
+      safeDashboardFetch(() => fetchTasks({ period: attentionRange, open: 1, include_overdue: 1 })),
     ]).then(([hearings, tasks]) => {
       if (!alive) return
       setAttentionHearings(Array.isArray(hearings) ? hearings : [])
@@ -516,10 +545,9 @@ function Dashboard() {
           <header className="individual-panel-header">
             <div>
               <h2 id="attention-title">Needs Attention</h2>
-              <p>{attentionRange === 'today' ? todayLabel : 'This week'} · {formatCount(attentionHearings.length)} hearings · {formatCount(attentionTasks.length)} tasks</p>
+              <p>{attentionRange === 'today' ? todayLabel : 'This week'} · {pluralCount(attentionHearings.length, 'hearing')} · {pluralCount(attentionTasks.length, 'task')}</p>
             </div>
             <nav aria-label="Attention actions">
-              <Link className="individual-add-action" to="/court-deadlines/new"><Plus size={14} />Add filing deadline</Link>
               <button className={`individual-filter-action${attentionRange === 'today' ? ' is-active' : ''}`} onClick={() => setAttentionRange('today')} type="button">Today</button>
               <button className={`individual-filter-action${attentionRange === 'this_week' ? ' is-active' : ''}`} onClick={() => setAttentionRange('this_week')} type="button">This week</button>
             </nav>
@@ -529,9 +557,10 @@ function Dashboard() {
               <header><Gavel size={20} /><div><strong id="attention-hearings-title">Hearings</strong><span>{attentionRange === 'today' ? 'Scheduled today' : 'Scheduled this week'}</span></div></header>
               <div className="individual-attention-records" role="list">
                 {attentionHearings.slice(0, 6).map((hearing) => {
-                  const scheduled = hearing.hearing_datetime ? new Date(hearing.hearing_datetime) : null
-                  const time = hearing.time || (scheduled && !Number.isNaN(scheduled.getTime()) ? scheduled.toLocaleTimeString('en-PK', { hour: 'numeric', minute: '2-digit' }) : 'Time pending')
-                  return <article key={hearing.id} role="listitem"><time>{time}</time><div><strong>{hearing.case_detail?.name || hearing.case_title || 'Untitled hearing'}</strong><p>{[hearing.court_forum, hearing.purpose].filter(Boolean).join(' · ') || 'Court details pending'}</p></div><Link to={`/court-deadlines/${hearing.id}/details`}>Open<ChevronRight size={15} /></Link></article>
+                  const time = hearing.time_not_fixed ? 'Time not fixed' : formatPakistanTime(hearing.hearing_datetime) || hearing.time || 'Time pending'
+                  // This week spans several days, so each item also shows its day and date.
+                  const day = attentionRange === 'today' ? '' : formatPakistanDayDate(hearing.hearing_datetime)
+                  return <article key={hearing.id} role="listitem"><time>{day && <span className="attention-item-day">{day}</span>}{time}</time><div><strong>{hearing.case_detail?.name || hearing.case_title || 'Untitled hearing'}</strong><p>{[hearing.court_forum, hearing.purpose].filter(Boolean).join(' · ') || 'Court details pending'}</p></div><Link to={`/court-deadlines/${hearing.id}/details`}>Open<ChevronRight size={15} /></Link></article>
                 })}
                 {!attentionLoading && !attentionHearings.length && <p className="individual-attention-column-empty">No hearings {attentionRange === 'today' ? 'today' : 'this week'}.</p>}
               </div>
@@ -539,8 +568,8 @@ function Dashboard() {
             <section className="individual-attention-column is-tasks" aria-labelledby="attention-tasks-title">
               <header><CheckCircle2 size={20} /><div><strong id="attention-tasks-title">Tasks</strong><span>{attentionRange === 'today' ? 'Due today' : 'Due this week'}</span></div></header>
               <div className="individual-attention-records" role="list">
-                {attentionTasks.slice(0, 6).map((task) => <article key={task.id} role="listitem"><time>{formatClockTime(task.due_time) || task.due_date || 'Due time pending'}</time><div><strong>{task.title || 'Untitled task'}</strong><p>{task.case_name || task.case?.name || task.client_name || 'No linked matter'}</p></div><Link to={`/calendar/new?task=${task.id}&mode=view`}>Open<ChevronRight size={15} /></Link></article>)}
-                {!attentionLoading && !attentionTasks.length && <p className="individual-attention-column-empty">No tasks {attentionRange === 'today' ? 'due today' : 'due this week'}.</p>}
+                {attentionTasks.slice(0, 6).map((task) => <article key={task.id} role="listitem"><time className={isOverdueTask(task) ? 'is-overdue' : undefined}>{isOverdueTask(task) ? `Overdue · ${formatTaskDate(task.due_date)}` : <>{attentionRange !== 'today' && task.due_date && <span className="attention-item-day">{formatPakistanDayDate(task.due_date)}</span>}{formatClockTime(task.due_time) || (attentionRange === 'today' ? formatTaskDate(task.due_date) : '') || (task.due_date ? 'Any time' : 'Due time pending')}</>}</time><div><strong>{task.title || 'Untitled task'}</strong><p>{task.case_name || task.case?.name || task.client_name || 'No linked matter'}</p></div><Link to={`/calendar/new?task=${task.id}&mode=view`}>Open<ChevronRight size={15} /></Link></article>)}
+                {!attentionLoading && !attentionTasks.length && <p className="individual-attention-column-empty">No tasks overdue or {attentionRange === 'today' ? 'due today' : 'due this week'}.</p>}
               </div>
             </section>
           </div>

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { deleteHearing, downloadHearingOrder, fetchHearing, updateHearing } from '../../services/hearingService'
 import './hearingDetails.css'
+import { formatPakistanDateTime, pakistanDateTimeValue } from '../../utils/pakistanTime'
 
 const zone = 'Asia/Karachi'
 const dateFormat = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: zone })
@@ -38,7 +39,7 @@ function HearingRecord({ hearing, onSave }) {
   const rows = [
     ['Court', hearing.court_forum],
     ['Hearing Date', dateFormat.format(date)],
-    ['Time', timeFormat.format(date)],
+    ['Time', hearing.time_not_fixed ? 'Time not fixed' : timeFormat.format(date)],
     ['Purpose', hearing.purpose],
     ['Reminder', hearing.reminder],
     ['Preparation Notes', hearing.notes],
@@ -48,8 +49,8 @@ function HearingRecord({ hearing, onSave }) {
     setBusy(true)
     setFeedback(null)
     try {
-      await action()
-      if (message) setFeedback({ message })
+      const result = await action()
+      if (message) setFeedback(typeof message === 'function' ? message(result) : { message })
     } catch (err) {
       setFeedback({ message: err.message, error: true })
     } finally {
@@ -66,17 +67,27 @@ function HearingRecord({ hearing, onSave }) {
       setFeedback({ error: true, message: 'Choose a next hearing date before entering a time.' })
       return
     }
-    values.next_hearing_datetime = nextDate ? `${nextDate}T${nextTime || '00:00'}:00+05:00` : null
+    values.next_hearing_datetime = nextDate ? pakistanDateTimeValue(nextDate, nextTime) : null
     let payload = values
     if (file.size) {
       payload = new FormData()
       Object.entries(values).forEach(([key, value]) => payload.append(key, value ?? ''))
       payload.append('court_order', file)
     }
+    const hadNextHearing = hearing.next_hearing?.id
     run(async () => {
-      onSave(await updateHearing(hearing.id, payload))
+      const updated = await updateHearing(hearing.id, payload)
+      onSave(updated)
       form.elements.court_order.value = ''
-    }, 'Hearing follow-up saved.')
+      return updated
+    }, (updated) => {
+      const created = updated?.next_hearing
+      if (!values.next_hearing_datetime || !created) return { message: 'Outcome saved.' }
+      return {
+        message: `Outcome saved. This hearing is marked ${updated.status}. Next hearing ${hadNextHearing ? 'moved to' : 'scheduled for'} ${formatPakistanDateTime(created.hearing_datetime)}.`,
+        link: `/court-deadlines/${created.id}/details`,
+      }
+    })
   }
 
   return (
@@ -87,6 +98,7 @@ function HearingRecord({ hearing, onSave }) {
       {feedback && (
         <div className="action-toast">
           <span role={feedback.error ? 'alert' : 'status'}>{feedback.message}</span>
+          {feedback.link && <Link className="secondary-button" to={feedback.link}>Open next hearing</Link>}
           <button className="secondary-button" type="button" onClick={() => setFeedback(null)}>Dismiss</button>
         </div>
       )}
@@ -125,6 +137,8 @@ function HearingRecord({ hearing, onSave }) {
               link.click()
               window.setTimeout(() => URL.revokeObjectURL(url), 1000)
             })}>Download Court Order</button>}
+            {hearing.next_hearing && <p className="hearing-next-link">Next hearing: <Link to={`/court-deadlines/${hearing.next_hearing.id}/details`}>{formatPakistanDateTime(hearing.next_hearing.hearing_datetime)}</Link> ({hearing.next_hearing.status})</p>}
+            {hearing.previous_hearing_id && <p className="hearing-next-link">Adjourned from <Link to={`/court-deadlines/${hearing.previous_hearing_id}/details`}>the previous hearing</Link>.</p>}
             <label>Next Hearing Date<input name="next_date" type="date" defaultValue={next ? inputDate.format(next) : ''} /></label>
             <label>Next Hearing Time (optional)<input name="next_time" type="time" defaultValue={next ? timeFormat.format(next) : ''} /></label>
             <button className="primary-button" type="submit">{busy ? 'Working…' : 'Save Outcome'}</button>

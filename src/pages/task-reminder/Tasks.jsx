@@ -1,5 +1,5 @@
 import { AlarmClock, CalendarDays, CheckCircle2, Gavel, Plus, TrendingUp } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
@@ -70,24 +70,31 @@ function Tasks() {
     }
   }, [])
 
+  // Only the newest request may update the list: while typing, an older
+  // search can answer after a newer one.
+  const latestLoadRef = useRef(0)
   const loadData = useCallback(async () => {
+    const loadId = latestLoadRef.current + 1
+    latestLoadRef.current = loadId
     setLoading(true)
     setError('')
     try {
       const taskData = await fetchTasks({
         ...tabFilters[activeTab],
-        search: searchValue || undefined,
+        search: searchValue.trim() || undefined,
         priority: selectedPriority || undefined,
         status: selectedStatus || undefined,
         lawyer: selectedLawyer || undefined,
         period: tabFilters[activeTab]?.period || undefined,
       })
+      if (loadId !== latestLoadRef.current) return
       setTasks(Array.isArray(taskData) ? taskData : [])
     } catch (err) {
+      if (loadId !== latestLoadRef.current) return
       setError(err.message || 'Unable to load tasks.')
       setTasks([])
     } finally {
-      setLoading(false)
+      if (loadId === latestLoadRef.current) setLoading(false)
     }
   }, [activeTab, searchValue, selectedPriority, selectedStatus, selectedLawyer])
 
@@ -97,9 +104,10 @@ function Tasks() {
   }, [loadSummary])
 
   useEffect(() => {
-    const timeoutId = window.setTimeout(loadData, 0)
+    // Wait for a pause in typing before searching.
+    const timeoutId = window.setTimeout(loadData, searchValue ? 250 : 0)
     return () => window.clearTimeout(timeoutId)
-  }, [loadData])
+  }, [loadData, searchValue])
 
   const refreshNotice = (message) => {
     setNotice(message)

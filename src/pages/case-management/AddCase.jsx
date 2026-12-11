@@ -11,11 +11,15 @@ import {
   Users,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { showSuccessToast } from '../../utils/appToast'
 import { baseUrl, isLoggedIn } from '../../@utils/constants'
 import WatchGuide from '../../components/WatchGuide'
 import { isFirmWorkspace } from '../../data/workspaceAccess'
+import { clearCaseDraft, loadCaseDraft, saveCaseDraft } from '../../utils/caseDraftStorage'
+
+// Any of these filled in makes a form worth keeping as a draft.
+const draftContentFields = ['client', 'name', 'case_type', 'start_date', 'court', 'city', 'case_number', 'fir_diary', 'opposing_party', 'opposing_counsel', 'description']
 
 const caseTypes = ['Civil', 'Criminal', 'Family', 'Property', 'Constitutional', 'Corporate', 'Banking', 'Tax', 'Labor', 'Service', 'Rent', 'Consumer', 'Customs', 'NAB/FIA', 'Other']
 const teamRoles = [
@@ -35,6 +39,15 @@ const partyRoleKeys = {
 }
 
 const getMemberRoleKey = (member) => String(member?.role_key || '').trim().toLowerCase()
+
+// Required fields of the Basic Case Details section. Checked in code because
+// a collapsed section is not rendered, so the browser's own required check
+// never sees these inputs.
+const requiredCaseFields = [
+  ['client', 'Select a client'],
+  ['name', 'Enter a case title'],
+  ['case_type', 'Select a case type'],
+]
 
 const sections = [
   ['case-conflict', 'Basic Case Details', 'Only the essential information is required.', Users],
@@ -181,6 +194,10 @@ function AddCase() {
   const formRef = useRef(null)
   const navigate = useNavigate()
   const { id } = useParams()
+  const [searchParams] = useSearchParams()
+  // /cases/new?draft=1 (Edit Draft) restores the saved draft into the form.
+  const resumeDraft = !id && searchParams.get('draft') === '1'
+  const [savedDraft] = useState(() => (id ? null : loadCaseDraft()))
   const [clients, setClients] = useState([])
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
@@ -189,7 +206,8 @@ function AddCase() {
   const [openSections, setOpenSections] = useState(['case-conflict'])
   const [teamUsers, setTeamUsers] = useState([])
   const isLawFirmWorkspace = isFirmWorkspace()
-  const [values, setValues] = useState(initialValues)
+  const [values, setValues] = useState(() => (resumeDraft && savedDraft ? { ...initialValues, ...savedDraft.values } : initialValues))
+  const [fieldErrors, setFieldErrors] = useState({})
   const workspaceSections = useMemo(() => sections, [])
 
   const selectedClient = useMemo(() => clients.find((client) => String(client.id) === String(values.client)), [clients, values.client])
@@ -219,6 +237,7 @@ function AddCase() {
 
   const setField = (field, value) => {
     setValues((current) => ({ ...current, [field]: value }))
+    setFieldErrors((current) => (current[field] ? { ...current, [field]: '' } : current))
   }
 
   const toggleSection = (section) => {
@@ -296,7 +315,19 @@ function AddCase() {
     }))
   }, [selectedClient])
 
-  const buildPayload = () => ({
+  const buildPayload = () => {
+    const payload = buildCasePayload()
+    // Tasks and documents are managed from the case's own Tasks and Documents
+    // tabs, not from this form. Sending them on an edit would ask the server to
+    // replace the case's tasks, so an edit sends only the case's own fields.
+    if (id) {
+      delete payload.tasks
+      delete payload.documents
+    }
+    return payload
+  }
+
+  const buildCasePayload = () => ({
     assigned: values.assigned || '',
     client: values.client || '',
     case_type: values.case_type,
@@ -347,6 +378,21 @@ function AddCase() {
 
   const handleSubmit = (event) => {
     event.preventDefault()
+    const missing = Object.fromEntries(
+      requiredCaseFields.filter(([field]) => !String(values[field] ?? '').trim()),
+    )
+    const [firstMissing] = Object.keys(missing)
+    if (firstMissing) {
+      setFieldErrors(missing)
+      setOpenSections(['case-conflict'])
+      // Wait for the section to render before moving focus to the field.
+      window.requestAnimationFrame(() => {
+        const field = formRef.current?.querySelector(`[name="${firstMissing}"]`)
+        field?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        field?.focus({ preventScroll: true })
+      })
+      return
+    }
     if (!formRef.current?.reportValidity()) {
       scrollToFirstError()
       return
@@ -354,16 +400,39 @@ function AddCase() {
     handleConfirm()
   }
 
+  const resumeSavedDraft = () => {
+    setValues({ ...initialValues, ...savedDraft.values })
+    setFieldErrors({})
+    navigate('/cases/new?draft=1', { replace: true })
+  }
+
+  const handleSaveDraft = () => {
+    if (!draftContentFields.some((field) => String(values[field] ?? '').trim())) {
+      showNotice('Add some case details before saving a draft.')
+      return
+    }
+    try {
+      saveCaseDraft(values)
+      navigate('/cases/draft-saved')
+    } catch (error) {
+      showNotice(error.message || 'Unable to save the draft in this browser.')
+    }
+  }
+
   const handleConfirm = async ({ leaveAfterSave = false } = {}) => {
     setFlow('saving')
     setLoading(true)
     try {
-      await apiRequest(`/case-management/cases/${id ? `${id}/` : ''}`, {
+      const saved = await apiRequest(`/case-management/cases/${id ? `${id}/` : ''}`, {
         body: JSON.stringify(buildPayload()),
-        method: id ? 'PUT' : 'POST',
+        method: id ? 'PATCH' : 'POST',
       })
       showSuccessToast(`Case ${id ? 'updated' : 'created'} successfully.`)
-      navigate(leaveAfterSave ? (leaveTarget ?? '/cases') : '/cases')
+      // The draft has become a real case, so it is no longer needed.
+      if (resumeDraft) clearCaseDraft()
+      if (leaveAfterSave) navigate(leaveTarget ?? '/cases')
+      else if (!id && saved?.id) navigate(`/cases/opened?case=${saved.id}`)
+      else navigate('/cases')
     } catch (error) {
       setFlow('idle')
       showNotice(error.message)
@@ -394,7 +463,8 @@ function AddCase() {
         </div>
         <div className="add-case-header-actions">
           <WatchGuide moduleKey="AddCase" />
-          <Link className="secondary-button" to="/cases/draft-saved"><Save size={16} />Save Draft</Link>
+          {!id && savedDraft && !resumeDraft && <button className="secondary-button" onClick={resumeSavedDraft} type="button">Resume Saved Draft</button>}
+          {!id && <button className="secondary-button" onClick={handleSaveDraft} type="button"><Save size={16} />Save Draft</button>}
         </div>
       </header>
 
@@ -415,18 +485,19 @@ function AddCase() {
               {sectionId === 'case-conflict' && (
                 <div className="form-grid case-form-grid">
                   <label className="case-client-select"><span>Client *</span>
-                    <select onChange={(event) => setField('client', event.target.value)} required value={values.client}>
+                    <select aria-describedby={fieldErrors.client ? 'case-client-error' : undefined} aria-invalid={Boolean(fieldErrors.client)} name="client" onChange={(event) => setField('client', event.target.value)} required value={values.client}>
                       <option value="">Select existing client</option>
                       {clients.map((client) => <option key={client.id} value={client.id}>{client.display_name || client.name || `Client ${client.id}`}</option>)}
                     </select>
+                    {fieldErrors.client && <small className="case-field-error" id="case-client-error" role="alert">{fieldErrors.client}</small>}
                   </label>
                   <div className="case-new-client-action">
                     <span>New Client</span>
                     <button className="secondary-button" onClick={() => navigate('/clients/new')} type="button"><Plus size={17} />Quick Add Client</button>
                     {/* <small>Create a client without leaving this page</small> */}
                   </div>
-                  <label><span>Case Title *</span><input onChange={(event) => setField('name', event.target.value)} placeholder="Enter case title" required value={values.name || ''} /></label>
-                  <label><span>Case Type *</span><select onChange={(event) => setField('case_type', event.target.value)} required value={values.case_type || ''}><option value="">Select case type</option>{caseTypes.map((type) => <option key={type}>{type}</option>)}</select></label>
+                  <label><span>Case Title *</span><input aria-describedby={fieldErrors.name ? 'case-name-error' : undefined} aria-invalid={Boolean(fieldErrors.name)} name="name" onChange={(event) => setField('name', event.target.value)} placeholder="Enter case title" required value={values.name || ''} />{fieldErrors.name && <small className="case-field-error" id="case-name-error" role="alert">{fieldErrors.name}</small>}</label>
+                  <label><span>Case Type *</span><select aria-describedby={fieldErrors.case_type ? 'case-type-error' : undefined} aria-invalid={Boolean(fieldErrors.case_type)} name="case_type" onChange={(event) => setField('case_type', event.target.value)} required value={values.case_type || ''}><option value="">Select case type</option>{caseTypes.map((type) => <option key={type}>{type}</option>)}</select>{fieldErrors.case_type && <small className="case-field-error" id="case-type-error" role="alert">{fieldErrors.case_type}</small>}</label>
                   <label><span>Opening Date</span><input onChange={(event) => setField('start_date', event.target.value)} type="date" value={values.start_date || ''} /></label>
                   {isLawFirmWorkspace && (
                     <label>
@@ -484,7 +555,7 @@ function AddCase() {
         <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/cases')} to="/cases">Cancel</Link>
         <span>
           <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/cases')} to="/cases"><ArrowLeft size={15} />Back</Link>
-          <Link className="secondary-button" to="/cases/draft-saved"><Save size={16} />Save Draft</Link>
+          {!id && <button className="secondary-button" onClick={handleSaveDraft} type="button"><Save size={16} />Save Draft</button>}
           <button className="primary-button local-action-flow" disabled={loading} form="add-case-form" type="submit">{id ? 'Update Case' : 'Create Case'} <ArrowRight size={16} /></button>
         </span>
       </footer>

@@ -48,6 +48,7 @@ function SectionCard({ id, index, title, description, status, icon: Icon, isOpen
 
 function AddCommunicationNote() {
   const formRef = useRef(null)
+  const savingRef = useRef(false)
   const navigate = useNavigate()
   const location = useLocation()
   const { clients, clientsLoading, clientsError } = useClientOptions()
@@ -102,6 +103,8 @@ function AddCommunicationNote() {
       return
     }
 
+    if (savingRef.current) return
+    savingRef.current = true
     const date = note.communication_date
     const time = note.communication_time || '00:00'
     try {
@@ -119,6 +122,7 @@ function AddCommunicationNote() {
       showSuccessToast('Communication note created successfully.')
       navigate('/communications')
     } catch (error) {
+      savingRef.current = false
       setFlow('idle')
       window.alert(error.message)
     }

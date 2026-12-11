@@ -2,8 +2,7 @@ import { ArrowLeft, Check, ChevronDown, Download, FileText, FolderOpen, History,
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ActionMenu, Badge, EmptyState } from '../../components/UI'
-import { resolveFileUrl } from '../../@utils/constants'
-import { deleteBriefcaseFile, downloadBriefcaseFile, fetchBriefcaseFileVersions, fetchBriefcaseFiles, fetchBriefcaseFolder, fetchBriefcaseFolderActivity, fetchBriefcaseFolders, moveBriefcaseFile, recordBriefcaseFolderActivity, updateBriefcaseFile, updateBriefcaseFolder, uploadBriefcaseFileVersion, uploadBriefcaseFiles } from '../../services/briefcaseService'
+import { deleteBriefcaseFile, downloadBriefcaseFile, fetchBriefcaseFileVersions, fetchBriefcaseFiles, fetchBriefcaseFolder, fetchBriefcaseFolderActivity, fetchBriefcaseFolders, moveBriefcaseFile, openBriefcaseFile, recordBriefcaseFolderActivity, updateBriefcaseFile, updateBriefcaseFolder, uploadBriefcaseFileVersion, uploadBriefcaseFiles } from '../../services/briefcaseService'
 
 const fileKind = (name = '') => {
   const extension = name.split('.').pop()?.toLowerCase()
@@ -12,20 +11,6 @@ const fileKind = (name = '') => {
   if (['xls', 'xlsx'].includes(extension)) return 'Spreadsheet'
   if (['jpg', 'jpeg', 'png', 'webp'].includes(extension)) return 'Image'
   return 'Document'
-}
-
-const officeExtensions = new Set(['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx'])
-
-const openDocumentInBrowser = (file) => {
-  const fileUrl = resolveFileUrl(file?.file_url)
-  if (!fileUrl) throw new Error('This document does not have an available file URL.')
-  const extension = String(file.original_name || '').split('.').pop()?.toLowerCase()
-  const targetUrl = officeExtensions.has(extension)
-    ? `https://view.officeapps.live.com/op/view.aspx?src=${encodeURIComponent(fileUrl)}`
-    : fileUrl
-  const tab = window.open(targetUrl, '_blank', 'noopener,noreferrer')
-  if (!tab) throw new Error('Your browser blocked the new document tab. Please allow pop-ups and try again.')
-  tab.opener = null
 }
 
 async function copyText(text) {
@@ -191,9 +176,9 @@ function FolderDocuments() {
     } catch (err) { setError(err.message || 'Unable to complete document action.') }
   }
 
-  const openFile = (file) => {
+  const openFile = async (file) => {
     try {
-      openDocumentInBrowser(file)
+      await openBriefcaseFile(file)
       recordBriefcaseFolderActivity(folderId, { event: 'document_preview_opened', file_id: file.id })
         .then(() => fetchBriefcaseFolderActivity(folderId))
         .then((items) => setFolderActivity(Array.isArray(items) ? items : items.results || []))
@@ -201,9 +186,9 @@ function FolderDocuments() {
     } catch (err) { setError(err.message || 'Unable to open document.') }
   }
 
-  const openVersion = (version) => {
+  const openVersion = async (version) => {
     try {
-      openDocumentInBrowser(version)
+      await openBriefcaseFile(versionDialogFile, { versionId: version.id, name: version.original_name })
     } catch (err) { setError(err.message || 'Unable to open this document version.') }
   }
 

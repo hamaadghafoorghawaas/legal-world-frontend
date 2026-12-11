@@ -30,3 +30,18 @@ export function markAllNotificationsRead() {
   return request('/notifications/read-all/', { method: 'POST' })
 }
 
+
+
+export function fetchNotificationPreferences() {
+  return request('/notifications/preferences/')
+}
+
+
+export function updateNotificationPreferences(payload) {
+  return request('/notifications/preferences/', { method: 'PATCH', body: JSON.stringify(payload) })
+}
+
+
+export function sendTestReminder() {
+  return request('/notifications/preferences/test/', { method: 'POST' })
+}
