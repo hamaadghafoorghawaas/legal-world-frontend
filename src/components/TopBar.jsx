@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Bell, Bot, ChevronDown, CreditCard, LogOut, Menu, MessageSquareText, Moon, Palette, Settings, ShieldCheck, Sun } from 'lucide-react'
 import GlobalSearch from './GlobalSearch'
 import { resolveFileUrl } from '../@utils/constants'
+import { NEW_CHAT_EVENT } from '../@utils/lexAiEvents'
 import { clearAccountSession, getCurrentWorkspace, getSubscriptionDetails } from '../data/workspaceAccess'
 import { fetchNotifications, markAllNotificationsRead, markNotificationRead } from '../services/notificationService'
 
@@ -139,7 +140,21 @@ function TopBar({ onMenuClick }) {
       </div>
 
       <div className="topbar-actions" ref={actionsRef}>
-        <Link aria-label="Ask Lex AI" className="topbar-ai-button" to="/ask-lex-ai"><Bot size={17} /><span className="topbar-ai-label">Ask Lex AI</span></Link>
+        {/* Navigating to the page you are already on re-renders nothing, so
+            as a plain link this button did nothing whenever Ask Lex AI was
+            already open. It now announces the request and the page starts a
+            blank chat wherever it is reached from. */}
+        <button
+          aria-label="Ask Lex AI"
+          className="topbar-ai-button"
+          onClick={() => {
+            navigate('/ask-lex-ai')
+            window.dispatchEvent(new CustomEvent(NEW_CHAT_EVENT))
+          }}
+          type="button"
+        >
+          <Bot size={17} /><span className="topbar-ai-label">Ask Lex AI</span>
+        </button>
         <div className="notification-menu">
           <button
             aria-expanded={openMenu === 'notifications'}

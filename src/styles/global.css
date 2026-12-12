@@ -31235,3 +31235,325 @@ canvas {
 .hearing-time-field > label:first-child { display: grid; gap: 8px; }
 .hearing-time-not-fixed { align-items: center; color: #c9d6ea; cursor: pointer; display: inline-flex; font-size: 14px; gap: 8px; min-height: 44px; }
 .hearing-field-hint { color: #8193ad; font-size: 12px; }
+
+/* ==========================================================================
+   Ask Lex AI — QA audit fixes (AI-12, AI-14, AI-18, AI-20, AI-21)
+   Appended last so these rules win over the earlier Lex blocks they correct.
+   ========================================================================== */
+
+/* AI-18: "New chat" is the first control in the chat list, not a button that
+   appears only once a search has failed. */
+.lex-new-chat-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 42px;
+  margin-bottom: 12px;
+  padding: 0 14px;
+  border: 1px solid rgba(148, 163, 184, .28);
+  border-radius: var(--radius);
+  background: rgba(14, 118, 255, .14);
+  color: #e8f0ff;
+  font-weight: 600;
+}
+
+.lex-new-chat-button:hover {
+  background: rgba(14, 118, 255, .24);
+}
+
+/* AI-20.5: the search box and list controls stay put while the chats scroll. */
+.lex-command-sidebar .lex-side-heading,
+.lex-command-sidebar .lex-sidebar-search {
+  position: sticky;
+  z-index: 6;
+  background: var(--panel, #060d16);
+}
+
+.lex-command-sidebar .lex-side-heading { top: 0; }
+.lex-command-sidebar .lex-sidebar-search { top: 44px; }
+
+/* AI-20.6: an Urdu title is trimmed at its visual end by the browser. Slicing
+   the string by character count cut off the words it starts with. */
+.lex-conversation-title > bdi {
+  display: block;
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* AI-20.1: the row menu is opened and closed by the component, so it no
+   longer stays on screen after Pin because the pointer happens to rest there. */
+.lex-chat-menu:hover > div,
+.lex-chat-menu:focus-within > div {
+  display: none;
+}
+
+.lex-chat-menu.is-open > div {
+  display: grid;
+  gap: 4px;
+}
+
+/* AI-20.2: a menu near the bottom of the list opens upwards instead of being
+   cut off by the edge of the window. */
+.lex-chat-menu.is-up > div {
+  top: auto;
+  bottom: 100%;
+}
+
+/* AI-12: sources open the passage the answer was built on. Only a real link
+   is painted like one. */
+.lex-answer-sources span {
+  color: #b9c7dc;
+}
+
+.lex-source-item > summary {
+  cursor: pointer;
+  color: #a8c9ff;
+  list-style: none;
+}
+
+.lex-source-item > summary::-webkit-details-marker { display: none; }
+
+.lex-source-item > summary::before {
+  content: '▸ ';
+  color: #7c93b4;
+}
+
+.lex-source-item[open] > summary::before { content: '▾ '; }
+
+.lex-source-item > summary:hover { color: #d6e5ff; }
+
+.lex-source-body {
+  margin: 6px 0 10px;
+  padding-inline-start: 14px;
+}
+
+.lex-source-body blockquote {
+  margin: 0 0 6px;
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid rgba(148, 163, 184, .34);
+  color: #c7d2e3;
+  font-size: .82rem;
+  max-height: 260px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
+.lex-source-empty {
+  margin: 0 0 6px;
+  color: #90a1b8;
+  font-size: .8rem;
+}
+
+/* AI-14: Stop replaces Send while an answer is being produced. */
+.lex-stop-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* AI-21: the prompt box is reachable without scrolling on a phone or tablet,
+   and the chat list can be opened below desktop width. */
+@media (max-width: 1180px) {
+  .lex-mobile-history-toggle { display: inline-flex; }
+
+  .lex-command-main {
+    position: sticky;
+    bottom: 0;
+  }
+
+  .lex-premium-composer {
+    position: sticky;
+    bottom: 0;
+    z-index: 7;
+    background: var(--panel, #060d16);
+  }
+}
+
+/* AI-15: a regenerated answer keeps the one it replaced, and the reader can
+   step between them instead of losing the first. */
+.lex-version-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  color: #90a1b8;
+  font-size: .78rem;
+}
+
+.lex-version-switch button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid rgba(148, 163, 184, .26);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+}
+
+.lex-version-switch button:disabled {
+  opacity: .4;
+  cursor: default;
+}
+
+/* The answer being regenerated stays readable but is clearly not final, and
+   its action icons are inert while the replacement is produced. */
+.lex-chat-message.is-regenerating .lex-chat-bubble {
+  opacity: .55;
+}
+
+.lex-chat-message.is-regenerating .lex-message-actions {
+  pointer-events: none;
+  opacity: .45;
+}
+
+/* AI-16: say why Submit is disabled, and let the dialog scroll on a short
+   window instead of putting its buttons off the bottom of the screen. */
+.lex-feedback-hint {
+  flex: 1 1 100%;
+  margin: 0 0 6px;
+  color: #90a1b8;
+  font-size: .78rem;
+}
+
+.action-modal.lex-feedback-modal,
+.action-modal.lex-save-document-modal {
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+}
+
+/* AI-17: an answer can be filed to a case or kept in My Briefcase. */
+.lex-save-destination {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.lex-save-destination label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(148, 163, 184, .26);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.lex-save-destination label:has(input:checked) {
+  border-color: rgba(14, 118, 255, .6);
+  background: rgba(14, 118, 255, .12);
+}
+
+.lex-save-destination span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* A turn that produced no answer because the model could not be reached.
+   Red, not amber: amber is "answered but unverified", and this is neither an
+   answer nor a statement about what the database holds. */
+.lex-source-failed {
+  border-color: rgba(248, 113, 113, .42);
+  background: rgba(153, 27, 27, .20);
+  color: #fecaca;
+}
+
+/* Answer-language toggle, in the composer beside Attach. Three small
+   segments rather than a dropdown: the choice is worth seeing at a glance,
+   because it silently changes every answer that follows. */
+.lex-answer-language {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid rgba(148, 163, 184, .28);
+  border-radius: 999px;
+  background: rgba(15, 23, 42, .35);
+  flex: 0 0 auto;
+}
+
+.lex-answer-language button {
+  border: 0;
+  background: transparent;
+  color: #cbd5f5;
+  font: inherit;
+  font-size: .78rem;
+  line-height: 1;
+  padding: 6px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background .15s ease, color .15s ease;
+}
+
+.lex-answer-language button:hover {
+  background: rgba(148, 163, 184, .16);
+  color: #f1f5f9;
+}
+
+.lex-answer-language button.is-active {
+  background: rgba(59, 130, 246, .26);
+  color: #e0ecff;
+  box-shadow: inset 0 0 0 1px rgba(96, 165, 250, .4);
+}
+
+.lex-answer-language button:focus-visible {
+  outline: 2px solid rgba(96, 165, 250, .75);
+  outline-offset: 1px;
+}
+
+/* First-use tip on the empty state. Dismissed for good once read, so it
+   never becomes something to click past on every new chat. */
+.lex-first-use-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 640px;
+  margin: 4px auto 18px;
+  padding: 12px 14px;
+  border: 1px solid rgba(96, 165, 250, .3);
+  border-radius: 12px;
+  background: rgba(30, 58, 138, .18);
+  text-align: start;
+}
+
+.lex-first-use-tip > svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: #93c5fd;
+}
+
+.lex-first-use-tip p {
+  margin: 0;
+  font-size: .86rem;
+  line-height: 1.55;
+  color: #cbd5f5;
+}
+
+.lex-first-use-tip strong {
+  color: #b7f0cf;
+  font-weight: 600;
+}
+
+.lex-first-use-tip > button {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 2px;
+  border-radius: 6px;
+  line-height: 1;
+}
+
+.lex-first-use-tip > button:hover { color: #e2e8f0; background: rgba(148, 163, 184, .18); }
+
+@media (max-width: 520px) {
+  .lex-answer-language button { padding: 6px 8px; font-size: .74rem; }
+}
