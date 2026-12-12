@@ -118,6 +118,12 @@ const emailError = (value) => {
   return EMAIL_PATTERN.test(text) ? '' : 'Enter a full email address (e.g. name@example.com).'
 }
 
+const ntnError = (value) => {
+  const text = String(value || '').trim()
+  if (!text) return ''
+  return /^\d{7}-\d$/.test(text) ? '' : 'NTN / Tax ID must have 7 digits, a hyphen, and 1 check digit (e.g. 1234567-8).'
+}
+
 // A section with an invalid value is never "Completed", even if every field is filled.
 const withFormatErrors = (status, errors, fields) => (
   status === 'Completed' && fields.some((field) => errors[field]) ? 'In progress' : status
@@ -304,7 +310,8 @@ function AddClient() {
     phone: phoneError(formData.phone, { mobile: clientType !== 'company' }),
     whatsapp: phoneError(formData.whatsapp, { mobile: true }),
     email: emailError(formData.email),
-  }), [clientType, formData.cnic_number, formData.phone, formData.whatsapp, formData.email])
+    ntn_number: clientType === 'company' ? ntnError(formData.ntn_number) : '',
+  }), [clientType, formData.cnic_number, formData.phone, formData.whatsapp, formData.email, formData.ntn_number])
   const markTouched = (field) => setTouchedFields((current) => (current[field] ? current : { ...current, [field]: true }))
   const shownError = (field) => (touchedFields[field] ? formatErrors[field] : '')
 
@@ -315,7 +322,7 @@ function AddClient() {
       formData.phone,
       ...(clientType === 'company' ? [] : [formData.cnic_number]),
       formData.source,
-    ]), formatErrors, ['phone', 'cnic_number', 'email']),
+    ]), formatErrors, ['phone', 'cnic_number', 'email', 'ntn_number']),
     identity: statusFromFields([
       ...(clientType === 'company'
         ? [formData.ntn_number, formData.registration_number]
@@ -501,11 +508,47 @@ function AddClient() {
     [formData, initialUploadedFiles, initialValues, uploadedFiles],
   )
   const duplicateIdentifiersChanged = useMemo(
-    () => ['cnic_number', 'passport_number', 'ntn_number', 'registration_number'].some(
+    () => ['cnic_number', 'passport_number', 'ntn_number', 'registration_number', 'phone', 'email'].some(
       (field) => normalizeDuplicateIdentifier(field, formData[field]) !== normalizeDuplicateIdentifier(field, initialValues[field]),
     ),
     [formData, initialValues],
   )
+
+  const duplicatePayload = (values = formData) => ({
+    cnic_number: values.cnic_number,
+    passport_number: values.passport_number,
+    ntn_number: values.ntn_number,
+    registration_number: values.registration_number,
+    phone: values.phone,
+    email: values.email,
+    ...(isEdit && clientId ? { exclude_client_id: clientId } : {}),
+  })
+
+  const checkIdentifierOnBlur = async (field) => {
+    if (readonly || formatErrors[field]) return
+
+    const value = formData[field]
+    if (!normalizeDuplicateIdentifier(field, value)) return
+
+    setFlow('checking-duplicates')
+    setError('')
+    try {
+      const result = await checkClientDuplicates({
+        [field]: value,
+        ...(isEdit && clientId ? { exclude_client_id: clientId } : {}),
+      })
+      const matches = result.matches || []
+      if (matches.length) {
+        setDuplicateMatches(matches)
+        setFlow('duplicate')
+      } else {
+        setFlow('idle')
+      }
+    } catch (errorValue) {
+      setFlow('idle')
+      setError(errorValue.message || 'Unable to check for matching clients.')
+    }
+  }
 
   const scrollToFirstError = () => {
     const firstInvalid = formRef.current?.querySelector(':invalid')
@@ -522,11 +565,7 @@ function AddClient() {
     setError('')
     try {
       const result = await checkClientDuplicates({
-        cnic_number: formData.cnic_number,
-        passport_number: formData.passport_number,
-        ntn_number: formData.ntn_number,
-        registration_number: formData.registration_number,
-        ...(isEdit && clientId ? { exclude_client_id: clientId } : {}),
+        ...duplicatePayload(),
       })
       const matches = result.matches || []
       setDuplicateMatches(matches)
@@ -578,11 +617,7 @@ function AddClient() {
       // the warning after the form confirmation has already been shown.
       if (isEdit && duplicateIdentifiersChanged && !allowDuplicate) {
         const duplicateResult = await checkClientDuplicates({
-          cnic_number: formData.cnic_number,
-          passport_number: formData.passport_number,
-          ntn_number: formData.ntn_number,
-          registration_number: formData.registration_number,
-          exclude_client_id: clientId,
+          ...duplicatePayload(),
         })
         const matches = duplicateResult.matches || []
         if (matches.length) {
@@ -729,11 +764,11 @@ function AddClient() {
                   <input autoComplete="name" disabled={readonly} placeholder="Ahmed Raza" required value={formData.name} onChange={(event) => setField('name', event.target.value)} />
                 </ClientInput>
                 <ClientInput error={shownError('cnic_number')} label="CNIC / Passport Number" name="cnic_number" required value={formData.cnic_number}>
-                  <input aria-invalid={Boolean(shownError('cnic_number'))} autoCapitalize="characters" disabled={readonly} inputMode="text" name="cnic_number" onBlur={() => markTouched('cnic_number')} placeholder="35202-1234567-1 or AB1234567" required value={formatCnicOrPassport(formData.cnic_number)} onChange={(event) => setField('cnic_number', formatCnicOrPassport(event.target.value))} />
+                  <input aria-invalid={Boolean(shownError('cnic_number'))} autoCapitalize="characters" disabled={readonly} inputMode="text" name="cnic_number" onBlur={() => { markTouched('cnic_number'); checkIdentifierOnBlur('cnic_number') }} placeholder="35202-1234567-1 or AB1234567" required value={formatCnicOrPassport(formData.cnic_number)} onChange={(event) => setField('cnic_number', formatCnicOrPassport(event.target.value))} />
                 </ClientInput>
-                <PhoneNumberInput disabled={readonly} error={shownError('phone')} label="Mobile Number" name="phone" onBlur={() => markTouched('phone')} onChange={(value) => setField('phone', value)} required value={formData.phone} />
+                <PhoneNumberInput disabled={readonly} error={shownError('phone')} label="Mobile Number" name="phone" onBlur={() => { markTouched('phone'); checkIdentifierOnBlur('phone') }} onChange={(value) => setField('phone', value)} required value={formData.phone} />
                 <ClientInput error={shownError('email')} label="Email Address" name="email" required value={formData.email}>
-                  <input aria-invalid={Boolean(shownError('email'))} autoComplete="email" name="email" onBlur={() => markTouched('email')} disabled={readonly} placeholder="ahmed.raza@email.com" required type="email" value={formData.email} onChange={(event) => setField('email', event.target.value)} />
+                  <input aria-invalid={Boolean(shownError('email'))} autoComplete="email" name="email" onBlur={() => { markTouched('email'); checkIdentifierOnBlur('email') }} disabled={readonly} placeholder="ahmed.raza@email.com" required type="email" value={formData.email} onChange={(event) => setField('email', event.target.value)} />
                 </ClientInput>
                 <ClientInput label="Residential Address" name="address" value={formData.address}>
                   <textarea disabled={readonly} placeholder="House No. 123, Street 5, Islamabad" value={formData.address} onChange={(event) => setField('address', event.target.value)} />
@@ -755,13 +790,13 @@ function AddClient() {
                 <ClientInput label="Registration Number" name="registration_number" value={formData.registration_number}>
                   <input disabled={readonly} placeholder="SECP registration no." value={formData.registration_number} onChange={(event) => setField('registration_number', event.target.value)} />
                 </ClientInput>
-                <ClientInput label="NTN / Tax ID" name="ntn_number" value={formData.ntn_number}>
-                  <input disabled={readonly} placeholder="1234567-8" value={formData.ntn_number} onChange={(event) => setField('ntn_number', event.target.value)} />
+                <ClientInput error={shownError('ntn_number')} label="NTN / Tax ID" name="ntn_number" value={formData.ntn_number}>
+                  <input aria-invalid={Boolean(shownError('ntn_number'))} disabled={readonly} inputMode="numeric" maxLength={9} name="ntn_number" onBlur={() => markTouched('ntn_number')} pattern="[0-9]{7}-[0-9]" placeholder="1234567-8" value={formData.ntn_number} onChange={(event) => setField('ntn_number', event.target.value)} />
                 </ClientInput>
                 <ClientInput error={shownError('email')} label="Official Email" name="email" required value={formData.email}>
-                  <input aria-invalid={Boolean(shownError('email'))} autoComplete="email" name="email" onBlur={() => markTouched('email')} disabled={readonly} placeholder="info@company.com" required type="email" value={formData.email} onChange={(event) => setField('email', event.target.value)} />
+                  <input aria-invalid={Boolean(shownError('email'))} autoComplete="email" name="email" onBlur={() => { markTouched('email'); checkIdentifierOnBlur('email') }} disabled={readonly} placeholder="info@company.com" required type="email" value={formData.email} onChange={(event) => setField('email', event.target.value)} />
                 </ClientInput>
-                <PhoneNumberInput disabled={readonly} error={shownError('phone')} label="Office Number" name="phone" onBlur={() => markTouched('phone')} onChange={(value) => setField('phone', value)} required value={formData.phone} placeholder="51 1234567" />
+                <PhoneNumberInput disabled={readonly} error={shownError('phone')} label="Office Number" name="phone" onBlur={() => { markTouched('phone'); checkIdentifierOnBlur('phone') }} onChange={(value) => setField('phone', value)} required value={formData.phone} placeholder="51 1234567" />
                 <ClientInput label="Business Address" name="address" value={formData.address}>
                   <textarea disabled={readonly} placeholder="Office No. 4, 3rd Floor, Islamabad" value={formData.address} onChange={(event) => setField('address', event.target.value)} />
                 </ClientInput>

@@ -187,7 +187,7 @@ const individualModules = [
   ['Tasks & Reminders', 'Deadlines and reminders', '/calendar', CheckCircle2],
   ['Hearings & Calendar', 'Agenda and court directory', '/court-deadlines', CalendarClock],
   ['Conflict Check', 'Screen related parties in your workspace', '/conflict-check', ShieldCheck],
-  ['Billing & Invoicing', 'Invoices and payments', '/billing', BadgeDollarSign],
+  ['Billing & Invoices', 'Invoices and payments', '/billing', BadgeDollarSign],
   ['Ask Lex AI', 'Briefing, drafting and files', '/ask-lex-ai', Bot],
   ['Settings', 'Profile and preferences', '/settings', SlidersHorizontal],
   ['Feedback', 'Share feedback', '/feedback', MessageSquareText],
