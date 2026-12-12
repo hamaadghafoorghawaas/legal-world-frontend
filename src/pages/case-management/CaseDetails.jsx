@@ -1,5 +1,5 @@
 import { Archive, CalendarDays, Check, Edit3, Eye, FileText, Landmark, MapPin, Plus, RotateCcw, Trash2, UserRound, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { baseUrl, isLoggedIn, resolveFileUrl } from '../../@utils/constants'
 import ContentCard from '../../components/ContentCard'
@@ -59,7 +59,8 @@ function CaseDetails() {
   const [showTaskModal, setShowTaskModal] = useState(false)
   const [pendingDelete, setPendingDelete] = useState(null)
   const [isSaving, setIsSaving] = useState(false)
-  const [closeForm, setCloseForm] = useState({ closingDate: todayInputValue(), reason: '', outcome: '', notes: '' })
+  const [closeForm, setCloseForm] = useState({ closingDate: todayInputValue(), reason: '', outcome: '', futureHearings: 'keep' })
+  const [closeError, setCloseError] = useState('')
   const [reopenForm, setReopenForm] = useState({ reopeningDate: todayInputValue(), reason: '' })
   const [reopenError, setReopenError] = useState('')
   const [hearingForm, setHearingForm] = useState(() => emptyHearingForm())
@@ -75,6 +76,11 @@ function CaseDetails() {
   const [documentError, setDocumentError] = useState('')
   const [historyFilter, setHistoryFilter] = useState('All')
   const [historySearch, setHistorySearch] = useState('')
+  const [activityEntries, setActivityEntries] = useState([])
+  const [activityNext, setActivityNext] = useState(null)
+  const [activityCount, setActivityCount] = useState(0)
+  const [activityLoading, setActivityLoading] = useState(true)
+  const [activityError, setActivityError] = useState('')
   const [partyForm, setPartyForm] = useState({ name: '', side: 'opposing', role: 'Respondent', contact_details: '' })
   const [partyError, setPartyError] = useState('')
   const [showPartyForm, setShowPartyForm] = useState(false)
@@ -108,15 +114,43 @@ function CaseDetails() {
     setAddingPurpose(false)
   }
 
-  useEffect(() => {
-    fetch(`${baseUrl}/case-management/cases/${id}/`, { headers: { Authorization: `Bearer ${isLoggedIn()}` } })
+  const fetchCase = useCallback(() => fetch(`${baseUrl}/case-management/cases/${id}/`, { headers: { Authorization: `Bearer ${isLoggedIn()}` } })
       .then(async (response) => {
         const data = await response.json().catch(() => ({}))
         if (!response.ok) throw new Error(data.detail || 'Unable to load case details.')
         setCaseItem(data)
+        return data
       })
-      .catch((requestError) => setError(requestError.message))
+      .catch((requestError) => {
+        setError(requestError.message)
+        throw requestError
+      }), [id])
+
+  const fetchActivity = useCallback(async (url = `${baseUrl}/case-management/cases/${id}/activity/?page=1&page_size=20`, append = false) => {
+    setActivityLoading(true)
+    setActivityError('')
+    try {
+      const response = await fetch(url, { headers: { Authorization: `Bearer ${isLoggedIn()}` } })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(data.detail || 'Unable to load case activity.')
+      const results = Array.isArray(data.results) ? data.results : []
+      setActivityEntries((current) => append ? [...current, ...results] : results)
+      setActivityNext(data.next || null)
+      setActivityCount(Number(data.count) || results.length)
+    } catch (requestError) {
+      setActivityError(requestError.message || 'Unable to load case activity.')
+    } finally {
+      setActivityLoading(false)
+    }
   }, [id])
+
+  useEffect(() => {
+    fetchCase().catch(() => {})
+  }, [fetchCase])
+
+  useEffect(() => {
+    fetchActivity()
+  }, [fetchActivity])
 
   useEffect(() => {
     if (!caseItem?.name) return
@@ -257,6 +291,8 @@ function CaseDetails() {
 
   const changeStatus = async (status) => {
     if (status === 'Closed') {
+      setCloseError('')
+      setCloseForm({ closingDate: todayInputValue(), reason: '', outcome: '', futureHearings: 'keep' })
       setShowCloseModal(true)
       return
     }
@@ -274,21 +310,37 @@ function CaseDetails() {
 
   const closeCase = async (event) => {
     event.preventDefault()
+    if (caseItem.start_date && closeForm.closingDate < caseItem.start_date.slice(0, 10)) {
+      setCloseError('Closing date cannot be earlier than the opening date.')
+      return
+    }
     setIsSaving(true)
     setNotice('')
+    setCloseError('')
     try {
-      await updateCase({
-        status: 'Closed',
-        end_date: closeForm.closingDate,
-        closing_reason: closeForm.reason,
-        final_outcome: closeForm.outcome,
-        closing_notes: closeForm.notes,
-        closed_from_status: caseItem.status || 'New',
+      const response = await fetch(`${baseUrl}/case-management/cases/${id}/close/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${isLoggedIn()}` },
+        body: JSON.stringify({
+          end_date: closeForm.closingDate,
+          closing_reason: closeForm.reason,
+          final_outcome: closeForm.outcome,
+          future_hearings: closeForm.futureHearings,
+          future_tasks: 'keep',
+        }),
       })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        const endDateError = Array.isArray(data.end_date) ? data.end_date[0] : data.end_date
+        if (endDateError) setCloseError(endDateError)
+        throw new Error(endDateError || data.detail || 'Unable to close this case.')
+      }
+      setCaseItem(data)
+      await Promise.all([fetchCase(), fetchActivity()])
       setShowCloseModal(false)
       setNotice('Case closed successfully. Its records have been preserved.')
     } catch (requestError) {
-      setNotice(requestError.message)
+      if (!closeError) setCloseError(requestError.message || 'Unable to close this case.')
     } finally {
       setIsSaving(false)
     }
@@ -309,14 +361,17 @@ function CaseDetails() {
     setIsSaving(true)
     setReopenError('')
     try {
-      await updateCase({
-        status: caseItem.closed_from_status || 'New',
-        matter_status: 'Open matter',
-        reopening_date: reopenForm.reopeningDate,
-        reopening_reason: reopenForm.reason.trim(),
+      const response = await fetch(`${baseUrl}/case-management/cases/${id}/reopen/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${isLoggedIn()}` },
+        body: JSON.stringify({ date: reopenForm.reopeningDate, reason: reopenForm.reason.trim() }),
       })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(data.detail || data.reason?.[0] || data.date?.[0] || 'Unable to reopen this case.')
+      setCaseItem(data)
+      await Promise.all([fetchCase(), fetchActivity()])
       setShowReopenModal(false)
-      setNotice('Case reopened successfully. Closing details have been preserved in its history.')
+      setNotice('Case reopened successfully. Closing details remain in its activity history.')
     } catch (requestError) {
       setReopenError(requestError.message || 'Unable to reopen this case.')
     } finally {
@@ -391,7 +446,7 @@ function CaseDetails() {
       })
       const task = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(task.detail || task.message || 'Unable to create this task.')
-      setCaseItem((current) => ({ ...current, tasks: [...(current.tasks || []), task] }))
+      await fetchCase()
       setShowTaskModal(false)
       setNotice('Task added to this case.')
     } catch (requestError) {
@@ -408,7 +463,7 @@ function CaseDetails() {
       const response = await fetch(`${baseUrl}/case-management/tasks/${taskId}/`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${isLoggedIn()}` }, body: JSON.stringify({ is_completed: true }) })
       const task = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(task.detail || 'Unable to update this task.')
-      setCaseItem((current) => ({ ...current, tasks: (current.tasks || []).map((item) => item.id === task.id ? task : item) }))
+      await fetchCase()
       setNotice('Task marked as done.')
     } catch (requestError) { setNotice(requestError.message) } finally { setIsSaving(false) }
   }
@@ -440,7 +495,7 @@ function CaseDetails() {
     try {
       const response = await fetch(`${baseUrl}/case-management/tasks/${taskId}/`, { method: 'DELETE', headers: { Authorization: `Bearer ${isLoggedIn()}` } })
       if (!response.ok) throw new Error('Unable to delete this task.')
-      setCaseItem((current) => ({ ...current, tasks: (current.tasks || []).filter((task) => task.id !== taskId) }))
+      await fetchCase()
       setNotice('Task deleted.')
       setPendingDelete(null)
     } catch (requestError) {
@@ -462,6 +517,14 @@ function CaseDetails() {
     } finally {
       setIsSaving(false)
     }
+  }
+
+  const confirmPendingDelete = () => {
+    if (!pendingDelete) return
+    if (pendingDelete.type === 'hearing') deleteCaseHearing(pendingDelete.id)
+    else if (pendingDelete.type === 'task') deleteCaseTask(pendingDelete.id)
+    else if (pendingDelete.type === 'note') deleteNote(pendingDelete.id).then(() => setPendingDelete(null))
+    else if (pendingDelete.type === 'party') removeOpposingParty(pendingDelete.id).then(() => setPendingDelete(null))
   }
 
   const openDocumentModal = async () => {
@@ -507,56 +570,57 @@ function CaseDetails() {
   const caseInformation = [
     ['Client', caseItem.client_name || 'Not assigned'], ['Case type', caseItem.case_type || '—'], ['Court / Forum', caseItem.court || 'Not assigned'],
     ['City / District', caseItem.city || 'Not specified'], ['Case number', caseItem.case_no || caseItem.case_number || '—'], ['Opposing party', caseItem.opposing_party || 'Not recorded'],
-    ['Opposing counsel', caseItem.opposing_counsel || '—'], ['Case stage', caseItem.matter_status || caseItem.status || 'Open'], ['Opening date', formatDate(caseItem.start_date)],
+    ['Judge / Bench / Officer', caseItem.judge_bench_officer || 'Not specified'], ['Opposing counsel', caseItem.opposing_counsel || '—'], ['Case stage', caseItem.status === 'Closed' ? 'Closed' : (caseItem.matter_status || caseItem.status || 'Open')], ['Opening date', formatDate(caseItem.start_date)],
   ]
-  // The next hearing still to come, not simply the first one on the list.
-  const nextHearing = hearings
-    .filter((hearing) => !['completed', 'cancelled'].includes(String(hearing.status || '').toLowerCase()))
-    .filter((hearing) => new Date(hearing.hearing_datetime) >= new Date(new Date().getTime() - 60 * 60 * 1000))
-    .sort((first, second) => new Date(first.hearing_datetime) - new Date(second.hearing_datetime))[0]
-  const historyEntries = [
-    ...hearings.map((hearing) => ({ id: `hearing-${hearing.id}`, type: 'Hearings', title: hearing.status === 'Completed' ? 'Hearing Completed' : 'Hearing Scheduled', detail: `${hearing.purpose || 'Hearing'} · ${hearing.status || 'Scheduled'}`, date: hearing.hearing_datetime, tab: 'Hearings' })),
-    ...(caseItem.tasks || []).map((task) => ({ id: `task-${task.id}`, type: 'Tasks', title: task.is_completed ? 'Task Completed' : 'Task Created', detail: task.description || 'Untitled task', date: task.due_date || task.created_at || caseItem.updated_at, tab: 'Tasks' })),
-    ...(caseItem.documents || []).map((document) => ({ id: `document-${document.id}`, type: 'Documents', title: 'Document Linked', detail: document.description || document.file || 'Case document', date: document.created_at || caseItem.updated_at, tab: 'Documents' })),
-    { id: 'created', type: 'Case Updates', title: 'Case Record Created', detail: caseItem.status ? `Status: ${caseItem.status}` : 'Case record opened', date: caseItem.created_at || caseItem.start_date, tab: 'Overview' },
-    ...((caseItem.status === 'Closed' || caseItem.closing_reason || caseItem.final_outcome) ? [{ id: 'closed', type: 'Case Updates', title: 'Case Closed', detail: caseItem.final_outcome || caseItem.closing_reason || 'Case closed', date: caseItem.end_date || caseItem.updated_at, tab: 'Overview' }] : []),
-    ...(caseItem.reopening_date ? [{ id: 'reopened', type: 'Case Updates', title: 'Case Reopened', detail: caseItem.reopening_reason || 'Case reopened', date: caseItem.reopening_date, tab: 'Overview' }] : []),
-  ].filter((item) => item.date).sort((first, second) => new Date(second.date) - new Date(first.date))
-  const visibleHistory = historyEntries.filter((item) => (historyFilter === 'All' || item.type === historyFilter) && `${item.title} ${item.detail}`.toLowerCase().includes(historySearch.toLowerCase()))
+  const nextHearing = caseItem.next_hearing
+  const hasFutureScheduledHearings = hearings.some((hearing) => !['completed', 'cancelled'].includes(String(hearing.status || '').toLowerCase()) && new Date(hearing.hearing_datetime) > new Date())
+  const activityType = (action) => {
+    if (action.startsWith('hearing_')) return 'Hearings'
+    if (action.startsWith('task_')) return 'Tasks'
+    if (action.startsWith('document_')) return 'Documents'
+    return 'Case Updates'
+  }
+  const activityTab = (action) => ({ Hearings: 'Hearings', Tasks: 'Tasks', Documents: 'Documents' }[activityType(action)] || (action.startsWith('note_') ? 'Notes' : 'Overview'))
+  const visibleHistory = activityEntries.filter((item) => {
+    const type = activityType(item.action)
+    const haystack = `${item.description} ${item.actor_name || ''}`.toLowerCase()
+    return (historyFilter === 'All' || type === historyFilter) && haystack.includes(historySearch.trim().toLowerCase())
+  })
   const renderEmpty = (title, description) => <div className="case-detail-empty"><strong>{title}</strong><span>{description}</span></div>
   const renderTab = () => {
     if (activeTab === 'Overview') return <>
       <div className="case-detail-overview-grid">
         <ContentCard title="Case information" description="Core court and matter details."><dl className="case-detail-info-list">{caseInformation.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>{caseItem.description && <p className="case-detail-summary">{caseItem.description}</p>}</ContentCard>
-        <ContentCard title="At a glance" description="Key activity for this matter."><dl className="case-detail-glance-list"><div><dt>Next hearing</dt><dd>{nextHearing ? formatHearingDate(nextHearing.hearing_datetime, nextHearing) : 'Not scheduled'}</dd></div><div><dt>Pending tasks</dt><dd>{caseItem.tasks?.length || 0}</dd></div><div><dt>Documents</dt><dd>{caseItem.documents?.length || 0}</dd></div></dl><button className="primary-button case-detail-full-action" onClick={openHearingModal} type="button"><Plus size={16} />Add Hearing</button></ContentCard>
+        <ContentCard title="At a glance" description="Key activity for this matter."><dl className="case-detail-glance-list"><div><dt>Next hearing</dt><dd>{nextHearing ? formatHearingDate(nextHearing.hearing_datetime, nextHearing) : 'Not scheduled'}</dd></div><div><dt>Pending tasks</dt><dd>{caseItem.pending_tasks_count || 0}{caseItem.overdue_tasks_count > 0 && <span className="case-overdue-summary"> · {caseItem.overdue_tasks_count} overdue</span>}</dd></div><div><dt>Documents</dt><dd>{caseItem.documents?.length || 0}</dd></div></dl><button className="primary-button case-detail-full-action" onClick={openHearingModal} type="button"><Plus size={16} />Add Hearing</button></ContentCard>
       </div>
       <ContentCard title="Filing & case references" description="Keep filing, diary and assigned case numbers together."><div className="case-reference-card"><span className="case-reference-icon"><FileText size={18} /></span><div><small>Case number</small><strong>{caseItem.case_no || caseItem.case_number || 'No case number recorded'}</strong><span>{[caseItem.court, caseItem.city].filter(Boolean).join(' · ') || 'Court and city not recorded'}</span></div></div><p className="case-reference-note">References are optional. Adding or removing a reference is recorded in Case History.</p></ContentCard>
     </>
-    if (activeTab === 'Hearings') return <ContentCard title="Hearing Tracker" description="Record past and upcoming court hearings." action={<button className="primary-button" onClick={openHearingModal} type="button"><Plus size={17} />Add Hearing</button>}><div className="case-hearing-tracker">{hearings.length ? hearings.map((hearing) => <article className="case-work-row case-hearing-row" key={hearing.id}><span className="case-work-row-icon" aria-hidden="true"><CalendarDays size={19} /></span><div className="case-work-row-content"><strong>{formatHearingDate(hearing.hearing_datetime, hearing)} · {hearing.purpose || 'Hearing'}</strong><small>{hearing.court_forum || caseItem.court || 'Court not specified'}{hearing.notes ? ` · ${hearing.notes}` : ''}</small></div><span className="case-work-status">{hearing.status || 'Scheduled'}</span><div className="case-work-row-actions"><Link className="secondary-button local-action-flow" to={`/court-deadlines/${hearing.id}`}><Edit3 size={15} />Edit</Link><button className="secondary-button is-danger-action local-action-flow" disabled={isSaving} onClick={() => setPendingDelete({ type: 'hearing', id: hearing.id, label: hearing.purpose || 'this hearing' })} type="button"><Trash2 size={15} />Delete</button></div></article>) : renderEmpty('No hearings scheduled', 'Add the next court date to keep this matter on track.')}</div></ContentCard>
-    if (activeTab === 'Tasks') return <ContentCard title="Case Tasks" description="Track your own work and deadlines." action={<button className="primary-button" onClick={openTaskModal} type="button"><Plus size={17} />Add Task</button>}><div className="case-task-tracker">{caseItem.tasks?.length ? caseItem.tasks.map((task) => <article className={`case-work-row case-task-row ${task.is_completed ? 'is-done' : ''}`} key={task.id}><span className="case-work-row-icon" aria-hidden="true"><FileText size={18} /></span><div className="case-work-row-content"><strong>{task.description || 'Untitled task'}</strong><small>{task.due_date ? `Due ${formatDate(task.due_date)}` : 'No due date'}</small></div>{task.is_completed ? <span className="case-task-complete"><Check size={15} />Done</span> : <button className="secondary-button case-task-done-button local-action-flow" disabled={isSaving} onClick={() => completeTask(task.id)} type="button"><Check size={15} />Done</button>}<div className="case-work-row-actions"><button className="secondary-button local-action-flow" disabled={isSaving} onClick={() => editCaseTask(task)} type="button"><Edit3 size={15} />Edit</button><button className="secondary-button is-danger-action local-action-flow" disabled={isSaving} onClick={() => setPendingDelete({ type: 'task', id: task.id, label: task.description || 'this task' })} type="button"><Trash2 size={15} />Delete</button></div></article>) : renderEmpty('No tasks linked', 'Add a task to keep this matter moving.')}</div></ContentCard>
+    if (activeTab === 'Hearings') return <ContentCard title="Hearing Tracker" description="Record past and upcoming court hearings." action={<button className="primary-button" onClick={openHearingModal} type="button"><Plus size={17} />Add Hearing</button>}><div className="case-hearing-tracker">{hearings.length ? hearings.map((hearing) => <article className="case-work-row case-hearing-row" key={hearing.id}><span className="case-work-row-icon" aria-hidden="true"><CalendarDays size={19} /></span><div className="case-work-row-content"><strong>{formatHearingDate(hearing.hearing_datetime, hearing)} · {hearing.purpose || 'Hearing'}</strong><small>{hearing.court_forum || caseItem.court || 'Court not specified'}{caseItem.judge_bench_officer ? ` · ${caseItem.judge_bench_officer}` : ''}{hearing.notes ? ` · ${hearing.notes}` : ''}</small></div><span className="case-work-status">{hearing.status || 'Scheduled'}</span><div className="case-work-row-actions"><Link className="secondary-button local-action-flow" to={`/court-deadlines/${hearing.id}`}><Edit3 size={15} />Edit</Link><button className="secondary-button is-danger-action local-action-flow" disabled={isSaving} onClick={() => setPendingDelete({ type: 'hearing', id: hearing.id, label: hearing.purpose || 'this hearing' })} type="button"><Trash2 size={15} />Delete</button></div></article>) : renderEmpty('No hearings scheduled', 'Add the next court date to keep this matter on track.')}</div></ContentCard>
+    if (activeTab === 'Tasks') return <ContentCard title="Case Tasks" description="Track your own work and deadlines." action={<button className="primary-button" onClick={openTaskModal} type="button"><Plus size={17} />Add Task</button>}><div className="case-task-tracker">{caseItem.tasks?.length ? caseItem.tasks.map((task) => <article className={`case-work-row case-task-row ${task.is_completed ? 'is-done' : ''}`} key={task.id}><span className="case-work-row-icon" aria-hidden="true"><FileText size={18} /></span><div className="case-work-row-content"><strong>{task.description || 'Untitled task'}</strong><small>{task.due_date ? `Due ${formatDate(task.due_date)}` : 'No due date'}</small></div><div className="case-task-state">{task.is_overdue && <span className="case-task-overdue">Overdue</span>}{task.is_completed ? <span className="case-task-complete"><Check size={15} />Done</span> : <button className="secondary-button case-task-done-button local-action-flow" disabled={isSaving} onClick={() => completeTask(task.id)} type="button"><Check size={15} />Done</button>}</div><div className="case-work-row-actions"><button className="secondary-button local-action-flow" disabled={isSaving} onClick={() => editCaseTask(task)} type="button"><Edit3 size={15} />Edit</button><button className="secondary-button is-danger-action local-action-flow" disabled={isSaving} onClick={() => setPendingDelete({ type: 'task', id: task.id, label: task.description || 'this task' })} type="button"><Trash2 size={15} />Delete</button></div></article>) : renderEmpty('No tasks linked', 'Add a task to keep this matter moving.')}</div></ContentCard>
     if (activeTab === 'Documents') return <ContentCard title="Case Documents" description="Link files from My Briefcase or add document references." action={<button className="primary-button" onClick={openDocumentModal} type="button"><Plus size={17} />Add Document</button>}><div className="case-document-tracker">{caseItem.documents?.length ? caseItem.documents.map((document) => <article key={document.id}><span className="case-detail-row-icon"><FileText size={17} /></span><div><strong>{document.description || document.file}</strong><small>Linked to this case</small></div>{document.file && (String(document.file).startsWith('/documents/')
   ? <Link className="case-detail-view-link" to={document.file}><Eye size={15} />View</Link>
   : <a className="case-detail-view-link" href={resolveFileUrl(document.file)} rel="noreferrer" target="_blank"><Eye size={15} />View</a>)}</article>) : renderEmpty('No linked documents yet', 'Choose a case folder and upload a document to link it here.')}</div></ContentCard>
     if (activeTab === 'Parties') {
       const additionalParties = caseItem.opposing_parties || []
       const linkedParties = [
-        caseItem.client_name && { id: 'linked-client', name: caseItem.client_detail?.full_name || caseItem.client_name, side: 'client', role: 'Role not specified', detail: 'Linked from Case Details', linked: true },
-        caseItem.opposing_party && { id: 'linked-opposing', name: caseItem.opposing_party, side: 'opposing', role: 'Role not specified', detail: 'Linked from Case Details', linked: true },
+        caseItem.client_name && { id: 'linked-client', name: caseItem.client_detail?.full_name || caseItem.client_name, side: 'client', role: 'Client', detail: 'Linked from Case Details', linked: true },
+        caseItem.opposing_party && { id: 'linked-opposing', name: caseItem.opposing_party, side: 'opposing', role: 'Opposing party', detail: 'Linked from Case Details', linked: true },
+        caseItem.opposing_counsel && { id: 'linked-opposing-counsel', name: caseItem.opposing_counsel, side: 'opposing', role: 'Opposing counsel', detail: 'Linked from Case Details', linked: true },
       ].filter(Boolean)
       const parties = [...linkedParties, ...additionalParties]
       return <ContentCard title="Case Parties" description="Parties linked to this case, including those added later." action={<span className="case-party-count">{parties.length} {parties.length === 1 ? 'Party' : 'Parties'}</span>}><div className="case-opposing-party-list">{parties.length ? parties.map((party) => {
         const isClientSide = party.side === 'client'
-        return <article className={isClientSide ? 'is-client-side' : 'is-opposing-side'} key={party.id}><span className="case-party-icon"><UserRound size={17} /></span><div><span className="case-party-heading"><strong>{party.name}</strong><em className={isClientSide ? 'is-client-side' : 'is-opposing-side'}>{party.linked ? (isClientSide ? 'Your Client' : 'Opposing Party') : 'Additional Party'}</em></span><small>{party.role || 'Respondent'} · {party.detail || `Added ${formatDate(party.created_at)}`} {party.contact_details ? ` · ${party.contact_details}` : ''}</small></div>{!party.linked && <button aria-label={`Remove ${party.name}`} className="case-party-remove" disabled={isSaving} onClick={() => removeOpposingParty(party.id)} type="button"><X size={17} /></button>}</article>
+        return <article className={isClientSide ? 'is-client-side' : 'is-opposing-side'} key={party.id}><span className="case-party-icon"><UserRound size={17} /></span><div><span className="case-party-heading"><strong>{party.name}</strong><em className={isClientSide ? 'is-client-side' : 'is-opposing-side'}>{party.linked ? (isClientSide ? 'Your Client' : party.role) : 'Additional Party'}</em></span><small>{party.role || (isClientSide ? 'Client' : 'Opposing party')} · {party.detail || `Added ${formatDate(party.created_at)}`} {party.contact_details ? ` · ${party.contact_details}` : ''}</small></div>{!party.linked && <button aria-label={`Remove ${party.name}`} className="case-party-remove" disabled={isSaving} onClick={() => setPendingDelete({ type: 'party', id: party.id, label: party.name })} type="button"><X size={17} /></button>}</article>
       }) : renderEmpty('No parties recorded', 'Add a party from this page when needed.')}</div>{!showPartyForm && <button className="secondary-button case-add-party-button" onClick={() => { setPartyError(''); setShowPartyForm(true) }} type="button"><Plus size={17} />Add Another Party</button>}{showPartyForm && <form className="case-opposing-party-form" onSubmit={saveOpposingParty}><h3>Add Another Party</h3><p>Use this when someone joins the case after it was created.</p><label><span>Party Name *</span><input autoFocus onChange={(event) => setPartyForm((current) => ({ ...current, name: event.target.value }))} placeholder="Person, company or department" value={partyForm.name} /></label><label><span>Party Side *</span><select onChange={(event) => setPartyForm((current) => ({ ...current, side: event.target.value }))} value={partyForm.side}><option value="opposing">Opposing Side</option><option value="client">Client Side</option></select></label><label><span>Legal Role *</span><select onChange={(event) => setPartyForm((current) => ({ ...current, role: event.target.value }))} value={partyForm.role}><option>Respondent</option><option>Defendant</option><option>Plaintiff</option><option>Petitioner</option><option>Department</option><option>Other</option></select></label><label className="case-party-contact"><span>Contact Details (Optional)</span><input onChange={(event) => setPartyForm((current) => ({ ...current, contact_details: event.target.value }))} placeholder="Phone number or email" value={partyForm.contact_details} /></label><div className="case-party-form-actions"><button className="primary-button" disabled={isSaving} type="submit">Add Party</button><button className="secondary-button" disabled={isSaving} onClick={() => { setPartyError(''); setShowPartyForm(false) }} type="button">Cancel</button>{partyError && <small role="alert">{partyError}</small>}</div></form>}</ContentCard>
     }
-    if (activeTab === 'Notes') return <ContentCard title="Case Notes" description="Personal observations, client instructions and important case remarks." action={<span className="case-note-count">{notes.length} {notes.length === 1 ? 'Note' : 'Notes'}</span>}><div className="case-notes-list">{notes.length ? notes.map((note) => <article key={note.id}><div className="case-note-heading"><div><strong><FileText size={14} /> {note.subject}</strong><small>{formatDateTime(note.communication_at || note.created_at)}{note.author_name ? ` · ${note.author_name}` : ''}</small></div><div className="case-note-actions"><button className="secondary-button local-action-flow" disabled={isSaving} onClick={() => openNoteForm(note)} type="button">Edit</button><button className="secondary-button local-action-flow" disabled={isSaving} onClick={() => deleteNote(note.id)} type="button">Delete</button></div></div><p>{note.body}</p></article>) : renderEmpty('No notes yet', 'Add a note to preserve observations and instructions for this case.')}</div>{!showNoteForm && <button className="primary-button case-add-note-button local-action-flow" onClick={() => openNoteForm()} type="button"><Plus size={17} />Add New Note</button>}{showNoteForm && <form className="case-note-form local-action-flow" onSubmit={saveNote}><h3>{editingNoteId ? 'Edit Case Note' : 'Add New Note'}</h3><label><span>Note Title</span><input autoFocus onChange={(event) => setNoteForm((current) => ({ ...current, subject: event.target.value }))} placeholder="e.g. Client Meeting" value={noteForm.subject} /></label><label><span>Note Details *</span><textarea onChange={(event) => setNoteForm((current) => ({ ...current, body: event.target.value }))} placeholder="Write your observations or instructions..." rows="4" value={noteForm.body} /></label><div className="case-note-form-actions"><button className="primary-button local-action-flow" aria-busy={isSaving} disabled={isSaving} type="submit">{isSaving ? 'Saving…' : editingNoteId ? 'Save Changes' : 'Save Note'}</button><button className="secondary-button local-action-flow" disabled={isSaving} onClick={closeNoteForm} type="button">Cancel</button>{noteError && <small role="alert">{noteError}</small>}</div></form>}</ContentCard>
-    return <ContentCard title="Case History & Activity Timeline" description="Automatic record of case progress, hearings, tasks, documents and updates." action={<span className="case-history-count">{historyEntries.length} activit{historyEntries.length === 1 ? 'y' : 'ies'}</span>}><div className="case-history-controls"><div className="case-history-filters">{['All', 'Hearings', 'Tasks', 'Documents', 'Case Updates'].map((filter) => <button className={historyFilter === filter ? 'is-active' : ''} key={filter} onClick={() => setHistoryFilter(filter)} type="button">{filter}</button>)}</div><label className="case-history-search"><span className="sr-only">Search case history</span><input onChange={(event) => setHistorySearch(event.target.value)} placeholder="Search case history..." value={historySearch} /></label></div><div className="case-history-timeline">{visibleHistory.length ? visibleHistory.map((item) => <article key={item.id}><span className="case-history-dot" /><div className="case-history-card"><div><small>{formatDate(item.date)}</small><strong>{item.title}</strong><p>{item.detail}</p><button onClick={() => setActiveTab(item.tab)} type="button">Open {item.type} →</button></div><span className={`case-history-type is-${item.type.toLowerCase().replace(/\s+/g, '-')}`}>{item.type}</span></div></article>) : renderEmpty('No matching activity', 'Try another filter or search term.')}</div></ContentCard>
+    if (activeTab === 'Notes') return <ContentCard title="Case Notes" description="Personal observations, client instructions and important case remarks." action={<span className="case-note-count">{notes.length} {notes.length === 1 ? 'Note' : 'Notes'}</span>}><div className="case-notes-list">{notes.length ? notes.map((note) => <article key={note.id}><div className="case-note-heading"><div><strong><FileText size={14} /> {note.subject}</strong><small>{formatDateTime(note.communication_at || note.created_at)}{note.author_name ? ` · ${note.author_name}` : ''}</small></div><div className="case-note-actions"><button className="secondary-button local-action-flow" disabled={isSaving} onClick={() => openNoteForm(note)} type="button">Edit</button><button className="secondary-button local-action-flow" disabled={isSaving} onClick={() => setPendingDelete({ type: 'note', id: note.id, label: note.subject || 'this note' })} type="button">Delete</button></div></div><p>{note.body}</p></article>) : renderEmpty('No notes yet', 'Add a note to preserve observations and instructions for this case.')}</div>{!showNoteForm && <button className="primary-button case-add-note-button local-action-flow" onClick={() => openNoteForm()} type="button"><Plus size={17} />Add New Note</button>}{showNoteForm && <form className="case-note-form local-action-flow" onSubmit={saveNote}><h3>{editingNoteId ? 'Edit Case Note' : 'Add New Note'}</h3><label><span>Note Title</span><input autoFocus onChange={(event) => setNoteForm((current) => ({ ...current, subject: event.target.value }))} placeholder="e.g. Client Meeting" value={noteForm.subject} /></label><label><span>Note Details *</span><textarea onChange={(event) => setNoteForm((current) => ({ ...current, body: event.target.value }))} placeholder="Write your observations or instructions..." rows="4" value={noteForm.body} /></label><div className="case-note-form-actions"><button className="primary-button local-action-flow" aria-busy={isSaving} disabled={isSaving} type="submit">{isSaving ? 'Saving…' : editingNoteId ? 'Save Changes' : 'Save Note'}</button><button className="secondary-button local-action-flow" disabled={isSaving} onClick={closeNoteForm} type="button">Cancel</button>{noteError && <small role="alert">{noteError}</small>}</div></form>}</ContentCard>
+    return <ContentCard title="Case History & Activity Timeline" description="Automatic record of case progress, hearings, tasks, documents and updates." action={<span className="case-history-count">{activityCount} activit{activityCount === 1 ? 'y' : 'ies'}</span>}><div className="case-history-controls"><div className="case-history-filters">{['All', 'Hearings', 'Tasks', 'Documents', 'Case Updates'].map((filter) => <button className={historyFilter === filter ? 'is-active' : ''} key={filter} onClick={() => setHistoryFilter(filter)} type="button">{filter}</button>)}</div><label className="case-history-search"><span className="sr-only">Search case history</span><input onChange={(event) => setHistorySearch(event.target.value)} placeholder="Search case history..." value={historySearch} /></label></div>{activityLoading && !activityEntries.length ? <p className="case-history-state">Loading activity…</p> : activityError && !activityEntries.length ? <p className="case-history-state is-error" role="alert">{activityError}</p> : <><div className="case-history-timeline">{visibleHistory.length ? visibleHistory.map((item) => { const type = activityType(item.action); return <article key={item.id}><span className="case-history-dot" /><div className="case-history-card"><div><small>{formatPakistanDateTime(item.created_at, '—')}</small><strong>{item.description}</strong><p>{item.actor_name || 'System'}</p><button onClick={() => setActiveTab(activityTab(item.action))} type="button">Open {type} →</button></div><span className={`case-history-type is-${type.toLowerCase().replace(/\s+/g, '-')}`}>{type}</span></div></article> }) : renderEmpty(activityEntries.length ? 'No matching activity' : 'No activity yet', activityEntries.length ? 'Try another filter or search term.' : 'New case activity will appear here.')}</div>{activityError && <p className="case-history-state is-error" role="alert">{activityError}</p>}{activityNext && <button className="secondary-button case-history-load-more" disabled={activityLoading} onClick={() => fetchActivity(activityNext, true)} type="button">{activityLoading ? 'Loading…' : 'Load more'}</button>}</>}</ContentCard>
   }
 
   return <section className="add-case-page add-case-page--clean add-case-entry-page case-details-page" aria-label="Case details">
-    <PageHeader backLabel="Back to Cases" backTo="/cases" eyebrow={`${caseItem.case_no || caseItem.case_number || `LW-C-${caseItem.id}`} · Case Details`} title={caseItem.name} description="" action={<div className="case-detail-header-actions">{caseItem.status !== 'Closed' && <label className="case-detail-status-select"><span className="sr-only">Case status</span><select disabled={isSaving} onChange={(event) => changeStatus(event.target.value)} value={caseItem.status || 'New'}>{caseStatuses.map((status) => <option key={status}>{status}</option>)}</select></label>}{caseItem.status === 'Closed' ? <button className="primary-button case-detail-reopen-button local-action-flow" disabled={isSaving} onClick={openReopenModal} type="button"><RotateCcw size={17} />Reopen Case</button> : <button className="primary-button case-detail-close-button" disabled={isSaving} onClick={() => setShowCloseModal(true)} type="button"><Check size={17} />Close Case</button>}<Link className="secondary-button" to={`/cases/edit/${caseItem.id}`}><Edit3 size={17} />Edit Case</Link></div>} />
+    <PageHeader backLabel="Back to Cases" backTo="/cases" eyebrow={`${caseItem.case_no || caseItem.case_number || `LW-C-${caseItem.id}`} · Case Details`} title={caseItem.name} description="" action={<div className="case-detail-header-actions">{caseItem.status !== 'Closed' && <label className="case-detail-status-select"><span className="sr-only">Case status</span><select disabled={isSaving} onChange={(event) => changeStatus(event.target.value)} value={caseItem.status || 'New'}>{caseStatuses.map((status) => <option key={status}>{status}</option>)}</select></label>}{caseItem.status === 'Closed' ? <button className="primary-button case-detail-reopen-button local-action-flow" disabled={isSaving} onClick={openReopenModal} type="button"><RotateCcw size={17} />Reopen Case</button> : <button className="primary-button case-detail-close-button" disabled={isSaving} onClick={() => { setCloseError(''); setCloseForm({ closingDate: todayInputValue(), reason: '', outcome: '', futureHearings: 'keep' }); setShowCloseModal(true) }} type="button"><Check size={17} />Close Case</button>}<Link className="secondary-button" to={`/cases/edit/${caseItem.id}`}><Edit3 size={17} />Edit Case</Link></div>} />
     {caseItem.is_archived && <div className="case-archived-banner" role="status"><div><Archive size={18} /><div><strong>This case is archived</strong><p>It is hidden from active cases and the case counts. Its records are kept; restore it to work on it again.</p></div></div><button className="secondary-button local-action-flow" disabled={isSaving} onClick={restoreCase} type="button"><RotateCcw size={15} />Restore Case</button></div>}
-    <div className="case-detail-meta-strip">{caseItem.is_archived && <span className="case-details-status is-pending">Archived</span>}<span className={`case-details-status is-${statusTone}`}>{caseItem.status || 'Open'}</span><span className="case-detail-stage">{caseItem.matter_status || 'Matter in progress'}</span><span><Landmark size={15} />{caseItem.court || 'Court not assigned'}</span><span><MapPin size={15} />{caseItem.city || 'City not specified'}</span><span><CalendarDays size={15} />Opened {formatDate(caseItem.start_date)}</span></div>
+    <div className="case-detail-meta-strip">{caseItem.is_archived && <span className="case-details-status is-pending">Archived</span>}<span className={`case-details-status is-${statusTone}`}>{caseItem.status || 'Open'}</span>{caseItem.status !== 'Closed' && <span className="case-detail-stage">{caseItem.matter_status || 'Matter in progress'}</span>}<span><Landmark size={15} />{caseItem.court || 'Court not assigned'}</span><span><MapPin size={15} />{caseItem.city || 'City not specified'}</span><span><CalendarDays size={15} />Opened {formatDate(caseItem.start_date)}</span></div>
     <nav className="case-detail-tabs" aria-label="Case detail sections" role="tablist">{tabs.map((tab) => <button aria-selected={activeTab === tab} className={activeTab === tab ? 'is-active' : ''} key={tab} onClick={() => setActiveTab(tab)} role="tab" type="button">{tab}</button>)}</nav>
     <div className="case-detail-tab-panel" role="tabpanel">{renderTab()}</div>
     {notice && <div className="action-toast" role="status">{notice}</div>}
@@ -593,9 +657,9 @@ function CaseDetails() {
       </section>
     </div>}
     {showTaskModal && <div className="action-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !isSaving) setShowTaskModal(false) }} role="presentation"><section aria-labelledby="add-task-title" aria-modal="true" className="action-modal add-hearing-modal add-task-modal" role="dialog"><form onSubmit={saveTask}><h2 id="add-task-title">Add Task</h2><label className="close-case-field"><span className="close-case-label">Task <b>*</b></span><textarea className="case-task-description-input" onChange={(event) => { event.currentTarget.style.height = 'auto'; event.currentTarget.style.height = `${event.currentTarget.scrollHeight}px`; setTaskForm((current) => ({ ...current, description: event.target.value })) }} placeholder="e.g. Prepare written arguments" required rows="2" value={taskForm.description} /></label><label className="close-case-field"><span className="close-case-label">Due Date <b>*</b></span><input onChange={(event) => setTaskForm((current) => ({ ...current, dueDate: event.target.value }))} required type="date" value={taskForm.dueDate} /></label>{taskError && <p className="hearing-form-error" role="alert">{taskError}</p>}<div className="action-modal-actions"><button className="secondary-button" disabled={isSaving} onClick={() => setShowTaskModal(false)} type="button">Cancel</button><button className="primary-button local-action-flow" disabled={isSaving} type="submit">{isSaving ? 'Saving…' : 'Save Task'}</button></div></form></section></div>}
-    {pendingDelete && <div className="action-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !isSaving) setPendingDelete(null) }} role="presentation"><section aria-labelledby="delete-case-record-title" aria-modal="true" className="action-modal close-case-modal" role="dialog"><div className="close-case-heading"><h2 id="delete-case-record-title">Delete {pendingDelete.type === 'hearing' ? 'Hearing' : 'Task'}?</h2><p className="close-case-intro">Are you sure you want to delete {pendingDelete.label}? This action cannot be undone.</p></div><div className="action-modal-actions"><button className="secondary-button" disabled={isSaving} onClick={() => setPendingDelete(null)} type="button">Cancel</button><button className="primary-button case-detail-close-button" disabled={isSaving} onClick={() => pendingDelete.type === 'hearing' ? deleteCaseHearing(pendingDelete.id) : deleteCaseTask(pendingDelete.id)} type="button"><Trash2 size={17} />{isSaving ? 'Deleting…' : 'Delete'}</button></div></section></div>}
+    {pendingDelete && <div className="action-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !isSaving) setPendingDelete(null) }} role="presentation"><section aria-labelledby="delete-case-record-title" aria-modal="true" className="action-modal close-case-modal" role="dialog"><div className="close-case-heading"><h2 id="delete-case-record-title">{pendingDelete.type === 'party' ? 'Remove Party?' : `Delete ${pendingDelete.type.charAt(0).toUpperCase()}${pendingDelete.type.slice(1)}?`}</h2><p className="close-case-intro">Are you sure you want to {pendingDelete.type === 'party' ? 'remove' : 'delete'} {pendingDelete.label}? This action cannot be undone.</p></div><div className="action-modal-actions"><button className="secondary-button" disabled={isSaving} onClick={() => setPendingDelete(null)} type="button">Cancel</button><button className="primary-button case-detail-close-button" disabled={isSaving} onClick={confirmPendingDelete} type="button"><Trash2 size={17} />{isSaving ? 'Working…' : pendingDelete.type === 'party' ? 'Remove' : 'Delete'}</button></div></section></div>}
     {showDocumentModal && <div className="action-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !isSaving) setShowDocumentModal(false) }} role="presentation"><section aria-labelledby="add-document-title" aria-modal="true" className="action-modal add-hearing-modal add-document-modal" role="dialog"><form onSubmit={saveDocument}><h2 id="add-document-title">Add Document</h2><p className="close-case-intro">Upload a document into one of this case’s Briefcase folders. It will be linked to this case automatically.</p><label className="close-case-field"><span className="close-case-label">Folder <b>*</b></span><span className="case-folder-select-control"><select onChange={(event) => setDocumentForm((current) => ({ ...current, folderId: event.target.value }))} required value={documentForm.folderId}><option value="" disabled>{briefcaseFolders.length ? 'Select folder' : 'No case folders available'}</option>{briefcaseFolders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}</select>{!briefcaseFolders.length && <Link aria-label="Create case folder" className="create-case-folder-button local-action-flow" title="Create folder" to={`/documents/create-folder?client=${encodeURIComponent(caseItem.client_detail?.id || caseItem.client || '')}&case=${encodeURIComponent(caseItem.id)}&returnTo=${encodeURIComponent(`/cases/view/${caseItem.id}`)}`}><Plus size={18} /></Link>}</span></label><label className="close-case-field"><span className="close-case-label">Document <b>*</b></span><input accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.xlsx,.xls" onChange={(event) => setDocumentForm((current) => ({ ...current, file: event.target.files?.[0] || null }))} required type="file" /></label>{documentError && <p className="hearing-form-error" role="alert">{documentError}</p>}<div className="action-modal-actions"><button className="secondary-button" disabled={isSaving} onClick={() => setShowDocumentModal(false)} type="button">Cancel</button><button className="primary-button local-action-flow" disabled={isSaving || !briefcaseFolders.length} type="submit">{isSaving ? 'Uploading…' : 'Upload & Link'}</button></div></form></section></div>}
-    {showCloseModal && <div className="action-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !isSaving) setShowCloseModal(false) }} role="presentation"><section aria-labelledby="close-case-title" aria-modal="true" className="action-modal close-case-modal" role="dialog"><form onSubmit={closeCase}><header className="close-case-heading"><h2 id="close-case-title">Close Case</h2><p className="close-case-intro">Record how this case ended. Its documents, hearings, notes and history will be preserved.</p></header><label className="close-case-field"><span className="close-case-label">Closing Date <b>*</b></span><input max={todayInputValue()} onChange={(event) => setCloseForm((current) => ({ ...current, closingDate: event.target.value }))} required type="date" value={closeForm.closingDate} /></label><label className="close-case-field"><span className="close-case-label">Closing Reason <b>*</b></span><select onChange={(event) => setCloseForm((current) => ({ ...current, reason: event.target.value }))} required value={closeForm.reason}><option value="" disabled>Select closing reason</option><option>Decided</option><option>Settled</option><option>Withdrawn</option><option>Dismissed</option><option>Transferred</option><option>Other</option></select></label><label className="close-case-field"><span className="close-case-label">Final Outcome <b>*</b></span><select onChange={(event) => setCloseForm((current) => ({ ...current, outcome: event.target.value }))} required value={closeForm.outcome}><option value="" disabled>Select final outcome</option><option>Allowed</option><option>Dismissed</option><option>Settled</option><option>Withdrawn</option><option>Partly Allowed</option><option>Other</option></select></label><label className="close-case-field"><span className="close-case-label">Closing Notes <em>(Optional)</em></span><textarea onChange={(event) => setCloseForm((current) => ({ ...current, notes: event.target.value }))} placeholder="Final remarks or instructions..." rows="3" value={closeForm.notes} /></label><div className="action-modal-actions"><button className="secondary-button" disabled={isSaving} onClick={() => setShowCloseModal(false)} type="button">Cancel</button><button className="primary-button case-detail-close-button" disabled={isSaving} type="submit"><Check size={18} />{isSaving ? 'Closing Case…' : 'Confirm & Close Case'}</button></div></form></section></div>}
+    {showCloseModal && <div className="action-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !isSaving) setShowCloseModal(false) }} role="presentation"><section aria-labelledby="close-case-title" aria-modal="true" className="action-modal close-case-modal" role="dialog"><form onSubmit={closeCase}><header className="close-case-heading"><h2 id="close-case-title">Close Case</h2><p className="close-case-intro">Record how this case ended. Its documents, hearings, notes and history will be preserved.</p></header><label className="close-case-field"><span className="close-case-label">Closing Date <b>*</b></span><input aria-describedby={closeError ? 'close-case-date-error' : undefined} aria-invalid={Boolean(closeError)} max={todayInputValue()} min={caseItem.start_date?.slice(0, 10)} onChange={(event) => { setCloseError(''); setCloseForm((current) => ({ ...current, closingDate: event.target.value })) }} required type="date" value={closeForm.closingDate} />{closeError && <small className="case-field-error" id="close-case-date-error" role="alert">{closeError}</small>}</label><label className="close-case-field"><span className="close-case-label">Closing Reason <b>*</b></span><select onChange={(event) => setCloseForm((current) => ({ ...current, reason: event.target.value }))} required value={closeForm.reason}><option value="" disabled>Select closing reason</option><option>Decided</option><option>Settled</option><option>Withdrawn</option><option>Dismissed</option><option>Transferred</option><option>Other</option></select></label><label className="close-case-field"><span className="close-case-label">Final Outcome <b>*</b></span><select onChange={(event) => setCloseForm((current) => ({ ...current, outcome: event.target.value }))} required value={closeForm.outcome}><option value="" disabled>Select final outcome</option><option>Allowed</option><option>Dismissed</option><option>Settled</option><option>Withdrawn</option><option>Partly Allowed</option><option>Other</option></select></label>{hasFutureScheduledHearings && <fieldset className="close-case-field close-case-hearing-choice"><legend className="close-case-label">Future scheduled hearings</legend><label><input checked={closeForm.futureHearings === 'keep'} name="future-hearings" onChange={() => setCloseForm((current) => ({ ...current, futureHearings: 'keep' }))} type="radio" />Keep scheduled</label><label><input checked={closeForm.futureHearings === 'cancel'} name="future-hearings" onChange={() => setCloseForm((current) => ({ ...current, futureHearings: 'cancel' }))} type="radio" />Cancel future hearings</label></fieldset>}<div className="action-modal-actions"><button className="secondary-button" disabled={isSaving} onClick={() => setShowCloseModal(false)} type="button">Cancel</button><button className="primary-button case-detail-close-button" disabled={isSaving} type="submit"><Check size={18} />{isSaving ? 'Closing Case…' : 'Confirm & Close Case'}</button></div></form></section></div>}
     {showReopenModal && <div className="action-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !isSaving) setShowReopenModal(false) }} role="presentation"><section aria-labelledby="reopen-case-title" aria-modal="true" className="action-modal close-case-modal reopen-case-modal" role="dialog"><form onSubmit={reopenCase}><header className="close-case-heading"><h2 id="reopen-case-title">Reopen Case</h2><p className="close-case-intro">The case will become active again. All previous records and closing details will remain in history.</p></header><label className="close-case-field"><span className="close-case-label">Reopening Date <b>*</b></span><input max={todayInputValue()} onChange={(event) => setReopenForm((current) => ({ ...current, reopeningDate: event.target.value }))} required type="date" value={reopenForm.reopeningDate} /></label><label className="close-case-field"><span className="close-case-label">Reason for Reopening <b>*</b></span><textarea onChange={(event) => setReopenForm((current) => ({ ...current, reason: event.target.value }))} placeholder="Why is this case being reopened?" required rows="4" value={reopenForm.reason} /></label>{reopenError && <p className="hearing-form-error" role="alert">{reopenError}</p>}<div className="action-modal-actions"><button className="secondary-button" disabled={isSaving} onClick={() => setShowReopenModal(false)} type="button">Cancel</button><button className="primary-button case-detail-reopen-button local-action-flow" disabled={isSaving} type="submit"><RotateCcw size={18} />{isSaving ? 'Reopening…' : 'Confirm Reopen'}</button></div></form></section></div>}
   </section>
 }

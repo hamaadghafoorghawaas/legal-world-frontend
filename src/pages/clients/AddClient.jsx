@@ -277,6 +277,7 @@ function AddClient() {
   const clientCreationDraftRef = useRef(null)
 
   const clientId = searchParams.get('clientId')
+  const returnTo = searchParams.get('returnTo')
   const readonly = searchParams.get('readonly') === '1'
   const isEdit = Boolean(clientId)
   const visibleSections = isFirmWorkspace()
@@ -592,13 +593,16 @@ function AddClient() {
         }
       }
       const payload = normalizePayload(formData, uploadedFiles)
-      if (isEdit && clientId) {
-        await updateClient(clientId, payload)
-      } else {
-        await createClient(payload)
-      }
+      const savedClient = isEdit && clientId
+        ? await updateClient(clientId, payload)
+        : await createClient(payload)
       showSuccessToast(`Client ${isEdit ? 'updated' : 'created'} successfully.`)
-      navigate('/clients')
+      if (!isEdit && returnTo && savedClient?.id) {
+        const separator = returnTo.includes('?') ? '&' : '?'
+        navigate(`${returnTo}${separator}newClientId=${encodeURIComponent(savedClient.id)}`, { state: { newClientId: savedClient.id } })
+      } else {
+        navigate('/clients')
+      }
       return true
     } catch (errorValue) {
       setFlow('idle')
@@ -640,7 +644,7 @@ function AddClient() {
 
   const saveDuplicateAnyway = async () => {
     const saved = await saveClient({ allowDuplicate: true })
-    if (saved) navigate('/clients')
+    if (saved && !returnTo) navigate('/clients')
   }
 
   const leaveWithoutSaving = () => {

@@ -6354,13 +6354,26 @@ a.secondary-button {
 .case-task-row.is-done { border-color:rgba(52, 211, 153, .28); opacity:.78; }
 .case-task-row.is-done strong { text-decoration:line-through; }
 .case-task-complete { border:1px solid rgba(52, 211, 153, .32); border-radius:9px; background:rgba(16, 185, 129, .1); color:#86efac; font-size:13px; font-weight:850; }
+.case-task-state { align-items:center; display:flex; gap:8px; }
+.case-task-overdue,.case-overdue-summary { color:#fca5a5; font-size:12px; font-weight:800; }
+.case-task-overdue { border:1px solid rgba(248,113,113,.38); border-radius:999px; background:rgba(239,68,68,.12); padding:6px 9px; }
+.case-history-state { color:var(--muted); margin:18px 0; }
+.case-history-state.is-error { color:#fca5a5; }
+.case-history-load-more { display:flex; margin:20px auto 0; }
+.close-case-hearing-choice { border:0; margin:0; padding:0; }
+.close-case-hearing-choice label { align-items:center; color:var(--ink); display:flex; gap:8px; font-size:13px; }
+.close-case-hearing-choice input { min-height:auto !important; width:auto; }
+.case-list-empty { align-items:center; color:var(--muted); display:flex; flex-direction:column; gap:7px; grid-column:1 / -1; justify-content:center; min-height:150px; padding:28px; text-align:center; }
+.case-list-empty strong { color:var(--ink); font-size:17px; }
+.case-list-empty button { border:0; background:transparent; color:#bf9aff; cursor:pointer; font:inherit; font-weight:800; }
+.case-criminal-field { border-left:3px solid #a78bfa; padding-left:12px; }
 .case-task-description-input { min-height:76px; overflow:hidden; resize:vertical; }
 @media (max-width:720px) {
   .case-work-row { align-items:start; grid-template-columns:42px minmax(0, 1fr); min-height:0; padding:14px; }
   .case-work-row-icon { grid-row:1 / span 2; min-height:42px; width:42px; }
   .case-work-row-content { padding-top:2px; }
   .case-work-row small { overflow:visible; text-overflow:clip; white-space:normal; }
-  .case-work-status,.case-task-complete,.case-task-done-button { grid-column:2; justify-self:start; width:auto !important; }
+  .case-work-status,.case-task-state,.case-task-complete,.case-task-done-button { grid-column:2; justify-self:start; width:auto !important; }
   .case-work-row-actions { grid-column:1 / -1; justify-content:stretch; width:100%; }
   .case-work-row .secondary-button { flex:1; width:auto; }
 }
