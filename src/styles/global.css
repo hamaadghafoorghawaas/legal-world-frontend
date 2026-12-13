@@ -5030,6 +5030,24 @@ a.secondary-button {
   outline-offset: 3px;
 }
 
+.hearing-past-warning {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  color: #fbbf24;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.hearing-clash-warning { display: flex; grid-column: 1 / -1; align-items: center; gap: 7px; margin: 0; color: #fb923c; font-size: 13px; font-weight: 650; }
+.hearing-calendar-day.has-clash::after { width: 9px; height: 9px; background: #fb923c; box-shadow: 0 0 0 3px rgba(251, 146, 60, .2); }
+.hearing-agenda-items button.has-clash { border-color: #fb923c; background: rgba(154, 52, 18, .16); }
+.hearing-calendar-legend { display: flex; flex-wrap: wrap; gap: 12px; padding: 10px 20px; border-top: 1px solid #22364d; color: #9db2ce; font-size: 12px; }
+.hearing-calendar-legend span::before { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; background: #60a5fa; content: ''; }
+.hearing-calendar-legend .completed::before { background: #34d399; }.hearing-calendar-legend .cancelled::before { background: #f87171; }.hearing-calendar-legend .clash::before { background: #fb923c; }
+
 .clients-page .clients-table .data-row {
   grid-template-columns:
     minmax(220px, 1.4fr)

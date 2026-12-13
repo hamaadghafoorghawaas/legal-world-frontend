@@ -90,6 +90,18 @@ export async function fetchHearings(params = {}) {
   return cachedRequest(`/hearing/hearings/${toQuery(params)}`).then(normalize)
 }
 
+export async function fetchHearingClashes({ date, time, excludeId } = {}) {
+  if (!date || !time) return []
+  const target = new Date(`${date}T${time}:00+05:00`).getTime()
+  const hearings = await fetchHearings({ from: date, to: date })
+  return hearings.filter((hearing) => (
+    !hearing.time_not_fixed
+    && String(hearing.id) !== String(excludeId || '')
+    && new Date(hearing.hearing_datetime).getTime() === target
+    && !['Completed', 'Cancelled'].includes(hearing.status)
+  ))
+}
+
 export async function fetchHearing(id) {
   return cachedRequest(`/hearing/hearings/${id}/`)
 }

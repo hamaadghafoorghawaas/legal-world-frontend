@@ -5,7 +5,7 @@ import { baseUrl, isLoggedIn, resolveFileUrl } from '../../@utils/constants'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
 import { fetchBriefcaseFiles, fetchBriefcaseFolders, linkBriefcaseFileToCase, unlinkBriefcaseFileFromCase, uploadBriefcaseFiles } from '../../services/briefcaseService'
-import { createHearing, deleteHearing, fetchHearings } from '../../services/hearingService'
+import { createHearing, deleteHearing, fetchHearings , fetchHearingClashes } from '../../services/hearingService'
 import { formatPakistanDate, formatPakistanDateTime, pakistanDateTimeValue, pakistanToday } from '../../utils/pakistanTime'
 import { COURT_OPTIONS } from '../../data/courtOptions'
 
@@ -65,6 +65,22 @@ function CaseDetails() {
   const [reopenError, setReopenError] = useState('')
   const [hearingForm, setHearingForm] = useState(() => emptyHearingForm())
   const [hearingError, setHearingError] = useState('')
+  const [hearingClashes, setHearingClashes] = useState([])
+  const hearingSaveInFlight = useRef(false)
+
+  useEffect(() => {
+    if (!hearingForm.date || !hearingForm.time || hearingForm.timeNotFixed) {
+      setHearingClashes([])
+      return undefined
+    }
+    let active = true
+    const timer = window.setTimeout(() => {
+      fetchHearingClashes({ date: hearingForm.date, time: hearingForm.time })
+        .then((matches) => { if (active) setHearingClashes(matches) })
+        .catch(() => { if (active) setHearingClashes([]) })
+    }, 250)
+    return () => { active = false; window.clearTimeout(timer) }
+  }, [hearingForm.date, hearingForm.time, hearingForm.timeNotFixed])
   const [customPurposes, setCustomPurposes] = useState(readCustomPurposes)
   const [newPurpose, setNewPurpose] = useState('')
   const [addingPurpose, setAddingPurpose] = useState(false)
@@ -387,6 +403,10 @@ function CaseDetails() {
 
   const saveHearing = async (event) => {
     event.preventDefault()
+    // State updates are asynchronous, so use a ref to close the tiny window
+    // in which a second click can arrive before the button is disabled.
+    if (hearingSaveInFlight.current) return
+    hearingSaveInFlight.current = true
     setIsSaving(true)
     setNotice('')
     setHearingError('')
@@ -394,6 +414,7 @@ function CaseDetails() {
     if (missing.length) {
       setHearingError(`Hearing not saved: enter the ${missing.join(' and ')}.`)
       setIsSaving(false)
+      hearingSaveInFlight.current = false
       return
     }
     try {
@@ -423,6 +444,7 @@ function CaseDetails() {
       setHearingError(requestError.message || 'Unable to save this hearing.')
     } finally {
       setIsSaving(false)
+      hearingSaveInFlight.current = false
     }
   }
 
@@ -675,6 +697,7 @@ function CaseDetails() {
             <label><span className="close-case-label">Time (Pakistan) {!hearingForm.timeNotFixed && <b>*</b>}</span><input disabled={hearingForm.timeNotFixed} onChange={(event) => setHearingForm((current) => ({ ...current, time: event.target.value }))} required={!hearingForm.timeNotFixed} type="time" value={hearingForm.timeNotFixed ? '' : hearingForm.time} /></label>
             <label className="hearing-time-not-fixed"><input checked={hearingForm.timeNotFixed} onChange={(event) => setHearingForm((current) => ({ ...current, timeNotFixed: event.target.checked }))} type="checkbox" />Time not fixed</label>
           </div>
+          {hearingClashes.length > 0 && <p className="hearing-clash-warning" role="status">You have another hearing at this time: {hearingClashes.map((hearing) => `${hearing.case_title} (${hearing.court_forum || 'court not specified'})`).join(', ')}.</p>}
           <label className="close-case-field"><span className="close-case-label">Court / Forum <b>*</b></span><input list="case-hearing-courts" onChange={(event) => setHearingForm((current) => ({ ...current, court: event.target.value }))} placeholder="Select or type a court" required value={hearingForm.court} /><datalist id="case-hearing-courts">{COURT_OPTIONS.map((court) => <option key={court} value={court} />)}</datalist>{caseItem.court && hearingForm.court === caseItem.court && <small className="hearing-field-hint">From this case</small>}</label>
           <label className="close-case-field"><span className="close-case-label">Reminder</span><select onChange={(event) => setHearingForm((current) => ({ ...current, reminder: event.target.value }))} value={hearingForm.reminder}>{hearingReminders.map((reminder) => <option key={reminder}>{reminder}</option>)}</select></label>
           <div className="close-case-field hearing-purpose-field">

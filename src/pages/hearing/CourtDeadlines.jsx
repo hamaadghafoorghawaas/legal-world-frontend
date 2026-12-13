@@ -35,6 +35,8 @@ const hearingStatusOptions = [
   'Cancelled',
 ]
 
+const hearingBadgeTone = (status) => (status === 'Completed' ? 'success' : status === 'Cancelled' ? 'danger' : status === 'Adjourned' || status === 'Postponed' || status === 'Past hearing — review' ? 'warning' : 'info')
+
 // Hearing dates are shown, grouped and compared in Pakistan time.
 const toDisplayDate = (value) => formatPakistanDate(value)
 const toDisplayDateTime = (value) => formatPakistanDateTime(value)
@@ -70,6 +72,7 @@ function CourtDeadlines() {
   const [actionDialog, setActionDialog] = useState(null)
   const [actionValues, setActionValues] = useState({})
   const [actionSaving, setActionSaving] = useState(false)
+  const [statusAction, setStatusAction] = useState(null)
   const [recordDialog, setRecordDialog] = useState(null)
   const [recordLoading, setRecordLoading] = useState(false)
   const latestLoadRef = useRef(0)
@@ -226,6 +229,21 @@ function CourtDeadlines() {
     }
   }
 
+  const statusActionLabels = {
+    'Mark completed': 'Completed',
+    'Mark adjourned': 'Adjourned',
+    'Mark postponed': 'Postponed',
+    'Cancel hearing': 'Cancelled',
+    'Reopen hearing': 'Scheduled',
+  }
+
+  const statusItems = (item) => {
+    const resolved = ['Completed', 'Adjourned', 'Postponed', 'Cancelled'].includes(item.status)
+    return resolved
+      ? ['View details', 'Edit hearing', 'Reopen hearing', 'Delete']
+      : ['View details', 'Edit hearing', 'Mark completed', 'Mark adjourned', 'Mark postponed', 'Cancel hearing', 'Delete']
+  }
+
   const handleHearingAction = async (action, id) => {
     if (action === 'View details') {
       navigate(`/court-deadlines/${id}/details`)
@@ -236,12 +254,32 @@ function CourtDeadlines() {
       return
     }
     if (action === 'Delete' && !window.confirm('Delete this hearing?')) return
+    if (statusActionLabels[action]) {
+      setStatusAction({ id, action, status: statusActionLabels[action] })
+      return
+    }
     try {
       if (action === 'Delete') await deleteHearing(id)
-      if (action === 'Mark completed') await updateHearing(id, { status: 'Completed' })
       await loadData()
     } catch (err) {
       setError(err.message || 'Unable to update this hearing.')
+    }
+  }
+
+  const confirmStatusAction = async () => {
+    if (!statusAction) return
+    setActionSaving(true)
+    setError('')
+    try {
+      await updateHearing(statusAction.id, { status: statusAction.status })
+      setNotice(statusAction.status === 'Scheduled' ? 'Hearing reopened.' : `Hearing marked ${statusAction.status.toLowerCase()}.`)
+      setStatusAction(null)
+      await loadData()
+      clearNotice()
+    } catch (apiError) {
+      setError(apiError.message || 'Unable to update this hearing status.')
+    } finally {
+      setActionSaving(false)
     }
   }
 
@@ -303,7 +341,7 @@ function CourtDeadlines() {
     purpose: item.purpose || '--',
     lawyer: item.appearing_lawyer?.name || item.lawyer || '--',
     lawyerId: item.appearing_lawyer?.id || '',
-    status: item.status || '--',
+    status: item.requires_review ? 'Past hearing — review' : (item.status || '--'),
     clientId: item.client_id || '',
     caseId: item.case_id || '',
     caseNumber: item.case_number || '',
@@ -318,6 +356,19 @@ function CourtDeadlines() {
     if (key) grouped[key] = [...(grouped[key] || []), hearing]
     return grouped
   }, {}), [hearingRows])
+
+  const clashingHearingIds = useMemo(() => {
+    const groups = new Map()
+    hearingRows.filter((hearing) => !hearing.timeNotFixed && !['Completed', 'Cancelled'].includes(hearing.status)).forEach((hearing) => {
+      const ids = groups.get(hearing.rawDate) || []
+      groups.set(hearing.rawDate, [...ids, hearing.id])
+    })
+    return new Set([...groups.values()].filter((ids) => ids.length > 1).flat())
+  }, [hearingRows])
+
+  const clashingDates = useMemo(() => new Set(
+    hearingRows.filter((hearing) => clashingHearingIds.has(hearing.id)).map((hearing) => dateKey(hearing.rawDate)),
+  ), [clashingHearingIds, hearingRows])
 
   const calendarDays = useMemo(() => {
     const year = calendarMonth.getFullYear()
@@ -429,15 +480,16 @@ function CourtDeadlines() {
             <div className="hearing-calendar-weekdays">{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => <span key={day}>{day}</span>)}</div>
             <div className="hearing-calendar-grid">
               {calendarDays.map((calendarDay, index) => !calendarDay ? <span className="hearing-calendar-empty" key={`empty-${index}`} /> : (
-                <button className={`hearing-calendar-day${calendarDay.isToday ? ' is-today' : ''}${selectedCalendarDate === calendarDay.key ? ' is-selected' : ''}${hearingsByDate[calendarDay.key]?.length ? ' has-hearings' : ''}`} key={calendarDay.key} onClick={() => setSelectedCalendarDate(calendarDay.key)} type="button">
+                <button className={`hearing-calendar-day${calendarDay.isToday ? ' is-today' : ''}${selectedCalendarDate === calendarDay.key ? ' is-selected' : ''}${hearingsByDate[calendarDay.key]?.length ? ' has-hearings' : ''}${clashingDates.has(calendarDay.key) ? ' has-clash' : ''}`} key={calendarDay.key} onClick={() => setSelectedCalendarDate(calendarDay.key)} type="button">
                   <span>{calendarDay.day}</span>
                   {(hearingsByDate[calendarDay.key]?.length || tasksByDate[calendarDay.key]?.length) ? <small>{calendarItemMode !== 'tasks' && `${hearingsByDate[calendarDay.key]?.length || 0} hearing(s) `}{calendarItemMode !== 'hearings' && `${tasksByDate[calendarDay.key]?.length || 0} task(s)`}</small> : null}
                 </button>
               ))}
             </div>
+            <div className="hearing-calendar-legend" aria-label="Calendar legend"><span className="scheduled">Scheduled</span><span className="completed">Completed</span><span className="cancelled">Cancelled</span><span className="clash">Scheduling clash</span></div>
             <section className="hearing-agenda-details" aria-live="polite">
               <div><span>Selected date</span><h3>{toDisplayDate(selectedCalendarDate)}</h3></div>
-              {loading ? <p>Loading hearings and tasks...</p> : <div className="hearing-agenda-items">{calendarItemMode !== 'tasks' && selectedDayHearings.map((item) => <button key={`hearing-${item.id}`} onClick={() => openRecord('hearing', item)} type="button"><time className={item.timeNotFixed ? 'is-time-not-fixed' : undefined}>{item.time}</time><span><strong>{item.matter}</strong><small>{item.court} · {item.purpose}</small></span><Badge tone="info">Hearing · {item.status}</Badge></button>)}{calendarItemMode !== 'hearings' && selectedDayTasks.filter((task) => task.status !== 'Completed').map((task) => <Link className="hearing-task-agenda-item" key={`task-${task.id}`} to={`/calendar/new?task=${task.id}&mode=view`}><time>{formatPakistanTime(task.due || task.due_date) || 'Time pending'}</time><span><strong>{task.title || 'Task'}</strong><small>{task.task_type || 'Task'} · {task.status || 'Pending'}</small></span><Badge tone="warning">Task</Badge></Link>)}</div>}
+              {loading ? <p>Loading hearings...</p> : selectedDayHearings.length ? <div className="hearing-agenda-items">{selectedDayHearings.map((item) => <button className={clashingHearingIds.has(item.id) ? 'has-clash' : ''} key={item.id} onClick={() => openRecord('hearing', item)} type="button"><time className={item.timeNotFixed ? 'is-time-not-fixed' : undefined}>{item.time}</time><span><strong>{item.matter}{clashingHearingIds.has(item.id) ? ' · Clash' : ''}</strong><small>{item.court} · {item.purpose}</small></span><Badge tone={hearingBadgeTone(item.status)}>{item.status}</Badge></button>)}</div> : <p>No hearings scheduled for this date.</p>}
             </section>
           </div>
         ) : <>
@@ -458,8 +510,8 @@ function CourtDeadlines() {
             {!loading && hearingRows.length === 0 && <p className="cases-table-placeholder">No hearing results recorded yet.</p>}
             {!loading && hearingRows.map((item) => (
               <div className="data-row" key={item.id}>
-                <strong className="hearing-date-cell">{item.date}<small className={item.timeNotFixed ? 'is-time-not-fixed' : undefined}>{item.time}</small></strong><span>{item.court}</span><span><Link className="list-detail-link" to={`/court-deadlines/${item.id}/details`}>{item.matter}</Link></span><span className="hearing-result-text">{item.outcome}</span>{showLawyerColumn && <span>{item.lawyer}</span>}<Badge tone="info">{item.status}</Badge>
-                <ActionMenu items={['View details', 'Edit hearing', 'Mark completed', 'Delete']} itemRoutes={actionItemRoutes} onAction={(action) => handleHearingAction(action, item.id)} />
+                <strong className="hearing-date-cell">{item.date}<small className={item.timeNotFixed ? 'is-time-not-fixed' : undefined}>{item.time}</small></strong><span>{item.court}</span><span><Link className="list-detail-link" to={`/court-deadlines/${item.id}/details`}>{item.matter}</Link></span><span className="hearing-result-text">{item.outcome}</span>{showLawyerColumn && <span>{item.lawyer}</span>}<Badge tone={item.status === 'Completed' ? 'success' : item.status === 'Cancelled' ? 'danger' : item.status === 'Adjourned' || item.status === 'Postponed' || item.status === 'Past hearing — review' ? 'warning' : 'info'}>{item.status}</Badge>
+                <ActionMenu items={statusItems(item)} itemRoutes={actionItemRoutes} onAction={(action) => handleHearingAction(action, item.id)} />
               </div>
             ))}
           </div>
@@ -471,9 +523,9 @@ function CourtDeadlines() {
             {!loading && hearingRows.map((item) => (
               <div className="data-row" key={item.id}>
                 <strong className="hearing-date-cell">{item.date}<small className={item.timeNotFixed ? 'is-time-not-fixed' : undefined}>{item.time}</small></strong><span>{item.court}</span><span><Link className="list-detail-link" to={`/court-deadlines/${item.id}/details`}>{item.matter}</Link></span><span>{item.purpose}</span>{showLawyerColumn && <span>{item.lawyer}</span>}
-                <Badge tone="info">{item.status}</Badge>
+                <Badge tone={item.status === 'Completed' ? 'success' : item.status === 'Cancelled' ? 'danger' : item.status === 'Adjourned' || item.status === 'Postponed' || item.status === 'Past hearing — review' ? 'warning' : 'info'}>{item.status}</Badge>
                 <ActionMenu
-                  items={['View details', 'Edit hearing', 'Mark completed', 'Delete']}
+                  items={statusItems(item)}
                   itemRoutes={actionItemRoutes}
                   onAction={(action) => handleHearingAction(action, item.id)}
                 />
@@ -487,13 +539,13 @@ function CourtDeadlines() {
             {!loading && hearingRows.map((item) => (
               <article className="module-grid-card" key={item.id}>
                 <div className="module-grid-card-head"><strong><Link className="list-detail-link" to={`/court-deadlines/${item.id}/details`}>{item.matter}</Link></strong><ActionMenu
-                  items={['View details', 'Edit hearing', 'Mark completed', 'Delete']}
+                  items={statusItems(item)}
                   itemRoutes={actionItemRoutes}
                   onAction={(action) => handleHearingAction(action, item.id)}
                 /></div>
                 <div className="module-grid-card-meta">
                   <span><b>Date</b>{item.date}</span><span><b>Time</b>{item.time}</span><span><b>Court</b>{item.court}</span><span><b>Purpose</b>{item.purpose}</span>{showLawyerColumn && <span><b>Lawyer</b>{item.lawyer}</span>}
-                  <span><b>Status</b><Badge tone="info">{item.status}</Badge></span>
+                  <span><b>Status</b><Badge tone={item.status === 'Completed' ? 'success' : item.status === 'Cancelled' ? 'danger' : item.status === 'Adjourned' || item.status === 'Postponed' || item.status === 'Past hearing — review' ? 'warning' : 'info'}>{item.status}</Badge></span>
                   {activeTabKey === 'outcomes' && <><span><b>Outcome</b>{item.outcome}</span><span><b>Next Date</b>{toDisplayDateTime(item.nextDate)}</span></>}
                 </div>
               </article>
@@ -642,6 +694,21 @@ function CourtDeadlines() {
                 <button className="primary-button local-action-flow" disabled={actionSaving} type="submit">{actionSaving ? 'Saving...' : 'Save Record'}</button>
               </div>
             </form>
+          </section>
+        </div>
+      )}
+
+      {statusAction && (
+        <div className="action-modal-backdrop" role="presentation">
+          <section aria-label="Confirm hearing status" aria-modal="true" className="action-modal" role="dialog">
+            <div className="action-modal-heading">
+              <span className="action-modal-icon"><ClipboardCheck size={21} /></span>
+              <div><strong>{statusAction.action}?</strong><p>{statusAction.status === 'Scheduled' ? 'This will return the hearing to the active schedule.' : `This will set the hearing status to ${statusAction.status}.`}</p></div>
+            </div>
+            <div className="action-modal-actions">
+              <button className="secondary-button" disabled={actionSaving} onClick={() => setStatusAction(null)} type="button">Cancel</button>
+              <button className="primary-button" disabled={actionSaving} onClick={confirmStatusAction} type="button">{actionSaving ? 'Saving...' : 'Confirm'}</button>
+            </div>
           </section>
         </div>
       )}

@@ -1,4 +1,4 @@
-import { pakistanDateKey, pakistanDateTimeValue, pakistanTimeValue } from '../../utils/pakistanTime'
+import { pakistanDateKey, pakistanDateTimeValue, pakistanTimeValue, pakistanToday } from '../../utils/pakistanTime'
 import {
   AlertTriangle,
   ArrowLeft,
@@ -22,6 +22,7 @@ import {
   createCustomCourt,
   fetchHearing,
   fetchHearingCases,
+  fetchHearingClashes,
   fetchCustomCourts,
   updateHearing,
 } from '../../services/hearingService'
@@ -125,6 +126,7 @@ function AddHearing() {
   const [newCourt, setNewCourt] = useState('')
   const [addingCourt, setAddingCourt] = useState(false)
   const [courtError, setCourtError] = useState('')
+  const [hearingClashes, setHearingClashes] = useState([])
 
   const [caseOptions, setCaseOptions] = useState([])
   const [casesLoading, setCasesLoading] = useState(false)
@@ -156,6 +158,33 @@ function AddHearing() {
     () => [...new Set([...courts, ...customCourts.map((court) => court.name), hearingForm.court].filter(Boolean))],
     [customCourts, hearingForm.court],
   )
+
+  const pastHearingWarning = useMemo(() => {
+    if (!hearingForm.hearingDate) return ''
+    if (!hearingForm.hearingTime) {
+      return hearingForm.hearingDate < pakistanToday()
+        ? 'This past hearing will be saved as a case-history record for review.'
+        : ''
+    }
+    const hearingAt = new Date(pakistanDateTimeValue(hearingForm.hearingDate, hearingForm.hearingTime))
+    return hearingAt < new Date()
+      ? 'This hearing time has passed. It will be saved as a case-history record for review.'
+      : ''
+  }, [hearingForm.hearingDate, hearingForm.hearingTime])
+
+  useEffect(() => {
+    if (!hearingForm.hearingDate || !hearingForm.hearingTime) {
+      setHearingClashes([])
+      return undefined
+    }
+    let active = true
+    const timer = window.setTimeout(() => {
+      fetchHearingClashes({ date: hearingForm.hearingDate, time: hearingForm.hearingTime, excludeId: id })
+        .then((matches) => { if (active) setHearingClashes(matches) })
+        .catch(() => { if (active) setHearingClashes([]) })
+    }, 250)
+    return () => { active = false; window.clearTimeout(timer) }
+  }, [hearingForm.hearingDate, hearingForm.hearingTime, id])
 
   const loadCustomCourts = async () => {
     try {
@@ -503,6 +532,8 @@ function AddHearing() {
                   <label><span>Case Number <em>(Optional)</em></span><input disabled={detailLoading} name="caseNo" onChange={updateHearingInput} placeholder="e.g. Civil Suit 148/2026" value={hearingForm.caseNo} /></label>
                   <label><span>Hearing Date *</span><input disabled={detailLoading} name="hearingDate" onChange={updateHearingInput} required type="date" value={hearingForm.hearingDate} />{fieldErrors.hearingDate && <small className="case-field-error" role="alert">{fieldErrors.hearingDate}</small>}</label>
                   <label><span>Time (Pakistan) <em>(leave empty if not fixed)</em></span><input disabled={detailLoading} name="hearingTime" onChange={updateHearingInput} type="time" value={hearingForm.hearingTime} />{!hearingForm.hearingTime && <small className="is-time-not-fixed">Saved as “Time not fixed”</small>}</label>
+                  {pastHearingWarning && <p className="hearing-past-warning" role="status"><AlertTriangle aria-hidden="true" size={16} />{pastHearingWarning}</p>}
+                  {hearingClashes.length > 0 && <p className="hearing-clash-warning" role="status"><AlertTriangle aria-hidden="true" size={16} />You have another hearing at this time: {hearingClashes.map((hearing) => `${hearing.case_title} (${hearing.court_forum || 'court not specified'})`).join(', ')}.</p>}
                   <div className="hearing-purpose-field">
                     <span>Purpose <em>(Optional)</em></span>
                     <div className="hearing-purpose-select-control">
