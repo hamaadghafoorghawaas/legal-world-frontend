@@ -5004,6 +5004,32 @@ a.secondary-button {
   background: rgba(6, 10, 16, .86);
 }
 
+.clients-page .client-sort-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  width: fit-content;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.clients-page .client-sort-button:hover,
+.clients-page .client-sort-button:focus-visible,
+.clients-page .client-sort-button.is-active {
+  color: var(--ink);
+}
+
+.clients-page .client-sort-button:focus-visible {
+  outline: 2px solid #8b5cf6;
+  outline-offset: 3px;
+}
+
 .clients-page .clients-table .data-row {
   grid-template-columns:
     minmax(220px, 1.4fr)

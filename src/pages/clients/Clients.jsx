@@ -6,6 +6,7 @@ import PageHeader from '../../components/PageHeader'
 import ClientLedgerModal from '../billing/ClientLedgerModal'
 import { fetchClients, fetchClientSummary, archiveClient, updateClientStatus } from '../../services/clientService'
 import { ActionMenu, Badge, Tabs, Toolbar, ViewToggle } from '../../components/UI'
+import { showSuccessToast } from '../../utils/appToast'
 
 const statusTone = {
   Active: 'success',
@@ -43,6 +44,7 @@ function Clients() {
   const [error, setError] = useState('')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(pageLimits[0])
+  const [sort, setSort] = useState({ field: 'updated_at', direction: 'desc' })
   const [totalPages, setTotalPages] = useState(1)
   const [totalCount, setTotalCount] = useState(0)
   const [clients, setClients] = useState([])
@@ -51,6 +53,7 @@ function Clients() {
   const [clientActionLoading, setClientActionLoading] = useState(false)
   const [ledgerClient, setLedgerClient] = useState(null)
   const [ledgerReturnFocus, setLedgerReturnFocus] = useState(null)
+  const [refreshKey, setRefreshKey] = useState(0)
 
   const stats = useMemo(() => {
     return [
@@ -75,8 +78,9 @@ function Clients() {
       ...(listStatus ? { status: listStatus } : {}),
       page,
       page_size: pageSize,
+      ordering: `${sort.direction === 'desc' ? '-' : ''}${sort.field}`,
     }
-  }, [search, filters, tabIndex, pipelineFilter, page, pageSize])
+  }, [search, filters, tabIndex, pipelineFilter, page, pageSize, sort])
 
   useEffect(() => {
     let active = true
@@ -105,7 +109,7 @@ function Clients() {
     return () => {
       active = false
     }
-  }, [filtersPayload])
+  }, [filtersPayload, refreshKey])
 
   useEffect(() => {
     let active = true
@@ -122,7 +126,7 @@ function Clients() {
     return () => {
       active = false
     }
-  }, [])
+  }, [refreshKey])
 
   const onFilterChange = (label, value) => {
     setFilters((current) => ({
@@ -147,6 +151,28 @@ function Clients() {
     setPage(1)
   }
 
+  const toggleSort = (field) => {
+    setSort((current) => ({
+      field,
+      direction: current.field === field && current.direction === 'asc' ? 'desc' : 'asc',
+    }))
+    setPage(1)
+  }
+
+  const sortLabel = (field, label) => {
+    const active = sort.field === field
+    const direction = active ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'
+    return <button
+      aria-label={`Sort by ${label}${active ? `, currently ${direction}` : ''}`}
+      aria-sort={direction}
+      className={`client-sort-button ${active ? 'is-active' : ''}`}
+      onClick={() => toggleSort(field)}
+      type="button"
+    >
+      {label}<span aria-hidden="true">{active ? (sort.direction === 'asc' ? ' ↑' : ' ↓') : ' ↕'}</span>
+    </button>
+  }
+
   const requestClientAction = (client, type) => {
     setError('')
     setPendingClientAction({ client, type })
@@ -163,9 +189,10 @@ function Clients() {
       } else {
         await updateClientStatus(client.id, 'Active')
       }
-      setClients((current) => current.filter((item) => item.id !== client.id))
-      setTotalCount((current) => Math.max(0, current - 1))
       setPendingClientAction(null)
+      showSuccessToast(type === 'archive' ? 'Client archived successfully.' : 'Client restored successfully.')
+      // Reload both the paged table and the summary cards from the source of truth.
+      setRefreshKey((current) => current + 1)
     } catch (errorValue) {
       setError(errorValue.message || `Unable to ${type} client.`)
     } finally {
@@ -326,7 +353,7 @@ function Clients() {
         {viewMode === 'list' ? (
           <div className="data-table clients-table" aria-label="Client list table">
             <div className="data-row data-head">
-              <span>Client</span><span>Email</span><span>Phone</span><span>Cases</span><span>Last Activity</span><span>Status</span><span>Type</span><span>Actions</span>
+              {sortLabel('name', 'Client')}<span>Email</span><span>Phone</span>{sortLabel('active_cases', 'Cases')}{sortLabel('last_activity', 'Last Activity')}<span>Status</span><span>Type</span><span>Actions</span>
             </div>
             {emptyState ? <div className="data-row data-empty-row"><span /><strong>No clients found</strong><span>Try adjusting search or filters.</span><span /><span /><span /><span /><span /></div> : clients.map(renderClientRow)}
           </div>
