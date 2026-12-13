@@ -11155,12 +11155,12 @@ a.secondary-button {
 
 @media (max-width: 860px) {
   .sidebar .brand {
-    grid-template-columns: 54px minmax(0, 1fr) auto;
+    grid-template-columns: 43px minmax(0, 1fr) auto;
     min-height: 76px;
   }
 
   .sidebar .brand-name {
-    font-size: 22px;
+    font-size: 20px;
   }
 }
 
