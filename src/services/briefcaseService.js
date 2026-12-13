@@ -158,21 +158,30 @@ export async function deleteBriefcaseFolder(folderId) {
   return result
 }
 
-export function uploadBriefcaseFiles(payload, { onProgress } = {}) {
+export function uploadBriefcaseFiles(payload, { onProgress, signal, requestId } = {}) {
   return new Promise((resolve, reject) => {
     const upload = new XMLHttpRequest()
     upload.open('POST', `${baseUrl}/briefcase/files/`)
+    upload.setRequestHeader('X-Idempotency-Key', requestId || globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`)
     Object.entries(getAuthHeaders('')).forEach(([name, value]) => upload.setRequestHeader(name, value))
     upload.upload.onprogress = (event) => {
       if (!event.lengthComputable) return
       onProgress?.(Math.min(100, Math.round((event.loaded / event.total) * 100)))
     }
     upload.onerror = () => reject(new Error('Unable to reach briefcase services.'))
+    upload.onabort = () => reject(new DOMException('Upload cancelled.', 'AbortError'))
+    if (signal) {
+      if (signal.aborted) upload.abort()
+      else signal.addEventListener('abort', () => upload.abort(), { once: true })
+    }
     upload.onload = () => {
       let data = {}
       try { data = upload.responseText ? JSON.parse(upload.responseText) : {} } catch { data = {} }
       if (upload.status < 200 || upload.status >= 300) {
-        reject(new Error(getErrorMessage(data, 'Unable to upload documents.')))
+        const error = new Error(getErrorMessage(data, 'Unable to upload documents.'))
+        error.status = upload.status
+        error.data = data
+        reject(error)
         return
       }
       onProgress?.(100)
@@ -216,6 +225,18 @@ export async function moveBriefcaseFile(fileId, payload) {
   return result
 }
 
+export function linkBriefcaseFileToCase(fileId, caseId) {
+  return request(`/briefcase/files/${fileId}/case-link/`, {
+    method: 'POST',
+    body: JSON.stringify({ case_id: caseId }),
+  }).then((result) => { clearBriefcaseCache(); return result })
+}
+
+export function unlinkBriefcaseFileFromCase(fileId) {
+  return request(`/briefcase/files/${fileId}/case-link/`, { method: 'DELETE' })
+    .then((result) => { clearBriefcaseCache(); return result })
+}
+
 export function fetchBriefcaseFileVersions(fileId) {
   return request(`/briefcase/files/${fileId}/versions/`)
 }
@@ -228,8 +249,7 @@ export async function uploadBriefcaseFileVersion(fileId, file) {
   return result
 }
 
-export async function downloadBriefcaseFolder(folderId, filename = 'briefcase-folder.zip') {
-  const blob = await request(`/briefcase/folders/${folderId}/download/`, { download: true })
+function downloadBlob(blob, filename) {
   const url = window.URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
@@ -240,16 +260,35 @@ export async function downloadBriefcaseFolder(folderId, filename = 'briefcase-fo
   window.URL.revokeObjectURL(url)
 }
 
-export async function downloadBriefcaseFile(fileId, filename = 'document') {
-  const blob = await request(`/briefcase/files/${fileId}/download/`, { download: true })
-  const url = window.URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  window.URL.revokeObjectURL(url)
+function downloadWithProgress(path, filename, { onProgress, signal } = {}) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('GET', `${baseUrl}${path}`)
+    Object.entries(getAuthHeaders('').headers).forEach(([name, value]) => xhr.setRequestHeader(name, value))
+    xhr.responseType = 'blob'
+    xhr.onprogress = (event) => event.lengthComputable && onProgress?.(Math.round((event.loaded / event.total) * 100))
+    xhr.onerror = () => reject(new Error('Unable to download the file.'))
+    xhr.onabort = () => reject(new DOMException('Download cancelled.', 'AbortError'))
+    xhr.onload = () => {
+      if (xhr.status < 200 || xhr.status >= 300) { reject(new Error('Unable to download the file.')); return }
+      onProgress?.(100)
+      downloadBlob(xhr.response, filename)
+      resolve()
+    }
+    if (signal) {
+      if (signal.aborted) xhr.abort()
+      else signal.addEventListener('abort', () => xhr.abort(), { once: true })
+    }
+    xhr.send()
+  })
+}
+
+export function downloadBriefcaseFolder(folderId, filename = 'briefcase-folder.zip', options) {
+  return downloadWithProgress(`/briefcase/folders/${folderId}/download/`, filename, options)
+}
+
+export function downloadBriefcaseFile(fileId, filename = 'document', options) {
+  return downloadWithProgress(`/briefcase/files/${fileId}/download/`, filename, options)
 }
 
 const officeExtensions = new Set(['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx'])

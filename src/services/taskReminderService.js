@@ -51,7 +51,8 @@ export async function fetchTask(taskId) {
 }
 
 export async function createTask(payload) {
-  return request('/task-reminder/tasks/', { method: 'POST', body: JSON.stringify(payload) })
+  const idempotencyKey = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`
+  return request('/task-reminder/tasks/', { method: 'POST', headers: { 'X-Idempotency-Key': idempotencyKey }, body: JSON.stringify(payload) })
 }
 
 export async function updateTask(taskId, payload) {
@@ -64,6 +65,10 @@ export async function deleteTask(taskId) {
 
 export async function completeTask(taskId) {
   return request(`/task-reminder/tasks/${taskId}/complete/`, { method: 'POST' })
+}
+
+export async function reopenTask(taskId) {
+  return request(`/task-reminder/tasks/${taskId}/reopen/`, { method: 'POST' })
 }
 
 export async function fetchTaskCases(params = {}) {

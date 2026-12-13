@@ -21,7 +21,7 @@ import WatchGuide from '../../components/WatchGuide'
 import { showSuccessToast } from '../../utils/appToast'
 import useCaseOptions from '../../hooks/useCaseOptions'
 import useClientOptions from '../../hooks/useClientOptions'
-import { createBriefcaseFolder, createBriefcaseFolderType, deleteBriefcaseFolderType, fetchBriefcaseFolder, fetchBriefcaseFolderTypes, renameBriefcaseFolderType, updateBriefcaseFolder } from '../../services/briefcaseService'
+import { createBriefcaseFolder, createBriefcaseFolderType, deleteBriefcaseFolderType, fetchBriefcaseFolder, fetchBriefcaseFolders, fetchBriefcaseFolderTypes, renameBriefcaseFolderType, updateBriefcaseFolder } from '../../services/briefcaseService'
 
 const sharedFolderTypes = ['Evidence', 'Court Orders', 'Contracts', 'Client Documents', 'KYC', 'Templates', 'General']
 const sections = [
@@ -48,6 +48,7 @@ const initialFolderForm = {
   is_pinned: false,
   label_color: 'Purple',
   is_important: false,
+  parent_id: '',
 }
 
 function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, children }) {
@@ -87,7 +88,9 @@ function CreateFolder() {
     ...initialFolderForm,
     client: searchParams.get('client') || '',
     case: searchParams.get('case') || '',
+    parent_id: searchParams.get('parent') || '',
   }))
+  const [folderOptions, setFolderOptions] = useState([])
   const [customFolderTypes, setCustomFolderTypes] = useState([])
   const [folderTypesLoading, setFolderTypesLoading] = useState(true)
   const [folderTypeDialogOpen, setFolderTypeDialogOpen] = useState(false)
@@ -96,6 +99,10 @@ function CreateFolder() {
   const [folderTypeSaving, setFolderTypeSaving] = useState(false)
   const [manageFolderTypesOpen, setManageFolderTypesOpen] = useState(false)
   const [editingFolderType, setEditingFolderType] = useState(null)
+
+  useEffect(() => {
+    fetchBriefcaseFolders().then((data) => setFolderOptions(Array.isArray(data) ? data : data.results || [])).catch(() => {})
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -123,6 +130,7 @@ function CreateFolder() {
           client: folder.client ? String(folder.client) : '', case: folder.case ? String(folder.case) : '',
           share_with_client_portal: Boolean(folder.share_with_client_portal), is_pinned: Boolean(folder.is_pinned),
           label_color: folder.label_color || 'Purple', is_important: Boolean(folder.is_important),
+          parent_id: folder.parent_id ? String(folder.parent_id) : '',
         })
       })
       .catch((err) => { if (active) setError(err.message || 'Unable to load this folder.') })
@@ -262,12 +270,14 @@ function CreateFolder() {
     const {
       client,
       case: caseId,
+      parent_id: parentId,
       ...folderFields
     } = folderForm
     const payload = {
       ...folderFields,
       ...(client ? { client: Number(client) } : {}),
       ...(caseId ? { case: Number(caseId) } : {}),
+      parent_id: parentId ? Number(parentId) : null,
     }
     handleConfirm(payload)
   }
@@ -361,6 +371,7 @@ function CreateFolder() {
                 <div className="form-grid case-form-grid">
                   <label><span>Folder Name *</span><input name="name" onChange={updateFolderInput} placeholder="Evidence Bundle" required value={folderForm.name} /></label>
                   <label><span>Folder Type <em>Optional</em></span><span className="briefcase-type-control"><select disabled={folderTypesLoading} name="folder_type" onChange={updateFolderInput} value={folderForm.folder_type}><option value="">{folderTypesLoading ? 'Loading types...' : 'Select type (optional)'}</option>{sharedFolderTypes.map((folderType) => <option key={folderType} value={folderType}>{folderType}</option>)}{customFolderTypes.map((folderType) => <option key={folderType.id} value={folderType.name}>{folderType.name}</option>)}<option value="__add_new_type__">+ Add New Type...</option></select></span></label>
+                  <label><span>Parent Folder <em>Optional</em></span><select name="parent_id" onChange={updateFolderInput} value={folderForm.parent_id}><option value="">Top level</option>{folderOptions.filter((item) => String(item.id) !== String(editingFolderId)).map((item) => <option key={item.id} value={item.id}>{item.path?.map((part) => part.name).join(' / ') || item.name}</option>)}</select></label>
                   <label><span>Link to Client <em>Optional</em></span><select disabled={clientsLoading} name="client" onChange={updateFolderInput} value={folderForm.client}><option value="">{clientsLoading ? 'Loading clients...' : 'No client selected'}</option>{clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name || client.display_name || `Client ${client.id}`}</option>)}</select>{clientsError && <small role="alert">{clientsError}</small>}</label>
                   <label><span>Link to Case <em>Optional</em></span><select disabled={casesLoading} name="case" onChange={updateFolderInput} value={folderForm.case}><option value="">{casesLoading ? 'Loading cases...' : 'No case selected'}</option>{availableCases.map((caseItem) => <option key={caseItem.id} value={String(caseItem.id)}>{caseItem.name || caseItem.case_no || `Case ${caseItem.id}`}</option>)}</select>{casesError && <small role="alert">{casesError}</small>}</label>
                   <label className="case-wide"><span>Internal Notes <em>Only your team sees these, never the client</em></span><textarea name="notes" onChange={updateFolderInput} placeholder="Strategy, fee remarks or other internal notes..." value={folderForm.notes} /></label>

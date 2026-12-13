@@ -16,20 +16,17 @@ import { showSuccessToast } from '../../utils/appToast'
 import { isFirmWorkspace } from '../../data/workspaceAccess'
 import useCaseOptions from '../../hooks/useCaseOptions'
 import { createTask, fetchTask, fetchTaskUsers, updateTask } from '../../services/taskReminderService'
+import { fetchHearings } from '../../services/hearingService'
+import { REPEAT_OPTIONS, TASK_TYPES } from './taskOptions'
 
 const sections = [
   ['task-basic', 'Task Details', FileText],
 ]
 
-const taskTypeOptions = [
-  ['General Task', 'Document review'],
-  ['Hearing Preparation', 'Hearing preparation'],
-  ['Filing Deadline', 'Court filing'],
-  ['Personal Reminder', 'Payment follow-up'],
-]
+const taskTypeOptions = TASK_TYPES.map(({ label, value }) => [label, value])
 
 const validTaskTypes = new Set(taskTypeOptions.map(([, value]) => value))
-const toValidTaskType = (value) => validTaskTypes.has(value) ? value : 'Document review'
+const toValidTaskType = (value) => validTaskTypes.has(value) ? value : 'general'
 
 const hasValue = (value) => value !== null && value !== undefined && String(value).trim().length > 0
 
@@ -42,7 +39,7 @@ const statusFromFields = (fields) => {
 
 const initialTaskForm = {
   title: '',
-  taskType: 'Document review',
+  taskType: 'general',
   priority: 'Medium',
   notes: '',
   client: '',
@@ -53,12 +50,13 @@ const initialTaskForm = {
   dueTime: '',
   reminder: '1 day before',
   customReminderDays: '',
-  repeat: 'None',
+  repeat: 'none',
   assignedLawyer: '',
   supportStaff: '',
   status: 'Pending',
   notify: 'Lawyer only',
   internalNote: '',
+  hearing: '',
 }
 
 const taskFormFromParams = (searchParams) => ({
@@ -116,12 +114,26 @@ function AddTask() {
   const [taskForm, setTaskForm] = useState(() => taskFormFromParams(searchParams))
   const [users, setUsers] = useState([])
   const [recordLoading, setRecordLoading] = useState(Boolean(taskId))
+  const [hearings, setHearings] = useState([])
 
   const sectionStatuses = useMemo(() => {
     return {
       'task-basic': statusFromFields([taskForm.title, taskForm.taskType, taskForm.dueDate]),
     }
   }, [taskForm])
+  const clientOptions = useMemo(() => {
+    const unique = new Map()
+    cases.forEach((caseItem) => {
+      const client = caseItem.client_detail || caseItem.client
+      const id = client?.id || caseItem.client_id || (typeof client === 'number' ? client : null)
+      if (id) unique.set(String(id), client?.name || client?.display_name || caseItem.client_name || `Client ${id}`)
+    })
+    return [...unique.entries()]
+  }, [cases])
+
+  useEffect(() => {
+    fetchHearings().then(setHearings).catch(() => setHearings([]))
+  }, [])
 
   useEffect(() => {
     if (!isLawFirmWorkspace) return
@@ -136,9 +148,10 @@ function AddTask() {
       .then((task) => setTaskForm({
         title: task.title || '', taskType: task.task_type || '', priority: task.priority || 'Medium', notes: task.description || '',
         client: task.client_id ? String(task.client_id) : '', case: task.case_id ? String(task.case_id) : '', courtForum: task.court_forum || '', caseNo: task.case_number || '',
-        dueDate: task.due_date || '', dueTime: task.due_time ? String(task.due_time).slice(0, 5) : '', reminder: task.reminder || '1 day before', customReminderDays: task.custom_reminder_days ?? '', repeat: task.repeat || 'None',
+        dueDate: task.due_date || '', dueTime: task.due_time ? String(task.due_time).slice(0, 5) : '', reminder: task.reminders?.join(',') === '3,1,0' ? 'multiple' : task.reminder || '1 day before', customReminderDays: task.custom_reminder_days ?? '', repeat: task.repeat || 'none',
         assignedLawyer: task.assigned?.id || task.assigned_lawyer?.id || task.assigned_id || task.assigned ? String(task.assigned?.id || task.assigned_lawyer?.id || task.assigned_id || task.assigned) : '', supportStaff: task.support?.id || task.support_staff?.id || task.support_id || task.support ? String(task.support?.id || task.support_staff?.id || task.support_id || task.support) : '',
         status: task.status || 'Pending', notify: task.notify || 'Lawyer only', internalNote: task.internal_note || '',
+        hearing: task.hearing_id ? String(task.hearing_id) : '',
       }))
       .catch((error) => setSavingError(error.message || 'Unable to load task.'))
       .finally(() => setRecordLoading(false))
@@ -151,6 +164,7 @@ function AddTask() {
       setTaskForm((current) => ({
         ...current,
         case: value,
+        client: selectedCase?.client_detail?.id ? String(selectedCase.client_detail.id) : selectedCase?.client_id ? String(selectedCase.client_id) : current.client,
         courtForum: selectedCase?.court || current.courtForum,
         caseNo: selectedCase?.case_number || selectedCase?.case_no || current.caseNo,
       }))
@@ -181,13 +195,15 @@ function AddTask() {
     description: taskForm.notes.trim(),
     client_id: toNullableId(taskForm.client),
     case_id: toNullableId(taskForm.case),
+    hearing_id: taskForm.taskType === 'hearing_prep' ? toNullableId(taskForm.hearing) : null,
     court_forum: taskForm.courtForum.trim(),
     case_number: taskForm.caseNo.trim(),
     due_date: taskForm.dueDate.trim(),
     due_time: taskForm.dueTime.trim() || null,
     reminder: taskForm.reminder || '1 day before',
-    custom_reminder_days: taskForm.reminder === 'Custom' && taskForm.customReminderDays !== '' ? Number(taskForm.customReminderDays) : null,
-    repeat: taskForm.repeat || 'None',
+    reminders: taskForm.reminder === 'multiple' ? [3, 1, 0] : undefined,
+    custom_reminder_days: taskForm.reminder === 'custom' && taskForm.customReminderDays !== '' ? Number(taskForm.customReminderDays) : null,
+    repeat: taskForm.repeat || 'none',
     priority: taskForm.priority || 'Medium',
     status: taskForm.status || 'Pending',
     assigned: isLawFirmWorkspace ? toNullableId(taskForm.assignedLawyer) : null,
@@ -197,7 +213,7 @@ function AddTask() {
   })
 
   const getMissingRequiredSection = () => {
-    if (!taskForm.title || !taskForm.taskType || !taskForm.dueDate || (taskForm.reminder === 'Custom' && taskForm.customReminderDays === '')) return 'task-basic'
+    if (!taskForm.title || !taskForm.taskType || !taskForm.dueDate || (taskForm.reminder === 'custom' && taskForm.customReminderDays === '')) return 'task-basic'
     return ''
   }
 
@@ -221,6 +237,7 @@ function AddTask() {
   }
 
   const handleConfirm = async () => {
+    if (flow === 'saving') return
     setFlow('saving')
     try {
       if (isEditMode) await updateTask(taskId, getTaskPayload())
@@ -295,17 +312,19 @@ function AddTask() {
                   <div className="case-wide task-type-picker"><span>Task Type</span><div>{taskTypeOptions.map(([label, value]) => <button className={taskForm.taskType === value ? 'is-selected' : ''} key={value} onClick={() => setTaskForm((current) => ({ ...current, taskType: value }))} type="button">{label}</button>)}</div></div>
                   <label><span>Related Case <em>(Optional)</em></span><select disabled={casesLoading} name="case" onChange={updateTaskInput} value={taskForm.case}><option value="">{casesLoading ? 'Loading cases...' : 'Select case'}</option>{cases.map((item) => <option key={item.id} value={String(item.id)}>{item.name || item.case_no || `Case ${item.id}`}</option>)}</select>
                   {casesError && <small role="alert">{casesError}</small>}</label>
+                  <label><span>Client <em>(Optional)</em></span><select name="client" onChange={updateTaskInput} value={taskForm.client}><option value="">No client selected</option>{clientOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
                   <label><span>Priority</span><select name="priority" onChange={updateTaskInput} value={taskForm.priority}><option>High</option><option>Medium</option><option>Low</option></select></label>
+                  {taskForm.taskType === 'hearing_prep' && <label><span>Related Hearing <em>(Optional)</em></span><select name="hearing" onChange={updateTaskInput} value={taskForm.hearing}><option value="">Select hearing</option>{hearings.map((hearing) => <option key={hearing.id} value={hearing.id}>{hearing.case_title || hearing.case_name || `Hearing ${hearing.id}`} · {hearing.hearing_datetime ? new Date(hearing.hearing_datetime).toLocaleString() : ''}</option>)}</select></label>}
                   {isLawFirmWorkspace && <><label><span>Assigned Lawyer *</span><select name="assignedLawyer" onChange={updateTaskInput} required value={taskForm.assignedLawyer}><option value="" disabled>Select lawyer</option>{users.map((user) => <option key={user.id} value={String(user.id)}>{user.name || user.full_name || user.email}</option>)}</select></label><label><span>Support Staff</span><select name="supportStaff" onChange={updateTaskInput} value={taskForm.supportStaff}><option value="">Select staff</option>{users.map((user) => <option key={user.id} value={String(user.id)}>{user.name || user.full_name || user.email}</option>)}</select></label></>}
                   <label><span>Due Date *</span><input name="dueDate" onChange={updateTaskInput} required type="date" value={taskForm.dueDate} /></label>
                   <label><span>Due Time <em>(Optional)</em></span><input name="dueTime" onChange={updateTaskInput} type="time" value={taskForm.dueTime} /></label>
                   <label className="case-wide"><span>Notes <em>(Optional)</em></span><textarea name="notes" onChange={updateTaskInput} placeholder="Any additional instructions..." value={taskForm.notes} /></label>
                   <label className="case-wide task-reminder-schedule">
                     <span>Reminder Schedule</span><small>Receive alerts before your task is due. Times use Pakistan Standard Time.</small>
-                    <div className="task-reminder-options">{[['None', 'None'], ['1 day before', '1 day before'], ['On due date', 'Same day'], ['3 days + 1 day + due date', '3 days before'], ['Custom', 'Custom']].map(([label, value]) => <button className={taskForm.reminder === value ? 'is-selected' : ''} key={label} onClick={() => setTaskForm((current) => ({ ...current, reminder: value }))} type="button">{label}</button>)}</div>
-                    {taskForm.reminder === 'Custom' && <div className="task-custom-reminder"><span>Custom reminder (days before due date) *</span><input min="0" max="3650" name="customReminderDays" onChange={updateTaskInput} placeholder="e.g. 2" required step="1" type="number" value={taskForm.customReminderDays} /></div>}
+                    <div className="task-reminder-options">{[['None', 'none'], ['1 day before', '1 day before'], ['On due date', 'same day'], ['3 days + 1 day + due date', 'multiple'], ['Custom', 'custom']].map(([label, value]) => <button className={taskForm.reminder === value ? 'is-selected' : ''} key={label} onClick={() => setTaskForm((current) => ({ ...current, reminder: value }))} type="button">{label}</button>)}</div>
+                    {taskForm.reminder === 'custom' && <div className="task-custom-reminder"><span>Custom reminder (days before due date) *</span><input min="0" max="3650" name="customReminderDays" onChange={updateTaskInput} placeholder="e.g. 2" required step="1" type="number" value={taskForm.customReminderDays} /></div>}
                   </label>
-                  <label><span>Repeat</span><select name="repeat" onChange={updateTaskInput} value={taskForm.repeat}><option>None</option><option>Daily</option><option>Weekly</option><option>Monthly</option></select></label>
+                  <label><span>Repeat</span><select name="repeat" onChange={updateTaskInput} value={taskForm.repeat}>{REPEAT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
                 </div>
               )}
             </SectionCard>
@@ -318,8 +337,8 @@ function AddTask() {
         <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, returnTo)} to={returnTo}><ArrowLeft size={15} />Back</Link>
         <span>
           <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, returnTo)} to={returnTo}>Cancel</Link>
-          {!isViewMode && <button className="secondary-button" form="add-task-form" type="submit"><Save size={16} />Save Task</button>}
-          {isViewMode ? <Link className="primary-button local-action-flow" to={`/calendar/new?task=${taskId}&mode=edit`}>Edit Task <ArrowRight size={16} /></Link> : <button className="primary-button local-action-flow" form="add-task-form" type="submit">{isEditMode ? 'Save Changes' : 'Create Task'} <ArrowRight size={16} /></button>}
+          {!isViewMode && <button className="secondary-button" disabled={flow === 'saving'} form="add-task-form" type="submit"><Save size={16} />{flow === 'saving' ? 'Saving...' : 'Save Task'}</button>}
+          {isViewMode ? <Link className="primary-button local-action-flow" to={`/calendar/new?task=${taskId}&mode=edit`}>Edit Task <ArrowRight size={16} /></Link> : <button className="primary-button local-action-flow" disabled={flow === 'saving'} form="add-task-form" type="submit">{flow === 'saving' ? 'Saving...' : isEditMode ? 'Save Changes' : 'Create Task'} <ArrowRight size={16} /></button>}
         </span>
       </footer>
 
