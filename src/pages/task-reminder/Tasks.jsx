@@ -5,7 +5,8 @@ import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
 import { ActionMenu, Badge, Tabs, Toolbar, ViewToggle } from '../../components/UI'
 import useTeamMemberOptions from '../../hooks/useTeamMemberOptions'
-import { completeTask, deleteTask, fetchTaskDashboard, fetchTasks } from '../../services/taskReminderService'
+import { completeTask, deleteTask, fetchTaskDashboard, fetchTasks, reopenTask } from '../../services/taskReminderService'
+import { TASK_TYPE_LABELS } from './taskOptions'
 
 const priorityTone = { High: 'danger', Medium: 'warning', Low: 'success' }
 const statusTone = { 'In Progress': 'info', Scheduled: 'purple', Pending: 'neutral', Completed: 'success', Overdue: 'danger' }
@@ -34,6 +35,7 @@ function Tasks() {
   const [filterValues, setFilterValues] = useState({})
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
+  const [undoTaskId, setUndoTaskId] = useState(null)
   const { lawyerNames, showLawyerFilter } = useTeamMemberOptions({ lawyersOnly: true })
 
   const selectedPriority = filterValues.Priority
@@ -119,9 +121,21 @@ function Tasks() {
       try {
         await completeTask(id)
         refreshNotice('Task marked as completed.')
+        setUndoTaskId(id)
         Promise.all([loadData(), loadSummary()])
       } catch (err) {
         setError(err.message || 'Unable to complete task.')
+      }
+      return
+    }
+    if (action === 'Reopen') {
+      try {
+        await reopenTask(id)
+        setUndoTaskId(null)
+        refreshNotice('Task reopened.')
+        await Promise.all([loadData(), loadSummary()])
+      } catch (err) {
+        setError(err.message || 'Unable to reopen task.')
       }
       return
     }
@@ -148,10 +162,15 @@ function Tasks() {
       .filter((name, index, names) => name && names.indexOf(name) === index)
       .join(' · ') || '--',
     due: item.due || item.due_date || '--',
-    taskType: item.task_type || '--',
+    taskType: TASK_TYPE_LABELS[item.task_type] || item.task_type || '--',
     priority: item.priority || 'Medium',
     status: item.status || 'Pending',
   }))
+  const calendarGroups = rows.reduce((groups, item) => {
+    const day = String(item.due).slice(0, 10)
+    groups[day] = [...(groups[day] || []), item]
+    return groups
+  }, {})
 
   return (
     <section className="tasks-page" aria-label="Tasks and Reminders workspace">
@@ -186,7 +205,7 @@ function Tasks() {
           onSearchChange={setSearchValue}
           filterValues={filterValues}
           onFilterChange={(label, value) => setFilterValues((current) => ({ ...current, [label]: value }))}
-          actions={<ViewToggle onChange={setViewMode} value={viewMode} />}
+          actions={<span className="task-view-actions"><ViewToggle onChange={setViewMode} value={viewMode} /><button className={viewMode === 'calendar' ? 'is-active' : ''} onClick={() => setViewMode('calendar')} type="button"><CalendarDays size={16} />Calendar</button></span>}
         />
         {viewMode === 'list' ? (
           <div className="data-table tasks-table" aria-label="Task list table">
@@ -205,16 +224,18 @@ function Tasks() {
                 <span>{item.taskType}</span>
                 <Badge tone={priorityTone[item.priority] || 'neutral'}>{item.priority}</Badge>
                 <Badge tone={statusTone[item.status] || 'neutral'}>{item.status}</Badge>
-                <ActionMenu itemRoutes={{ 'View Details': `/calendar/new?task=${item.id}&mode=view`, 'Edit Task': `/calendar/new?task=${item.id}&mode=edit` }} items={['View Details', 'Edit Task', 'Mark as Complete', 'Delete Task']} onAction={(action) => handleAction(action, item.id)} />
+                <ActionMenu itemRoutes={{ 'View Details': `/calendar/new?task=${item.id}&mode=view`, 'Edit Task': `/calendar/new?task=${item.id}&mode=edit` }} items={['View Details', 'Edit Task', item.status === 'Completed' ? 'Reopen' : 'Mark as Complete', 'Delete Task']} onAction={(action) => handleAction(action, item.id)} />
               </div>
             ))}
           </div>
+        ) : viewMode === 'calendar' ? (
+          <div className="task-calendar-view" aria-label="Task calendar">{Object.entries(calendarGroups).sort(([a], [b]) => a.localeCompare(b)).map(([day, items]) => <section key={day}><h3>{new Date(`${day}T00:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</h3>{items.map((item) => <article key={item.id}><Link to={`/calendar/new?task=${item.id}&mode=view`}>{item.title}</Link><span>{String(item.due).slice(11, 16) || 'All day'} · {item.taskType}</span><Badge tone={statusTone[item.status] || 'neutral'}>{item.status}</Badge></article>)}</section>)}</div>
         ) : (
           <div className="module-grid-view" aria-label="Task grid">
             {!loading && rows.length === 0 && <p className="cases-table-placeholder">No tasks found.</p>}
             {rows.map((item) => (
               <article className="module-grid-card" key={item.id}>
-                <div className="module-grid-card-head"><strong><Link className="list-detail-link" to={`/calendar/new?task=${item.id}&mode=view`}>{item.title}</Link></strong><ActionMenu itemRoutes={{ 'View Details': `/calendar/new?task=${item.id}&mode=view`, 'Edit Task': `/calendar/new?task=${item.id}&mode=edit` }} items={['View Details', 'Edit Task', 'Mark as Complete', 'Delete Task']} onAction={(action) => handleAction(action, item.id)} /></div>
+                <div className="module-grid-card-head"><strong><Link className="list-detail-link" to={`/calendar/new?task=${item.id}&mode=view`}>{item.title}</Link></strong><ActionMenu itemRoutes={{ 'View Details': `/calendar/new?task=${item.id}&mode=view`, 'Edit Task': `/calendar/new?task=${item.id}&mode=edit` }} items={['View Details', 'Edit Task', item.status === 'Completed' ? 'Reopen' : 'Mark as Complete', 'Delete Task']} onAction={(action) => handleAction(action, item.id)} /></div>
                 <div className="module-grid-card-meta">
                   <span><b>Case</b>{item.caseName}</span><span><b>Client</b>{item.client}</span><span><b>Assigned To</b>{item.assignedTo}</span><span><b>Due</b>{item.due}</span>
                   <span><b>Priority</b><Badge tone={priorityTone[item.priority] || 'neutral'}>{item.priority}</Badge></span><span><b>Status</b><Badge tone={statusTone[item.status] || 'neutral'}>{item.status}</Badge></span>
@@ -225,7 +246,7 @@ function Tasks() {
         )}
       </ContentCard>
 
-      {notice && <p className="action-toast" role="status">{notice}</p>}
+      {notice && <p className="action-toast" role="status">{notice}{undoTaskId && <button onClick={() => handleAction('Reopen', undoTaskId)} type="button">Undo</button>}</p>}
       {error && <p className="cases-table-placeholder" role="alert">{error}</p>}
     </section>
   )

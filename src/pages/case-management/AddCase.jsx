@@ -11,7 +11,7 @@ import {
   Users,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { showSuccessToast } from '../../utils/appToast'
 import { baseUrl, isLoggedIn } from '../../@utils/constants'
 import WatchGuide from '../../components/WatchGuide'
@@ -20,6 +20,7 @@ import { clearCaseDraft, loadCaseDraft, saveCaseDraft } from '../../utils/caseDr
 
 // Any of these filled in makes a form worth keeping as a draft.
 const draftContentFields = ['client', 'name', 'case_type', 'start_date', 'court', 'city', 'case_number', 'fir_diary', 'opposing_party', 'opposing_counsel', 'description']
+const quickClientDraftKey = 'legal-world-case-quick-client-draft'
 
 const caseTypes = ['Civil', 'Criminal', 'Family', 'Property', 'Constitutional', 'Corporate', 'Banking', 'Tax', 'Labor', 'Service', 'Rent', 'Consumer', 'Customs', 'NAB/FIA', 'Other']
 const teamRoles = [
@@ -167,7 +168,9 @@ const getSectionProgress = (sectionId, values) => {
     ])
   }
 
-  if (sectionId === 'case-review') return 'Ready'
+  if (sectionId === 'case-review') {
+    return statusFromFields(requiredCaseFields.map(([field]) => values[field]))
+  }
 
   return 'Not started'
 }
@@ -192,12 +195,22 @@ function SectionCard({ id, index, title, description, status, icon: Icon, isOpen
 
 function AddCase() {
   const formRef = useRef(null)
+  const submittedRef = useRef(false)
   const navigate = useNavigate()
+  const location = useLocation()
   const { id } = useParams()
   const [searchParams] = useSearchParams()
   // /cases/new?draft=1 (Edit Draft) restores the saved draft into the form.
   const resumeDraft = !id && searchParams.get('draft') === '1'
   const [savedDraft] = useState(() => (id ? null : loadCaseDraft()))
+  const [quickClientDraft] = useState(() => {
+    if (id) return null
+    try {
+      return JSON.parse(window.sessionStorage.getItem(quickClientDraftKey) || 'null')
+    } catch {
+      return null
+    }
+  })
   const [clients, setClients] = useState([])
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
@@ -206,7 +219,11 @@ function AddCase() {
   const [openSections, setOpenSections] = useState(['case-conflict'])
   const [teamUsers, setTeamUsers] = useState([])
   const isLawFirmWorkspace = isFirmWorkspace()
-  const [values, setValues] = useState(() => (resumeDraft && savedDraft ? { ...initialValues, ...savedDraft.values } : initialValues))
+  const initialSnapshotRef = useRef(initialValues)
+  const [values, setValues] = useState(() => {
+    if (quickClientDraft?.values) return { ...initialValues, ...quickClientDraft.values }
+    return resumeDraft && savedDraft ? { ...initialValues, ...savedDraft.values } : initialValues
+  })
   const [fieldErrors, setFieldErrors] = useState({})
   const workspaceSections = useMemo(() => sections, [])
 
@@ -231,7 +248,11 @@ function AddCase() {
       },
     })
     const data = await response.json().catch(() => ({}))
-    if (!response.ok) throw new Error(getApiErrorMessage(data))
+    if (!response.ok) {
+      const requestError = new Error(getApiErrorMessage(data))
+      requestError.fields = data
+      throw requestError
+    }
     return data
   }
 
@@ -251,7 +272,12 @@ function AddCase() {
         apiRequest('/billing-invoice/clients/').catch(() => []),
         apiRequest('/case-management/users/').catch(() => []),
       ])
-      setClients(normalizeList(clientData))
+      const clientList = normalizeList(clientData)
+      setClients(clientList)
+      const returnedClientId = searchParams.get('newClientId') || location.state?.newClientId
+      if (returnedClientId && clientList.some((client) => String(client.id) === String(returnedClientId))) {
+        setValues((current) => ({ ...current, client: String(returnedClientId) }))
+      }
       const workspaceUsers = normalizeList(userData)
       setTeamUsers(workspaceUsers)
       if (!isLawFirmWorkspace && workspaceUsers[0]) {
@@ -270,7 +296,7 @@ function AddCase() {
     setLoading(true)
     try {
       const data = await apiRequest(`/case-management/cases/${id}/`)
-      setValues({
+      const loadedValues = {
         ...initialValues,
         ...data,
         assigned: data.assigned || '',
@@ -292,7 +318,9 @@ function AddCase() {
         matter_status: data.matter_status || 'Open matter',
         status: data.status || 'New',
         tasks: data.tasks?.length ? data.tasks.map((item) => ({ ...item, assigned: item.assigned?.id || item.assigned || '', fId: item.id || Date.now(), file: item.file ? { path: item.file, full_url: item.file } : null })) : [emptyTask()],
-      })
+      }
+      initialSnapshotRef.current = loadedValues
+      setValues(loadedValues)
     } catch (error) {
       showNotice(error.message)
     } finally {
@@ -356,7 +384,7 @@ function AddCase() {
       .filter((item) => item.description || item.file)
       .map((item) => ({ description: item.description, file: item.file?.path || item.file?.full_url || item.file || null })),
     name: values.name,
-    start_date: values.start_date,
+    start_date: values.start_date || null,
     tasks: values.tasks
       .filter((item) => item.description || item.file || item.assigned)
       .map((item) => {
@@ -427,6 +455,8 @@ function AddCase() {
         body: JSON.stringify(buildPayload()),
         method: id ? 'PATCH' : 'POST',
       })
+      submittedRef.current = true
+      window.sessionStorage.removeItem(quickClientDraftKey)
       showSuccessToast(`Case ${id ? 'updated' : 'created'} successfully.`)
       // The draft has become a real case, so it is no longer needed.
       if (resumeDraft) clearCaseDraft()
@@ -435,15 +465,50 @@ function AddCase() {
       else navigate('/cases')
     } catch (error) {
       setFlow('idle')
+      const startDateError = Array.isArray(error.fields?.start_date) ? error.fields.start_date[0] : error.fields?.start_date
+      if (startDateError) {
+        setFieldErrors((current) => ({ ...current, start_date: `Opening date: ${startDateError}` }))
+        setOpenSections(['case-conflict'])
+      }
       showNotice(error.message)
     } finally {
       setLoading(false)
     }
   }
 
-  const hasUnsavedChanges = () => JSON.stringify(values) !== JSON.stringify(initialValues)
+  const hasUnsavedChanges = () => JSON.stringify(values) !== JSON.stringify(initialSnapshotRef.current)
 
-  const requestLeave = () => {}
+  const requestLeave = (event, target) => {
+    if (!hasUnsavedChanges()) return
+    event.preventDefault()
+    setLeaveTarget(target)
+    setFlow('leave')
+  }
+
+  const quickAddClient = () => {
+    window.sessionStorage.setItem(quickClientDraftKey, JSON.stringify({ values }))
+    const returnTo = '/cases/new?quickClient=1'
+    navigate(`/clients/new?returnTo=${encodeURIComponent(returnTo)}`)
+  }
+
+  const handleFormKeyDown = (event) => {
+    if (event.key !== 'Enter' || event.target.tagName !== 'INPUT' || event.target.type === 'submit') return
+    event.preventDefault()
+    const sectionId = event.target.closest('.case-card')?.id
+    const sectionIndex = workspaceSections.findIndex(([candidate]) => candidate === sectionId)
+    const nextSection = workspaceSections[Math.min(sectionIndex + 1, workspaceSections.length - 1)]?.[0]
+    if (nextSection) setOpenSections([nextSection])
+  }
+
+  useEffect(() => {
+    const guardBeforeUnload = (event) => {
+      if (submittedRef.current || !hasUnsavedChanges()) return
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', guardBeforeUnload)
+    return () => window.removeEventListener('beforeunload', guardBeforeUnload)
+  }, [values])
 
   const resetFlow = () => {
     setValues(initialValues)
@@ -451,7 +516,11 @@ function AddCase() {
     setFlow('idle')
   }
 
-  const leaveWithoutSaving = () => navigate(leaveTarget ?? '/cases')
+  const leaveWithoutSaving = () => {
+    submittedRef.current = true
+    window.sessionStorage.removeItem(quickClientDraftKey)
+    navigate(leaveTarget ?? '/cases')
+  }
 
   return (
     <section className="add-case-page add-case-page--clean add-case-entry-page add-case-reference-page" aria-label={`${id ? 'Edit' : 'Add'} case workspace`}>
@@ -479,7 +548,7 @@ function AddCase() {
       </nav>
 
       <section className="case-create-shell">
-        <form aria-label="Add case form" className="case-create-form client-short-form" id="add-case-form" ref={formRef} onSubmit={handleSubmit}>
+        <form aria-label="Add case form" className="case-create-form client-short-form" id="add-case-form" onKeyDown={handleFormKeyDown} ref={formRef} onSubmit={handleSubmit}>
           {workspaceSections.map(([sectionId, title, description, Icon], index) => (
             <SectionCard description={description} icon={Icon} id={sectionId} index={index + 1} isOpen={openSections.includes(sectionId)} key={sectionId} onToggle={() => toggleSection(sectionId)} status={sectionStatuses[sectionId]} title={title}>
               {sectionId === 'case-conflict' && (
@@ -493,12 +562,12 @@ function AddCase() {
                   </label>
                   <div className="case-new-client-action">
                     <span>New Client</span>
-                    <button className="secondary-button" onClick={() => navigate('/clients/new')} type="button"><Plus size={17} />Quick Add Client</button>
+                    <button className="secondary-button" onClick={quickAddClient} type="button"><Plus size={17} />Quick Add Client</button>
                     {/* <small>Create a client without leaving this page</small> */}
                   </div>
                   <label><span>Case Title *</span><input aria-describedby={fieldErrors.name ? 'case-name-error' : undefined} aria-invalid={Boolean(fieldErrors.name)} name="name" onChange={(event) => setField('name', event.target.value)} placeholder="Enter case title" required value={values.name || ''} />{fieldErrors.name && <small className="case-field-error" id="case-name-error" role="alert">{fieldErrors.name}</small>}</label>
                   <label><span>Case Type *</span><select aria-describedby={fieldErrors.case_type ? 'case-type-error' : undefined} aria-invalid={Boolean(fieldErrors.case_type)} name="case_type" onChange={(event) => setField('case_type', event.target.value)} required value={values.case_type || ''}><option value="">Select case type</option>{caseTypes.map((type) => <option key={type}>{type}</option>)}</select>{fieldErrors.case_type && <small className="case-field-error" id="case-type-error" role="alert">{fieldErrors.case_type}</small>}</label>
-                  <label><span>Opening Date</span><input onChange={(event) => setField('start_date', event.target.value)} type="date" value={values.start_date || ''} /></label>
+                  <label><span>Opening Date</span><input aria-describedby={fieldErrors.start_date ? 'case-start-date-error' : undefined} aria-invalid={Boolean(fieldErrors.start_date)} onChange={(event) => setField('start_date', event.target.value)} type="date" value={values.start_date || ''} />{fieldErrors.start_date && <small className="case-field-error" id="case-start-date-error" role="alert">{fieldErrors.start_date}</small>}</label>
                   {isLawFirmWorkspace && (
                     <label>
                       <span>Assigned Team</span>
@@ -520,6 +589,8 @@ function AddCase() {
                   {/* <small>Leave blank if the case has not been filed yet</small> */}
                   <label><span>City / District</span><input onChange={(event) => setField('city', event.target.value)} placeholder="e.g. Islamabad" value={values.city || ''} /></label>
                   <label><span>Case Number</span><input onChange={(event) => setField('case_number', event.target.value)} placeholder="Leave blank if not assigned" value={values.case_number || ''} /></label>
+                  <label className={values.case_type === 'Criminal' ? 'case-criminal-field' : ''}><span>FIR / Diary Number{values.case_type !== 'Criminal' && ' (Optional)'}</span><input onChange={(event) => setField('fir_diary', event.target.value)} placeholder={values.case_type === 'Criminal' ? 'Enter FIR or diary number' : 'Optional'} value={values.fir_diary || ''} /></label>
+                  <label className={values.case_type === 'Criminal' ? 'case-criminal-field' : ''}><span>Police Station{values.case_type !== 'Criminal' && ' (Optional)'}</span><input onChange={(event) => setField('police_station', event.target.value)} placeholder={values.case_type === 'Criminal' ? 'Enter police station' : 'Optional'} value={values.police_station || ''} /></label>
                   <label><span>Judge / Bench</span><input onChange={(event) => setField('judge_bench_officer', event.target.value)} placeholder="Optional" value={values.judge_bench_officer || ''} /></label>
                   <label><span>Opposing Party</span><input onChange={(event) => setField('opposing_party', event.target.value)} placeholder="Person, company or department" value={values.opposing_party || ''} /></label>
                   <label><span>Opposing Counsel</span><input onChange={(event) => setField('opposing_counsel', event.target.value)} placeholder="Optional" value={values.opposing_counsel || ''} /></label>
@@ -568,7 +639,7 @@ function AddCase() {
             {flow === 'success' && <><div className="action-modal-heading"><span className="action-modal-icon is-success"><CheckCircle2 size={21} /></span><div><strong>Case Saved Successfully</strong><p>The case has been saved and is ready for management.</p></div></div><div className="action-modal-actions">
               {/* <Link className="secondary-button local-action-flow" to="/cases/opened">Open Case</Link> */}
               <button className="secondary-button local-action-flow" onClick={resetFlow} type="button">Add Another Case</button><Link className="primary-button local-action-flow" to="/cases">Go to Cases List</Link></div></>}
-            {flow === 'leave' && <><div className="action-modal-heading"><span className="action-modal-icon is-warning"><AlertTriangle size={21} /></span><div><strong>Unsaved Case Information</strong><p>You have unsaved case information.</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button><button className="secondary-button local-action-flow" onClick={leaveWithoutSaving} type="button">Leave Without Saving</button><button className="primary-button local-action-flow" onClick={() => handleConfirm({ leaveAfterSave: true })} type="button">Save & Leave</button></div></>}
+            {flow === 'leave' && <><div className="action-modal-heading"><span className="action-modal-icon is-warning"><AlertTriangle size={21} /></span><div><strong>Discard unsaved changes?</strong><p>Your changes to this case have not been saved.</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Stay</button><button className="primary-button case-detail-close-button local-action-flow" onClick={leaveWithoutSaving} type="button">Discard</button></div></>}
           </section>
         </div>
       )}

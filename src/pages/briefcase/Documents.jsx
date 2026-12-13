@@ -1,4 +1,4 @@
-import { Bot, Check, CheckCheck, Download, FileText, Folder, FolderOpen, Pin, Plus, Recycle, RotateCcw, Share2, TrendingUp, UploadCloud } from 'lucide-react'
+import { Bot, Check, CheckCheck, ChevronRight, Download, FileText, Folder, FolderOpen, Pin, Plus, Recycle, RotateCcw, Share2, TrendingUp, UploadCloud } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
@@ -66,6 +66,9 @@ function Documents() {
   const [folderShareLink, setFolderShareLink] = useState('')
   const [folderLinkCopied, setFolderLinkCopied] = useState(false)
   const [copyToast, setCopyToast] = useState('')
+  const [expandedFolderIds, setExpandedFolderIds] = useState(() => new Set())
+  const [folderDownloadProgress, setFolderDownloadProgress] = useState(null)
+  const folderDownloadController = useRef(null)
   const [renameFolder, setRenameFolder] = useState(null)
   const [renameValue, setRenameValue] = useState('')
   const [isRenamingFolder, setIsRenamingFolder] = useState(false)
@@ -171,7 +174,10 @@ function Documents() {
       }
 
       if (action === 'Download') {
-        await downloadBriefcaseFolder(folder.id, `${folder.name}.zip`)
+        folderDownloadController.current = new AbortController()
+        setFolderDownloadProgress({ name: folder.name, progress: 0 })
+        await downloadBriefcaseFolder(folder.id, `${folder.name}.zip`, { signal: folderDownloadController.current.signal, onProgress: (progress) => setFolderDownloadProgress({ name: folder.name, progress }) })
+        setFolderDownloadProgress(null)
         return
       }
 
@@ -345,6 +351,15 @@ function Documents() {
     ]
   }
 
+  const folderChildren = folders.reduce((map, item) => ({ ...map, [item.parent_id || 'root']: [...(map[item.parent_id || 'root'] || []), item] }), {})
+  const toggleFolder = (folderId) => setExpandedFolderIds((current) => { const next = new Set(current); if (next.has(folderId)) next.delete(folderId); else next.add(folderId); return next })
+  const renderFolderTree = (parent = 'root', depth = 0) => (folderChildren[parent] || []).flatMap((folder) => [
+    <div className={`data-row briefcase-folder-row is-${(folder.label_color || 'Purple').toLowerCase()}`} key={folder.id} style={{ paddingInlineStart: `${depth * 24}px` }}>
+      <strong>{folderChildren[folder.id]?.length ? <button aria-expanded={expandedFolderIds.has(folder.id)} aria-label={`${expandedFolderIds.has(folder.id) ? 'Collapse' : 'Expand'} ${folder.name}`} className="briefcase-tree-toggle" onClick={() => toggleFolder(folder.id)} type="button"><ChevronRight className={expandedFolderIds.has(folder.id) ? 'is-expanded' : ''} size={16} /></button> : <span className="briefcase-tree-toggle-spacer" /> }<i aria-hidden="true" className="briefcase-folder-color" /><FolderOpen aria-hidden="true" size={17} /><Link className="list-detail-link" to={`/documents/${folder.id}`}>{folder.name}</Link>{folder.is_pinned && <span className="briefcase-folder-pin" title="Pinned folder"><Pin aria-label="Pinned folder" fill="currentColor" size={14} /></span>}</strong><span>{folder.files_label}</span><span>{folder.size_label}</span><span>{folder.modified}</span><span>{folder.linked_case}</span><Badge tone={folder.status === 'Indexed' ? 'success' : 'warning'}>{folder.status}</Badge><ActionMenu itemRoutes={actionRoutes} items={folderActions(folder)} onAction={(action) => handleFolderAction(folder, action)} />
+    </div>,
+    ...(expandedFolderIds.has(folder.id) ? renderFolderTree(folder.id, depth + 1) : []),
+  ])
+
   return (
     <section className="briefcase-page" aria-label="My Briefcase workspace">
       <PageHeader
@@ -392,6 +407,7 @@ function Documents() {
         />
         {error && <p className="form-error">{error}</p>}
         {notice && <p className="briefcase-share-status" role="status">{notice}</p>}
+        {folderDownloadProgress && <div className="folder-download-progress" role="status"><span>Downloading {folderDownloadProgress.name}: {folderDownloadProgress.progress}%</span><progress max="100" value={folderDownloadProgress.progress} /><button className="secondary-button" onClick={() => { folderDownloadController.current?.abort(); setFolderDownloadProgress(null) }} type="button">Cancel</button></div>}
         {isLoading ? (
           <EmptyState icon={FolderOpen} title="Loading folders" description="Fetching your briefcase folders." />
         ) : !folders.length ? (
@@ -407,7 +423,8 @@ function Documents() {
               <span>Status</span>
               <span>Action</span>
             </div>
-            {folders.map((folder) => (
+            {renderFolderTree() /* parent_id supplies the expandable hierarchy; opening a row drills into its folder. */}
+            {false && folders.map((folder) => (
               <div className={`data-row briefcase-folder-row is-${(folder.label_color || 'Purple').toLowerCase()}`} key={folder.id}>
                 <strong><i aria-hidden="true" className="briefcase-folder-color" /><FolderOpen aria-hidden="true" size={17} /><Link className="list-detail-link" to={`/documents/${folder.id}`}>{folder.name}</Link>{folder.is_pinned && <span className="briefcase-folder-pin" title="Pinned folder"><Pin aria-label="Pinned folder" fill="currentColor" size={14} /></span>}</strong>
                 <span>{folder.files_label}</span>

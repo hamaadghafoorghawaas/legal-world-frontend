@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ShieldAlert } from 'lucide-react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import PublicSharedItem from './pages/briefcase/PublicSharedItem'
 import MainLayout from './layouts/MainLayout'
 import { appRoutes } from './routes/appRoutes'
 import { canAccessRoute } from './data/workspaceAccess'
@@ -72,6 +73,8 @@ function App() {
       <Routes>
         <Route path="invoice/view" element={<PublicInvoicePdf />} />
         <Route path="invoice/view/:token" element={<PublicInvoicePdf />} />
+        <Route path="s/:token" element={<PublicSharedItem />} />
+        <Route path="s/folder/:token" element={<PublicSharedItem folder />} />
         <Route element={<MainLayout />}>
           <Route index element={<PublicWebsite page="home" />} />
           {appRoutes.map(({ path, element }) => (

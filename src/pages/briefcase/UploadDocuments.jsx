@@ -18,6 +18,7 @@ import { fetchBriefcaseFolders, uploadBriefcaseFiles } from '../../services/brie
 function UploadDocuments() {
   const formRef = useRef(null)
   const fileInputRef = useRef(null)
+  const uploadControllers = useRef(new Map())
   const location = useLocation()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
@@ -90,9 +91,24 @@ function UploadDocuments() {
         ;['run_ocr', 'create_ai_summary', 'share_with_client_portal'].forEach((key) => {
           formData.set(key, formData.has(key) ? 'true' : 'false')
         })
-        await uploadBriefcaseFiles(formData, {
+        const controller = new AbortController()
+        uploadControllers.current.set(rowId, controller)
+        const uploadOptions = {
+          signal: controller.signal,
+          requestId: rowId,
           onProgress: (progress) => setUploadProgress((current) => current.map((row) => row.id === rowId ? { ...row, progress } : row)),
-        })
+        }
+        try {
+          await uploadBriefcaseFiles(formData, uploadOptions)
+        } catch (uploadError) {
+          if (uploadError.status !== 409) throw uploadError
+          const newVersion = window.confirm('A file with this name exists. Upload it as a new version? Select Cancel to see keep-both options.')
+          if (newVersion) formData.set('on_duplicate', 'new_version')
+          else if (window.confirm('Keep both files with distinguishable names?')) formData.set('on_duplicate', 'keep_both')
+          else throw new Error('Upload cancelled because a file with this name already exists.')
+          await uploadBriefcaseFiles(formData, uploadOptions)
+        }
+        uploadControllers.current.delete(rowId)
         setUploadProgress((current) => current.map((row) => row.id === rowId ? { ...row, progress: 100, status: 'success' } : row))
       }
       showSuccessToast(`${selectedFiles.length > 1 ? 'Documents uploaded' : 'Document uploaded'} successfully.`)
@@ -102,6 +118,22 @@ function UploadDocuments() {
       setError(err.message || 'Unable to save documents.')
       setFlow('idle')
     }
+  }
+
+  const cancelUpload = (rowId) => {
+    uploadControllers.current.get(rowId)?.abort()
+    uploadControllers.current.delete(rowId)
+    setUploadProgress((current) => current.filter((row) => row.id !== rowId))
+    setSelectedFiles((current) => current.filter((file, index) => `${file.name}-${file.size}-${file.lastModified}-${index}` !== rowId))
+  }
+
+  const retryUpload = (rowId) => {
+    const row = uploadProgress.find((item) => item.id === rowId)
+    const file = selectedFiles.find((item) => rowId.startsWith(`${item.name}-${item.size}-${item.lastModified}`))
+    if (!row || !file) return
+    setUploadProgress((current) => current.filter((item) => item.id !== rowId))
+    setSelectedFiles([file])
+    window.setTimeout(handleConfirm, 0)
   }
 
   const resetFlow = () => {
@@ -224,7 +256,7 @@ function UploadDocuments() {
                 <UploadCloud size={32} />
                 <strong>Drag & drop files here</strong>
                 <span>PDF, Word, JPG, or PNG · You can select more than one file.</span>
-                <input accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" className="visually-hidden" multiple onChange={handleFileSelection} ref={fileInputRef} type="file" />
+                <input accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.txt" className="visually-hidden" multiple onChange={handleFileSelection} ref={fileInputRef} type="file" />
                 <button className="case-purple-button" onClick={() => fileInputRef.current?.click()} type="button">Choose Files</button>
               </div>
               {selectedFiles.length > 0 && (
@@ -233,7 +265,7 @@ function UploadDocuments() {
                   {selectedFiles.map((file) => <span key={`${file.name}-${file.size}`}>{file.name} · {(file.size / 1024 / 1024).toFixed(2)} MB</span>)}
                 </div>
               )}
-              {uploadProgress.length > 0 && <div aria-live="polite" className="briefcase-upload-progress-list">{uploadProgress.map((item) => <div className={`briefcase-upload-progress is-${item.status}`} key={item.id}><div><strong>{item.name}</strong><span>{item.status === 'success' ? 'Uploaded' : item.status === 'error' ? item.error : `${item.progress}%`}</span></div><div aria-label={`${item.name}: ${item.progress}% uploaded`} aria-valuemax="100" aria-valuemin="0" aria-valuenow={item.progress} className="briefcase-upload-progress-bar" role="progressbar"><span style={{ width: `${item.progress}%` }} /></div></div>)}</div>}
+              {uploadProgress.length > 0 && <div aria-live="polite" className="briefcase-upload-progress-list">{uploadProgress.map((item) => <div className={`briefcase-upload-progress is-${item.status}`} key={item.id}><div><strong>{item.name}</strong><span>{item.status === 'success' ? 'Uploaded' : item.status === 'error' ? `Failed: ${item.error}` : `${item.progress}%`}</span></div><div aria-label={`${item.name}: ${item.status === 'error' ? 'upload failed' : `${item.progress}% uploaded`}`} aria-valuemax="100" aria-valuemin="0" aria-valuenow={item.status === 'error' ? 0 : item.progress} className="briefcase-upload-progress-bar" role="progressbar"><span style={{ width: `${item.status === 'error' ? 0 : item.progress}%` }} /></div><div>{item.status === 'uploading' && <button onClick={() => cancelUpload(item.id)} type="button">Cancel</button>}{item.status === 'error' && <><button onClick={() => retryUpload(item.id)} type="button">Retry</button><button onClick={() => cancelUpload(item.id)} type="button">Remove</button></>}</div></div>)}</div>}
             </div>
             <div className="upload-details-section briefcase-upload-details">
               <div className="briefcase-upload-details-heading"><FileText size={18} /><strong>Document details</strong></div>
@@ -261,7 +293,7 @@ function UploadDocuments() {
         <span>
           <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/documents')} to="/documents">Cancel</Link>
           <button className="secondary-button" type="button"><Save size={16} />Save Draft</button>
-          <button className="primary-button local-action-flow" form="upload-documents-form" type="submit">Save Documents <ArrowRight size={16} /></button>
+          <button className="primary-button local-action-flow" disabled={flow === 'saving'} form="upload-documents-form" type="submit">{flow === 'saving' ? 'Uploading…' : 'Save Documents'} <ArrowRight size={16} /></button>
         </span>
       </footer>
 

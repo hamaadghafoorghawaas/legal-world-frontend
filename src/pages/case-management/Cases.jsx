@@ -129,7 +129,8 @@ function Cases() {
       if (!isArchiveView && filterValues.Status && filterValues.Status !== 'All') query.set('status', filterValues.Status)
       if (filterValues['Case Type']) query.set('case_type', filterValues['Case Type'])
       if (filterValues.Court) query.set('court', filterValues.Court)
-      if (searchValue) query.set('search', searchValue)
+      const searchTerm = searchValue.trim()
+      if (searchTerm) query.set('search', searchTerm)
 
       setCaseList(await loadCaseList(query, force))
     } catch (error) {
@@ -184,7 +185,7 @@ function Cases() {
     type: item.case_type || item.type || 'General',
     court: item.court || item.forum || '--',
     number: item.case_number || item.number || String(item.id || '--'),
-    hearing: formatDate(item.end_date || item.next_hearing),
+    hearing: formatDate(item.next_hearing?.hearing_datetime || item.end_date),
     status: item.status || 'Active',
     lawyer: item.assigned?.name || item.assigned_name || '--',
     raw: item,
@@ -211,8 +212,9 @@ function Cases() {
   )
 
   const filteredRows = displayRows.filter((item) => {
-    const haystack = [item.title, item.client, item.type, item.court, item.number, item.status, item.lawyer].join(' ').toLowerCase()
-    const matchesSearch = !searchValue || haystack.includes(searchValue.toLowerCase())
+    const haystack = [item.title, item.client, item.type, item.court, item.number, item.status, item.lawyer, item.raw?.city, item.raw?.fir_diary, item.raw?.police_station].join(' ').toLowerCase()
+    const searchTerm = searchValue.trim().toLowerCase()
+    const matchesSearch = !searchTerm || haystack.includes(searchTerm)
     const matchesStatus = !filterValues.Status || filterValues.Status === 'All' || item.status === filterValues.Status
     const matchesClient = !filterValues.Client || item.client === filterValues.Client
     const matchesType = !filterValues['Case Type'] || item.type === filterValues['Case Type']
@@ -330,7 +332,7 @@ function Cases() {
           filters={toolbarFilters}
           onFilterChange={(label, value) => setFilterValues((current) => ({ ...current, [label]: value }))}
           onSearchChange={setSearchValue}
-          placeholder="Search case, client, court, FIR..."
+          placeholder="Search case, client, court, city, FIR or police station..."
           searchValue={searchValue}
           actions={<><ViewToggle onChange={setViewMode} value={viewMode} /><button aria-expanded={showAdvancedFilters} className={`case-filter-toggle ${showAdvancedFilters ? 'is-active' : ''}`} onClick={() => setShowAdvancedFilters((current) => !current)} type="button"><Filter size={16} />Filters</button></>}
         />
@@ -355,10 +357,11 @@ function Cases() {
             </div>
             {filteredRows.map((item) => (
               <div className="data-row case-list-row" key={item.id}>
-                <strong><Link className="list-detail-link" to={`/cases/view/${item.id}`}>{item.title}</Link></strong><span className="case-list-client">{item.client}</span><span className="case-list-type">{item.type}</span><span className="case-list-court">{item.court}</span><span className="case-list-number">{item.number}</span><span className="case-list-hearing">{formatDate(upcomingHearingsByCaseId.get(String(item.id))?.hearing_datetime || item.raw?.next_hearing || item.raw?.end_date)}</span>
+                <strong><Link className="list-detail-link" to={`/cases/view/${item.id}`}>{item.title}</Link></strong><span className="case-list-client">{item.client}</span><span className="case-list-type">{item.type}</span><span className="case-list-court">{item.court}</span><span className="case-list-number">{item.number}</span><span className="case-list-hearing">{formatDate(upcomingHearingsByCaseId.get(String(item.id))?.hearing_datetime || item.raw?.next_hearing?.hearing_datetime || item.raw?.end_date)}</span>
                 <Badge tone={statusTone[item.status] || 'neutral'}>{item.status}</Badge>{renderActions(item)}
               </div>
             ))}
+            {!loading && !filteredRows.length && <div className="case-list-empty"><strong>No cases found</strong><span>{searchValue.trim() ? 'Try another search or clear the search.' : 'No cases match the selected filters.'}</span>{searchValue.trim() && <button onClick={() => setSearchValue('')} type="button">Clear search</button>}</div>}
           </div>
         ) : (
           <div className="case-grid-view" aria-label="Case grid">
@@ -366,11 +369,12 @@ function Cases() {
               <article className="case-grid-card" key={item.id}>
                 <div className="case-grid-card-head"><div><strong><Link className="list-detail-link" to={`/cases/view/${item.id}`}>{item.title}</Link></strong><span>{item.client}</span></div>{renderActions(item)}</div>
                 <div className="case-grid-card-meta">
-                  <span><b>Type</b>{item.type}</span><span><b>Court</b>{item.court}</span><span><b>Case No.</b>{item.number}</span><span><b>Next Date</b>{formatPakistanDate(upcomingHearingsByCaseId.get(String(item.id))?.hearing_datetime || item.raw?.next_hearing || item.raw?.end_date)}</span>
+                  <span><b>Type</b>{item.type}</span><span><b>Court</b>{item.court}</span><span><b>Case No.</b>{item.number}</span><span><b>Next Date</b>{formatPakistanDate(upcomingHearingsByCaseId.get(String(item.id))?.hearing_datetime || item.raw?.next_hearing?.hearing_datetime || item.raw?.end_date)}</span>
                   <span><b>Status</b><Badge tone={statusTone[item.status] || 'neutral'}>{item.status}</Badge></span>
                 </div>
               </article>
             ))}
+            {!loading && !filteredRows.length && <div className="case-list-empty"><strong>No cases found</strong><span>{searchValue.trim() ? 'Try another search or clear the search.' : 'No cases match the selected filters.'}</span>{searchValue.trim() && <button onClick={() => setSearchValue('')} type="button">Clear search</button>}</div>}
           </div>
         )}
         <div className="cases-table-footer">
