@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { fetchClientActivity } from '../../services/clientService'
+import { formatDateTime } from '../../utils/datePreferences'
 
-const dateFormat = new Intl.DateTimeFormat('en-PK', { dateStyle: 'medium', timeStyle: 'short' })
+const dateFormat = { format: (value) => formatDateTime(value) }
 
 export default function ClientActivity({ clientId }) {
   const [page, setPage] = useState(1)

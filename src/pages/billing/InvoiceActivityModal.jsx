@@ -9,6 +9,7 @@ import {
   getInvoiceReminderActivity,
 } from '../../services/billingService'
 import { generateInvoiceActivityPdf } from './invoiceActivityPdf'
+import { formatDate, formatDateTime } from '../../utils/datePreferences'
 
 const REMINDER_TYPE_LABELS = {
   before: 'Before due',
@@ -28,18 +29,11 @@ function formatTimestamp(value) {
   if (!value) return 'Timestamp unavailable'
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return `${value} · time unavailable`
-  return new Intl.DateTimeFormat('en-PK', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+  return formatDateTime(date)
 }
 
 function formatPlannedDate(value) {
-  const [year, month, day] = String(value || '').split('-').map(Number)
-  if (!year || !month || !day) return value || 'Date unavailable'
-  return new Intl.DateTimeFormat('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(Date.UTC(year, month - 1, day))).replaceAll(' ', '-')
+  return value ? formatDate(String(value).slice(0, 10), 'Date unavailable') : 'Date unavailable'
 }
 
 function titleCase(value) {

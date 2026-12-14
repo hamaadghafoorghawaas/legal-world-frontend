@@ -43,6 +43,7 @@ import {
   isFirmWorkspace,
   isSuperAdminWorkspace,
 } from '../../data/workspaceAccess'
+import { formatDate } from '../../utils/datePreferences'
 
 const formatMoney = (value) => {
   const amount = Number(value)
@@ -120,7 +121,7 @@ const fetchDashboardResources = (includeSupportDashboard = false) => {
     safeDashboardFetch(() => fetchBriefcaseSummary()),
     safeDashboardFetch(() => fetchTaskDashboard()),
     safeDashboardFetch(() => fetchHearingDashboard()),
-    safeDashboardFetch(() => fetchConflictDashboard()),
+    canAccessRoute('conflict-check') ? safeDashboardFetch(() => fetchConflictDashboard()) : Promise.resolve(null),
     includeSupportDashboard ? safeDashboardFetch(() => fetchSupportDashboard()) : Promise.resolve(null),
   ]).then((result) => {
     dashboardCache = result
@@ -152,11 +153,7 @@ const isOverdueTask = (task) => Boolean(task?.due_date)
   && String(task.status || '').toLowerCase() !== 'completed'
   && String(task.due_date).slice(0, 10) < localDateKey()
 
-const formatTaskDate = (value) => {
-  if (!value) return ''
-  const date = new Date(`${String(value).slice(0, 10)}T00:00:00`)
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
-}
+const formatTaskDate = (value) => (value ? formatDate(String(value).slice(0, 10), '') : '')
 
 // "1 hearing", "2 hearings".
 const pluralCount = (count, noun) => `${formatCount(count)} ${noun}${Number(count) === 1 ? '' : 's'}`
@@ -186,7 +183,6 @@ const individualModules = [
   ['My Briefcase', 'Files and case folders', '/documents', Folder],
   ['Tasks & Reminders', 'Deadlines and reminders', '/calendar', CheckCircle2],
   ['Hearings & Calendar', 'Agenda and court directory', '/court-deadlines', CalendarClock],
-  ['Conflict Check', 'Screen related parties in your workspace', '/conflict-check', ShieldCheck],
   ['Billing & Invoices', 'Invoices and payments', '/billing', BadgeDollarSign],
   ['Ask Lex AI', 'Briefing, drafting and files', '/ask-lex-ai', Bot],
   ['Settings', 'Profile and preferences', '/settings', SlidersHorizontal],
@@ -194,7 +190,9 @@ const individualModules = [
 ]
 
 const lawFirmModules = [
-  ...individualModules.slice(0, 8),
+  ...individualModules.slice(0, 5),
+  ['Conflict Check', 'Screen related parties across the firm', '/conflict-check', ShieldCheck],
+  ...individualModules.slice(5, 7),
   ['Approvals', 'Review firm workflows', '/approvals', CheckCircle2],
   ['Firm Reports', 'Firm performance overview', '/reports', BarChart3],
   ['Team & Users', 'Roles and permissions', '/team', UsersRound],

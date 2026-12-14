@@ -31736,3 +31736,134 @@ canvas {
 .folder-move-option { background: transparent; border: 0; border-radius: 5px; cursor: pointer; flex: 1; padding: 7px 9px; text-align: left; }
 .folder-move-option:hover, .folder-move-option.is-selected { background: rgba(89, 52, 148, .1); }
 .folder-move-tree-placeholder { color: var(--text-muted, #6b7280); margin: 4px 8px; }
+
+/* Settings > Preferences */
+.preferences-settings-grid { display: grid; gap: 20px; }
+.preferences-card-title { display: inline-flex; align-items: center; gap: 8px; }
+.preferences-settings-grid .settings-form-grid label small { color: var(--text-muted, #8a94a6); font-size: 12px; }
+.preferences-settings-grid select:disabled { opacity: 0.7; cursor: not-allowed; }
+.preferences-example { display: flex; align-items: center; gap: 8px; margin: 16px 0 0; color: var(--text-muted, #8a94a6); font-size: 13px; }
+
+/* Settings > Profile / Invoices inline validation */
+.settings-form-grid input[aria-invalid='true'],
+.bank-account-fields input[aria-invalid='true'] { border-color: var(--danger); }
+.settings-field-error { display: block; margin-top: 6px; }
+:root[data-theme='light'] .settings-field-error { color: #b91c1c; }
+
+/* Settings > Security: live password rules */
+.security-password-rules .is-unmet { color: var(--danger, #f87171); }
+.security-password-rules .is-met { color: var(--success, #4ade80); }
+:root[data-theme='light'] .security-password-rules .is-unmet { color: #b91c1c !important; }
+:root[data-theme='light'] .security-password-rules .is-met { color: #15803d !important; }
+.settings-field-ok { display: block; margin-top: 6px; color: var(--success, #4ade80); font-size: 12px; font-weight: 650; }
+:root[data-theme='light'] .settings-field-ok { color: #15803d; }
+
+/* Upgrade Plan: the workspace's current plan */
+.pricing-plan-card.is-current { box-shadow: 0 0 0 2px var(--success, #22c55e); }
+.pricing-popular.pricing-current { background: var(--success, #16a34a); color: #fff; }
+.pricing-outline-button.is-current { cursor: default; opacity: 0.85; }
+
+/* Settings > Plan & usage > Billing */
+.settings-billing-wide { grid-column: 1 / -1; }
+.billing-summary { margin-bottom: 18px; }
+.billing-summary strong { display: inline-flex; align-items: center; gap: 6px; }
+.billing-history h4 { margin: 0 0 10px; font-size: 14px; }
+.billing-history-table { display: grid; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.billing-history-row { display: grid; grid-template-columns: 110px minmax(160px, 1.6fr) 110px minmax(130px, 1fr) 90px 120px; gap: 12px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--line); font-size: 13px; }
+.billing-history-row.is-head { border-top: 0; font-size: 12px; font-weight: 700; color: var(--soft); }
+.billing-history-row .secondary-button { min-height: 32px; padding: 4px 10px; display: inline-flex; gap: 6px; align-items: center; }
+.billing-history-empty, .billing-section-loading, .billing-section-error { display: flex; align-items: center; gap: 8px; color: var(--soft); font-size: 13px; }
+.billing-section-error { color: var(--danger, #f87171); }
+.billing-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 18px; }
+.billing-actions .danger-button, .billing-actions .secondary-button { display: inline-flex; align-items: center; gap: 6px; }
+.billing-terms { flex-basis: 100%; color: var(--soft); font-size: 12px; }
+.billing-terms a { text-decoration: underline; }
+@media (max-width: 860px) {
+  .billing-history-row { grid-template-columns: 1fr 1fr; }
+  .billing-history-row.is-head { display: none; }
+}
+
+/* Settings > Privacy & account */
+.privacy-settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.privacy-message { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; }
+.privacy-message.is-success { color: var(--success, #4ade80); }
+.privacy-status-list { display: grid; gap: 10px; }
+.privacy-status { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; gap: 8px; font-size: 13px; }
+.privacy-status.is-ok svg { color: var(--success, #4ade80); }
+.privacy-status.is-missing svg { color: var(--warning, #fbbf24); }
+.privacy-note { color: var(--soft); font-size: 13px; line-height: 1.55; margin: 0 0 12px; }
+.privacy-inline-action { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; }
+.privacy-session-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 10px; }
+.privacy-session-list li { display: grid; gap: 2px; font-size: 13px; }
+.privacy-session-list span, .privacy-session-list small { color: var(--soft); }
+.privacy-session-list small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.privacy-deletion-pending { display: grid; grid-template-columns: 20px 1fr; gap: 10px; font-size: 13px; }
+.privacy-deletion-pending p { margin: 4px 0 0; color: var(--soft); }
+.privacy-deletion-pending button { grid-column: 2; justify-self: start; display: inline-flex; gap: 6px; align-items: center; }
+.privacy-policy-links { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.privacy-policy-links a { display: inline-flex; align-items: center; gap: 6px; text-decoration: underline; }
+.privacy-delete-modal label { display: grid; gap: 6px; margin-top: 12px; }
+@media (max-width: 860px) { .privacy-settings-grid { grid-template-columns: 1fr; } }
+
+/* Settings > Profile: email, practising courts */
+.profile-email-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 14px; }
+.profile-email-row > button { margin-left: auto; }
+.profile-email-status { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 2px 8px; border-radius: 999px; }
+.profile-email-status.is-verified { color: var(--success, #4ade80); background: rgba(74, 222, 128, 0.12); }
+.profile-email-status.is-unverified { color: var(--warning, #fbbf24); background: rgba(251, 191, 36, 0.12); }
+.profile-email-form { margin-top: 14px; }
+.profile-email-form > p { grid-column: 1 / -1; }
+.profile-email-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; }
+.profile-email-actions button { display: inline-flex; align-items: center; gap: 6px; }
+.practising-courts-field { border: 0; margin: 16px 0 0; padding: 0; }
+.practising-courts-field legend { font-size: 13px; color: var(--soft); margin-bottom: 8px; }
+.practising-courts-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px 14px; }
+.practising-courts-options label { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+
+/* Settings footer: say whether there is anything to save */
+.settings-dirty-hint { margin-left: auto; align-self: center; font-size: 13px; color: var(--soft); }
+.client-sticky-footer .primary-button:disabled { opacity: 0.5; cursor: not-allowed; }
+.page-header .primary-button:disabled, .add-case-page .primary-button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Upgrade Plan: plans grouped by audience */
+.pricing-plan-grid .pricing-group-heading { grid-column: 1 / -1; margin: 8px 0 -4px; font-size: 15px; font-weight: 700; letter-spacing: 0.02em; color: var(--soft); }
+
+/* Settings on phones (≤ 560 px): nothing wider than the screen, every tab visible. */
+.settings-page { grid-template-columns: minmax(0, 1fr); }
+.settings-page > *, .settings-page .content-card, .settings-page form, .settings-page section { min-width: 0; max-width: 100%; box-sizing: border-box; }
+@media (max-width: 560px) {
+  .settings-page .client-sticky-footer { flex-wrap: wrap; gap: 8px; }
+  .settings-page .client-sticky-footer > a,
+  .settings-page .client-sticky-footer > button { min-width: 0; flex: 1 1 calc(33% - 8px); white-space: nowrap; }
+  .settings-page .client-sticky-footer .settings-dirty-hint { flex: 1 1 100%; margin: 0; order: -1; text-align: center; }
+  /* Tabs wrap into a two-column grid instead of scrolling out of sight. */
+  .settings-page .settings-navigation-card .settings-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; gap: 6px; }
+  .settings-page .settings-navigation-card .settings-tabs button { min-width: 0; width: 100%; justify-content: flex-start; white-space: normal; text-align: left; line-height: 1.2; padding: 8px 10px; }
+  .settings-page .security-account-name { grid-template-columns: minmax(0, 1fr); }
+  .settings-page .security-account-name, .settings-page .security-account-name > *, .settings-page .security-profile-stat > * { min-width: 0; overflow-wrap: anywhere; }
+  .settings-page table { display: block; max-width: 100%; overflow-x: auto; }
+}
+
+/* Feedback ticket attachments */
+.feedback-attachments { margin: 12px 0; }
+.feedback-attachments h3 { display: flex; align-items: center; gap: 6px; font-size: 14px; margin: 0 0 8px; }
+.feedback-attachments ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.feedback-attachments li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.feedback-attachments .feedback-attachment-name { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
+.feedback-attachments small { color: var(--soft); font-size: 12px; }
+.feedback-attachments button { display: inline-flex; align-items: center; gap: 6px; }
+.feedback-attachments p[role="alert"] { color: var(--danger, #f87171); font-size: 13px; margin: 6px 0 0; }
+
+/* AccessibleModal close button */
+.action-modal:has(> .accessible-modal-close) { position: relative; }
+.accessible-modal-close { position: absolute; top: 14px; right: 14px; width: 34px; height: 34px; display: inline-grid; place-items: center; padding: 0; border: 1px solid var(--line-strong, #405777); border-radius: 10px; background: transparent; color: inherit; cursor: pointer; }
+.accessible-modal-close:hover { background: rgba(124, 58, 237, .16); }
+.accessible-modal-close:focus-visible { outline: 2px solid #a987ff; outline-offset: 2px; }
+.action-modal:has(> .accessible-modal-close) > .action-modal-heading { padding-right: 44px; }
+
+/* Sticky form footers: keep the last fields clear of the footer, and make the
+   browser scroll a focused or scrolled-to field above it rather than under it. */
+:root { --sticky-footer-space: 96px; }
+html:has(.client-sticky-footer) { scroll-padding-bottom: var(--sticky-footer-space); }
+.feedback-page .case-create-shell { padding-bottom: 24px; }
+.feedback-page .case-form-grid label.feedback-blocking { scroll-margin-bottom: var(--sticky-footer-space); }

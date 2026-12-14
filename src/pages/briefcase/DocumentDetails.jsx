@@ -16,6 +16,7 @@ import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
 import { Badge, EmptyState } from '../../components/UI'
 import { downloadBriefcaseFile, fetchBriefcaseFile, openBriefcaseFile } from '../../services/briefcaseService'
+import { formatDateTime } from '../../utils/datePreferences'
 
 const getStatus = (status) => {
   if (status === 'Completed') return ['success', 'AI processing complete']
@@ -171,7 +172,7 @@ function DocumentDetails() {
               <div><dt>Case</dt><dd>{file.case_name || '—'}</dd></div>
               <div><dt>Type</dt><dd>{file.document_type || 'Document'}</dd></div>
               <div><dt>Size</dt><dd>{file.size_label}</dd></div>
-              <div><dt>Uploaded</dt><dd>{new Date(file.created_at).toLocaleString()}</dd></div>
+              <div><dt>Uploaded</dt><dd>{formatDateTime(file.created_at)}</dd></div>
               <div><dt>Tags</dt><dd>{file.tags || 'None'}</dd></div>
               <div><dt>AI status</dt><dd><Badge tone={statusTone}><Bot size={13} />{statusLabel}</Badge></dd></div>
             </dl>

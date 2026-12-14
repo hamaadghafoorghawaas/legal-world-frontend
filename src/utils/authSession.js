@@ -21,11 +21,16 @@ export function installAuthSessionInterceptor() {
 
     if (!response.ok && requestToken && requestToken !== handledToken) {
       const payload = await response.clone().json().catch(() => null)
-      if (hasInvalidTokenCode(payload)) {
+      const signedOut = payload?.code === 'session_revoked'
+      if (signedOut || hasInvalidTokenCode(payload)) {
         handledToken = requestToken
         clearAccountSession()
         window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT, {
-          detail: { message: 'Your login session has expired. Please sign in again to continue.' },
+          detail: {
+            message: signedOut
+              ? 'You were signed out from another session. Please sign in again to continue.'
+              : 'Your login session has expired. Please sign in again to continue.',
+          },
         }))
       }
     }

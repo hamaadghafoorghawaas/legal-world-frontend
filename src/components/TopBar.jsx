@@ -1,9 +1,10 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Bell, Bot, ChevronDown, CreditCard, LogOut, Menu, MessageSquareText, Moon, Palette, Settings, ShieldCheck, Sun } from 'lucide-react'
+import { Bell, Bot, ChevronDown, CreditCard, LogOut, Menu, MessageSquareText, Moon, Palette, Settings, ShieldCheck, SlidersHorizontal, Sun, Lock } from 'lucide-react'
 import GlobalSearch from './GlobalSearch'
 import { resolveFileUrl } from '../@utils/constants'
 import { NEW_CHAT_EVENT } from '../@utils/lexAiEvents'
+import { formatDate } from '../utils/datePreferences'
 import { clearAccountSession, getCurrentWorkspace, getSubscriptionDetails } from '../data/workspaceAccess'
 import { fetchNotifications, markAllNotificationsRead, markNotificationRead } from '../services/notificationService'
 
@@ -14,7 +15,7 @@ const formatNotificationTime = (value) => {
   if (seconds < 60) return 'Just now'
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`
   if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`
-  return date.toLocaleDateString()
+  return formatDate(date)
 }
 
 const getStoredTheme = () => {
@@ -210,6 +211,8 @@ function TopBar({ onMenuClick }) {
             </div>
             <Link onClick={() => setOpenMenu(null)} to="/settings"><Settings size={16} />Profile Settings</Link>
             <Link onClick={() => setOpenMenu(null)} to="/settings?tab=security"><ShieldCheck size={16} />Security Settings</Link>
+            <Link onClick={() => setOpenMenu(null)} to="/settings?tab=preferences"><SlidersHorizontal size={16} />Preferences</Link>
+            <Link onClick={() => setOpenMenu(null)} to="/settings?tab=privacy"><Lock size={16} />Privacy & account</Link>
             <button
               className="profile-menu-action"
               onClick={() => {

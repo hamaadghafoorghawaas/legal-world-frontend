@@ -72,9 +72,13 @@ const sharedPackageFeatures = [
   'Secure Legal Document Vault',
   'Task & Reminder Management',
   'Calendar & Hearing Tracking',
+  'Billing & Invoices',
   'Technical Support',
 ]
+const firmPackageFeatures = [...sharedPackageFeatures.slice(0, -1), 'Conflict Check', 'Team & Role Permissions', 'Technical Support']
 
+// Modules every role can be given. Individual plans get these minus Conflict
+// Check, which screens a firm's shared client base and is a law-firm feature.
 const sharedModules = [
   MODULES.dashboard,
   MODULES.askLexAI,
@@ -91,6 +95,8 @@ const sharedModules = [
   MODULES.drafting,
   MODULES.intake,
 ]
+
+const individualModules = sharedModules.filter((module) => module !== MODULES.conflictCheck)
 
 const firmModules = [
   ...sharedModules,
@@ -121,7 +127,7 @@ export const PLAN_CONFIG = {
     yearlyPrice: 15000,
     features: ['solo_workspace', 'personal_billing', 'ask_lex_ai', 'ai_drafting', 'legal_research', 'document_review', 'case_summaries', 'case_management', 'client_crm', 'documents', 'tasks', 'calendar', 'billing', 'technical_support'],
     featureLabels: sharedPackageFeatures,
-    modules: sharedModules,
+    modules: individualModules,
   },
   [ACCOUNT_TYPES.individualPro]: {
     label: 'Individual Pro',
@@ -139,7 +145,7 @@ export const PLAN_CONFIG = {
     yearlyPrice: 30000,
     features: ['solo_workspace', 'personal_billing', 'ask_lex_ai', 'ai_drafting', 'legal_research', 'document_review', 'case_summaries', 'case_management', 'client_crm', 'documents', 'tasks', 'calendar', 'billing', 'technical_support'],
     featureLabels: sharedPackageFeatures,
-    modules: sharedModules,
+    modules: individualModules,
   },
   [ACCOUNT_TYPES.lawFirmBasic]: {
     label: 'Firm Starter',
@@ -156,7 +162,7 @@ export const PLAN_CONFIG = {
     monthlyPrice: 15000,
     yearlyPrice: 150000,
     features: ['firm_workspace', 'team_collaboration', 'role_permissions', 'approval_workflows', 'firm_reports', 'client_portal', 'ask_lex_ai', 'ai_drafting', 'legal_research', 'document_review', 'case_summaries', 'case_management', 'client_crm', 'documents', 'tasks', 'calendar', 'billing', 'technical_support'],
-    featureLabels: sharedPackageFeatures,
+    featureLabels: firmPackageFeatures,
     modules: firmModules,
   },
   [ACCOUNT_TYPES.lawFirmPro]: {
@@ -174,7 +180,7 @@ export const PLAN_CONFIG = {
     monthlyPrice: 30000,
     yearlyPrice: 300000,
     features: ['firm_workspace', 'team_collaboration', 'advanced_permissions', 'approval_workflows', 'firm_reports', 'audit_logs', 'client_portal', 'ask_lex_ai', 'ai_drafting', 'legal_research', 'document_review', 'case_summaries', 'case_management', 'client_crm', 'documents', 'tasks', 'calendar', 'billing', 'technical_support'],
-    featureLabels: sharedPackageFeatures,
+    featureLabels: firmPackageFeatures,
     modules: firmModules,
   },
   [ACCOUNT_TYPES.enterprise]: {
@@ -192,7 +198,7 @@ export const PLAN_CONFIG = {
     monthlyPrice: 'Custom',
     yearlyPrice: 'Custom',
     features: ['enterprise_workspace', 'departments', 'branches', 'custom_limits', 'advanced_security', 'audit_logs', 'dedicated_support', 'ask_lex_ai', 'ai_drafting', 'legal_research', 'document_review', 'case_summaries', 'case_management', 'client_crm', 'documents', 'tasks', 'calendar', 'billing', 'technical_support'],
-    featureLabels: sharedPackageFeatures,
+    featureLabels: firmPackageFeatures,
     modules: firmModules,
   },
   [ACCOUNT_TYPES.superAdmin]: {
@@ -351,15 +357,24 @@ const planAliasMap = {
 }
 
 const roleLabels = {
-  [ROLES.owner]: 'Owner',
-  [ROLES.admin]: 'Administrator',
+  [ROLES.owner]: 'Firm owner',
+  [ROLES.admin]: 'Firm manager',
   [ROLES.lawyer]: 'Lawyer',
-  [ROLES.staff]: 'Staff',
-  [ROLES.viewer]: 'Viewer',
-  [ROLES.superAdmin]: 'Super Admin',
+  [ROLES.staff]: 'Staff member',
+  [ROLES.viewer]: 'View-only member',
+  [ROLES.superAdmin]: 'Platform administrator',
+}
+
+/** The role as a customer would say it: an individual lawyer is simply the account holder. */
+export function roleDisplayName(roleKey, workspace = getCurrentWorkspace()) {
+  const key = String(roleKey || workspace?.roleKey || workspace?.role_key || '').toLowerCase()
+  if (key === ROLES.superAdmin) return roleLabels[ROLES.superAdmin]
+  if (!isFirmWorkspace(workspace)) return 'Account holder'
+  return roleLabels[key] || 'Team member'
 }
 
 export const firmOnlyRoutes = new Set([
+  'conflict-check',
   'approvals',
   'reports',
   'team',
@@ -467,6 +482,28 @@ function getStoredSubscriptionPayload() {
   } catch {
     return null
   }
+}
+
+/**
+ * The signed-in workspace's plan and status as last returned by /account/me/
+ * ("active", "trial_active", "trial_expired", ...), for labels that must agree
+ * with Settings > Plan & usage.
+ */
+export function getStoredSubscriptionState() {
+  const subscription = getStoredSubscriptionPayload()
+  if (!subscription) return { planType: '', status: '', renewalDate: '' }
+  return {
+    planType: normalizePlanType(subscription.plan_type || subscription.account_type),
+    status: String(subscription.subscription_status || '').trim().toLowerCase().replace(/\s+/g, '_'),
+    renewalDate: subscription.renewal_date || '',
+  }
+}
+
+export function subscriptionStatusLabel(status) {
+  if (status === 'trial_active') return 'Free trial'
+  if (status === 'trial_expired') return 'Trial expired'
+  if (status === 'sales_review') return 'Sales review'
+  return 'Active plan'
 }
 
 function getStoredSubscriptionType() {
@@ -614,7 +651,8 @@ export function saveSubscriptionPayload(payload) {
     workspace_id: payload.workspace_id,
     payment_status: payload.payment_status || (billingCycle === 'enterprise' ? 'sales_requested' : 'paid'),
     subscription_status: payload.subscription_status || (billingCycle === 'enterprise' ? 'Sales Review' : 'Active'),
-    renewal_date: payload.renewal_date || (billingCycle === 'yearly' ? '05 Jun 2027' : '05 Jul 2026'),
+    renewal_date: payload.renewal_date || '',
+    trial_end: payload.trial_end || '',
   }
 
   window.localStorage.setItem(SUBSCRIPTION_STORAGE_KEY, JSON.stringify(normalizedPayload))

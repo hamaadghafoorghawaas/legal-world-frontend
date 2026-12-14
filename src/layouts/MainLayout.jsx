@@ -6,6 +6,7 @@ import TopBar from '../components/TopBar'
 import { getLimitReachedMessage, isUsageLimitReached } from '../data/workspaceAccess'
 import { appRoutes } from '../routes/appRoutes'
 import { completeUserPayment } from '../services/paymentService'
+import { getDatePreferences, loadDatePreferences } from '../utils/datePreferences'
 
 const actionWords = [
   'create',
@@ -163,6 +164,17 @@ function MainLayout() {
       window.sessionStorage.setItem(scrollKey, String(window.scrollY))
     }
   }, [location.pathname])
+
+  // Load the saved date format once; if it differs from the cached one, redraw
+  // the page so its dates use it. Later changes are saved from Settings and
+  // apply as each page renders.
+  const [datePreferenceVersion, setDatePreferenceVersion] = useState(0)
+  useEffect(() => {
+    const before = getDatePreferences()
+    loadDatePreferences().then((after) => {
+      if (after.date_format !== before.date_format || after.timezone !== before.timezone) setDatePreferenceVersion((version) => version + 1)
+    })
+  }, [])
 
   useEffect(() => {
     setIsPaymentCompleted(window.localStorage.getItem('is_payment_completed') === 'true' || window.localStorage.getItem('payment_made') === 'true')
@@ -325,7 +337,7 @@ function MainLayout() {
             onMenuClick={() => setIsSidebarOpen(true)}
           />
         )}
-        <main className="main-content" onClickCapture={handleMainClick}>
+        <main className="main-content" key={datePreferenceVersion} onClickCapture={handleMainClick}>
           <Outlet />
         </main>
       </div>

@@ -2,6 +2,7 @@ import { AlertTriangle, CheckCircle2, Loader2, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import useModalFocus from '../../hooks/useModalFocus'
 import { fetchInvoices, recordInvoicePayment } from '../../services/billingService'
+import { formatDate } from '../../utils/datePreferences'
 
 const todayValue = () => new Date().toISOString().slice(0, 10)
 const money = (value) => `PKR ${new Intl.NumberFormat('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value || 0))}`
@@ -106,7 +107,7 @@ export default function RecordPaymentModal({ invoiceId = '', onClose, onSuccess,
         </div>
         <p className="record-payment-balance">Outstanding balance: {money(selectedInvoice?.balance_amount)}</p>
         {error && <div className="record-payment-error" role="alert"><AlertTriangle size={17} /><span>{error}</span></div>}
-        {reviewing && selectedInvoice && <section className="record-payment-review" aria-live="polite"><strong>Confirm payment details</strong><dl><div><dt>Invoice</dt><dd>{selectedInvoice.invoice_number || `#${selectedInvoice.id}`}</dd></div><div><dt>Client</dt><dd>{selectedInvoice.client_name || selectedInvoice.client || '—'}</dd></div><div><dt>Amount</dt><dd>{money(numericAmount)}</dd></div><div><dt>Date</dt><dd>{new Intl.DateTimeFormat('en-PK', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(`${paymentDate}T00:00:00`))}</dd></div><div><dt>Method</dt><dd>{paymentMethod}</dd></div></dl><p>This payment will be recorded against the selected invoice.</p></section>}
+        {reviewing && selectedInvoice && <section className="record-payment-review" aria-live="polite"><strong>Confirm payment details</strong><dl><div><dt>Invoice</dt><dd>{selectedInvoice.invoice_number || `#${selectedInvoice.id}`}</dd></div><div><dt>Client</dt><dd>{selectedInvoice.client_name || selectedInvoice.client || '—'}</dd></div><div><dt>Amount</dt><dd>{money(numericAmount)}</dd></div><div><dt>Date</dt><dd>{formatDate(paymentDate)}</dd></div><div><dt>Method</dt><dd>{paymentMethod}</dd></div></dl><p>This payment will be recorded against the selected invoice.</p></section>}
         <footer className="prototype-modal-actions"><button className="secondary-button" disabled={submitting} onClick={onClose} type="button">Close</button>{reviewing ? <><button className="secondary-button" disabled={submitting} onClick={() => setReviewing(false)} type="button">Back to edit</button><button className="primary-button" disabled={submitDisabled} onClick={confirmPayment} type="button">{submitting && <Loader2 className="spin" size={16} />}{submitting ? 'Saving...' : 'Confirm & save payment'}</button></> : <button className="primary-button" disabled={submitDisabled} type="submit">Review payment</button>}</footer>
       </form>}
     </section>

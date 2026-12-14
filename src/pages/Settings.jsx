@@ -1,16 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, ArrowLeft, BadgeCheck, Bell, Bot, BriefcaseBusiness, Camera, CheckCircle2, CircleHelp, CreditCard, Database, Eye, EyeOff, Files, History, KeyRound, Laptop, Loader2, LockKeyhole, Plus, Receipt, Save, ShieldCheck, Trash2, Upload, UserRound, Users, X } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, BadgeCheck, Bell, Bot, BriefcaseBusiness, Calendar, Camera, CheckCircle2, CircleHelp, CreditCard, Database, Eye, EyeOff, Files, History, KeyRound, Laptop, Loader2, LockKeyhole, Plus, Receipt, Save, ShieldCheck, SlidersHorizontal, Trash2, Upload, UserRound, Users, X } from 'lucide-react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import ContentCard from '../components/ContentCard'
 import NotificationSettings from '../components/NotificationSettings'
+import BillingSettings from '../components/BillingSettings'
+import PrivacySettings from '../components/PrivacySettings'
+import EmailChangeCard from '../components/EmailChangeCard'
+import { BAR_COUNCILS, PRACTISING_COURTS, PROVINCES, normalizeProvince } from '../data/profileOptions'
 import PageHeader from '../components/PageHeader'
 import { baseUrl, baseUrlNoApi, isLoggedIn, resolveFileUrl } from '../@utils/constants'
-import { formatTokens, firmOnlyRoutes } from '../data/workspaceAccess'
+import { formatTokens, firmOnlyRoutes, roleDisplayName } from '../data/workspaceAccess'
 import { fetchWorkspaceAIUsage } from '../services/aiUsageService'
 import { clearAccountSession } from '../data/workspaceAccess'
 import { fetchBriefcaseSummary } from '../services/briefcaseService'
 import { fetchClients } from '../services/clientService'
 import { fetchLawFirmTeamMembers } from '../services/lawFirmService'
+import { PASSWORD_MISMATCH, formatCnicInput, passwordRuleStatus, validateInvoice, validatePasswordChange, validateProfile } from '../utils/settingsValidation'
+import { DATE_FORMAT_OPTIONS, TIME_ZONE_OPTIONS, formatDate, formatDateTime, setDatePreferences } from '../utils/datePreferences'
 
 const profileFields = [
   ['full_name', 'Full Name', ''],
@@ -19,7 +25,12 @@ const profileFields = [
   ['province', 'Province', ''],
   ['city', 'City', ''],
   ['phone', 'Phone', ''],
+  ['bar_council', 'Bar Council', ''],
+  ['enrolment_number', 'Enrolment Number', ''],
 ]
+const professionalFieldNames = ['full_name', 'designation', 'bar_council', 'enrolment_number']
+const profileSelectOptions = { province: PROVINCES, bar_council: BAR_COUNCILS }
+const profilePlaceholders = { cnic: '35202-1234567-1', phone: '0300-1234567', enrolment_number: 'e.g. LHC/12345' }
 
 const expertiseSuggestions = [
   'Administrative Law', 'Admiralty and Maritime Law', 'Alternative Dispute Resolution', 'Animal Law', 'Anti-Corruption and Accountability',
@@ -49,9 +60,54 @@ const createBankAccount = () => Object.fromEntries(bankFields.map(([name]) => [n
 
 const defaultPaymentNote = 'Thank you for placing your trust in our legal services. Kindly complete your payment within 7 days using the provided payment details and include your invoice number as a reference. We sincerely appreciate your cooperation and continued confidence in our services.'
 
-const profileInitialValues = { ...Object.fromEntries(profileFields.map(([name]) => [name, ''])), areas_of_expertise: [] }
+const profileInitialValues = { ...Object.fromEntries(profileFields.map(([name]) => [name, ''])), areas_of_expertise: [], practising_courts: [] }
+// Choices match AccountSettingsSerializer in the API.
+const preferenceGroups = [
+  {
+    title: 'Notifications and reminders',
+    description: 'Where alerts reach you and the defaults for new reminders.',
+    icon: Bell,
+    fields: [
+      ['notification_channel', 'Notification channel', ['Email and in-app', 'Email', 'In-app', 'None']],
+      ['hearing_reminder_days', 'Default hearing reminder', ['Same day', '1 day before', '3 days before', '7 days before']],
+      ['task_default_priority', 'Default task priority', ['Low', 'Normal', 'High', 'Urgent']],
+    ],
+  },
+  {
+    title: 'Cases and documents',
+    description: 'Defaults used when you create cases and upload documents.',
+    icon: BriefcaseBusiness,
+    fields: [
+      ['default_jurisdiction', 'Default jurisdiction', ['Pakistan']],
+      ['case_default_status', 'Default case status', ['Draft', 'New', 'Open']],
+      ['document_indexing', 'Document indexing', ['On upload', 'Manual', 'Disabled']],
+    ],
+  },
+  {
+    title: 'AI and audit',
+    description: 'How Lex AI starts and whether sensitive actions are logged.',
+    icon: Bot,
+    fields: [
+      ['ai_default_mode', 'Default AI mode', ['Research and drafting', 'Research', 'Drafting', 'Disabled']],
+      ['audit_sensitive_actions', 'Audit sensitive actions', ['Enabled', 'Disabled']],
+    ],
+  },
+]
+const invoiceCurrencyOptions = [['PKR', 'Pakistani Rupee (PKR)'], ['USD', 'US Dollar (USD)'], ['GBP', 'British Pound (GBP)'], ['AED', 'UAE Dirham (AED)'], ['SAR', 'Saudi Riyal (SAR)'], ['EUR', 'Euro (EUR)']]
+const preferenceExampleDate = '2026-12-09T12:35:00Z'
+
 const accountSettingsInitialValues = {
   mfa_enabled: false,
+  date_format: 'DD MMM YYYY',
+  timezone: 'Asia/Karachi',
+  default_jurisdiction: 'Pakistan',
+  notification_channel: 'Email and in-app',
+  case_default_status: 'Draft',
+  hearing_reminder_days: '1 day before',
+  task_default_priority: 'Normal',
+  document_indexing: 'On upload',
+  ai_default_mode: 'Research and drafting',
+  audit_sensitive_actions: 'Enabled',
 }
 const invoiceInitialValues = Object.fromEntries([...bankFields.map(([name]) => [name, '']), ['bank_accounts', [createBankAccount()]], ['chamber_name', ''], ['chamber_email', ''], ['chamber_phone', ''], ['chamber_address', ''], ['currency', 'PKR'], ['default_tax', '0.00'], ['payment_due_days', '7'], ['invoice_access', ''], ['payment_note', defaultPaymentNote], ['chamber_logo', ''], ['e_signature', ''], ['auto_apply_signature', false]])
 
@@ -78,12 +134,6 @@ function toFiniteNumber(value) {
   return Number.isFinite(number) ? number : null
 }
 
-function toGigabytes(value) {
-  const number = toFiniteNumber(value)
-  if (number === null) return null
-  return number > 1024 ? number / GIGABYTE_IN_BYTES : number
-}
-
 function storageLabelToGigabytes(value) {
   const match = String(value || '').trim().match(/^([\d.]+)\s*(B|KB|MB|GB|TB)$/i)
   if (!match) return null
@@ -93,9 +143,16 @@ function storageLabelToGigabytes(value) {
   return amount * units[match[2].toLowerCase()]
 }
 
+// One decimal below 10% so small usage reads "0.5% used", not "0%" or "1%".
+function formatPercentUsed(percent) {
+  if (typeof percent !== 'number' || !Number.isFinite(percent)) return ''
+  const capped = Math.min(Math.max(percent, 0), 100)
+  return `${capped < 10 ? Number(capped.toFixed(1)) : Math.round(capped)}% used`
+}
+
 function percentLabel(used, limit) {
   if (typeof used !== 'number' || typeof limit !== 'number' || limit <= 0) return ''
-  return `${Math.min(Math.round((used / limit) * 100), 100)}% used`
+  return formatPercentUsed((used / limit) * 100)
 }
 
 function formatSubscriptionIdentifier(value) {
@@ -182,14 +239,20 @@ function SettingsPage() {
   const returnLabel = location.state?.returnLabel || 'Go to Dashboard'
   const requestedTab = searchParams.get('tab')
   const [activeTab, setActiveTab] = useState('profile')
-  const activeSettingsTab = ['invoice', 'security', 'usage', 'notifications'].includes(requestedTab) ? requestedTab : activeTab
+  const activeSettingsTab = ['invoice', 'security', 'usage', 'notifications', 'preferences', 'privacy'].includes(requestedTab) ? requestedTab : activeTab
   const [flow, setFlow] = useState('idle')
   const [flowError, setFlowError] = useState('')
   const [bankAccountError, setBankAccountError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState({})
+  const [passwordChangedAt, setPasswordChangedAt] = useState(null)
+  // Where to go once unsaved changes are saved or discarded: a path, or { tab } for a tab switch.
   const [leaveTarget, setLeaveTarget] = useState(null)
+  // Values as last loaded from (or saved to) the server; edits are compared against these.
+  const [savedSnapshot, setSavedSnapshot] = useState(null)
   const [profileValues, setProfileValues] = useState(profileInitialValues)
   const [expertiseInput, setExpertiseInput] = useState('')
   const [expertiseOpen, setExpertiseOpen] = useState(false)
+  const [emailVerified, setEmailVerified] = useState(false)
   const [profileHeader, setProfileHeader] = useState({ full_name: '', designation: '', email: '', profile_image: '' })
   const [profileUpload, setProfileUpload] = useState({ file: null, previewUrl: '', fileName: '', error: '' })
   const [workspaceAccess, setWorkspaceAccess] = useState({})
@@ -205,6 +268,7 @@ function SettingsPage() {
   const [aiUsage, setAIUsage] = useState(null)
   const [resourceUsage, setResourceUsage] = useState({ briefcase: null, clientCount: null, userCount: null })
   const [invoiceFiles, setInvoiceFiles] = useState({ chamber_logo: null, e_signature: null })
+  const [secureInvoicePreviews, setSecureInvoicePreviews] = useState({ chamber_logo: '', e_signature: '' })
   const [invoiceUploadState, setInvoiceUploadState] = useState({
     chamber_logo: { status: 'idle', previewUrl: '', fileName: '', error: '' },
     e_signature: { status: 'idle', previewUrl: '', fileName: '', error: '' },
@@ -213,12 +277,50 @@ function SettingsPage() {
   const invoiceFileInputRefs = useRef({})
   const profileFileInputRef = useRef(null)
   const paymentNoteRef = useRef(null)
+
+  // Invoice artwork is intentionally served by an authenticated API endpoint.
+  // Turn it into an in-memory object URL so it can still be previewed by an
+  // <img>, which cannot attach our bearer token itself.
+  useEffect(() => {
+    let active = true
+    const objectUrls = []
+
+    const loadSecurePreviews = async () => {
+      const next = { chamber_logo: '', e_signature: '' }
+      await Promise.all(['chamber_logo', 'e_signature'].map(async (name) => {
+        const url = resolveInvoiceFileUrl(invoiceValues[name])
+        if (!url) return
+        try {
+          const response = await fetch(url, {
+            headers: { Authorization: `Bearer ${isLoggedIn()}` },
+          })
+          if (!response.ok) return
+          const objectUrl = URL.createObjectURL(await response.blob())
+          objectUrls.push(objectUrl)
+          next[name] = objectUrl
+        } catch {
+          // A missing optional asset should leave its upload placeholder intact.
+        }
+      }))
+      if (active) setSecureInvoicePreviews(next)
+    }
+
+    loadSecurePreviews()
+    return () => {
+      active = false
+      objectUrls.forEach((url) => URL.revokeObjectURL(url))
+    }
+  }, [invoiceValues.chamber_logo, invoiceValues.e_signature])
+
   const [passwordValues, setPasswordValues] = useState({ current_password: '', new_password: '', confirm_password: '' })
   const [visiblePasswords, setVisiblePasswords] = useState({ current_password: false, new_password: false, confirm_password: false })
   const backendSubscription = workspaceAccess.subscription || workspaceAccess.workspace?.subscription || {}
   const isTrialSubscription = String(backendSubscription.subscription_status || '').toLowerCase() === 'trial_active'
   const trialDaysRemaining = Number(backendSubscription.trial_days_remaining)
   const isLawFirmWorkspace = String(workspaceAccess.account_type || '').startsWith('law_firm') || workspaceAccess.account_type === 'enterprise'
+  // Individual lawyers run a practice (chamber); firms and enterprises get firm wording.
+  const practiceWord = isLawFirmWorkspace ? 'Law Firm' : 'Practice'
+  const roleName = roleDisplayName(workspaceAccess.role_key, { workspaceType: isLawFirmWorkspace ? 'law_firm' : 'individual' })
   const usageLimitRows = [
     ...(isLawFirmWorkspace ? [['users', 'Users', backendSubscription.user_limit]] : []),
     ['storage', 'Storage', backendSubscription.storage_limit],
@@ -237,35 +339,121 @@ function SettingsPage() {
   const loginHistoryPageCount = Math.max(1, Math.ceil(loginHistory.length / loginHistoryPageSize))
   const visibleLoginHistory = loginHistory.slice((loginHistoryPage - 1) * loginHistoryPageSize, loginHistoryPage * loginHistoryPageSize)
 
+  const switchTab = (tab) => {
+    setActiveTab(tab)
+    setFieldErrors({})
+    if (requestedTab) {
+      navigate('/settings', { replace: true })
+    }
+  }
   const tabButtonProps = (tab) => ({
     'aria-selected': activeSettingsTab === tab,
     className: activeSettingsTab === tab ? 'is-active' : '',
     onClick: () => {
-      setActiveTab(tab)
-      if (requestedTab) {
-        navigate('/settings', { replace: true })
+      if (tab === activeSettingsTab) return
+      if (isDirty) {
+        setLeaveTarget({ tab })
+        setFlow('leave')
+        return
       }
+      switchTab(tab)
     },
     role: 'tab',
     type: 'button',
   })
-  const hasUnsavedChanges = () => {
-    const root = pageRef.current
-    if (!root) return false
-    return Array.from(root.querySelectorAll('input, textarea, select')).some((field) => {
-      if (field.type === 'file') return field.files.length > 0
-      if (field.type === 'checkbox' || field.type === 'radio') return field.checked !== field.defaultChecked
-      return field.value !== field.defaultValue
-    })
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+  const invoiceDefaultsOf = (values) => ({ currency: values.currency, default_tax: values.default_tax, payment_due_days: values.payment_due_days })
+  // Unsaved edits on one tab. Switching tabs with edits asks first, so only the
+  // open tab can hold any, and Save covers exactly that tab.
+  const tabHasChanges = (tab) => {
+    if (!savedSnapshot) return false
+    if (tab === 'profile') return !same(profileValues, savedSnapshot.profile) || Boolean(profileUpload.file)
+    if (tab === 'invoice') return !same(invoiceValues, savedSnapshot.invoice) || Object.values(invoiceFiles).some(Boolean)
+    if (tab === 'preferences') return !same(accountSettingsValues, savedSnapshot.account) || !same(invoiceDefaultsOf(invoiceValues), invoiceDefaultsOf(savedSnapshot.invoice))
+    if (tab === 'security') return !same(accountSettingsValues, savedSnapshot.account) || Object.values(passwordValues).some((value) => value !== '')
+    return false
   }
-  const requestLeave = () => {}
+  const savableTabs = ['profile', 'invoice', 'preferences', 'security']
+  const isSavableTab = savableTabs.includes(activeSettingsTab)
+  const isDirty = tabHasChanges(activeSettingsTab)
+  const discardChanges = () => {
+    if (!savedSnapshot) return
+    setProfileValues(savedSnapshot.profile)
+    setInvoiceValues(savedSnapshot.invoice)
+    setAccountSettingsValues(savedSnapshot.account)
+    setPasswordValues({ current_password: '', new_password: '', confirm_password: '' })
+    setProfileUpload((current) => {
+      if (current.previewUrl.startsWith('blob:')) URL.revokeObjectURL(current.previewUrl)
+      return { file: null, previewUrl: '', fileName: '', error: '' }
+    })
+    if (profileFileInputRef.current) profileFileInputRef.current.value = ''
+    setInvoiceFiles({ chamber_logo: null, e_signature: null })
+    setInvoiceUploadState({
+      chamber_logo: { status: 'idle', previewUrl: '', fileName: '', error: '' },
+      e_signature: { status: 'idle', previewUrl: '', fileName: '', error: '' },
+    })
+    setExpertiseInput('')
+    setFieldErrors({})
+    setBankAccountError('')
+  }
+  const goToLeaveTarget = () => {
+    const target = leaveTarget ?? returnTarget
+    setLeaveTarget(null)
+    setFlow('idle')
+    if (typeof target === 'object' && target?.tab) switchTab(target.tab)
+    else navigate(target)
+  }
+  const discardAndLeave = () => {
+    discardChanges()
+    goToLeaveTarget()
+  }
+  // Back, Cancel and any other link: ask before dropping edits.
+  const requestLeave = (event, target) => {
+    if (!isDirty) return
+    event.preventDefault()
+    setLeaveTarget(target)
+    setFlow('leave')
+  }
   const hasCompleteBankAccount = () => (invoiceValues.bank_accounts || []).some((account) => (
     String(account.bank_name || '').trim()
     && String(account.account_holder_name || '').trim()
     && (String(account.iban_number || '').trim() || String(account.account_number || '').trim())
   ))
+  const clearFieldError = (key) => setFieldErrors((current) => {
+    if (!current[key]) return current
+    const next = { ...current }
+    delete next[key]
+    return next
+  })
+  const fieldErrorProps = (key) => ({
+    'aria-invalid': Boolean(fieldErrors[key]),
+    'aria-describedby': fieldErrors[key] ? `settings-error-${key}` : undefined,
+  })
+  const renderFieldError = (key) => fieldErrors[key]
+    ? <small className="billing-field-error settings-field-error" id={`settings-error-${key}`} role="alert">{fieldErrors[key]}</small>
+    : null
+  // Checks the fields of the tab being saved (both tabs for "save all").
+  // Shows each problem under its field and returns false so nothing is sent.
+  const validateBeforeSave = (scope = 'active') => {
+    const errors = {
+      ...(scope === 'all' || activeSettingsTab === 'profile' ? validateProfile(profileValues) : {}),
+      ...(scope === 'all' || activeSettingsTab === 'invoice' ? validateInvoice(invoiceValues) : {}),
+      ...(scope === 'all' || activeSettingsTab === 'security' ? validatePasswordChange(passwordValues) : {}),
+    }
+    setFieldErrors(errors)
+    const [firstKey] = Object.keys(errors)
+    if (!firstKey) return true
+    window.requestAnimationFrame(() => {
+      const field = document.querySelector(`[name="${firstKey}"]`)
+      field?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      field?.focus({ preventScroll: true })
+    })
+    return false
+  }
   const handleSave = (event, scope = 'active') => {
     event?.preventDefault()
+    if (!isDirty) return
+    if (!validateBeforeSave(scope)) return
     if ((scope === 'all' || activeSettingsTab === 'invoice') && !hasCompleteBankAccount()) {
       const message = 'Enter at least one bank name, account holder, and IBAN or account number before saving invoice settings.'
       setBankAccountError(message)
@@ -288,7 +476,7 @@ function SettingsPage() {
         window.localStorage.setItem('user_data', JSON.stringify({ ...JSON.parse(window.localStorage.getItem('user_data') || '{}'), user: userData }))
         window.dispatchEvent(new Event('legal-world-profile-change'))
         setProfileHeader({ full_name: emptyValue(userData.full_name), designation: emptyValue(userData.designation), email: emptyValue(userData.email), profile_image: getProfileImageValue(userData) })
-        await accountRequest('/account/settings/', { method: 'PATCH', body: JSON.stringify(accountSettingsValues) })
+        setDatePreferences(await accountRequest('/account/settings/', { method: 'PATCH', body: JSON.stringify(accountSettingsValues) }))
         if (passwordValues.new_password.trim()) {
           await accountRequest('/account/password/change/', { method: 'POST', body: JSON.stringify(passwordValues) })
           setPasswordValues({ current_password: '', new_password: '', confirm_password: '' })
@@ -308,6 +496,13 @@ function SettingsPage() {
         window.dispatchEvent(new Event('legal-world-profile-change'))
         setProfileHeader({ full_name: emptyValue(userData.full_name), designation: emptyValue(userData.designation), email: emptyValue(userData.email), profile_image: getProfileImageValue(userData) })
 
+      } else if (activeSettingsTab === 'preferences') {
+        const savedPreferences = await accountRequest('/account/settings/', { method: 'PATCH', body: JSON.stringify(accountSettingsValues) })
+        setDatePreferences(savedPreferences)
+        await accountRequest('/billing-invoice/invoice-settings/', {
+          method: 'PATCH',
+          body: JSON.stringify({ currency: invoiceValues.currency, default_tax: invoiceValues.default_tax, payment_due_days: invoiceValues.payment_due_days }),
+        })
       } else if (scope === 'all' || activeSettingsTab === 'invoice') {
         const formData = new FormData()
         Object.entries(invoiceValues).forEach(([name, value]) => { if (!['chamber_logo', 'e_signature'].includes(name)) formData.append(name, name === 'bank_accounts' ? JSON.stringify(value ?? []) : value ?? '') })
@@ -339,13 +534,43 @@ function SettingsPage() {
     }
   }
   const saveAndLeave = async () => {
+    if (!validateBeforeSave()) {
+      setFlow('idle')
+      return
+    }
     setFlow('saving')
     const saved = await processAction()
-    if (saved) {
-      navigate(leaveTarget ?? '/dashboard')
-    }
+    if (saved) goToLeaveTarget()
+  }
+  const toggleCourt = (court) => setProfileValues((current) => {
+    const courts = current.practising_courts || []
+    return { ...current, practising_courts: courts.includes(court) ? courts.filter((item) => item !== court) : [...courts, court] }
+  })
+  const renderProfileField = ([name, label]) => {
+    const options = profileSelectOptions[name]
+    const value = profileValues[name] ?? ''
+    return (
+      <label key={name}>
+        <span>{label}</span>
+        {options ? (
+          <select {...fieldErrorProps(name)} name={name} onChange={updateProfileValue(name)} value={value}>
+            <option value="">Select {label.toLowerCase()}</option>
+            {value && !options.includes(value) && <option value={value}>{value} (please choose from the list)</option>}
+            {options.map((option) => <option key={option} value={option}>{option}</option>)}
+          </select>
+        ) : (
+          <input {...fieldErrorProps(name)} inputMode={['cnic', 'phone'].includes(name) ? 'numeric' : undefined} name={name} onChange={updateProfileValue(name)} placeholder={profilePlaceholders[name]} aria-required={name === 'full_name' ? true : undefined} value={value} />
+        )}
+        {renderFieldError(name)}
+      </label>
+    )
   }
   const updateProfileValue = (name) => (event) => {
+    clearFieldError(name)
+    if (name === 'cnic') {
+      setProfileValues((current) => ({ ...current, cnic: formatCnicInput(event.target.value) }))
+      return
+    }
     setProfileValues((current) => ({ ...current, [name]: event.target.value }))
   }
   const addExpertise = (value = expertiseInput) => {
@@ -377,6 +602,7 @@ function SettingsPage() {
     const payload = {
       ...profileValues,
       areas_of_expertise: normalizeExpertise(profileValues.areas_of_expertise),
+      practising_courts: profileValues.practising_courts || [],
     }
     // Use JSON for ordinary profile updates so arrays are preserved exactly.
     // Multipart is only needed when a new profile image is included.
@@ -386,7 +612,10 @@ function SettingsPage() {
 
     const formData = new FormData()
     Object.entries(payload).forEach(([name, value]) => {
-      if (name === 'areas_of_expertise') {
+      if (name === 'practising_courts') {
+        if (value.length) value.forEach((item, index) => formData.append(`${name}[${index}]`, item))
+        else formData.append(`${name}[0]`, '')
+      } else if (name === 'areas_of_expertise') {
         const expertise = normalizeExpertise(value)
         // Indexed multipart keys are parsed as a DRF list. Send an explicit
         // empty item when all tags were removed so the saved list is cleared.
@@ -404,6 +633,7 @@ function SettingsPage() {
     return userData
   }
   const updatePasswordValue = (name) => (event) => {
+    clearFieldError(name)
     setPasswordValues((current) => ({ ...current, [name]: event.target.value }))
   }
   const updateAccountSettingValue = (name) => (event) => {
@@ -501,11 +731,17 @@ function SettingsPage() {
       const profile = {
         ...mapApiValues(profileFields.map(([name]) => name), userData),
         areas_of_expertise: normalizeExpertise(userData?.areas_of_expertise),
+        practising_courts: Array.isArray(userData?.practising_courts) ? userData.practising_courts : [],
       }
+      profile.province = normalizeProvince(profile.province)
+      const account = { ...accountSettingsInitialValues, ...Object.fromEntries(Object.keys(accountSettingsInitialValues).filter((name) => accountData?.[name] !== undefined && accountData?.[name] !== null).map((name) => [name, accountData[name]])) }
       setProfileValues(profile)
+      setEmailVerified(Boolean(userData?.is_verified))
       setProfileHeader({ full_name: profile.full_name, designation: profile.designation, email: emptyValue(userData.email), profile_image: getProfileImageValue(userData) })
+      setPasswordChangedAt(userData?.password_changed_at || null)
       setWorkspaceAccess(userData?.workspace || {})
-      setAccountSettingsValues(mapApiValues(Object.keys(accountSettingsInitialValues), accountData))
+      setAccountSettingsValues(account)
+      setDatePreferences(accountData)
       setLoginHistory(Array.isArray(historyData) ? historyData : historyData.results || [])
       setLoginHistoryPage(1)
       const savedInvoiceValues = mapApiValues(Object.keys(invoiceInitialValues), invoiceData)
@@ -516,7 +752,7 @@ function SettingsPage() {
           is_default: Boolean(account?.is_default),
         }))
         : [createBankAccount()]
-      setInvoiceValues({
+      const invoice = {
         ...invoiceInitialValues,
         ...savedInvoiceValues,
         currency: String(savedInvoiceValues.currency || '').trim() || 'PKR',
@@ -524,7 +760,9 @@ function SettingsPage() {
         payment_due_days: savedInvoiceValues.payment_due_days ?? '7',
         payment_note: String(savedInvoiceValues.payment_note || '').trim() || defaultPaymentNote,
         bank_accounts: bankAccounts,
-      })
+      }
+      setInvoiceValues(invoice)
+      setSavedSnapshot({ profile, account, invoice })
       setSettingsState({ loading: false, error: '' })
     } catch (error) {
       setSettingsState({ loading: false, error: error.message || 'Unable to load account settings.' })
@@ -540,6 +778,35 @@ function SettingsPage() {
       .then(setAIUsage)
       .catch(() => setAIUsage(null))
   }, [])
+
+  // Warn before the tab is closed or reloaded, and before any in-app link
+  // (sidebar, top bar, header back link) leaves the page with unsaved edits.
+  useEffect(() => {
+    if (!isDirty) return undefined
+    const onBeforeUnload = (event) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    const onLinkClick = (event) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      const link = event.target.closest?.('a[href]')
+      if (!link || link.target === '_blank' || link.hasAttribute('download')) return
+      const url = new URL(link.href, window.location.href)
+      if (url.origin !== window.location.origin) return
+      const target = `${url.pathname}${url.search}${url.hash}`
+      if (target === `${window.location.pathname}${window.location.search}${window.location.hash}`) return
+      event.preventDefault()
+      event.stopPropagation()
+      setLeaveTarget(target)
+      setFlow('leave')
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    document.addEventListener('click', onLinkClick, true)
+    return () => {
+      window.removeEventListener('beforeunload', onBeforeUnload)
+      document.removeEventListener('click', onLinkClick, true)
+    }
+  }, [isDirty])
 
   useEffect(() => {
     if (!isLoggedIn()) return
@@ -572,7 +839,7 @@ function SettingsPage() {
         eyebrow="Settings"
         title="Settings"
         description="Manage your profile, invoices, and account security."
-        action={<button className="primary-button local-action-flow" onClick={handleSave} type="button"><Save size={17} />Save Changes</button>}
+        action={isSavableTab ? <button className="primary-button local-action-flow" disabled={!isDirty} onClick={handleSave} title={isDirty ? undefined : 'No changes to save'} type="button"><Save size={17} />Save Changes</button> : null}
       />
 
       {settingsState.error && <div className="settings-error" role="alert">{settingsState.error}</div>}
@@ -581,13 +848,15 @@ function SettingsPage() {
       <section className="settings-navigation-card" aria-label="Account settings navigation">
         <div className="settings-profile-strip">
           <div className="settings-avatar">{resolveFileUrl(profileUpload.previewUrl || profileHeader.profile_image) ? <img alt="" src={resolveFileUrl(profileUpload.previewUrl || profileHeader.profile_image)} /> : <UserRound size={28} />}</div>
-          <div><strong>{profileHeader.full_name || 'Your account'}</strong><span>{profileHeader.designation || workspaceAccess.role_key || 'Lawyer'}</span></div>
+          <div><strong>{profileHeader.full_name || 'Your account'}</strong><span>{profileHeader.designation || roleName}</span></div>
         </div>
         <div className="settings-tabs" role="tablist" aria-label="Settings sections">
           <button {...tabButtonProps('profile')}><UserRound size={18} />Profile</button>
           <button {...tabButtonProps('invoice')}><Receipt size={18} />Invoices</button>
           <button {...tabButtonProps('security')}><ShieldCheck size={18} />Security</button>
           <button {...tabButtonProps('notifications')}><Bell size={18} />Notifications</button>
+          <button {...tabButtonProps('preferences')}><SlidersHorizontal size={18} />Preferences</button>
+          <button {...tabButtonProps('privacy')}><LockKeyhole size={18} />Privacy & account</button>
           {/* <button {...tabButtonProps('access')}>Workspace Access</button> */}
           <button {...tabButtonProps('usage')}><CreditCard size={18} />Plan & usage</button>
         </div>
@@ -619,13 +888,17 @@ function SettingsPage() {
           </ContentCard>
           <ContentCard title="Professional details" description="Your professional information shown on your Legal World account.">
             <div className="settings-form-grid">
-              {profileFields.filter(([name]) => ['full_name', 'designation'].includes(name)).map(([name, label]) => (
-                <label key={name}>
-                  <span>{label}</span>
-                  <input name={name} onChange={updateProfileValue(name)} value={profileValues[name] ?? ''} />
-                </label>
-              ))}
+              {profileFields.filter(([name]) => professionalFieldNames.includes(name)).map(renderProfileField)}
             </div>
+            <fieldset className="practising-courts-field">
+              <legend>Practising courts</legend>
+              <div className="practising-courts-options">
+                {PRACTISING_COURTS.map((court) => (
+                  <label key={court}><input checked={(profileValues.practising_courts || []).includes(court)} onChange={() => toggleCourt(court)} type="checkbox" />{court}</label>
+                ))}
+              </div>
+              {renderFieldError('practising_courts')}
+            </fieldset>
             <div className="expertise-field">
               <span>Areas of expertise</span>
               <div className="expertise-chips" aria-label="Selected areas of expertise">
@@ -642,14 +915,10 @@ function SettingsPage() {
               <small>Choose multiple practice areas or add your own.</small>
             </div>
           </ContentCard>
+          <EmailChangeCard email={profileHeader.email} onChanged={(email) => { setProfileHeader((current) => ({ ...current, email })); setEmailVerified(true) }} verified={emailVerified} />
           <ContentCard title="Contact details" description="Keep your professional contact details up to date.">
             <div className="settings-form-grid">
-              {profileFields.filter(([name]) => !['full_name', 'designation'].includes(name)).map(([name, label]) => (
-                <label key={name}>
-                  <span>{label}</span>
-                  <input name={name} onChange={updateProfileValue(name)} value={profileValues[name] ?? ''} />
-                </label>
-              ))}
+              {profileFields.filter(([name]) => !professionalFieldNames.includes(name)).map(renderProfileField)}
             </div>
           </ContentCard>
         </form>
@@ -661,13 +930,13 @@ function SettingsPage() {
             <ContentCard title="Invoice Branding" description="Logo and signature used on invoices.">
               <div className="invoice-upload-grid">
                 {[
-                  ['chamber_logo', 'Law Firm Logo', 'JPG or PNG. Max size 2MB.'],
+                  ['chamber_logo', `${practiceWord} Logo`, 'JPG or PNG. Max size 2MB.'],
                   ['e_signature', 'E-Signature', 'PNG recommended. Transparent background.'],
                 ].map(([name, label, hint]) => {
                   const upload = invoiceUploadState[name]
                   const savedUrl = resolveInvoiceFileUrl(invoiceValues[name])
-                  const previewUrl = upload.previewUrl || savedUrl
-                  const hasFile = Boolean(previewUrl)
+                  const previewUrl = upload.previewUrl || secureInvoicePreviews[name]
+                  const hasFile = Boolean(upload.previewUrl || savedUrl)
                   const previewIsBroken = Boolean(brokenInvoicePreviews[name])
                   const isWorking = upload.status === 'uploading' || upload.status === 'deleting'
 
@@ -720,7 +989,8 @@ function SettingsPage() {
                       {bankFields.map(([name, label]) => (
                         <label key={name}>
                           <span>{label}</span>
-                          <input aria-invalid={Boolean(bankAccountError)} name={`${name}-${accountIndex}`} onChange={(event) => { setBankAccountError(''); setInvoiceValues((current) => ({ ...current, bank_accounts: current.bank_accounts.map((currentAccount, index) => index === accountIndex ? { ...currentAccount, [name]: event.target.value } : currentAccount) })) }} value={account[name] ?? ''} />
+                          <input aria-describedby={fieldErrors[`${name}-${accountIndex}`] ? `settings-error-${name}-${accountIndex}` : undefined} aria-invalid={Boolean(bankAccountError || fieldErrors[`${name}-${accountIndex}`])} name={`${name}-${accountIndex}`} onChange={(event) => { setBankAccountError(''); clearFieldError(`${name}-${accountIndex}`); setInvoiceValues((current) => ({ ...current, bank_accounts: current.bank_accounts.map((currentAccount, index) => index === accountIndex ? { ...currentAccount, [name]: event.target.value } : currentAccount) })) }} placeholder={name === 'iban_number' ? 'PK36SCBL0000001123456702' : undefined} value={account[name] ?? ''} />
+                          {renderFieldError(`${name}-${accountIndex}`)}
                         </label>
                       ))}
                     </div>
@@ -730,12 +1000,12 @@ function SettingsPage() {
             </ContentCard>
           </div>
 
-          <ContentCard title="Law Firm Information" description="Firm details shown on invoice header.">
+          <ContentCard title={`${practiceWord} Information`} description={isLawFirmWorkspace ? 'Firm details shown on the invoice header.' : 'Your practice (chamber) details shown on the invoice header.'}>
             <div className="settings-form-grid">
-              <label><span>Law Firm Name</span><input name="chamber_name" onChange={(event) => setInvoiceValues((current) => ({ ...current, chamber_name: event.target.value }))} value={invoiceValues.chamber_name ?? ""} /></label>
-              <label><span>Law Firm Email</span><input name="chamber_email" onChange={(event) => setInvoiceValues((current) => ({ ...current, chamber_email: event.target.value }))} value={invoiceValues.chamber_email ?? ""} /></label>
-              <label><span>Law Firm Phone</span><input name="chamber_phone" onChange={(event) => setInvoiceValues((current) => ({ ...current, chamber_phone: event.target.value }))} value={invoiceValues.chamber_phone ?? ""} /></label>
-              <label className="settings-wide"><span>Law Firm Address</span><textarea name="chamber_address" onChange={(event) => setInvoiceValues((current) => ({ ...current, chamber_address: event.target.value }))} value={invoiceValues.chamber_address ?? ""} /></label>
+              <label><span>{practiceWord} Name</span><input name="chamber_name" onChange={(event) => setInvoiceValues((current) => ({ ...current, chamber_name: event.target.value }))} value={invoiceValues.chamber_name ?? ""} /></label>
+              <label><span>{practiceWord} Email</span><input {...fieldErrorProps('chamber_email')} name="chamber_email" onChange={(event) => { clearFieldError('chamber_email'); setInvoiceValues((current) => ({ ...current, chamber_email: event.target.value })) }} type="email" value={invoiceValues.chamber_email ?? ""} />{renderFieldError('chamber_email')}</label>
+              <label><span>{practiceWord} Phone</span><input {...fieldErrorProps('chamber_phone')} name="chamber_phone" onChange={(event) => { clearFieldError('chamber_phone'); setInvoiceValues((current) => ({ ...current, chamber_phone: event.target.value })) }} placeholder="051-1234567" type="tel" value={invoiceValues.chamber_phone ?? ""} />{renderFieldError('chamber_phone')}</label>
+              <label className="settings-wide"><span>{practiceWord} Address</span><textarea name="chamber_address" onChange={(event) => setInvoiceValues((current) => ({ ...current, chamber_address: event.target.value }))} value={invoiceValues.chamber_address ?? ""} /></label>
             </div>
           </ContentCard>
 
@@ -754,23 +1024,85 @@ function SettingsPage() {
 
       {activeSettingsTab === 'notifications' && <NotificationSettings />}
 
+      {activeSettingsTab === 'privacy' && <PrivacySettings />}
+
+      {activeSettingsTab === 'preferences' && (
+        <form aria-label="Preferences form" className="settings-grid preferences-settings-grid" onSubmit={handleSave}>
+          <ContentCard title="Date, time and language" description="How dates and times are shown across Legal World.">
+            <div className="settings-form-grid">
+              <label>
+                <span>Time zone</span>
+                <select name="timezone" onChange={updateAccountSettingValue('timezone')} value={accountSettingsValues.timezone}>
+                  {TIME_ZONE_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+              <label>
+                <span>Date format</span>
+                <select name="date_format" onChange={updateAccountSettingValue('date_format')} value={accountSettingsValues.date_format}>
+                  {DATE_FORMAT_OPTIONS.map((value) => <option key={value} value={value}>{value}</option>)}
+                </select>
+              </label>
+              <label>
+                <span>Time format</span>
+                <select disabled value="12-hour"><option value="12-hour">12-hour (5:35 PM)</option></select>
+                <small>Only 12-hour time is available.</small>
+              </label>
+              <label>
+                <span>Language</span>
+                <select disabled value="en"><option value="en">English</option></select>
+                <small>Legal World is available in English only.</small>
+              </label>
+            </div>
+            <p className="preferences-example"><Calendar size={16} />Example: {formatDateTime(preferenceExampleDate, '', { preferences: accountSettingsValues, withZone: true })}</p>
+          </ContentCard>
+
+          {preferenceGroups.map(({ title, description, icon: Icon, fields }) => (
+            <ContentCard description={description} key={title} title={<span className="preferences-card-title"><Icon size={18} />{title}</span>}>
+              <div className="settings-form-grid">
+                {fields.map(([name, label, options]) => (
+                  <label key={name}>
+                    <span>{label}</span>
+                    <select name={name} onChange={updateAccountSettingValue(name)} value={accountSettingsValues[name] ?? ''}>
+                      {options.map((value) => <option key={value} value={value}>{value}</option>)}
+                    </select>
+                  </label>
+                ))}
+              </div>
+            </ContentCard>
+          ))}
+
+          <ContentCard title={<span className="preferences-card-title"><Receipt size={18} />Invoice defaults</span>} description="Used when you create a new invoice. You can change them on each invoice.">
+            <div className="settings-form-grid">
+              <label>
+                <span>Currency</span>
+                <select name="currency" onChange={(event) => setInvoiceValues((current) => ({ ...current, currency: event.target.value }))} value={invoiceValues.currency || 'PKR'}>
+                  {invoiceCurrencyOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+              <label><span>Default tax (%)</span><input min="0" max="100" name="default_tax" onChange={(event) => setInvoiceValues((current) => ({ ...current, default_tax: event.target.value }))} step="0.01" type="number" value={invoiceValues.default_tax ?? '0.00'} /></label>
+              <label><span>Payment due (days)</span><input min="1" name="payment_due_days" onChange={(event) => setInvoiceValues((current) => ({ ...current, payment_due_days: event.target.value }))} type="number" value={invoiceValues.payment_due_days ?? '7'} /></label>
+            </div>
+          </ContentCard>
+        </form>
+      )}
+
       {activeSettingsTab === 'security' && (
         <form aria-label="Security settings form" className="security-settings-page" onSubmit={handleSave}>
           <section className="security-profile-banner">
             <span className="security-profile-avatar"><UserRound size={31} /></span>
-            <div className="security-account-name"><strong>{profileHeader.full_name || 'Your account'}</strong><em>{profileHeader.designation || workspaceAccess.role_key || 'Lawyer'}</em><small>{profileHeader.email || 'Legal World account'}</small></div>
-            <div className="security-profile-stat"><History size={20} /><span><small>Last sign-in</small><strong>{loginHistory[0]?.created_at_display || 'No recent sign-in'}</strong><b>This browser</b></span></div>
-            <div className="security-profile-stat"><KeyRound size={20} /><span><small>Password last updated</small><strong>{workspaceAccess.password_changed_at || 'Not available'}</strong><small>Keep your password secure</small></span></div>
+            <div className="security-account-name"><strong>{profileHeader.full_name || 'Your account'}</strong><em>{profileHeader.designation || roleName}</em><small>{profileHeader.email || 'Legal World account'}</small></div>
+            <div className="security-profile-stat"><History size={20} /><span><small>Last sign-in</small><strong>{loginHistory[0] ? formatDateTime(loginHistory[0].created_at, loginHistory[0].created_at_display, { withZone: true }) : 'No recent sign-in'}</strong><b>This browser</b></span></div>
+            <div className="security-profile-stat"><KeyRound size={20} /><span><small>Password last updated</small><strong>{passwordChangedAt ? formatDateTime(passwordChangedAt, '', { withZone: true }) : 'Not changed yet'}</strong><small>Keep your password secure</small></span></div>
           </section>
           <section className="security-redesign-grid">
           <div className="security-left-column">
           <ContentCard title="Password Management" description="Use a unique password to keep your account protected.">
             <div className="settings-form-grid">
-              <label><span>Current Password</span><div className="settings-password"><input autoComplete="current-password" name="current_password" onChange={updatePasswordValue('current_password')} type={visiblePasswords.current_password ? 'text' : 'password'} value={passwordValues.current_password} /><button aria-label={visiblePasswords.current_password ? 'Hide current password' : 'Show current password'} className="settings-password-toggle" onClick={() => togglePasswordVisibility('current_password')} type="button">{visiblePasswords.current_password ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label>
-              <label><span>New Password</span><div className="settings-password"><input autoComplete="new-password" name="new_password" onChange={updatePasswordValue('new_password')} placeholder="At least 8 characters" type={visiblePasswords.new_password ? 'text' : 'password'} value={passwordValues.new_password} /><button aria-label={visiblePasswords.new_password ? 'Hide new password' : 'Show new password'} className="settings-password-toggle" onClick={() => togglePasswordVisibility('new_password')} type="button">{visiblePasswords.new_password ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label>
-              <label><span>Confirm New Password</span><div className="settings-password"><input autoComplete="new-password" name="confirm_password" onChange={updatePasswordValue('confirm_password')} placeholder="Re-enter your new password" type={visiblePasswords.confirm_password ? 'text' : 'password'} value={passwordValues.confirm_password} /><button aria-label={visiblePasswords.confirm_password ? 'Hide confirm password' : 'Show confirm password'} className="settings-password-toggle" onClick={() => togglePasswordVisibility('confirm_password')} type="button">{visiblePasswords.confirm_password ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label>
+              <label><span>Current Password</span><div className="settings-password"><input autoComplete="current-password" {...fieldErrorProps('current_password')} name="current_password" onChange={updatePasswordValue('current_password')} type={visiblePasswords.current_password ? 'text' : 'password'} value={passwordValues.current_password} /><button aria-label={visiblePasswords.current_password ? 'Hide current password' : 'Show current password'} className="settings-password-toggle" onClick={() => togglePasswordVisibility('current_password')} type="button">{visiblePasswords.current_password ? <EyeOff size={16} /> : <Eye size={16} />}</button></div>{renderFieldError('current_password')}</label>
+              <label><span>New Password</span><div className="settings-password"><input autoComplete="new-password" {...fieldErrorProps('new_password')} name="new_password" onChange={updatePasswordValue('new_password')} placeholder="At least 8 characters" type={visiblePasswords.new_password ? 'text' : 'password'} value={passwordValues.new_password} /><button aria-label={visiblePasswords.new_password ? 'Hide new password' : 'Show new password'} className="settings-password-toggle" onClick={() => togglePasswordVisibility('new_password')} type="button">{visiblePasswords.new_password ? <EyeOff size={16} /> : <Eye size={16} />}</button></div>{renderFieldError('new_password')}</label>
+              <label><span>Confirm New Password</span><div className="settings-password"><input autoComplete="new-password" {...fieldErrorProps('confirm_password')} name="confirm_password" onChange={updatePasswordValue('confirm_password')} placeholder="Re-enter your new password" type={visiblePasswords.confirm_password ? 'text' : 'password'} value={passwordValues.confirm_password} /><button aria-label={visiblePasswords.confirm_password ? 'Hide confirm password' : 'Show confirm password'} className="settings-password-toggle" onClick={() => togglePasswordVisibility('confirm_password')} type="button">{visiblePasswords.confirm_password ? <EyeOff size={16} /> : <Eye size={16} />}</button></div>{fieldErrors.confirm_password ? renderFieldError('confirm_password') : passwordValues.confirm_password && passwordValues.confirm_password !== passwordValues.new_password ? <small className="billing-field-error settings-field-error" id="settings-error-confirm-live" role="status">{PASSWORD_MISMATCH}</small> : passwordValues.confirm_password ? <small className="settings-field-ok" role="status">Passwords match.</small> : null}</label>
             </div>
-            <div className="security-password-rules"><strong>Password must contain:</strong><span>✓ At least 8 characters</span><span>✓ One uppercase letter</span><span>✓ One lowercase letter</span><span>✓ One number or special character</span></div>
+            <div aria-live="polite" className="security-password-rules"><strong>Password must contain:</strong>{passwordRuleStatus(passwordValues.new_password).map((rule) => <span className={rule.met ? 'is-met' : 'is-unmet'} key={rule.key}><span aria-hidden="true">{rule.met ? '✓' : '✗'}</span> {rule.label}<span className="visually-hidden">{rule.met ? ' (met)' : ' (not met)'}</span></span>)}</div>
           </ContentCard>
 
           <ContentCard title="Two-Factor Authentication" description="Require a verification code in addition to your password.">
@@ -791,7 +1123,7 @@ function SettingsPage() {
               {loginHistory.length ? visibleLoginHistory.map((entry) => (
                 <div className="security-activity-row" key={entry.id}>
                   <span className="security-setting-icon"><History size={19} /></span>
-                  <div><strong>{entry.method || 'Email'} sign-in</strong><small>{entry.location || entry.ip_address || 'Location unavailable'} · {entry.created_at_display || new Date(entry.created_at).toLocaleString()}</small></div>
+                  <div><strong>{entry.method || 'Email'} sign-in</strong><small>{entry.location || entry.ip_address || 'Location unavailable'} · {formatDateTime(entry.created_at, entry.created_at_display, { withZone: true })}</small></div>
                   <span className="security-status">{entry.status || 'Successful'}</span>
                 </div>
               )) : <div className="security-history-empty">No sign-in activity has been recorded yet.</div>}
@@ -818,7 +1150,7 @@ function SettingsPage() {
               <div><span>Account Type</span><strong>{emptyValue(workspaceAccess.account_type)}</strong></div>
               <div><span>Tenant ID</span><strong>{emptyValue(workspaceAccess.tenant_id)}</strong></div>
               <div><span>Workspace</span><strong>{emptyValue(workspaceAccess.workspace_name)}</strong></div>
-              <div><span>Role</span><strong>{emptyValue(workspaceAccess.role_key)}</strong></div>
+              <div><span>Role</span><strong>{roleName}</strong></div>
             </div>
           </ContentCard>
 
@@ -863,10 +1195,10 @@ function SettingsPage() {
               {isTrialSubscription ? (
                 <>
                   <div><span>Trial Days Remaining</span><strong>{Number.isFinite(trialDaysRemaining) ? `${trialDaysRemaining} ${trialDaysRemaining === 1 ? 'Day' : 'Days'} Remaining` : '—'}</strong></div>
-                  <div><span>Trial Ends On</span><strong>{emptyValue(backendSubscription.trial_end) || '—'}</strong></div>
+                  <div><span>Trial Ends On</span><strong>{backendSubscription.trial_end ? formatDate(backendSubscription.trial_end, '—') : '—'}</strong></div>
                 </>
               ) : (
-                <div><span>Next Billing Date</span><strong>{emptyValue(backendSubscription.renewal_date) || '—'}</strong></div>
+                <div><span>Next Billing Date</span><strong>{backendSubscription.renewal_date ? formatDate(backendSubscription.renewal_date, '—') : '—'}</strong></div>
               )}
               <div><span>Package Price</span><strong>{formatPackagePrice(backendSubscription.selected_price, backendSubscription.billing_cycle)}</strong></div>
             </div>
@@ -883,15 +1215,16 @@ function SettingsPage() {
                 const usedValue = key === 'users'
                   ? resourceUsage.userCount
                   : key === 'cases'
-                    ? briefcase?.active_cases ?? briefcase?.cases_count
+                    // Total, archived included: the same number as Case Management's "Total Cases" card.
+                    ? briefcase?.cases_count
                     : key === 'clients'
                       ? resourceUsage.clientCount
                       : null
                 const storageUsed = key === 'storage'
-                  ? toGigabytes(briefcase?.storage_used_gb ?? briefcase?.storage_used_bytes ?? briefcase?.storage_used) ?? storageLabelToGigabytes(briefcase?.storage_used_label)
+                  ? (typeof briefcase?.storage_used === 'number' ? briefcase.storage_used / GIGABYTE_IN_BYTES : storageLabelToGigabytes(briefcase?.storage_used_label))
                   : null
                 const storageLimit = key === 'storage'
-                  ? toGigabytes(briefcase?.storage_limit_gb ?? briefcase?.storage_limit_bytes) ?? storageLabelToGigabytes(briefcase?.storage_limit_label) ?? toFiniteNumber(limit)
+                  ? (typeof briefcase?.storage_limit_bytes === 'number' ? briefcase.storage_limit_bytes / GIGABYTE_IN_BYTES : storageLabelToGigabytes(limit) ?? toFiniteNumber(limit))
                   : null
                 const numericUsed = key === 'storage' ? storageUsed : usedValue
                 const numericLimit = key === 'storage' ? storageLimit : toFiniteNumber(limit)
@@ -901,7 +1234,7 @@ function SettingsPage() {
                 const percentage = isAIUsage && typeof summary?.usage_percent === 'number'
                   ? `${Math.min(Math.round(summary.usage_percent), 100)}% used`
                   : explicitStoragePercent !== null
-                    ? `${Math.min(Math.round(explicitStoragePercent), 100)}% used`
+                    ? formatPercentUsed(explicitStoragePercent)
                     : percentLabel(numericUsed, numericLimit)
                 const usedLabel = isAIUsage && typeof summary?.used_tokens === 'number'
                   ? formatTokens(summary.used_tokens)
@@ -914,7 +1247,9 @@ function SettingsPage() {
                 const remainingValue = isAIUsage && summary?.remaining_tokens_label
                   ? `${summary.remaining_tokens_label} remaining`
                   : key === 'storage'
-                    ? briefcase?.storage_remaining_label ?? (typeof storageUsed === 'number' && typeof storageLimit === 'number' ? `${Math.max(storageLimit - storageUsed, 0).toLocaleString('en-PK', { maximumFractionDigits: 2 })} GB remaining` : '—')
+                    ? briefcase?.storage_remaining_label || (typeof storageUsed === 'number' && typeof storageLimit === 'number' ? `${Math.max(storageLimit - storageUsed, 0).toLocaleString('en-PK', { maximumFractionDigits: 2 })} GB remaining` : '—')
+                    : key === 'cases' && typeof briefcase?.cases_count === 'number'
+                      ? `${(briefcase.active_cases ?? 0).toLocaleString('en-PK')} active · ${(briefcase.archived_cases ?? 0).toLocaleString('en-PK')} archived · all cases, including archived`
                     : typeof numericUsed === 'number' && typeof numericLimit === 'number'
                       ? `${Math.max(numericLimit - numericUsed, 0).toLocaleString('en-PK')} remaining`
                       : limit === 'Unlimited' ? 'No usage restriction' : '—'
@@ -950,13 +1285,15 @@ function SettingsPage() {
           <ContentCard title="Upgrade Path" description="Keep usage simple for non-technical users.">
             <div className="settings-defaults" />
           </ContentCard> */}
+          <div className="settings-billing-wide"><BillingSettings /></div>
         </section>
       )}
 
       <footer className="client-sticky-footer">
         <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, returnTarget)} to={returnTarget}><ArrowLeft size={15} />Back</Link>
         <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, returnTarget)} to={returnTarget}>Cancel</Link>
-        <button className="primary-button local-action-flow" onClick={handleSave} type="button"><Save size={16} />Save Changes</button>
+        {isSavableTab && <span className="settings-dirty-hint" role="status">{isDirty ? 'You have unsaved changes.' : 'No unsaved changes.'}</span>}
+        {isSavableTab && <button className="primary-button local-action-flow" disabled={!isDirty} onClick={handleSave} title={isDirty ? undefined : 'No changes to save'} type="button"><Save size={16} />Save Changes</button>}
       </footer>
 
       {flow !== 'idle' && (
@@ -964,8 +1301,8 @@ function SettingsPage() {
           {(flow === 'confirm' || flow === 'confirm-all') && <><div className="action-modal-heading"><span className="action-modal-icon"><CircleHelp size={21} /></span><div><strong>Save Changes?</strong><p>Please confirm the settings information before saving changes.</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button><button className="primary-button local-action-flow" onClick={() => processAction(flow === 'confirm-all' ? 'all' : 'active')} type="button">Save Changes</button></div></>}
           {flow === 'saving' && <div className="action-modal-heading"><span className="action-modal-icon is-loading"><Loader2 size={21} /></span><div><strong>Saving Changes...</strong><p>Please wait while Legal World saves the settings.</p></div><div className="action-loading-bar"><span /></div></div>}
           {flow === 'success' && <><div className="action-modal-heading"><span className="action-modal-icon is-success"><CheckCircle2 size={21} /></span><div><strong>Settings Saved Successfully</strong><p>Your Legal World settings have been updated.</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button><Link className="primary-button local-action-flow" to={returnTarget}>{returnLabel}</Link></div></>}
-          {flow === 'error' && <><div className="action-modal-heading"><span className="action-modal-icon is-warning"><AlertTriangle size={21} /></span><div><strong>Settings Not Saved</strong><p>{flowError}</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button><button className="primary-button local-action-flow" onClick={processAction} type="button">Try Again</button></div></>}
-          {flow === 'leave' && <><div className="action-modal-heading"><span className="action-modal-icon is-warning"><AlertTriangle size={21} /></span><div><strong>Unsaved Settings</strong><p>You have unsaved settings changes.</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button><button className="secondary-button local-action-flow" onClick={() => navigate(leaveTarget ?? '/dashboard')} type="button">Leave Without Saving</button><button className="primary-button local-action-flow" onClick={saveAndLeave} type="button">Save & Leave</button></div></>}
+          {flow === 'error' && <><div className="action-modal-heading"><span className="action-modal-icon is-warning"><AlertTriangle size={21} /></span><div><strong>Settings Not Saved</strong><p>{flowError}</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button><button className="primary-button local-action-flow" onClick={() => processAction()} type="button">Try Again</button></div></>}
+          {flow === 'leave' && <><div className="action-modal-heading"><span className="action-modal-icon is-warning"><AlertTriangle size={21} /></span><div><strong>Discard unsaved changes?</strong><p>You changed settings on this tab that are not saved yet. Discard them, or save them first.</p></div></div><div className="action-modal-actions"><button className="secondary-button local-action-flow" onClick={() => { setLeaveTarget(null); setFlow('idle') }} type="button">Keep Editing</button><button className="secondary-button local-action-flow" onClick={discardAndLeave} type="button">Discard Changes</button><button className="primary-button local-action-flow" onClick={saveAndLeave} type="button">Save & Continue</button></div></>}
         </section></div>
       )}
     </section>

@@ -24,6 +24,7 @@ import { fetchClients } from '../../services/clientService'
 import { createInvoice, fetchExchangeRate, fetchInvoice, fetchInvoiceSettings, updateInvoice } from '../../services/billingService'
 import { baseUrl, isLoggedIn } from '../../@utils/constants'
 import { pakistanToday } from '../../utils/pakistanTime'
+import { formatDate, formatDateTime } from '../../utils/datePreferences'
 
 const sections = [
   ['invoice-details', 'Invoice Details', FilePlus2],
@@ -145,9 +146,7 @@ function amountFormat(value, currency = 'PKR') {
 }
 
 function displayDate(value) {
-  if (!value) return '--'
-  const date = new Date(`${value}T00:00:00`)
-  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat('en-PK', { day: '2-digit', month: 'short', year: 'numeric' }).format(date)
+  return formatDate(value, '--')
 }
 
 function normalizePayload(values) {
@@ -463,7 +462,7 @@ function CreateInvoice() {
           const saved = JSON.parse(localStorage.getItem(draftStorageKey(invoiceId)) || 'null')
           if (saved?.values && saved.savedAt && Date.now() - new Date(saved.savedAt).getTime() < 14 * 24 * 60 * 60 * 1000) {
             restoredValues = { ...serverValues, ...saved.values, items: saved.values.items?.length ? saved.values.items : serverValues.items }
-            setDraftStatus(`Restored local draft from ${new Intl.DateTimeFormat('en-PK', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(saved.savedAt))}.`)
+            setDraftStatus(`Restored local draft from ${formatDateTime(saved.savedAt)}.`)
           }
         } catch {
           // Use server values if the local draft cannot be read.
@@ -493,7 +492,7 @@ function CreateInvoice() {
       const saved = JSON.parse(localStorage.getItem(draftStorageKey()) || 'null')
       if (saved?.values && saved.savedAt && Date.now() - new Date(saved.savedAt).getTime() < 14 * 24 * 60 * 60 * 1000) {
         setFormData((current) => ({ ...current, ...saved.values, items: saved.values.items?.length ? saved.values.items : current.items }))
-        setDraftStatus(`Restored local draft from ${new Intl.DateTimeFormat('en-PK', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(saved.savedAt))}.`)
+        setDraftStatus(`Restored local draft from ${formatDateTime(saved.savedAt)}.`)
       }
     } catch {
       // A malformed browser draft should never prevent invoice creation.
@@ -800,7 +799,7 @@ function CreateInvoice() {
             <div className="invoice-reminder-history">
               {reminders.length ? <div className="invoice-reminder-table" role="table" aria-label="Invoice reminder history">
                 <div className="invoice-reminder-row invoice-reminder-head" role="row"><span>Sent on</span><span>Method</span><span>Message</span><span>Sent by</span></div>
-                {reminders.map((reminder) => <div className="invoice-reminder-row" key={reminder.id} role="row"><span>{reminder.sent_at ? new Intl.DateTimeFormat('en-PK', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(reminder.sent_at)) : '--'}</span><span>{reminder.channel || '--'}</span><span>{reminder.message || 'Payment reminder sent.'}</span><span>{reminder.sent_by_name || '--'}</span></div>)}
+                {reminders.map((reminder) => <div className="invoice-reminder-row" key={reminder.id} role="row"><span>{reminder.sent_at ? formatDateTime(reminder.sent_at) : '--'}</span><span>{reminder.channel || '--'}</span><span>{reminder.message || 'Payment reminder sent.'}</span><span>{reminder.sent_by_name || '--'}</span></div>)}
               </div> : <div className="invoice-reminder-empty"><History size={20} /><div><strong>No reminders sent yet</strong><p>Sent payment reminders for this invoice will appear here.</p></div></div>}
             </div>
           </SectionCard>}

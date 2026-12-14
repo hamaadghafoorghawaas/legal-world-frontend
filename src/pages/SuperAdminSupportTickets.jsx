@@ -30,6 +30,7 @@ import {
   fetchSupportTickets,
   reopenSupportTicket,
 } from '../services/supportService'
+import { formatDateTime as formatPreferredDateTime } from '../utils/datePreferences'
 
 const statusOptions = ['Open', 'Review', 'Assigned', 'In Progress', 'Waiting Customer', 'Resolved', 'Closed', 'Reopened']
 const priorityOptions = ['Low', 'Medium', 'High', 'Urgent']
@@ -77,15 +78,7 @@ function getTone(status) {
 }
 
 function formatDateTime(value) {
-  if (!value) return '—'
-  const parsed = new Date(value)
-  if (Number.isNaN(parsed.getTime())) return '—'
-  return parsed.toLocaleString(undefined, {
-    day: '2-digit',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
+  return formatPreferredDateTime(value, '—')
 }
 
 function getRequestOptionLabel(ticket) {

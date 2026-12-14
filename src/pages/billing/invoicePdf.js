@@ -1,4 +1,5 @@
 import { baseUrl, baseUrlNoApi, getAuthHeaders, resolveFileUrl } from '../../@utils/constants'
+import { formatDate as formatPreferredDate } from '../../utils/datePreferences'
 
 let jspdfLoader = null
 
@@ -50,10 +51,7 @@ function formatMoney(value, currency = 'PKR') {
 }
 
 function formatDate(value) {
-  if (!value) return '--'
-  const parsed = new Date(value)
-  if (Number.isNaN(parsed.getTime())) return String(value)
-  return parsed.toLocaleDateString('en-PK', { day: '2-digit', month: 'short', year: 'numeric' })
+  return formatPreferredDate(value, '--')
 }
 
 function getCurrentUserFullName() {

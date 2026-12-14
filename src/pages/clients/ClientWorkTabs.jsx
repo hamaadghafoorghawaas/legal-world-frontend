@@ -1,17 +1,14 @@
 import { CalendarDays, CheckCircle2, FileText, Plus, Receipt } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { formatPakistanDayDate, formatPakistanTime } from '../../utils/pakistanTime'
+import { formatDate } from '../../utils/datePreferences'
 
 const money = (value, currency = 'PKR') => {
   const amount = Number(value || 0)
   return `${currency} ${amount.toLocaleString('en-PK', { maximumFractionDigits: 2 })}`
 }
 
-const shortDate = (value) => {
-  if (!value) return '—'
-  const date = new Date(`${String(value).slice(0, 10)}T00:00:00`)
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
-}
+const shortDate = (value) => (value ? formatDate(String(value).slice(0, 10), '—') : '—')
 
 function Section({ title, subtitle, action, empty, loading, children, hasItems }) {
   return (

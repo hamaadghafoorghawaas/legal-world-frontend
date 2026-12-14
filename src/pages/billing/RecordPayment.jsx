@@ -17,6 +17,7 @@ import WatchGuide from '../../components/WatchGuide'
 import { showSuccessToast } from '../../utils/appToast'
 import { fetchClients } from '../../services/clientService'
 import { fetchInvoice, fetchInvoiceSettings, fetchInvoices, recordInvoicePayment } from '../../services/billingService'
+import { formatDate } from '../../utils/datePreferences'
 
 const sections = [
   ['payment-details', 'Payment', WalletCards],
@@ -51,9 +52,7 @@ function moneyFormat(value) {
 }
 
 function displayDate(value) {
-  if (!value) return '--'
-  const date = new Date(`${value}T00:00:00`)
-  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat('en-PK', { day: '2-digit', month: 'short', year: 'numeric' }).format(date)
+  return formatDate(value, '--')
 }
 
 function validatePayment(values, invoice, bankAccounts) {

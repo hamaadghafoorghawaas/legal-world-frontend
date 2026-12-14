@@ -5,12 +5,9 @@ import ClientIdentity from './ClientIdentity'
 import ClientActivity from './ClientActivity'
 import { ClientBillingTab, ClientDocumentsTab, ClientHearingsTab, ClientTasksTab, ClientWorkSummary } from './ClientWorkTabs'
 import { createCompanyContact, removeCompanyContact, updateCompanyContact, fetchClient, fetchClientCases, fetchClientOverview, fetchCompanyContacts, fetchCompanyDocuments, removeCompanyDocument, updateClient, uploadCompanyDocument } from '../../services/clientService'
+import { formatDate as formatPreferredDate } from '../../utils/datePreferences'
 
-const formatDate = (value) => {
-  if (!value) return '—'
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('en-PK', { day: '2-digit', month: 'short', year: 'numeric' })
-}
+const formatDate = (value) => formatPreferredDate(value, '—')
 
 const initials = (name) => String(name || 'Client').split(' ').filter(Boolean).map((part) => part[0]).join('').slice(0, 2).toUpperCase()
 

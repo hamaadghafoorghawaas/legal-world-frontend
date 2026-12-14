@@ -2,6 +2,8 @@
 // the +05:00 offset; these helpers show them in Asia/Karachi whatever time zone
 // the browser is in, and build values to send back with the same offset.
 
+import { formatDate } from './datePreferences'
+
 export const PAKISTAN_TIME_ZONE = 'Asia/Karachi'
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
@@ -49,11 +51,9 @@ export function pakistanToday() {
   return pakistanDateKey(new Date())
 }
 
-/** "14 Dec 2026". */
+/** The Pakistan calendar day in the user's date format ("14 Dec 2026" by default). */
 export function formatPakistanDate(value, fallback = '--') {
-  const date = toDate(value)
-  if (!date) return value || fallback
-  return new Intl.DateTimeFormat('en-GB', { timeZone: PAKISTAN_TIME_ZONE, day: '2-digit', month: 'short', year: 'numeric' }).format(date)
+  return formatDate(value, fallback, { timeZone: PAKISTAN_TIME_ZONE })
 }
 
 /** "9:00 PM". */

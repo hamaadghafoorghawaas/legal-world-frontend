@@ -9,18 +9,11 @@ import { createHearing, deleteHearing, fetchHearings , fetchHearingClashes } fro
 import { formatPakistanDate, formatPakistanDateTime, pakistanDateTimeValue, pakistanToday } from '../../utils/pakistanTime'
 import { COURT_OPTIONS } from '../../data/courtOptions'
 import { fetchInvoices } from '../../services/billingService'
+import { formatDate as formatPreferredDate, formatDateTime as formatPreferredDateTime } from '../../utils/datePreferences'
 
-const formatDate = (value) => {
-  if (!value) return '—'
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('en-PK', { day: 'numeric', month: 'short', year: 'numeric' })
-}
+const formatDate = (value) => formatPreferredDate(value, '—')
 
-const formatDateTime = (value) => {
-  if (!value) return '—'
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('en-PK', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
-}
+const formatDateTime = (value) => formatPreferredDateTime(value, '—')
 
 const todayInputValue = () => pakistanToday()
 const money = (value) => `PKR ${new Intl.NumberFormat('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value || 0))}`

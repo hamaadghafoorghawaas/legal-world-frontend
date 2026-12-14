@@ -19,8 +19,11 @@ import {
 import { Link } from 'react-router-dom'
 import ContentCard from '../components/ContentCard'
 import PageHeader from '../components/PageHeader'
+import FeedbackAttachments from '../components/FeedbackAttachments'
+import AccessibleModal from '../components/AccessibleModal'
 import { Badge, Toolbar } from '../components/UI'
 import { fetchAdminFeedback, fetchAdminFeedbackDetail, sendAdminFeedbackReply } from '../services/feedbackService'
+import { formatDateTime } from '../utils/datePreferences'
 
 const feedbackStats = [
   ['Total Feedback', '186', 'Submitted items', '12%', 'blue', MessageSquareText],
@@ -183,7 +186,7 @@ function SuperAdminFeedback() {
           placeholder="Search feedback, customer, module, type..."
           filters={[
             { label: 'Module', options: ['Billing', 'Documents', 'Hearings', 'Ask Lex AI', 'Client Portal'] },
-            { label: 'Type', options: ['Bug', 'Feature', 'Improvement'] },
+            { label: 'Type', options: ['Bug', 'Feature request', 'Workflow improvement', 'Support question', 'Other'] },
             { label: 'Priority', options: ['High', 'Medium', 'Low'] },
             { label: 'Status', options: ['Open', 'Review', 'Planned', 'Resolved'] },
           ]}
@@ -283,7 +286,7 @@ function SuperAdminFeedback() {
           </section>
         </div>
       )}
-      {conversationItem && <div className="action-modal-backdrop" role="presentation"><section aria-label="Feedback conversation" aria-modal="true" className="action-modal feedback-detail-modal" role="dialog"><div className="action-modal-heading"><span className="action-modal-icon"><MessageSquareText size={21} /></span><div><strong>{conversationItem.subject}</strong><p>{conversationItem.ticket_number}</p></div></div><div className="feedback-detail-message"><span>Customer feedback</span><p>{conversationItem.description}</p></div><section className="feedback-conversation"><div className="feedback-conversation-heading"><h3>Conversation</h3><span>{(conversationItem.activities || []).filter((item) => item.action === 'reply').length} messages</span></div><div className="feedback-message-list">{(conversationItem.activities || []).filter((item) => item.action === 'reply').length ? (conversationItem.activities || []).filter((item) => item.action === 'reply').map((item) => <article className={`feedback-message ${item.actor_is_staff ? 'is-admin' : 'is-client'}`} key={item.id}><header><strong>{item.actor_is_staff ? 'Legal World support' : item.actor_name || 'Customer'}</strong><time>{new Date(item.created_at).toLocaleString()}</time></header><p>{item.notes}</p></article>) : <p className="feedback-empty-conversation">No messages yet. Send the first response below.</p>}</div></section>{!['Resolved', 'Closed', 'Rejected'].includes(conversationItem.status) && <form onSubmit={submitAdminReply}><label className="feedback-reply-compose"><span>Reply to customer</span><textarea maxLength={4000} onChange={(event) => setReply(event.target.value)} placeholder="Write a helpful response…" required rows={4} value={reply} /><small>{reply.length}/4000</small></label>{replyError && <p role="alert">{replyError}</p>}<button className="primary-button" disabled={sendingReply || !reply.trim()} type="submit">{sendingReply ? 'Sending…' : 'Send Reply'}</button></form>}<button className="secondary-button" onClick={() => setConversationItem(null)} type="button">Close</button></section></div>}
+      {conversationItem && <AccessibleModal canClose={!sendingReply} className="feedback-detail-modal" onClose={() => setConversationItem(null)} title="feedback conversation" titleId="admin-feedback-dialog-title"><div className="action-modal-heading"><span className="action-modal-icon"><MessageSquareText size={21} /></span><div><strong id="admin-feedback-dialog-title">{conversationItem.subject}</strong><p>{conversationItem.ticket_number}</p></div></div><div className="feedback-detail-message"><span>Customer feedback</span><p>{conversationItem.description}</p></div><FeedbackAttachments attachments={conversationItem.attachments} /><section className="feedback-conversation"><div className="feedback-conversation-heading"><h3>Conversation</h3><span>{(conversationItem.activities || []).filter((item) => item.action === 'reply').length} messages</span></div><div className="feedback-message-list">{(conversationItem.activities || []).filter((item) => item.action === 'reply').length ? (conversationItem.activities || []).filter((item) => item.action === 'reply').map((item) => <article className={`feedback-message ${item.actor_is_staff ? 'is-admin' : 'is-client'}`} key={item.id}><header><strong>{item.actor_is_staff ? 'Legal World support' : item.actor_name || 'Customer'}</strong><time>{formatDateTime(item.created_at)}</time></header><p>{item.notes}</p></article>) : <p className="feedback-empty-conversation">No messages yet. Send the first response below.</p>}</div></section>{!['Resolved', 'Closed', 'Rejected'].includes(conversationItem.status) && <form onSubmit={submitAdminReply}><label className="feedback-reply-compose"><span>Reply to customer</span><textarea maxLength={4000} onChange={(event) => setReply(event.target.value)} placeholder="Write a helpful response…" required rows={4} value={reply} /><small>{reply.length}/4000</small></label>{replyError && <p role="alert">{replyError}</p>}<button className="primary-button" disabled={sendingReply || !reply.trim()} type="submit">{sendingReply ? 'Sending…' : 'Send Reply'}</button></form>}<button className="secondary-button" disabled={sendingReply} onClick={() => setConversationItem(null)} type="button">Close</button></AccessibleModal>}
     </section>
   )
 }

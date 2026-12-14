@@ -40,9 +40,11 @@ function toQuery(params = {}) {
   return value ? `?${value}` : ''
 }
 
-export async function submitFeedback(formData) {
+/** idempotencyKey: one per submission attempt, so a repeated send returns the same ticket. */
+export async function submitFeedback(formData, idempotencyKey) {
   return request('/feedback/', {
     method: 'POST',
+    headers: idempotencyKey ? { 'X-Idempotency-Key': idempotencyKey } : undefined,
     body: formData instanceof FormData ? formData : JSON.stringify(formData),
   })
 }
@@ -110,4 +112,5 @@ export async function downloadFeedbackAttachment(attachmentId, filename = 'feedb
   link.remove()
   window.URL.revokeObjectURL(url)
 }
+
 

@@ -6,6 +6,7 @@ import PageHeader from '../../components/PageHeader'
 import StatCard from '../../components/StatCard'
 import { Tabs, Toolbar } from '../../components/UI'
 import { fetchCaseNotes } from '../../services/caseCollaborationService'
+import { formatDate } from '../../utils/datePreferences'
 
 function CommunicationsNotes() {
   const location = useLocation()
@@ -59,7 +60,7 @@ function CommunicationsNotes() {
           {!loading && !error && notes.length === 0 && <p className="empty-table-message">No communication notes have been recorded yet. Add a note to start the register.</p>}
           {!loading && notes.map((note) => (
             <div className="data-row" key={note.id}>
-              <span>{note.note_type}</span><span>{note.case_name}</span><span>{note.author_name || '—'}</span><strong>{note.subject}</strong><span>{note.visibility}</span><span>{note.follow_up_required ? 'Required' : '—'}</span><span>{new Date(note.communication_at).toLocaleDateString()}</span>
+              <span>{note.note_type}</span><span>{note.case_name}</span><span>{note.author_name || '—'}</span><strong>{note.subject}</strong><span>{note.visibility}</span><span>{note.follow_up_required ? 'Required' : '—'}</span><span>{formatDate(note.communication_at)}</span>
             </div>
           ))}
         </div>

@@ -4,9 +4,10 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { deleteHearing, downloadHearingOrder, fetchHearing, updateHearing } from '../../services/hearingService'
 import './hearingDetails.css'
 import { formatPakistanDateTime, pakistanDateTimeValue } from '../../utils/pakistanTime'
+import { formatDate } from '../../utils/datePreferences'
 
 const zone = 'Asia/Karachi'
-const dateFormat = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: zone })
+const dateFormat = { format: (value) => formatDate(value, '--', { timeZone: zone }) }
 const timeFormat = new Intl.DateTimeFormat('en-GB', { timeStyle: 'short', timeZone: zone })
 const inputDate = new Intl.DateTimeFormat('sv-SE', { timeZone: zone })
 

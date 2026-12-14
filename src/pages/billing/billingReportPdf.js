@@ -1,4 +1,5 @@
 import { drawRoundedPanel, loadJsPdf, splitParagraph } from './invoicePdf'
+import { formatDate as formatPreferredDate } from '../../utils/datePreferences'
 
 const INTRO = 'Live calculations from issued invoices and recorded payments. Archived issued invoices are included; drafts are excluded.'
 const FOOTER_NOTE = 'For reporting, invoice filters use invoice dates; Revenue uses payment dates. Archived issued invoices are included.'
@@ -23,13 +24,7 @@ function formatMoney(value, currency = 'PKR') {
 
 function formatDate(value) {
   if (!value) return 'All dates'
-  const parsed = new Date(`${value}T12:00:00`)
-  if (Number.isNaN(parsed.getTime())) return String(value)
-  return new Intl.DateTimeFormat('en-PK', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  }).format(parsed)
+  return formatPreferredDate(value)
 }
 
 function balance(invoice) {

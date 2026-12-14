@@ -17,6 +17,7 @@ import { baseUrl, isLoggedIn } from '../../@utils/constants'
 import WatchGuide from '../../components/WatchGuide'
 import { isFirmWorkspace } from '../../data/workspaceAccess'
 import { clearCaseDraft, loadCaseDraft, saveCaseDraft } from '../../utils/caseDraftStorage'
+import { formatDate } from '../../utils/datePreferences'
 
 // Any of these filled in makes a form worth keeping as a draft.
 const draftContentFields = ['client', 'name', 'case_type', 'start_date', 'court', 'city', 'case_number', 'fir_diary', 'opposing_party', 'opposing_counsel', 'description']
@@ -124,16 +125,7 @@ const normalizeDate = (value) => {
   return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10)
 }
 
-const formatReviewDate = (value) => {
-  if (!value) return 'Not added'
-  const [year, month, day] = String(value).split('-').map(Number)
-  const date = new Date(year, month - 1, day)
-  return Number.isNaN(date.getTime()) ? 'Not added' : new Intl.DateTimeFormat('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  }).format(date)
-}
+const formatReviewDate = (value) => (value ? formatDate(String(value).slice(0, 10), 'Not added') : 'Not added')
 
 const hasValue = (value) => {
   if (typeof value === 'boolean') return true

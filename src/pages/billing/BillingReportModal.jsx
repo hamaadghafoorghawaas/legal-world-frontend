@@ -4,6 +4,7 @@ import useModalFocus from '../../hooks/useModalFocus'
 import { exportInvoiceReportCsv, fetchLiveInvoiceReport, getInvoiceReport } from '../../services/billingService'
 import { generateBillingReportPdf } from './billingReportPdf'
 import { Badge } from '../../components/UI'
+import { formatDate } from '../../utils/datePreferences'
 
 const tabs = [
   ['overview', 'Overview'],
@@ -14,7 +15,7 @@ const tabs = [
 ]
 
 const money = (value) => `PKR ${new Intl.NumberFormat('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value || 0))}`
-const shortDate = (value) => value ? new Intl.DateTimeFormat('en-PK', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(`${value}T12:00:00`)) : 'All dates'
+const shortDate = (value) => (value ? formatDate(value) : 'All dates')
 const balance = (invoice) => Math.max(0, Number(invoice.balance_amount ?? Number(invoice.total_amount || 0) - Number(invoice.paid_amount || 0)))
 
 function daysSince(value, asOf) {

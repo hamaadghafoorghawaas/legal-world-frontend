@@ -18,6 +18,7 @@ import useCaseOptions from '../../hooks/useCaseOptions'
 import { createTask, fetchTask, fetchTaskUsers, updateTask } from '../../services/taskReminderService'
 import { fetchHearings } from '../../services/hearingService'
 import { REPEAT_OPTIONS, TASK_TYPES } from './taskOptions'
+import { formatDateTime } from '../../utils/datePreferences'
 
 const sections = [
   ['task-basic', 'Task Details', FileText],
@@ -314,7 +315,7 @@ function AddTask() {
                   {casesError && <small role="alert">{casesError}</small>}</label>
                   <label><span>Client <em>(Optional)</em></span><select name="client" onChange={updateTaskInput} value={taskForm.client}><option value="">No client selected</option>{clientOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
                   <label><span>Priority</span><select name="priority" onChange={updateTaskInput} value={taskForm.priority}><option>High</option><option>Medium</option><option>Low</option></select></label>
-                  {taskForm.taskType === 'hearing_prep' && <label><span>Related Hearing <em>(Optional)</em></span><select name="hearing" onChange={updateTaskInput} value={taskForm.hearing}><option value="">Select hearing</option>{hearings.map((hearing) => <option key={hearing.id} value={hearing.id}>{hearing.case_title || hearing.case_name || `Hearing ${hearing.id}`} · {hearing.hearing_datetime ? new Date(hearing.hearing_datetime).toLocaleString() : ''}</option>)}</select></label>}
+                  {taskForm.taskType === 'hearing_prep' && <label><span>Related Hearing <em>(Optional)</em></span><select name="hearing" onChange={updateTaskInput} value={taskForm.hearing}><option value="">Select hearing</option>{hearings.map((hearing) => <option key={hearing.id} value={hearing.id}>{hearing.case_title || hearing.case_name || `Hearing ${hearing.id}`} · {hearing.hearing_datetime ? formatDateTime(hearing.hearing_datetime, '', { timeZone: 'Asia/Karachi' }) : ''}</option>)}</select></label>}
                   {isLawFirmWorkspace && <><label><span>Assigned Lawyer *</span><select name="assignedLawyer" onChange={updateTaskInput} required value={taskForm.assignedLawyer}><option value="" disabled>Select lawyer</option>{users.map((user) => <option key={user.id} value={String(user.id)}>{user.name || user.full_name || user.email}</option>)}</select></label><label><span>Support Staff</span><select name="supportStaff" onChange={updateTaskInput} value={taskForm.supportStaff}><option value="">Select staff</option>{users.map((user) => <option key={user.id} value={String(user.id)}>{user.name || user.full_name || user.email}</option>)}</select></label></>}
                   <label><span>Due Date *</span><input name="dueDate" onChange={updateTaskInput} required type="date" value={taskForm.dueDate} /></label>
                   <label><span>Due Time <em>(Optional)</em></span><input name="dueTime" onChange={updateTaskInput} type="time" value={taskForm.dueTime} /></label>

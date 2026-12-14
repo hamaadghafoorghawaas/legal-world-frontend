@@ -23,7 +23,7 @@ import {
 } from 'lucide-react'
 import { baseUrl, isLoggedIn, resolveFileUrl } from '../@utils/constants'
 import { appRoutes } from '../routes/appRoutes'
-import { canAccessRoute, getCurrentWorkspace, getSubscriptionDetails, isFirmWorkspace, saveSubscriptionPayload } from '../data/workspaceAccess'
+import { canAccessRoute, getCurrentWorkspace, getSubscriptionDetails, isFirmWorkspace, saveSubscriptionPayload, getStoredSubscriptionState, subscriptionStatusLabel } from '../data/workspaceAccess'
 
 const sidebarLabels = {
   'ask-lex-ai': 'Ask Lex AI',
@@ -177,7 +177,7 @@ function Sidebar({ isOpen, onClose }) {
             <p>{isSuperAdminArea ? 'Super Admin Workspace' : `${workspaceType} Workspace`}</p>
             <Sparkles size={15} />
           </div>
-          <span>{isSuperAdminArea ? 'Platform control for users, tenants, billing, usage, support, and security.' : `Active plan: ${subscriptionPlan}`}</span>
+          <span>{isSuperAdminArea ? 'Platform control for users, tenants, billing, usage, support, and security.' : `${subscriptionStatusLabel(getStoredSubscriptionState().status)}: ${subscriptionPlan}`}</span>
           <Link className="sidebar-plan-button" onClick={onClose} to={isSuperAdminArea ? '/super-admin/users' : '/settings?tab=usage'}>{isSuperAdminArea ? 'Manage Users' : isFirmWorkspace() ? 'Manage Plan' : 'Upgrade Plan'}</Link>
         </div>
 

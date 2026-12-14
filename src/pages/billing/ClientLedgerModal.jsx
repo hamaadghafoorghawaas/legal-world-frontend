@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import useModalFocus from '../../hooks/useModalFocus'
 import { fetchClientLedger } from '../../services/billingService'
 import { generateClientLedgerPdf } from './clientLedgerPdf'
+import { formatDate } from '../../utils/datePreferences'
 
 const FOOTNOTE = 'Draft invoices are excluded. Archived issued invoices remain included. The date filter applies to invoice dates.'
 
@@ -16,13 +17,7 @@ function money(value, currency = 'PKR') {
 
 function displayDate(value) {
   if (!value) return '—'
-  const parsed = new Date(`${String(value).slice(0, 10)}T12:00:00`)
-  if (Number.isNaN(parsed.getTime())) return String(value)
-  return new Intl.DateTimeFormat('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  }).format(parsed).replace(/ /g, '-')
+  return formatDate(String(value).slice(0, 10))
 }
 
 function filterDate(value) {

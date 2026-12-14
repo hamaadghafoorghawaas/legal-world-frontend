@@ -12,21 +12,16 @@ import {
   scheduleInvoiceReminder,
   sendInvoiceReminder,
 } from '../../services/billingService'
+import { formatDate } from '../../utils/datePreferences'
 
 const moneyFormat = (value, currency = 'PKR') => `${currency || 'PKR'} ${new Intl.NumberFormat('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value || 0))}`
 
 function displayDate(value) {
-  if (!value) return '--'
-  const date = new Date(`${value}T12:00:00`)
-  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat('en-PK', { day: '2-digit', month: 'short', year: 'numeric' }).format(date)
+  return formatDate(value, '--')
 }
 
-const sequenceMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-
 function displaySequenceDate(value) {
-  const [year, month, day] = String(value || '').split('-')
-  const monthLabel = sequenceMonths[Number(month) - 1]
-  return year && monthLabel && day ? `${day}-${monthLabel}-${year}` : value || '--'
+  return formatDate(value, '--')
 }
 
 const reminderTypeLabels = {

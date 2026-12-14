@@ -12,6 +12,7 @@ import RecordPaymentModal from './RecordPaymentModal'
 import { isFirmWorkspace } from '../../data/workspaceAccess'
 import { fetchClients } from '../../services/clientService'
 import { archiveInvoice, BILLING_UPDATED_EVENT, downloadInvoice, fetchInvoicePreview, fetchInvoices, fetchInvoiceSummary, printInvoice, restoreInvoice, voidInvoice } from '../../services/billingService'
+import { formatDate, formatDateTime } from '../../utils/datePreferences'
 
 const statusTone = {
   Draft: 'info',
@@ -48,13 +49,11 @@ const defaultMonthFilters = (() => {
 })()
 
 function parseToDateValue(value) {
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '--' : date.toLocaleDateString('en-PK', { day: '2-digit', month: 'short', year: 'numeric' })
+  return value ? formatDate(value, '--') : '--'
 }
 
 function parseToDateTimeValue(value) {
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '--' : date.toLocaleString('en-PK', { dateStyle: 'medium', timeStyle: 'short' })
+  return value ? formatDateTime(value, '--') : '--'
 }
 
 function moneyFormat(value) {

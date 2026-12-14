@@ -16,7 +16,7 @@ import {
 } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
 import WatchGuide from '../components/WatchGuide'
-import { ACCOUNT_TYPES, saveSubscriptionPayload } from '../data/workspaceAccess'
+import { ACCOUNT_TYPES, getStoredSubscriptionState, isFirmWorkspace, saveSubscriptionPayload } from '../data/workspaceAccess'
 import { trackConversion, trackEvent } from '../utils/analytics'
 
 const sharedPlanFeatures = [
@@ -29,8 +29,11 @@ const sharedPlanFeatures = [
   'Secure Legal Document Vault',
   'Task & Reminder Management',
   'Calendar & Hearing Tracking',
+  'Billing & Invoices',
   'Technical Support',
 ]
+// Firm plans add the shared-practice tools individual plans do not include.
+const firmPlanFeatures = [...sharedPlanFeatures.slice(0, -1), 'Conflict Check', 'Team & Role Permissions', 'Technical Support']
 
 const plans = [
   {
@@ -65,7 +68,7 @@ const plans = [
     route: '/signup/law-firm',
     button: 'Book Demo',
     workspace: ACCOUNT_TYPES.lawFirmBasic,
-    features: ['Up to 5 Users', '100 GB Storage', '1M AI Tokens / Month', ...sharedPlanFeatures],
+    features: ['Up to 5 Users', '100 GB Storage', '1M AI Tokens / Month', ...firmPlanFeatures],
   },
   {
     audience: 'Law Firm',
@@ -76,7 +79,7 @@ const plans = [
     route: '/signup/law-firm',
     button: 'Book Demo',
     workspace: ACCOUNT_TYPES.lawFirmPro,
-    features: ['Up to 20 Users', '500 GB Storage', '5M AI Tokens / Month', ...sharedPlanFeatures],
+    features: ['Up to 20 Users', '500 GB Storage', '5M AI Tokens / Month', ...firmPlanFeatures],
   },
   {
     audience: 'Law Firm',
@@ -87,7 +90,7 @@ const plans = [
     route: '/website/contact',
     button: 'Contact Sales',
     workspace: ACCOUNT_TYPES.enterprise,
-    features: ['Custom Users', 'Custom Storage', 'Custom AI Tokens / Month', ...sharedPlanFeatures],
+    features: ['Custom Users', 'Custom Storage', 'Custom AI Tokens / Month', ...firmPlanFeatures],
   },
 ]
 
@@ -121,6 +124,12 @@ function UpgradePlan() {
   const [salesSubmitted, setSalesSubmitted] = useState(false)
   const location = useLocation()
   const isPublicPricing = location.pathname === '/pricing'
+  // Signed in, the workspace's own plan is marked instead of offering it again.
+  const currentPlanType = isPublicPricing ? '' : getStoredSubscriptionState().planType
+  // Plans for the visitor's own kind of account come first: individual lawyers
+  // (and visitors) see individual plans first, firms see firm plans first.
+  const audienceOrder = !isPublicPricing && isFirmWorkspace() ? ['Law Firm', 'Individual Lawyer'] : ['Individual Lawyer', 'Law Firm']
+  const planGroups = audienceOrder.map((audience) => ({ audience, plans: plans.filter((plan) => plan.audience === audience) }))
   const closeSalesModal = () => {
     setSalesModal(null)
     setSalesSubmitted(false)
@@ -203,12 +212,15 @@ function UpgradePlan() {
         </section>
 
         <section className="pricing-plan-grid" id="plans" aria-label="Packages">
-          {plans.map((plan) => {
+          {planGroups.map((group) => [
+            <h2 className="pricing-group-heading" key={`heading-${group.audience}`}>{group.audience === 'Law Firm' ? 'For law firms' : 'For individual lawyers'}</h2>,
+            ...group.plans.map((plan) => {
             const price = billingCycle === 'monthly' ? plan.monthly : plan.yearly
+            const isCurrentPlan = Boolean(currentPlanType) && plan.workspace === currentPlanType
 
             return (
-              <article className={`pricing-plan-card is-${plan.color} ${plan.popular ? 'is-popular' : ''}`} key={plan.name}>
-                {plan.popular && <div className="pricing-popular"><BadgeCheck size={14} />MOST POPULAR</div>}
+              <article aria-current={isCurrentPlan ? 'true' : undefined} className={`pricing-plan-card is-${plan.color} ${plan.popular ? 'is-popular' : ''} ${isCurrentPlan ? 'is-current' : ''}`} key={plan.name}>
+                {isCurrentPlan ? <div className="pricing-popular pricing-current"><BadgeCheck size={14} />CURRENT PLAN</div> : plan.popular && <div className="pricing-popular"><BadgeCheck size={14} />MOST POPULAR</div>}
                 <div className="pricing-plan-icon">
                   {plan.name === 'Enterprise' ? <Crown size={28} /> : plan.audience === 'Law Firm' ? <UsersRound size={28} /> : <UserRound size={28} />}
                 </div>
@@ -221,12 +233,17 @@ function UpgradePlan() {
                     <li key={feature}><Check size={16} />{feature}</li>
                   ))}
                 </ul>
-                <button className={plan.name === 'Enterprise' ? 'pricing-outline-button' : 'pricing-select-button'} onClick={() => handlePlanClick(plan)} type="button">
-                  {plan.button}
-                </button>
+                {isCurrentPlan ? (
+                  <button className="pricing-outline-button is-current" disabled type="button">Current plan</button>
+                ) : (
+                  <button className={plan.name === 'Enterprise' ? 'pricing-outline-button' : 'pricing-select-button'} onClick={() => handlePlanClick(plan)} type="button">
+                    {plan.button}
+                  </button>
+                )}
               </article>
             )
-          })}
+          }),
+          ])}
         </section>
 
         <section className="pricing-trust-bar" id="support">

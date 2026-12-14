@@ -39,6 +39,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import remarkGfm from 'remark-gfm'
 import { baseUrl, isLoggedIn, socketUrl } from '../../@utils/constants'
 import { NEW_CHAT_EVENT } from '../../@utils/lexAiEvents'
+import { formatDateTime } from '../../utils/datePreferences'
 
 /**
  * The four landing cards, each with the prompt it writes into the composer.
@@ -191,12 +192,7 @@ const formatChatTime = (value) => {
   if (!value) return 'Just now'
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return 'Just now'
-  return date.toLocaleString('en-PK', {
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    month: 'short',
-  })
+  return formatDateTime(date)
 }
 
 /**

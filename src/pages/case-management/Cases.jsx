@@ -8,6 +8,7 @@ import { ActionMenu, Badge, Tabs, Toolbar, ViewToggle } from '../../components/U
 import { isFirmWorkspace } from '../../data/workspaceAccess'
 import { fetchHearings } from '../../services/hearingService'
 import { formatPakistanDate, pakistanDateKey, pakistanToday } from '../../utils/pakistanTime'
+import { formatDate as formatPreferredDate } from '../../utils/datePreferences'
 
 const statusTone = {
   'Under Hearing': 'warning',
@@ -31,12 +32,7 @@ const normalizeList = (payload) => {
   return []
 }
 
-const formatDate = (value) => {
-  if (!value) return '--'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-}
+const formatDate = (value) => formatPreferredDate(value, '--')
 
 const localDateValue = (date = new Date()) => {
   const timezoneOffset = date.getTimezoneOffset() * 60000

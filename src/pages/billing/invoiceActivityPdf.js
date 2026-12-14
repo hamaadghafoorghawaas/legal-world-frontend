@@ -1,4 +1,5 @@
 import { drawRoundedPanel, loadJsPdf, splitParagraph } from './invoicePdf'
+import { formatDateTime } from '../../utils/datePreferences'
 
 const colors = {
   page: [255, 255, 255],
@@ -14,10 +15,7 @@ function formatTimestamp(value) {
   if (!value) return 'Timestamp unavailable'
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return `${value} · time unavailable`
-  return new Intl.DateTimeFormat('en-PK', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(date)
+  return formatDateTime(date)
 }
 
 function titleCase(value) {

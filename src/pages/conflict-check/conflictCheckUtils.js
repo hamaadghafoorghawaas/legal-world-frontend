@@ -1,3 +1,5 @@
+import { formatDate, formatDateTime } from '../../utils/datePreferences'
+
 export const RESULT_LABELS = {
   no_match: 'No matches',
   'No matches': 'No matches',
@@ -51,14 +53,9 @@ export const humanize = (value, fallback = 'Not available') => {
     .replace(/\b\w/g, (letter) => letter.toUpperCase())
 }
 
-export const formatConflictDate = (value, includeTime = false) => {
-  if (!value) return 'Not available'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  return new Intl.DateTimeFormat(undefined, includeTime
-    ? { dateStyle: 'medium', timeStyle: 'short' }
-    : { dateStyle: 'medium' }).format(date)
-}
+export const formatConflictDate = (value, includeTime = false) => (
+  includeTime ? formatDateTime(value, 'Not available') : formatDate(value, 'Not available')
+)
 
 export const maskCnic = (value) => {
   const digits = String(value || '').replace(/\D/g, '')

@@ -50,3 +50,52 @@
 :root[data-theme='light'] .feedback-empty-conversation {
   color: #64748B;
 }
+
+/* Filters */
+.my-feedback-filters { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 4px; }
+.my-feedback-filters label { display: flex; align-items: center; }
+.my-feedback-filters select, .my-feedback-filters input { min-height: 40px; padding: 0 12px; border: 1px solid #30435f; border-radius: 10px; background: var(--panel, #121820); color: inherit; }
+.my-feedback-search { position: relative; flex: 1 1 240px; }
+.my-feedback-search svg { position: absolute; left: 12px; color: var(--muted, #9baac1); }
+.my-feedback-search input { width: 100%; padding-left: 36px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+/* Status: plain words with a colour per stage */
+.my-feedback-ticket > .my-feedback-status { flex: 0 0 auto; }
+.my-feedback-status { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; color: #a987ff; background: rgba(124, 58, 237, .14); white-space: nowrap; }
+.my-feedback-status.is-received { color: #93c5fd; background: rgba(59, 130, 246, .15); }
+.my-feedback-status.is-review, .my-feedback-status.is-progress { color: #c4b5fd; background: rgba(124, 58, 237, .16); }
+.my-feedback-status.is-waiting { color: #fcd34d; background: rgba(245, 158, 11, .15); }
+.my-feedback-status.is-resolved { color: #86efac; background: rgba(34, 197, 94, .15); }
+.my-feedback-status.is-closed { color: #cbd5e1; background: rgba(148, 163, 184, .15); }
+
+/* Ticket details */
+.my-feedback-meta { color: var(--muted, #9baac1); margin-top: 4px; }
+.my-feedback-status-panel { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 12px 0; font-size: 13px; }
+.my-feedback-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0 0 14px; }
+.my-feedback-facts div { padding: 10px; border: 1px solid #30435f; border-radius: 10px; }
+.my-feedback-facts dt { font-size: 12px; color: var(--muted, #9baac1); }
+.my-feedback-facts dd { margin: 4px 0 0; font-size: 13px; font-weight: 600; }
+.my-feedback-section { margin: 14px 0; }
+.my-feedback-section h3 { margin: 0 0 6px; font-size: 14px; }
+.my-feedback-section p { margin: 0; }
+.my-feedback-resolution { padding: 12px; border-left: 3px solid #22c55e; border-radius: 8px; background: rgba(34, 197, 94, .08); }
+.my-feedback-history { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid #30435f; display: grid; gap: 8px; }
+.my-feedback-history li { position: relative; display: grid; gap: 2px; font-size: 13px; }
+.my-feedback-history li::before { content: ''; position: absolute; left: -20px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: #7c3aed; }
+.my-feedback-history time { font-size: 12px; color: var(--muted, #9baac1); }
+@media (max-width: 520px) { .my-feedback-facts { grid-template-columns: 1fr; } }
+
+:root[data-theme='light'] .my-feedback-filters select,
+:root[data-theme='light'] .my-feedback-filters input,
+:root[data-theme='light'] .my-feedback-facts div { border-color: #E2E8F0; background: #FFFFFF; }
+:root[data-theme='light'] .my-feedback-history { border-left-color: #E2E8F0; }
+
+/* Dialog header with a close button that stays visible while the body scrolls */
+.my-feedback-dialog { padding-top: 0; }
+.my-feedback-dialog-header { position: sticky; top: 0; z-index: 1; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 0 -24px 0; padding: 20px 24px 10px; background: inherit; }
+.my-feedback-dialog-header h2 { margin: 0; }
+.my-feedback-dialog .my-feedback-dialog-close { flex: 0 0 auto; width: 36px; height: 36px; margin: 0; display: inline-grid; place-items: center; padding: 0; border: 1px solid #405777; border-radius: 10px; background: transparent; color: inherit; cursor: pointer; }
+.my-feedback-dialog .my-feedback-dialog-close:hover { background: rgba(124, 58, 237, .16); }
+.my-feedback-dialog .my-feedback-dialog-close:focus-visible { outline: 2px solid #a987ff; outline-offset: 2px; }
+:root[data-theme='light'] .my-feedback-dialog .my-feedback-dialog-close { border-color: #E2E8F0; }

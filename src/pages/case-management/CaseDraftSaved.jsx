@@ -3,11 +3,9 @@ import { ArrowLeft, ArrowRight, CheckCircle2, FileText, Save, Trash2 } from 'luc
 import { Link } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
 import { clearCaseDraft, loadCaseDraft } from '../../utils/caseDraftStorage'
+import { formatDateTime } from '../../utils/datePreferences'
 
-const formatSavedAt = (value) => {
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleString()
-}
+const formatSavedAt = (value) => formatDateTime(value, '')
 
 function CaseDraftSaved() {
   const [draft, setDraft] = useState(loadCaseDraft)
