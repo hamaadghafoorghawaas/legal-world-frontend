@@ -46,8 +46,8 @@ function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, c
 }
 
 function moneyFormat(value) {
-  if (!value && value !== 0) return 'PKR 0'
-  return `PKR ${new Intl.NumberFormat('en-PK').format(Number(value || 0))}`
+  if (!value && value !== 0) return 'PKR 0.00'
+  return `PKR ${new Intl.NumberFormat('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value || 0))}`
 }
 
 function displayDate(value) {

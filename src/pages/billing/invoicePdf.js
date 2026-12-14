@@ -163,13 +163,15 @@ async function loadImageData(url, imageName, workspaceId, invoiceAssetType, publ
     const resizedData = await new Promise((resolve) => {
       const image = new Image()
       image.onload = () => {
-        const maxDimension = 1200
+        const maxDimension = 600
         const scale = Math.min(1, maxDimension / Math.max(image.naturalWidth, image.naturalHeight))
         const canvas = document.createElement('canvas')
         canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
         canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
         canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height)
-        resolve(canvas.toDataURL('image/png'))
+        // JPEG at modest quality keeps a logo/signature from making a simple
+        // one-page invoice unexpectedly large.
+        resolve(canvas.toDataURL('image/jpeg', .72))
       }
       image.onerror = () => resolve(null)
       image.src = sourceData
@@ -179,7 +181,7 @@ async function loadImageData(url, imageName, workspaceId, invoiceAssetType, publ
       return null
     }
     console.info(`[Invoice PDF] Prepared ${imageName} for workspace ${workspaceId} for PDF rendering`)
-    return { data: resizedData, format: 'PNG' }
+    return { data: resizedData, format: 'JPEG' }
   } catch (error) {
     console.error(`[Invoice PDF] Failed to fetch/read ${imageName} for workspace ${workspaceId}:`, error)
     return null
@@ -264,6 +266,13 @@ export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pd
   doc.setTextColor(...colors.accent)
   doc.text(invoice.invoiceNumber, pageWidth - 12, y + 8, { align: 'right' })
 
+  if (invoice.status === 'Paid' || Number(invoice.balanceAmount || 0) <= 0) {
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(22)
+    doc.setTextColor(22, 163, 74)
+    doc.text('PAID', pageWidth - contentX - 2, y + 19, { align: 'right', angle: 12 })
+  }
+
   y += 25
   doc.setDrawColor(...colors.border)
   doc.line(contentX, y, pageWidth - contentX, y)
@@ -290,6 +299,17 @@ export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pd
   })
 
   y += 18
+  if (invoice.caseReference) {
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(8)
+    doc.setTextColor(...colors.muted)
+    doc.text('MATTER / CASE REFERENCE', contentX, y)
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(10)
+    doc.setTextColor(...colors.text)
+    splitParagraph(doc, invoice.caseReference, contentW).slice(0, 2).forEach((line, index) => doc.text(line, contentX, y + 6 + (index * 4.5)))
+    y += 14
+  }
   doc.setDrawColor(...colors.divider)
   doc.setLineDashPattern([1, 1.5], 0)
   doc.line(contentX, y, pageWidth - contentX, y)

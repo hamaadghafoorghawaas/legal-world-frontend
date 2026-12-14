@@ -23,6 +23,7 @@ import { showSuccessToast } from '../../utils/appToast'
 import { fetchClients } from '../../services/clientService'
 import { createInvoice, fetchExchangeRate, fetchInvoice, fetchInvoiceSettings, updateInvoice } from '../../services/billingService'
 import { baseUrl, isLoggedIn } from '../../@utils/constants'
+import { pakistanToday } from '../../utils/pakistanTime'
 
 const sections = [
   ['invoice-details', 'Invoice Details', FilePlus2],
@@ -45,7 +46,7 @@ const statusFromFields = (fields) => {
 const initialValues = {
   client: '',
   caseReference: '',
-  invoiceDate: '',
+  invoiceDate: pakistanToday(),
   dueDate: '',
   feeType: 'Fixed fee',
   currency: 'PKR',
@@ -80,6 +81,8 @@ function validateInvoice(values, totals) {
   if (Number(values.discountAmount || 0) < 0 || Number(values.discountAmount || 0) > totals.subtotal) return 'Discount must be between zero and the invoice subtotal.'
   if (Number(values.taxRate || 0) < 0 || Number(values.taxRate || 0) > 100) return 'Tax rate must be between 0% and 100%.'
   if (totals.totalAmount <= 0) return 'Invoice total must be greater than zero.'
+  const received = Number(values.amountPaid || 0)
+  if (received > totals.totalAmount) return `The new total (PKR ${totals.totalAmount.toFixed(2)}) is below payments received (PKR ${received.toFixed(2)}). Correct the payments first.`
   return ''
 }
 
@@ -97,7 +100,7 @@ function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, c
     <section className={`case-card client-accordion add-case-ref-accordion ${isOpen ? 'is-open' : ''}`} id={id}>
       <button aria-expanded={isOpen} className="client-accordion-head" onClick={onToggle} type="button">
         <span className="case-card-title"><span><Icon size={18} /></span><div><h2>{index}. {title}</h2><p>{status}</p></div></span>
-        <span className="add-case-section-actions"><small className={status === 'Completed' ? 'is-complete' : status === 'In progress' ? 'is-active' : ''}>{status}</small><ChevronDown size={18} /></span>
+        <span className="add-case-section-actions"><small className={status === 'Completed' ? 'is-complete' : status === 'In progress' ? 'is-active' : status === 'Needs attention' ? 'is-warning' : ''}>{status}</small><ChevronDown size={18} /></span>
       </button>
       {isOpen && <div className="client-accordion-body">{children}</div>}
     </section>
@@ -116,9 +119,15 @@ function toTwoDecimal(value) {
 // Same steps as Invoice.calculate_totals on the server: each line, the tax
 // and the total are rounded to 2 decimals.
 function calculateInvoiceTotals(items, discountValue, taxRateValue) {
-  const subtotal = toTwoDecimal(items.reduce((acc, item) => acc + toTwoDecimal(toTwoDecimal(item.quantity || 0) * toTwoDecimal(item.amount || 0)), 0))
-  const discountAmount = Math.max(toTwoDecimal(discountValue), 0)
-  const taxRate = toTwoDecimal(taxRateValue)
+  // Invalid inputs remain visible in the form but never produce impossible
+  // negative values in the live preview.
+  const subtotal = toTwoDecimal(items.reduce((acc, item) => {
+    const quantity = toTwoDecimal(item.quantity || 0)
+    const amount = toTwoDecimal(item.amount || 0)
+    return acc + (quantity > 0 && amount > 0 ? toTwoDecimal(quantity * amount) : 0)
+  }, 0))
+  const discountAmount = Math.min(Math.max(toTwoDecimal(discountValue), 0), subtotal)
+  const taxRate = Math.min(Math.max(toTwoDecimal(taxRateValue), 0), 100)
   const taxAmount = Math.max(toTwoDecimal(((subtotal - discountAmount) * taxRate) / 100), 0)
   const totalAmount = Math.max(toTwoDecimal(subtotal - discountAmount + taxAmount), 0)
   return { subtotal, discountAmount, taxRate, taxAmount, totalAmount }
@@ -128,7 +137,7 @@ function moneyFormat(value, currency = 'PKR') {
   const num = Number(value || 0)
   const code = currencies[currency] ? currency : 'PKR'
   if (Number.isNaN(num)) return `${currencies[code].symbol} 0`
-  return new Intl.NumberFormat('en-PK', { style: 'currency', currency: code, currencyDisplay: 'narrowSymbol', maximumFractionDigits: 2 }).format(num)
+  return new Intl.NumberFormat('en-PK', { style: 'currency', currency: code, currencyDisplay: 'narrowSymbol', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(num)
 }
 
 function amountFormat(value, currency = 'PKR') {
@@ -270,12 +279,18 @@ function CreateInvoice() {
   const previewFirmContact = [invoiceSettings.chamber_email || invoiceSettings.law_firm_email, invoiceSettings.chamber_phone || invoiceSettings.law_firm_phone].filter(Boolean).join(' · ') || 'Professional legal services'
 
   const title = isEdit ? (readonly ? 'Invoice Details' : 'Edit Invoice') : 'Create New Invoice'
+  const paidLocked = isEdit && formData.status === 'Paid'
   const totals = useMemo(() => {
     const { subtotal, discountAmount, taxAmount, totalAmount } = calculateInvoiceTotals(formData.items, formData.discountAmount, formData.taxRate)
     return { subtotal, discountAmount, taxAmount, totalAmount }
   }, [formData.items, formData.discountAmount, formData.taxRate])
   const pkrEquivalent = useMemo(() => totals.totalAmount * Number(exchangeRate?.rate || 0), [exchangeRate?.rate, totals.totalAmount])
-  const hasIncompleteService = formData.items.some((item) => !String(item.description || '').trim() || Number(item.amount) <= 0)
+  const hasIncompleteService = formData.items.some((item) => !String(item.description || '').trim() || Number(item.amount) <= 0 || Number(item.quantity || 1) <= 0)
+  const invalidServiceItems = formData.items.filter((item) => !String(item.description || '').trim() || Number(item.amount) <= 0 || Number(item.quantity || 1) <= 0)
+  const discountValue = Number(formData.discountAmount || 0)
+  const taxRateValue = Number(formData.taxRate || 0)
+  const discountInvalid = !Number.isFinite(discountValue) || discountValue < 0 || discountValue > totals.subtotal
+  const taxRateInvalid = !Number.isFinite(taxRateValue) || taxRateValue < 0 || taxRateValue > 100
 
   const sectionStatuses = useMemo(() => {
     const statuses = {
@@ -288,10 +303,8 @@ function CreateInvoice() {
         formData.feeType,
         formData.currency,
       ]),
-      'invoice-services': statusFromFields(
-        formData.items.flatMap((item) => [item.description, item.quantity, item.amount]),
-      ),
-      'invoice-summary': statusFromFields([formData.taxRate, formData.discountAmount]),
+      'invoice-services': invalidServiceItems.length ? 'Needs attention' : statusFromFields(formData.items.flatMap((item) => [item.description, item.quantity, item.amount])),
+      'invoice-summary': discountInvalid || taxRateInvalid ? 'Needs attention' : statusFromFields([formData.taxRate, formData.discountAmount]),
       'invoice-payment': statusFromFields([
         formData.accountIban,
         formData.instructions,
@@ -299,7 +312,7 @@ function CreateInvoice() {
       'invoice-reminders': reminders.length ? 'Completed' : 'Not started',
     }
     const previewStatuses = Object.values(statuses)
-    statuses['invoice-preview'] = previewStatuses.every((status) => status === 'Completed')
+    statuses['invoice-preview'] = previewStatuses.includes('Needs attention') ? 'Needs attention' : previewStatuses.every((status) => status === 'Completed')
       ? 'Completed'
       : previewStatuses.some((status) => status !== 'Not started')
         ? 'In progress'
@@ -401,6 +414,14 @@ function CreateInvoice() {
           ? [{ bank_name: settings.bank_name || '', account_holder_name: settings.account_holder_name || '', iban_number: settings.iban_number || '', account_number: settings.account_number || '' }]
           : []
       setBankAccounts(accounts)
+      const primaryAccount = accounts.find((account) => account.is_default) || accounts[0]
+      if (!isEdit && primaryAccount) {
+        setFormData((current) => current.bankAccount ? current : {
+          ...current,
+          bankAccount: primaryAccount.id ? String(primaryAccount.id) : '',
+          accountIban: primaryAccount.iban_number || primaryAccount.account_number || '',
+        })
+      }
     }).catch(() => {})
     return () => { active = false }
   }, [isEdit])
@@ -489,11 +510,30 @@ function CreateInvoice() {
   const markEdited = () => setEditedThisVisit(true)
 
   const setField = (field, value) => {
+    if (paidLocked && field !== 'instructions') return
     markEdited()
     setFormData((current) => ({ ...current, [field]: value }))
   }
 
+  const discardRestoredDraft = () => {
+    try {
+      localStorage.removeItem(draftStorageKey())
+    } catch {
+      // Clearing browser storage is optional; reset the visible form either way.
+    }
+    const primaryAccount = bankAccounts.find((account) => account.is_default) || bankAccounts[0]
+    setFormData({
+      ...initialValues,
+      invoiceDate: pakistanToday(),
+      bankAccount: primaryAccount?.id ? String(primaryAccount.id) : '',
+      accountIban: primaryAccount?.iban_number || primaryAccount?.account_number || '',
+    })
+    setEditedThisVisit(false)
+    setDraftStatus('')
+  }
+
   const updateItem = (id, field, value) => {
+    if (paidLocked) return
     markEdited()
     setFormData((current) => ({
       ...current,
@@ -502,6 +542,7 @@ function CreateInvoice() {
   }
 
   const addItem = () => {
+    if (paidLocked) return
     markEdited()
     const id = Date.now()
     setFormData((current) => ({
@@ -512,6 +553,7 @@ function CreateInvoice() {
   }
 
   const removeItem = (id) => {
+    if (paidLocked) return
     markEdited()
     setFormData((current) => ({
       ...current,
@@ -665,17 +707,18 @@ function CreateInvoice() {
         <form aria-label="Invoice form" className="case-create-form client-short-form" id="create-invoice-form" ref={formRef} onSubmit={handleSubmit}>
           <div className="invoice-builder">
             <div className="invoice-editor">
+          {paidLocked && <div className="invoice-paid-lock-banner" role="status"><CheckCircle2 size={18} /><div><strong>Paid — locked</strong><span>This invoice has been paid. Only Extra Instructions can be updated.</span></div></div>}
           <SectionCard icon={FilePlus2} id="invoice-details" index={1} isOpen={openSection === 'invoice-details'} onToggle={() => toggleSection('invoice-details')} status={sectionStatuses['invoice-details']} title="Invoice Details">
             <div className="form-grid case-form-grid">
               <label><span>Client *</span>
-                <select disabled={readonly || loadingInvoice} onChange={(event) => setField('client', event.target.value)} required value={formData.client}>
+                <select disabled={readonly || paidLocked || loadingInvoice} onChange={(event) => setField('client', event.target.value)} required value={formData.client}>
                   <option value="" disabled>Select client</option>
                   {clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name}</option>)}
                 </select>
               </label>
-              <label><span>Case (optional)</span><select disabled={readonly || loadingInvoice} onChange={(event) => setField('caseReference', event.target.value)} value={formData.caseReference}><option value="">No case selected</option>{clientCases.map((caseItem) => <option key={caseItem.id} value={caseItem.case_no || caseItem.name}>{caseItem.name} {caseItem.case_no ? `(${caseItem.case_no})` : ''}</option>)}</select></label>
-              <label><span>Invoice Date *</span><input disabled={readonly || loadingInvoice} onChange={(event) => setField('invoiceDate', event.target.value)} required type="date" value={formData.invoiceDate} /></label>
-              <label><span>Due Date *</span><input disabled={readonly || loadingInvoice} onChange={(event) => setField('dueDate', event.target.value)} required type="date" value={formData.dueDate} /></label>
+              <label><span>Case (optional)</span><select disabled={readonly || paidLocked || loadingInvoice} onChange={(event) => setField('caseReference', event.target.value)} value={formData.caseReference}><option value="">No case selected</option>{clientCases.map((caseItem) => <option key={caseItem.id} value={caseItem.case_no || caseItem.name}>{caseItem.name} {caseItem.case_no ? `(${caseItem.case_no})` : ''}</option>)}</select></label>
+              <label><span>Invoice Date *</span><input disabled={readonly || paidLocked || loadingInvoice} onChange={(event) => setField('invoiceDate', event.target.value)} required type="date" value={formData.invoiceDate} /></label>
+              <label><span>Due Date *</span><input disabled={readonly || paidLocked || loadingInvoice} onChange={(event) => setField('dueDate', event.target.value)} required type="date" value={formData.dueDate} /></label>
               {/* <label><span>Status</span>
                 <select disabled={readonly || loadingInvoice} onChange={(event) => setField('status', event.target.value)} value={formData.status}>
                   <option>Draft</option>
@@ -687,7 +730,7 @@ function CreateInvoice() {
               </label> */}
               {/* <label><span>Fee Arrangement</span><input disabled={readonly || loadingInvoice} onChange={(event) => setField('feeType', event.target.value)} value={formData.feeType} /></label> */}
               <label><span>Currency</span>
-                <select disabled={readonly || loadingInvoice} onChange={(event) => setField('currency', event.target.value)} value={formData.currency}>
+                <select disabled={readonly || paidLocked || loadingInvoice} onChange={(event) => setField('currency', event.target.value)} value={formData.currency}>
                   {Object.entries(currencies).map(([code, currency]) => <option key={code} value={code}>{code} - {currency.label}</option>)}
                 </select>
               </label>
@@ -696,23 +739,25 @@ function CreateInvoice() {
 
           <SectionCard icon={ReceiptText} id="invoice-services" index={2} isOpen={openSection === 'invoice-services'} onToggle={() => toggleSection('invoice-services')} status={sectionStatuses['invoice-services']} title="Services & Charges">
             {!formData.items.length && <p className="invoice-services-empty">No services added yet</p>}
-            {formData.items.length > 0 && <div className={`invoice-services-table ${readonly ? 'is-readonly' : ''}`}>
+            {formData.items.length > 0 && <div className={`invoice-services-table ${readonly || paidLocked ? 'is-readonly' : ''}`}>
               <div className="invoice-services-table-head" role="row">
-                <span>#</span><span>Description</span><span>Amount ({formData.currency})</span>{!readonly && <span>Action</span>}
+                <span>#</span><span>Description</span><span>Qty</span><span>Rate ({formData.currency})</span><span>Amount ({formData.currency})</span>{!readonly && <span>Action</span>}
               </div>
               {formData.items.map((item, index) => (
                 <div className={`invoice-services-table-row ${editingServiceId === item.id ? 'is-editing' : ''}`} key={item.id} role="row">
                   <span className="invoice-service-number">{index + 1}</span>
-                  {editingServiceId === item.id && !readonly ? <label className="invoice-service-description"><span className="sr-only">Service description</span><input autoFocus disabled={loadingInvoice} id={`invoice-service-${item.id}`} onChange={(event) => updateItem(item.id, 'description', event.target.value)} placeholder="Consultation / drafting / appearance" value={item.description} /></label> : <span className="invoice-service-text">{item.description || 'Untitled service'}</span>}
-                  {editingServiceId === item.id && !readonly ? <label className="invoice-service-amount"><span className="sr-only">Service amount</span><input disabled={loadingInvoice} min="0.01" onChange={(event) => updateItem(item.id, 'amount', event.target.value)} placeholder="0" step="0.01" type="number" value={item.amount} /></label> : <span className="invoice-service-value">{amountFormat(item.amount, formData.currency)}</span>}
-                  {!readonly && <div className="invoice-service-actions">
+                  {editingServiceId === item.id && !readonly && !paidLocked ? <label className="invoice-service-description"><span className="sr-only">Service description</span><input autoFocus disabled={loadingInvoice} id={`invoice-service-${item.id}`} onChange={(event) => updateItem(item.id, 'description', event.target.value)} placeholder="Consultation / drafting / appearance" value={item.description} /></label> : <span className="invoice-service-text">{item.description || 'Untitled service'}</span>}
+                  {editingServiceId === item.id && !readonly && !paidLocked ? <label className="invoice-service-quantity"><span className="sr-only">Quantity or hours</span><input aria-invalid={Number(item.quantity || 0) <= 0} disabled={loadingInvoice} min="0.01" onChange={(event) => updateItem(item.id, 'quantity', event.target.value)} placeholder="1" step="0.01" type="number" value={item.quantity} /></label> : <span className="invoice-service-quantity-value">{toTwoDecimal(item.quantity || 0)}</span>}
+                  {editingServiceId === item.id && !readonly && !paidLocked ? <label className="invoice-service-amount"><span className="sr-only">Rate per unit</span><input aria-invalid={Number(item.amount) <= 0} disabled={loadingInvoice} min="0.01" onChange={(event) => updateItem(item.id, 'amount', event.target.value)} placeholder="0" step="0.01" type="number" value={item.amount} />{Number(item.amount) <= 0 && <small className="invoice-inline-error">Enter a rate greater than zero.</small>}</label> : <span className="invoice-service-value">{amountFormat(Math.max(Number(item.amount) || 0, 0), formData.currency)}</span>}
+                  <strong className="invoice-service-total">{amountFormat(Math.max(toTwoDecimal(item.quantity || 0) * toTwoDecimal(item.amount || 0), 0), formData.currency)}</strong>
+                  {!readonly && !paidLocked && <div className="invoice-service-actions">
                     <button aria-label={`Edit service ${index + 1}`} className="icon-button" disabled={loadingInvoice} onClick={() => setEditingServiceId(item.id)} type="button"><Pencil size={17} /></button>
                     <button aria-label={`Remove service ${index + 1}`} className="icon-button invoice-service-delete" disabled={loadingInvoice} onClick={() => removeItem(item.id)} type="button"><Trash2 size={17} /></button>
                   </div>}
                 </div>
               ))}
             </div>}
-            {!readonly && (
+            {!readonly && !paidLocked && (
               <button className="secondary-button invoice-add-service" disabled={loadingInvoice || hasIncompleteService} onClick={addItem} type="button"><Plus size={17} /> Add Service</button>
             )}
           </SectionCard>
@@ -724,8 +769,8 @@ function CreateInvoice() {
                 <span className="additional-charges-status add-case-section-actions"><small className={sectionStatuses['invoice-summary'] === 'Completed' ? 'is-complete' : sectionStatuses['invoice-summary'] === 'In progress' ? 'is-active' : ''}>{sectionStatuses['invoice-summary']}</small></span>
               </div> */}
               <div className="form-grid case-form-grid additional-charges-fields">
-                <label><span>Discount ({formData.currency})</span><input disabled={readonly || loadingInvoice} min="0" onChange={(event) => setField('discountAmount', event.target.value)} placeholder="0" type="number" value={formData.discountAmount} /></label>
-                <label><span>Tax Rate (%)</span><input disabled={readonly || loadingInvoice} min="0" onChange={(event) => setField('taxRate', event.target.value)} placeholder="0.00" step="0.01" type="number" value={formData.taxRate} /></label>
+                <label><span>Discount ({formData.currency})</span><input aria-invalid={discountInvalid} disabled={readonly || paidLocked || loadingInvoice} min="0" onChange={(event) => setField('discountAmount', event.target.value)} placeholder="0" type="number" value={formData.discountAmount} />{discountInvalid && <small className="invoice-inline-error">Discount must be between 0 and {moneyFormat(totals.subtotal, formData.currency)}.</small>}</label>
+                <label><span>Tax Rate (%)</span><input aria-invalid={taxRateInvalid} disabled={readonly || paidLocked || loadingInvoice} max="100" min="0" onChange={(event) => setField('taxRate', event.target.value)} placeholder="0.00" step="0.01" type="number" value={formData.taxRate} />{taxRateInvalid && <small className="invoice-inline-error">Tax rate must be between 0% and 100%.</small>}</label>
                 <label><span>Tax Amount ({formData.currency})</span><input disabled readOnly type="text" value={amountFormat(totals.taxAmount, formData.currency)} /></label>
               </div>
             </div>
@@ -734,7 +779,7 @@ function CreateInvoice() {
           <SectionCard icon={Send} id="invoice-payment" index={4} isOpen={openSection === 'invoice-payment'} onToggle={() => toggleSection('invoice-payment')} status={sectionStatuses['invoice-payment']} title="Payment Instructions">
             <div className="form-grid case-form-grid">
               <label><span>Bank Account</span>
-                <select disabled={readonly || loadingInvoice || bankAccounts.length === 0} onChange={(event) => {
+                <select disabled={readonly || paidLocked || loadingInvoice || bankAccounts.length === 0} onChange={(event) => {
                   const account = bankAccounts.find((item) => String(item.id) === event.target.value)
                   markEdited()
                   setFormData((current) => ({ ...current, accountIban: account ? (account.iban_number || account.account_number || '') : '', bankAccount: event.target.value }))
@@ -788,7 +833,7 @@ function CreateInvoice() {
                     </div>
                   </header>
                   <div className="invoice-paper-parties"><div><span>Bill to</span><strong>{selectedClient?.name || 'Client name'}</strong>{(selectedClient?.city || selectedClient?.province) && <small>{[selectedClient.city, selectedClient.province].filter(Boolean).join(', ')}</small>}<small>{selectedClient?.email || 'Client email'}</small><small>{selectedClient?.phone || 'Client phone'}</small></div><div><span>Matter</span><strong>{formData.caseReference || 'No case selected'}</strong><small>{formData.status || 'Draft'}</small></div></div>
-                  <div className="invoice-paper-lines"><div className="invoice-paper-line-head"><span>#</span><span>Description</span><span>Amount ({formData.currency})</span></div>{formData.items.map((item, index) => <div className="invoice-paper-line" key={item.id}><span>{index + 1}</span><span>{item.description || 'Untitled service'}</span><strong>{amountFormat(toTwoDecimal(item.quantity || 0) * toTwoDecimal(item.amount || 0), formData.currency)}</strong></div>)}</div>
+                  <div className="invoice-paper-lines"><div className="invoice-paper-line-head"><span>#</span><span>Description</span><span>Qty</span><span>Rate</span><span>Amount ({formData.currency})</span></div>{formData.items.map((item, index) => <div className="invoice-paper-line" key={item.id}><span>{index + 1}</span><span>{item.description || 'Untitled service'}</span><span>{toTwoDecimal(item.quantity || 0)}</span><span>{amountFormat(Math.max(toTwoDecimal(item.amount || 0), 0), formData.currency)}</span><strong>{amountFormat(Math.max(toTwoDecimal(item.quantity || 0) * toTwoDecimal(item.amount || 0), 0), formData.currency)}</strong></div>)}</div>
                   <div className="invoice-paper-totals"><div><span>Subtotal</span><strong>{moneyFormat(totals.subtotal, formData.currency)}</strong></div><div><span>Discount</span><strong>{moneyFormat(totals.discountAmount, formData.currency)}</strong></div><div><span>Tax ({new Intl.NumberFormat('en-PK', { maximumFractionDigits: 2 }).format(toTwoDecimal(formData.taxRate))}%)</span><strong>{moneyFormat(totals.taxAmount, formData.currency)}</strong></div><div className="is-total"><span>Total Amount</span><strong>{moneyFormat(totals.totalAmount, formData.currency)}</strong>{formData.currency !== 'PKR' && <small title={exchangeRate ? `1 ${formData.currency} = ${Number(exchangeRate.rate).toFixed(4)} PKR${exchangeRate.date ? ` on ${exchangeRate.date}` : ''}` : ''}>{exchangeRate ? `PKR equivalent: ${moneyFormat(pkrEquivalent, 'PKR')}` : exchangeRateError || 'Loading current PKR rate…'}</small>}</div></div>
                   <section className="invoice-paper-payment"><strong>Payment Instructions</strong><div><span>Account title</span><b>{selectedBankAccount.account_holder_name || '--'}</b></div><div><span>Bank name</span><b>{selectedBankAccount.bank_name || '--'}</b></div><div><span>IBAN / Account</span><b>{selectedBankAccount.iban_number || selectedBankAccount.account_number || formData.accountIban || '--'}</b></div><p>{formData.instructions || 'Please use the account details above and include your invoice number as the payment reference.'}</p></section>
                 </div>
@@ -803,13 +848,13 @@ function CreateInvoice() {
         <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/billing')} to="/billing"><ArrowLeft size={15} />Back</Link>
         <span>
           <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/billing')} to="/billing">Cancel</Link>
-          {!readonly && <button className="primary-button local-action-flow" disabled={flow === 'saving'} form="create-invoice-form" type="submit">{isEdit ? <><Save size={16} />Update Invoice <ArrowRight size={16} /></> : <><Save size={16} />Create Invoice <ArrowRight size={16} /></>}</button>}
+          {!readonly && <button className="primary-button local-action-flow" disabled={flow === 'saving'} form="create-invoice-form" type="submit">{paidLocked ? <><Save size={16} />Save Instructions <ArrowRight size={16} /></> : isEdit ? <><Save size={16} />Update Invoice <ArrowRight size={16} /></> : <><Save size={16} />Create Invoice <ArrowRight size={16} /></>}</button>}
         </span>
       </footer>
 
       {clientsError ? <div role="status" className="action-toast"><AlertTriangle size={16} />{clientsError}</div> : null}
       {error ? <div role="status" className="action-toast"><AlertTriangle size={16} />{error}</div> : null}
-      {draftStatus ? <div aria-live="polite" className="action-toast" role="status"><Save size={16} />{draftStatus}</div> : null}
+      {draftStatus ? <div aria-live="polite" className="action-toast invoice-draft-notice" role="status"><Save size={16} /><span>{draftStatus}</span>{draftStatus.startsWith('Restored') && <button onClick={discardRestoredDraft} type="button">Discard draft</button>}</div> : null}
 
       {flow !== 'idle' && !loading && !loadingInvoice && (
         <div className="action-modal-backdrop" role="presentation">

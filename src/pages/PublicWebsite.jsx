@@ -1546,28 +1546,10 @@ const pageSeo = {
 }
 
 function getSeoPath(pathname) {
-  const homepagePaths = new Set([
-    '/',
-    '/home',
-    '/website',
-    '/website/features',
-    '/website/individual-lawyers',
-    '/website/law-firms',
-    '/website/ask-lex-ai',
-    '/website/security',
-    '/website/about',
-    '/website/contact',
-    '/website/faq',
-    '/website/get-started',
-  ])
-
-  if (homepagePaths.has(pathname)) return '/'
-  if (pathname === '/website/blog') return '/blog'
-  if (pathname.startsWith('/website/blog/')) return pathname.replace('/website', '')
-  if (pathname === '/website/watch-guides') return '/watch-guides'
-  if (pathname.startsWith('/website/watch-guides/')) return pathname.replace('/website', '')
-
-  return pathname
+  const cleanPath = pathname.replace(/\/+$/, '') || '/'
+  // /home and /website are aliases for the public homepage. Every other
+  // public route needs its own canonical URL so crawlers can index it.
+  return new Set(['/', '/home', '/website']).has(cleanPath) ? '/' : cleanPath
 }
 
 function toAbsoluteSeoUrl(pathname = '/') {

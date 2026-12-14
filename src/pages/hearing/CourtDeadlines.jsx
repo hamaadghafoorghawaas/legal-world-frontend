@@ -52,6 +52,7 @@ function CourtDeadlines() {
   const location = useLocation()
   const [viewMode, setViewMode] = useState('list')
   const [workspaceMode, setWorkspaceMode] = useState('hearings')
+  const [agendaView, setAgendaView] = useState('month')
   const [calendarMonth, setCalendarMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1))
   const [selectedCalendarDate, setSelectedCalendarDate] = useState(todayInputValue())
   const [activeTab, setActiveTab] = useState(0)
@@ -351,6 +352,12 @@ function CourtDeadlines() {
     notes: item.notes || '',
     }))
 
+  const hearingsByCourt = useMemo(() => hearingRows.reduce((groups, hearing) => {
+    const court = hearing.court || 'Court not specified'
+    groups[court] = [...(groups[court] || []), hearing]
+    return groups
+  }, {}), [hearingRows])
+
   const hearingsByDate = useMemo(() => hearingRows.reduce((grouped, hearing) => {
     const key = dateKey(hearing.rawDate)
     if (key) grouped[key] = [...(grouped[key] || []), hearing]
@@ -386,6 +393,17 @@ function CourtDeadlines() {
   }, [calendarMonth])
 
   const selectedDayHearings = hearingsByDate[selectedCalendarDate] || []
+  const openDateForHearing = (date) => navigate(`/court-deadlines/new?date=${encodeURIComponent(date)}`)
+  const weekDates = useMemo(() => {
+    const selected = new Date(`${selectedCalendarDate}T12:00:00+05:00`)
+    const offset = (selected.getDay() + 6) % 7
+    selected.setDate(selected.getDate() - offset)
+    return Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(selected)
+      date.setDate(selected.getDate() + index)
+      return dateKey(date)
+    })
+  }, [selectedCalendarDate])
   const tasksByDate = useMemo(() => calendarTasks.reduce((grouped, task) => { const key = dateKey(task.due || task.due_date); if (key) grouped[key] = [...(grouped[key] || []), task]; return grouped }, {}), [calendarTasks])
   const selectedDayTasks = tasksByDate[selectedCalendarDate] || []
 
@@ -462,30 +480,33 @@ function CourtDeadlines() {
         action={<div className="hearing-workspace-switch" role="tablist" aria-label="Hearing view">
           <button className={workspaceMode === 'hearings' ? 'is-active' : ''} onClick={() => setWorkspaceMode('hearings')} role="tab" aria-selected={workspaceMode === 'hearings'} type="button"><List size={17} />My Hearings</button>
           <button className={workspaceMode === 'agenda' ? 'is-active' : ''} onClick={() => setWorkspaceMode('agenda')} role="tab" aria-selected={workspaceMode === 'agenda'} type="button"><CalendarDays size={17} />Agenda</button>
-          <label className="hearing-calendar-filter"><span className="sr-only">Calendar items</span><select onChange={(event) => setCalendarItemMode(event.target.value)} value={calendarItemMode}><option value="both">Hearings + Tasks</option><option value="hearings">Hearings only</option><option value="tasks">Tasks only</option></select></label>
-          <label className="hearing-calendar-filter"><span className="sr-only">Task type</span><select onChange={(event) => setTaskTypeFilter(event.target.value)} value={taskTypeFilter}><option value="">All task types</option><option value="general">General</option><option value="hearing_prep">Hearing preparation</option><option value="filing_deadline">Filing deadline</option><option value="personal_reminder">Personal reminder</option></select></label>
+          {/* <label className="hearing-calendar-filter"><span className="sr-only">Calendar items</span><select onChange={(event) => setCalendarItemMode(event.target.value)} value={calendarItemMode}><option value="both">Hearings + Tasks</option><option value="hearings">Hearings only</option><option value="tasks">Tasks only</option></select></label>
+          <label className="hearing-calendar-filter"><span className="sr-only">Task type</span><select onChange={(event) => setTaskTypeFilter(event.target.value)} value={taskTypeFilter}><option value="">All task types</option><option value="general">General</option><option value="hearing_prep">Hearing preparation</option><option value="filing_deadline">Filing deadline</option><option value="personal_reminder">Personal reminder</option></select></label> */}
           <button className={workspaceMode === 'official' ? 'is-active' : ''} onClick={() => setWorkspaceMode('official')} role="tab" aria-selected={workspaceMode === 'official'} type="button">Official Court Cause Lists</button>
         </div>}
       >
-        {workspaceMode === 'official' ? <OfficialCauseLists /> : workspaceMode === 'agenda' ? (
+        {workspaceMode === 'official' ? <OfficialCauseLists hearingCourts={hearings.map((hearing) => hearing.court_forum)} /> : workspaceMode === 'agenda' ? (
           <div className="hearing-agenda" aria-label="Hearing agenda calendar">
             <div className="hearing-calendar-toolbar">
               <div><h3>{monthLabel(calendarMonth)}</h3><p>Select a marked date to view its hearings.</p></div>
               <div className="hearing-calendar-actions">
+                {['month', 'week', 'day'].map((view) => <button className={agendaView === view ? 'is-active' : ''} key={view} onClick={() => setAgendaView(view)} type="button">{view[0].toUpperCase() + view.slice(1)}</button>)}
                 <button aria-label="Previous month" onClick={() => setCalendarMonth((month) => new Date(month.getFullYear(), month.getMonth() - 1, 1))} type="button"><ChevronLeft size={19} /></button>
                 <button onClick={() => { const today = new Date(); setCalendarMonth(new Date(today.getFullYear(), today.getMonth(), 1)); setSelectedCalendarDate(todayInputValue()) }} type="button">Today</button>
                 <button aria-label="Next month" onClick={() => setCalendarMonth((month) => new Date(month.getFullYear(), month.getMonth() + 1, 1))} type="button"><ChevronRight size={19} /></button>
               </div>
             </div>
-            <div className="hearing-calendar-weekdays">{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => <span key={day}>{day}</span>)}</div>
+            {agendaView === 'month' && <><div className="hearing-calendar-weekdays">{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => <span key={day}>{day}</span>)}</div>
             <div className="hearing-calendar-grid">
               {calendarDays.map((calendarDay, index) => !calendarDay ? <span className="hearing-calendar-empty" key={`empty-${index}`} /> : (
-                <button className={`hearing-calendar-day${calendarDay.isToday ? ' is-today' : ''}${selectedCalendarDate === calendarDay.key ? ' is-selected' : ''}${hearingsByDate[calendarDay.key]?.length ? ' has-hearings' : ''}${clashingDates.has(calendarDay.key) ? ' has-clash' : ''}`} key={calendarDay.key} onClick={() => setSelectedCalendarDate(calendarDay.key)} type="button">
+                <button className={`hearing-calendar-day${calendarDay.isToday ? ' is-today' : ''}${selectedCalendarDate === calendarDay.key ? ' is-selected' : ''}${hearingsByDate[calendarDay.key]?.length ? ' has-hearings' : ''}${clashingDates.has(calendarDay.key) ? ' has-clash' : ''}`} key={calendarDay.key} onClick={() => openDateForHearing(calendarDay.key)} type="button">
                   <span>{calendarDay.day}</span>
                   {(hearingsByDate[calendarDay.key]?.length || tasksByDate[calendarDay.key]?.length) ? <small>{calendarItemMode !== 'tasks' && `${hearingsByDate[calendarDay.key]?.length || 0} hearing(s) `}{calendarItemMode !== 'hearings' && `${tasksByDate[calendarDay.key]?.length || 0} task(s)`}</small> : null}
                 </button>
               ))}
-            </div>
+            </div></>}
+            {agendaView === 'week' && <div className="hearing-week-view">{weekDates.map((date) => <button key={date} onClick={() => openDateForHearing(date)} type="button"><strong>{toDisplayDate(date)}</strong><span>{hearingsByDate[date]?.length || 0} hearing(s)</span></button>)}</div>}
+            {agendaView === 'day' && <div className="hearing-day-view"><h4>{toDisplayDate(selectedCalendarDate)}</h4><button className="primary-button" onClick={() => openDateForHearing(selectedCalendarDate)} type="button"><Plus size={16} />Add Hearing on this date</button></div>}
             <div className="hearing-calendar-legend" aria-label="Calendar legend"><span className="scheduled">Scheduled</span><span className="completed">Completed</span><span className="cancelled">Cancelled</span><span className="clash">Scheduling clash</span></div>
             <section className="hearing-agenda-details" aria-live="polite">
               <div><span>Selected date</span><h3>{toDisplayDate(selectedCalendarDate)}</h3></div>
@@ -503,14 +524,19 @@ function CourtDeadlines() {
           onFilterChange={(label, value) => setFilterValues((current) => ({ ...current, [label]: value }))}
           actions={activeTabKey === 'outcomes' ? null : <ViewToggle onChange={setViewMode} value={viewMode} />}
         />
-        {activeTabKey === 'outcomes' ? (
-          <div className={`data-table hearing-table${showLawyerColumn ? '' : ' hearing-table--without-lawyer'}`} aria-label="Hearing results list">
-            <div className="data-row data-head"><span>Date &amp; time</span><span>Court</span><span>Case</span><span>Purpose</span>{showLawyerColumn && <span>Lawyer</span>}<span>Status</span><span>Action</span></div>
+        {activeTabKey === 'court_wise' ? (
+          <div className="hearing-court-groups" aria-label="Hearings grouped by court">
+            {Object.entries(hearingsByCourt).sort(([left], [right]) => left.localeCompare(right)).map(([court, courtHearings]) => <section className="hearing-court-group" key={court}><header><h3>{court}</h3><span>{courtHearings.length} hearing{courtHearings.length === 1 ? '' : 's'}</span></header><div className="data-table hearing-table hearing-court-table"><div className="data-row data-head"><span>Date &amp; time</span><span>Case</span><span>Purpose</span>{showLawyerColumn && <span>Lawyer</span>}<span>Status</span><span>Action</span></div>{courtHearings.map((item) => <div className="data-row" key={item.id}><strong className="hearing-date-cell">{item.date}<small className={item.timeNotFixed ? 'is-time-not-fixed' : undefined}>{item.time}</small></strong><span><Link className="list-detail-link" to={`/court-deadlines/${item.id}/details`}>{item.matter}</Link></span><span>{item.purpose}</span>{showLawyerColumn && <span>{item.lawyer}</span>}<Badge tone={hearingBadgeTone(item.status)}>{item.status}</Badge><ActionMenu items={statusItems(item)} itemRoutes={actionItemRoutes} onAction={(action) => handleHearingAction(action, item.id)} /></div>)}</div></section>)}
+            {!loading && !Object.keys(hearingsByCourt).length && <p className="cases-table-placeholder">No hearings match the selected filters.</p>}
+          </div>
+        ) : activeTabKey === 'outcomes' ? (
+          <div className={`data-table hearing-table hearing-results-table${showLawyerColumn ? '' : ' hearing-table--without-lawyer'}`} aria-label="Hearing results list">
+            <div className="data-row data-head"><span>Date &amp; time</span><span>Court</span><span>Case</span><span>Outcome</span><span>Next date</span>{showLawyerColumn && <span>Lawyer</span>}<span>Status</span><span>Action</span></div>
             {loading && <p className="cases-table-placeholder">Loading hearing results...</p>}
             {!loading && hearingRows.length === 0 && <p className="cases-table-placeholder">No hearing results recorded yet.</p>}
             {!loading && hearingRows.map((item) => (
               <div className="data-row" key={item.id}>
-                <strong className="hearing-date-cell">{item.date}<small className={item.timeNotFixed ? 'is-time-not-fixed' : undefined}>{item.time}</small></strong><span>{item.court}</span><span><Link className="list-detail-link" to={`/court-deadlines/${item.id}/details`}>{item.matter}</Link></span><span className="hearing-result-text">{item.outcome}</span>{showLawyerColumn && <span>{item.lawyer}</span>}<Badge tone={item.status === 'Completed' ? 'success' : item.status === 'Cancelled' ? 'danger' : item.status === 'Adjourned' || item.status === 'Postponed' || item.status === 'Past hearing — review' ? 'warning' : 'info'}>{item.status}</Badge>
+                <strong className="hearing-date-cell">{item.date}<small className={item.timeNotFixed ? 'is-time-not-fixed' : undefined}>{item.time}</small></strong><span>{item.court}</span><span><Link className="list-detail-link" to={`/court-deadlines/${item.id}/details`}>{item.matter}</Link></span><span className="hearing-result-text">{item.outcome || '—'}</span><span>{toDisplayDateTime(item.nextDate)}</span>{showLawyerColumn && <span>{item.lawyer}</span>}<Badge tone={hearingBadgeTone(item.status)}>{item.status}</Badge>
                 <ActionMenu items={statusItems(item)} itemRoutes={actionItemRoutes} onAction={(action) => handleHearingAction(action, item.id)} />
               </div>
             ))}
@@ -544,7 +570,7 @@ function CourtDeadlines() {
                   onAction={(action) => handleHearingAction(action, item.id)}
                 /></div>
                 <div className="module-grid-card-meta">
-                  <span><b>Date</b>{item.date}</span><span><b>Time</b>{item.time}</span><span><b>Court</b>{item.court}</span><span><b>Purpose</b>{item.purpose}</span>{showLawyerColumn && <span><b>Lawyer</b>{item.lawyer}</span>}
+                  <span className="hearing-grid-date"><b>Date</b>{item.date}</span><span><b>Time</b>{item.time}</span><span><b>Court</b>{item.court}</span><span><b>Purpose</b>{item.purpose}</span>{showLawyerColumn && <span><b>Lawyer</b>{item.lawyer}</span>}
                   <span><b>Status</b><Badge tone={item.status === 'Completed' ? 'success' : item.status === 'Cancelled' ? 'danger' : item.status === 'Adjourned' || item.status === 'Postponed' || item.status === 'Past hearing — review' ? 'warning' : 'info'}>{item.status}</Badge></span>
                   {activeTabKey === 'outcomes' && <><span><b>Outcome</b>{item.outcome}</span><span><b>Next Date</b>{toDisplayDateTime(item.nextDate)}</span></>}
                 </div>

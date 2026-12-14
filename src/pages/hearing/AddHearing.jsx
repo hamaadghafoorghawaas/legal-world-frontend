@@ -12,7 +12,7 @@ import {
   Save,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { showSuccessToast } from '../../utils/appToast'
 import WatchGuide from '../../components/WatchGuide'
 import { COURT_OPTIONS } from '../../data/courtOptions'
@@ -45,6 +45,7 @@ const courts = COURT_OPTIONS
 const purposes = ['Notice', 'Arguments', 'Evidence', 'Order', 'Bail', 'Reconciliation', 'Adjournment']
 const customPurposesStorageKey = 'legal-world-hearing-purposes'
 const reminders = ['Same day', '1 day before', '3 days before', '7 days before']
+const hearingDraftStorageKey = 'legal-world:add-hearing-draft'
 
 const readCustomPurposes = () => {
   try {
@@ -72,7 +73,7 @@ const initialHearingForm = {
   hearingNotes: '',
   appearingLawyer: '',
   supportStaff: '',
-  reminder: '1 day before',
+  reminder: '',
   preparationStatus: 'Pending',
 }
 
@@ -107,6 +108,7 @@ function AddHearing() {
   const formRef = useRef(null)
   const navigate = useNavigate()
   const { id } = useParams()
+  const [searchParams] = useSearchParams()
   const isDetailMode = Boolean(id)
   const isLawFirm = isFirmWorkspace()
   const sections = getSections()
@@ -117,7 +119,18 @@ function AddHearing() {
   const [fieldErrors, setFieldErrors] = useState({})
   const [detailLoading, setDetailLoading] = useState(false)
   const [savedHearingId, setSavedHearingId] = useState(id || '')
-  const [hearingForm, setHearingForm] = useState(initialHearingForm)
+  const [hearingForm, setHearingForm] = useState(() => {
+    if (!id) {
+      try {
+        const saved = JSON.parse(window.localStorage.getItem(hearingDraftStorageKey) || '{}')
+        if (saved?.form && typeof saved.form === 'object') return { ...initialHearingForm, ...saved.form }
+      } catch {
+        // Ignore a stale or malformed browser draft.
+      }
+    }
+    return { ...initialHearingForm, hearingDate: id ? '' : (searchParams.get('date') || '') }
+  })
+  const [draftSaved, setDraftSaved] = useState(false)
   const [initialSnapshot, setInitialSnapshot] = useState(initialHearingForm)
   const [customPurposes, setCustomPurposes] = useState(readCustomPurposes)
   const [newPurpose, setNewPurpose] = useState('')
@@ -341,7 +354,7 @@ function AddHearing() {
         hearingNotes: data.notes || '',
         appearingLawyer: data.appearing_lawyer?.id ? String(data.appearing_lawyer.id) : '',
         supportStaff: data.support_staff?.id ? String(data.support_staff.id) : '',
-        reminder: data.reminder || '1 day before',
+        reminder: data.reminder || '',
         preparationStatus: data.preparation_status || 'Pending',
       }
       setSavedHearingId(String(data.id || id))
@@ -383,7 +396,7 @@ function AddHearing() {
       purpose: hearingForm.purpose,
       notes: hearingForm.hearingNotes.trim(),
       cause_list_no: hearingForm.causeListNo.trim(),
-      reminder: hearingForm.reminder || '1 day before',
+      reminder: hearingForm.reminder || '',
       preparation_status: hearingForm.preparationStatus || 'Pending',
       ...(isLawFirm && {
         appearing_lawyer_id: hearingForm.appearingLawyer ? Number(hearingForm.appearingLawyer) : null,
@@ -434,12 +447,23 @@ function AddHearing() {
     return isDetailMode ? updateHearing(id, payload) : createHearing(payload)
   }
 
+  const saveDraft = () => {
+    if (isDetailMode) {
+      setSavingError('Use Save Hearing to update an existing hearing.')
+      return
+    }
+    window.localStorage.setItem(hearingDraftStorageKey, JSON.stringify({ form: hearingForm, savedAt: new Date().toISOString() }))
+    setDraftSaved(true)
+    showSuccessToast('Hearing draft saved. It will reopen when you return.')
+  }
+
   const handleConfirm = async () => {
     if (!formRef.current) return
 
     setFlow('saving')
     try {
       const response = await persistHearing()
+      if (!isDetailMode) window.localStorage.removeItem(hearingDraftStorageKey)
       setSavedHearingId(String(response?.id || savedHearingId || id || ''))
       setInitialSnapshot(hearingForm)
       showSuccessToast(`Hearing ${isDetailMode ? 'updated' : 'created'} successfully.`)
@@ -549,7 +573,7 @@ function AddHearing() {
                       <button className="secondary-button" disabled={detailLoading || !newPurpose.trim()} onClick={saveNewPurpose} type="button">Add</button>
                     </div>}
                   </div>
-                  <label><span>Reminder</span><select disabled={detailLoading} name="reminder" onChange={updateHearingInput} value={hearingForm.reminder}>{reminders.map((item) => <option key={item}>{item}</option>)}</select></label>
+                  <label><span>Reminders <em>(optional; choose one or more)</em></span><select disabled={detailLoading} multiple name="reminder" onChange={(event) => setHearingForm((current) => ({ ...current, reminder: Array.from(event.target.selectedOptions).map((option) => option.value).filter(Boolean).join(', ') }))} size={5} value={hearingForm.reminder ? hearingForm.reminder.split(', ') : ['']}><option value="">No reminder</option>{reminders.map((item) => <option key={item} value={item}>{item}</option>)}</select><small className="is-time-not-fixed">{hearingForm.reminder || 'No reminder selected'}</small></label>
                   <label className="case-wide"><span>Preparation Notes <em>(Optional)</em></span><textarea disabled={detailLoading} name="hearingNotes" onChange={updateHearingInput} placeholder="e.g. Prepare arguments, review order, bring case file..." value={hearingForm.hearingNotes} /></label>
                   <p className="hearing-quick-entry-note">Further information—bench, judge, cause-list number, preparation checklist, order and next hearing—is managed from the saved hearing's detail page. Individual lawyers do not need an Assigned Lawyer field.</p>
                 </div>
@@ -563,7 +587,7 @@ function AddHearing() {
         <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/court-deadlines')} to="/court-deadlines"><ArrowLeft size={15} />Back</Link>
         <span>
           <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/court-deadlines')} to="/court-deadlines">Cancel</Link>
-          <button className="secondary-button" disabled={detailLoading} type="button"><Save size={16} />Save Draft</button>
+          <button className="secondary-button" disabled={detailLoading} onClick={saveDraft} type="button"><Save size={16} />{draftSaved ? 'Draft Saved' : 'Save Draft'}</button>
           <button className="primary-button local-action-flow" disabled={detailLoading} form="add-hearing-form" type="submit"><FileText size={16} />Save Hearing</button>
         </span>
       </footer>

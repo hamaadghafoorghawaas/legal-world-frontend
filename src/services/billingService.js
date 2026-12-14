@@ -268,12 +268,23 @@ export async function deleteInvoice(invoiceId) {
   return result
 }
 
-export async function archiveInvoice(invoiceId) {
+export async function archiveInvoice(invoiceId, reason = '') {
   const result = await request(`/billing-invoice/invoices/${invoiceId}/archive/`, {
     method: 'POST',
+    body: JSON.stringify({ reason }),
   })
   clearBillingCache()
   publishBillingUpdate({ type: 'invoice-archived', invoiceId, invoice: result })
+  return result
+}
+
+export async function voidInvoice(invoiceId, reason) {
+  const result = await request(`/billing-invoice/invoices/${invoiceId}/void/`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  })
+  clearBillingCache()
+  publishBillingUpdate({ type: 'invoice-voided', invoiceId, invoice: result })
   return result
 }
 
@@ -445,14 +456,30 @@ export async function getInvoiceReport(filters = {}) {
     client: filters.client_id,
   }
   const invoiceRows = await fetchAllInvoices(query)
+  const archivedRows = await fetchAllInvoices({ ...query, archived: 'true' })
   const matching = filters.case_reference
     ? invoiceRows.filter((invoice) => invoice.case_reference === filters.case_reference)
     : invoiceRows
-  const invoices = await Promise.all(matching.map((invoice) => fetchInvoice(invoice.id)))
+  const invoices = await Promise.all(matching.map(async (invoice) => {
+    const [detail, paymentHistory] = await Promise.all([
+      fetchInvoice(invoice.id),
+      fetchInvoicePayments(invoice.id).catch(() => null),
+    ])
+    const paymentMeta = new Map((paymentHistory?.payments || []).map((payment) => [String(payment.id), payment]))
+    return {
+      ...detail,
+      payments: (detail.payments || []).map((payment) => ({ ...payment, ...(paymentMeta.get(String(payment.id)) || {}) })),
+    }
+  }))
+  const archivedUnpaid = archivedRows
+    .filter((invoice) => Number(invoice.balance_amount || 0) > 0)
+    .reduce((total, invoice) => total + Number(invoice.balance_amount || 0), 0)
   return {
     generated_at: new Date().toISOString(),
     filters,
     invoices,
+    archived_unpaid_amount: archivedUnpaid,
+    archived_unpaid_count: archivedRows.filter((invoice) => Number(invoice.balance_amount || 0) > 0).length,
     source: 'frontend-adapter',
   }
 }
@@ -515,6 +542,20 @@ export async function fetchInvoiceActivityPdfData(invoiceId) {
 export async function downloadInvoice(invoiceId, filename = 'invoice.txt') {
   const data = await request(`/billing-invoice/invoices/${invoiceId}/download/`)
   await generateInvoicePdf(data, filename.replace(/\.txt$/i, '.pdf'))
+  return data
+}
+
+export async function printInvoice(invoiceId) {
+  const data = await request(`/billing-invoice/invoices/${invoiceId}/download/`)
+  const blob = await generateInvoicePdf(data, `${data.invoice_number || 'invoice'}.pdf`, { output: 'blob' })
+  const url = URL.createObjectURL(blob)
+  const printWindow = window.open(url, '_blank', 'noopener,noreferrer')
+  if (!printWindow) {
+    URL.revokeObjectURL(url)
+    throw new Error('Allow pop-ups to print this invoice.')
+  }
+  printWindow.addEventListener('load', () => printWindow.print(), { once: true })
+  window.setTimeout(() => URL.revokeObjectURL(url), 60000)
   return data
 }
 

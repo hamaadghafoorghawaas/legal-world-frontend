@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import useModalFocus from '../../hooks/useModalFocus'
 import { exportInvoiceReportCsv, fetchLiveInvoiceReport, getInvoiceReport } from '../../services/billingService'
 import { generateBillingReportPdf } from './billingReportPdf'
+import { Badge } from '../../components/UI'
 
 const tabs = [
   ['overview', 'Overview'],
@@ -66,7 +67,7 @@ export default function BillingReportModal({ onClose, onNotice, returnFocusEleme
 
   const billed = matchingInvoices.reduce((sum, invoice) => sum + Number(invoice.total_amount || 0), 0)
   const collected = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0)
-  const outstanding = matchingInvoices.reduce((sum, invoice) => sum + balance(invoice), 0)
+  const outstanding = matchingInvoices.filter((invoice) => invoice.status !== 'Void').reduce((sum, invoice) => sum + balance(invoice), 0)
   const asOf = to || new Date().toISOString().slice(0, 10)
   const aging = [0, 0, 0, 0]
   matchingInvoices.filter((invoice) => balance(invoice) > 0 && invoice.due_date < asOf).forEach((invoice) => {
@@ -82,12 +83,12 @@ export default function BillingReportModal({ onClose, onNotice, returnFocusEleme
     rows = matchingInvoices.map((invoice) => [invoice.invoice_number, invoice.client_name, invoice.case_reference || '—', money(invoice.total_amount), money(invoice.paid_amount), money(balance(invoice)), invoice.status])
     numericColumns = [3, 4, 5]
   } else if (activeTab === 'revenue') {
-    headers = ['Payment Date', 'Invoice', 'Client', 'Case', 'Method', 'Received']
-    rows = [...payments].sort((left, right) => String(left.payment_date).localeCompare(String(right.payment_date))).map((payment) => [shortDate(payment.payment_date), payment.invoice.invoice_number, payment.invoice.client_name, payment.invoice.case_reference || '—', payment.payment_method || '—', money(payment.amount)])
+    headers = ['Payment Date', 'Invoice', 'Client', 'Case', 'Method', 'Received', 'Correction']
+    rows = [...payments].sort((left, right) => String(left.payment_date).localeCompare(String(right.payment_date))).map((payment) => [shortDate(payment.payment_date), payment.invoice.invoice_number, payment.invoice.client_name, payment.invoice.case_reference || '—', payment.payment_method || '—', money(payment.amount), payment.is_corrected ? <Badge tone="warning">Corrected</Badge> : '—'])
     numericColumns = [5]
   } else if (activeTab === 'outstanding') {
     headers = ['Invoice', 'Client', 'Case', 'Due Date', 'Days Overdue', 'Balance']
-    rows = matchingInvoices.filter((invoice) => balance(invoice) > 0).sort((left, right) => String(left.due_date).localeCompare(String(right.due_date))).map((invoice) => [invoice.invoice_number, invoice.client_name, invoice.case_reference || '—', shortDate(invoice.due_date), String(Math.max(0, daysSince(invoice.due_date, asOf))), money(balance(invoice))])
+    rows = matchingInvoices.filter((invoice) => invoice.status !== 'Void' && balance(invoice) > 0).sort((left, right) => String(left.due_date).localeCompare(String(right.due_date))).map((invoice) => [invoice.invoice_number, invoice.client_name, invoice.case_reference || '—', shortDate(invoice.due_date), String(Math.max(0, daysSince(invoice.due_date, asOf))), money(balance(invoice))])
     numericColumns = [4, 5]
   } else {
     const byClient = activeTab === 'client'
@@ -136,7 +137,7 @@ export default function BillingReportModal({ onClose, onNotice, returnFocusEleme
   return <div className="action-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()} role="presentation">
     <section aria-label="Billing Reports and Financial Analytics" aria-modal="true" className="action-modal billing-report-modal local-action-flow" ref={dialogRef} role="dialog" tabIndex={-1}>
       <header className="prototype-modal-header"><h2>Billing Reports & Financial Analytics</h2><button aria-label="Close reports" className="icon-button" onClick={onClose} type="button"><X size={19} /></button></header>
-      <p className="billing-report-intro">Live calculations from active issued invoices and recorded payments. Archived invoices and drafts are excluded.</p>
+      <p className="billing-report-intro">Live calculations from active issued invoices and recorded payments. Archived invoices and drafts are excluded from active receivables.</p>
       {loading ? <div className="billing-modal-skeleton" role="status"><span /><span /><span /><span /></div> : error ? <div className="billing-modal-error" role="alert"><AlertTriangle size={24} /><div><strong>Report unavailable</strong><p>{error}</p></div><button className="secondary-button" onClick={load} type="button"><RotateCw size={15} />Retry</button></div> : <>
         <div className="billing-report-controls">
           <label><span>Date From</span><input onChange={(event) => setFrom(event.target.value)} type="date" value={from} /></label>
@@ -147,7 +148,7 @@ export default function BillingReportModal({ onClose, onNotice, returnFocusEleme
         <div className="billing-dialog-tabs billing-report-tabs" role="tablist">{tabs.map(([key, label]) => <button aria-selected={activeTab === key} className={activeTab === key ? 'is-active' : ''} key={key} onClick={() => setActiveTab(key)} role="tab" type="button">{label}</button>)}</div>
         {invalidRange ? <p className="billing-range-error" role="alert">Date From must not be after Date To.</p> : <>
           <p className="billing-report-period">Report period: {shortDate(from)} — {shortDate(to)} · {client || 'All Clients'} · {caseName || 'All Cases'}</p>
-          <div className="billing-report-metrics"><article><span>Total Billed</span><strong>{money(billed)}</strong><small>Invoice dates in range</small></article><article><span>Collected</span><strong>{money(collected)}</strong><small>Payments received in range</small></article><article><span>Outstanding</span><strong>{money(outstanding)}</strong><small>Current balance of matching invoices</small></article></div>
+          <div className="billing-report-metrics"><article><span>Total Billed</span><strong>{money(billed)}</strong><small>Invoice dates in range</small></article><article><span>Collected</span><strong>{money(collected)}</strong><small>Payments received in range</small></article><article><span>Outstanding</span><strong>{money(outstanding)}</strong><small>Current active receivables</small></article><article><span>Archived unpaid</span><strong>{money(data?.archived_unpaid_amount)}</strong><small>{data?.archived_unpaid_count || 0} balances excluded from active receivables</small></article></div>
           <div className="billing-report-results"><h3>{tabs.find(([key]) => key === activeTab)?.[1]}</h3><ReportTable headers={headers} numericColumns={numericColumns} rows={rows} />{activeTab === 'outstanding' && <><h3>Overdue Aging</h3><div className="billing-report-aging">{['1–30 Days', '31–60 Days', '61–90 Days', '90+ Days'].map((label, index) => <article key={label}><span>{label}</span><strong>{money(aging[index])}</strong></article>)}</div><p className="billing-report-period">Aging is calculated as of {shortDate(asOf)}; not-yet-due invoices are excluded.</p></>}</div>
         </>}
       </>}

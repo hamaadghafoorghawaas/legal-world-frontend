@@ -8,6 +8,7 @@ import { fetchBriefcaseFiles, fetchBriefcaseFolders, linkBriefcaseFileToCase, un
 import { createHearing, deleteHearing, fetchHearings , fetchHearingClashes } from '../../services/hearingService'
 import { formatPakistanDate, formatPakistanDateTime, pakistanDateTimeValue, pakistanToday } from '../../utils/pakistanTime'
 import { COURT_OPTIONS } from '../../data/courtOptions'
+import { fetchInvoices } from '../../services/billingService'
 
 const formatDate = (value) => {
   if (!value) return '—'
@@ -22,12 +23,13 @@ const formatDateTime = (value) => {
 }
 
 const todayInputValue = () => pakistanToday()
+const money = (value) => `PKR ${new Intl.NumberFormat('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value || 0))}`
 
 // "14 Dec 2026, 9:00 PM" in Pakistan time.
 // A hearing whose court time is not fixed shows its date only.
 const formatHearingDate = (value, hearing) => (hearing?.time_not_fixed ? `${formatPakistanDate(value, '—')} · Time not fixed` : formatPakistanDateTime(value, '—'))
 const hearingReminders = ['Same day', '1 day before', '3 days before', '7 days before']
-const emptyHearingForm = (court = '') => ({ date: '', time: '', timeNotFixed: false, court, reminder: '1 day before', purpose: '', notes: '' })
+const emptyHearingForm = (court = '') => ({ date: '', time: '', timeNotFixed: false, court, reminder: '', purpose: '', notes: '' })
 
 const caseStatuses = ['New', 'Drafting', 'Filed', 'Under Hearing', 'Awaiting Order', 'Closed']
 const hearingPurposes = ['Notice', 'Arguments', 'Evidence', 'Order', 'Bail', 'Reconciliation', 'Adjournment']
@@ -48,6 +50,8 @@ function CaseDetails() {
   const { id } = useParams()
   const [caseItem, setCaseItem] = useState(null)
   const [hearings, setHearings] = useState([])
+  const [billingInvoices, setBillingInvoices] = useState([])
+  const [billingLoading, setBillingLoading] = useState(false)
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
   const [activeTab, setActiveTab] = useState(() => searchParams.get('tab') || 'Overview')
@@ -178,6 +182,23 @@ function CaseDetails() {
     if (!caseItem?.name) return
     fetchHearings({ case: caseItem.name }).then(setHearings).catch(() => setHearings([]))
   }, [caseItem?.name])
+
+  useEffect(() => {
+    if (!caseItem) return undefined
+    let active = true
+    const references = [caseItem.case_no, caseItem.case_number, caseItem.name].filter(Boolean).map((value) => String(value).trim())
+    setBillingLoading(true)
+    Promise.all(references.map((search) => fetchInvoices({ search, page_size: 200 }).catch(() => ({ items: [] }))))
+      .then((responses) => {
+        if (!active) return
+        const matching = responses.flatMap((response) => response.items || []).filter((invoice, index, rows) => (
+          references.includes(String(invoice.case_reference || '').trim()) && rows.findIndex((row) => row.id === invoice.id) === index
+        ))
+        setBillingInvoices(matching)
+      })
+      .finally(() => { if (active) setBillingLoading(false) })
+    return () => { active = false }
+  }, [caseItem?.id, caseItem?.case_no, caseItem?.case_number, caseItem?.name])
 
   useEffect(() => {
     if (!caseItem?.id) return
@@ -630,7 +651,7 @@ function CaseDetails() {
   }
 
   const statusTone = String(caseItem.status || '').toLowerCase().replace(/\s+/g, '-')
-  const tabs = ['Overview', 'Hearings', 'Tasks', 'Documents', 'History', 'Parties', 'Notes']
+  const tabs = ['Overview', 'Hearings', 'Tasks', 'Documents', 'Billing', 'History', 'Parties', 'Notes']
   const caseInformation = [
     ['Client', caseItem.client_name || 'Not assigned'], ['Case type', caseItem.case_type || '—'], ['Court / Forum', caseItem.court || 'Not assigned'],
     ['City / District', caseItem.city || 'Not specified'], ['Case number', caseItem.case_no || caseItem.case_number || '—'], ['Opposing party', caseItem.opposing_party || 'Not recorded'],
@@ -664,6 +685,12 @@ function CaseDetails() {
     if (activeTab === 'Documents') return <ContentCard title="Case Documents" description="Link files from My Briefcase or add document references." action={<button className="primary-button" onClick={openDocumentModal} type="button"><Plus size={17} />Add Document</button>}><div className="case-document-tracker">{caseItem.documents?.length ? caseItem.documents.map((document) => <article key={document.id}><span className="case-detail-row-icon"><FileText size={17} /></span><div><strong>{document.description || document.original_name || document.file}</strong><small>{document.linked_case_name || 'Linked to this case'}</small></div>{document.briefcase_file_id && <button className="secondary-button" disabled={isSaving} onClick={() => unlinkCaseDocument(document)} type="button"><X size={15} />Unlink</button>}{document.file && (String(document.file).startsWith('/documents/')
   ? <Link className="case-detail-view-link" to={document.file}><Eye size={15} />View</Link>
   : <a className="case-detail-view-link" href={resolveFileUrl(document.file)} rel="noreferrer" target="_blank"><Eye size={15} />View</a>)}</article>) : renderEmpty('No linked documents yet', 'Choose a case folder and upload a document to link it here.')}</div></ContentCard>
+    if (activeTab === 'Billing') {
+      const billed = billingInvoices.reduce((sum, invoice) => sum + Number(invoice.total_amount || 0), 0)
+      const paid = billingInvoices.reduce((sum, invoice) => sum + Number(invoice.paid_amount || 0), 0)
+      const outstanding = billingInvoices.reduce((sum, invoice) => sum + Number(invoice.balance_amount || 0), 0)
+      return <ContentCard title="Billing" description="Invoices and balances linked to this case." action={<Link className="primary-button" to={`/billing/new?clientId=${caseItem.client}&caseReference=${encodeURIComponent(caseItem.case_no || caseItem.case_number || caseItem.name)}`}><Plus size={17} />Create Invoice</Link>}><div className="case-billing-summary"><span><small>Billed</small><strong>{money(billed)}</strong></span><span><small>Paid</small><strong>{money(paid)}</strong></span><span><small>Outstanding</small><strong>{money(outstanding)}</strong></span></div>{billingLoading ? <p className="case-detail-empty">Loading invoices…</p> : billingInvoices.length ? <div className="case-billing-list">{billingInvoices.map((invoice) => <article key={invoice.id}><div><strong>{invoice.invoice_number || `Invoice ${invoice.id}`}</strong><small>{invoice.status || 'Draft'} · Due {formatDate(invoice.due_date)}</small></div><span>{money(invoice.total_amount)} · Balance {money(invoice.balance_amount)}</span><Link className="secondary-button" to={`/billing/detail?invoiceId=${invoice.id}&readonly=1`}>Open</Link></article>)}</div> : renderEmpty('No invoices linked', 'Create an invoice for this case to track billed, paid and outstanding amounts here.')}</ContentCard>
+    }
     if (activeTab === 'Parties') {
       const additionalParties = caseItem.opposing_parties || []
       const linkedParties = [
@@ -699,7 +726,7 @@ function CaseDetails() {
           </div>
           {hearingClashes.length > 0 && <p className="hearing-clash-warning" role="status">You have another hearing at this time: {hearingClashes.map((hearing) => `${hearing.case_title} (${hearing.court_forum || 'court not specified'})`).join(', ')}.</p>}
           <label className="close-case-field"><span className="close-case-label">Court / Forum <b>*</b></span><input list="case-hearing-courts" onChange={(event) => setHearingForm((current) => ({ ...current, court: event.target.value }))} placeholder="Select or type a court" required value={hearingForm.court} /><datalist id="case-hearing-courts">{COURT_OPTIONS.map((court) => <option key={court} value={court} />)}</datalist>{caseItem.court && hearingForm.court === caseItem.court && <small className="hearing-field-hint">From this case</small>}</label>
-          <label className="close-case-field"><span className="close-case-label">Reminder</span><select onChange={(event) => setHearingForm((current) => ({ ...current, reminder: event.target.value }))} value={hearingForm.reminder}>{hearingReminders.map((reminder) => <option key={reminder}>{reminder}</option>)}</select></label>
+          <label className="close-case-field"><span className="close-case-label">Reminders <em>(optional; choose one or more)</em></span><select multiple onChange={(event) => setHearingForm((current) => ({ ...current, reminder: Array.from(event.target.selectedOptions).map((option) => option.value).filter(Boolean).join(', ') }))} size={5} value={hearingForm.reminder ? hearingForm.reminder.split(', ') : ['']}><option value="">No reminder</option>{hearingReminders.map((reminder) => <option key={reminder} value={reminder}>{reminder}</option>)}</select><small className="hearing-field-hint">{hearingForm.reminder || 'No reminder selected'}</small></label>
           <div className="close-case-field hearing-purpose-field">
             <span className="close-case-label">Purpose <em>(Optional)</em></span>
             <div className="hearing-purpose-select-control">

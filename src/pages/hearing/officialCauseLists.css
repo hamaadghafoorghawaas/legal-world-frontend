@@ -1,10 +1,21 @@
 .official-cause-lists { display: grid; gap: 24px; }
 .official-cause-lists h3 { margin: 0 0 12px; }
-.official-cause-list-grid { display: grid; gap: 12px; grid-template-columns: repeat(var(--court-columns), minmax(0, 1fr)); }
+.official-cause-list-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr)); }
 .official-cause-list-grid article { display: flex; flex-direction: column; padding: 18px; border: 1px solid #30435f; border-radius: 12px; background: var(--panel, #111b2a); overflow-wrap: anywhere; }
+.official-cause-list-grid article.is-featured { border-color: #4b8de3; background: linear-gradient(135deg, rgba(37, 99, 235, .17), var(--panel, #111b2a)); }
 .official-cause-list-grid small { color: #9dbff8; font-weight: 700; }
 .official-cause-list-grid h4 { margin: 8px 0; }
 .official-cause-list-grid p { margin: 0 0 16px; color: var(--muted); }
 .official-cause-list-grid a { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding-top: 12px; border-top: 1px solid #30435f; color: #9dbff8; font-weight: 700; }
 .official-cause-list-grid a:hover { text-decoration: underline; }
-@media (max-width: 1350px) { .official-cause-list-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); } }
+.official-cause-list-toolbar { display: flex; gap: 10px; align-items: center; }
+.official-cause-list-toolbar > label:last-child { min-width: 190px; }
+.official-cause-list-toolbar select { width: 100%; }
+.official-cause-list-search { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; padding: 0 12px; border: 1px solid #30435f; border-radius: 10px; color: var(--muted); }
+.official-cause-list-search input { width: 100%; min-width: 0; padding: 11px 0; border: 0; outline: 0; color: var(--ink); background: transparent; }
+.official-cause-list-section-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.official-cause-list-section-heading h3 { margin: 0; }
+.official-cause-list-section-heading p { margin: 4px 0 0; color: var(--muted); }
+.official-cause-list-section-heading > span { padding: 4px 8px; border-radius: 999px; color: #9dbff8; background: rgba(59, 130, 246, .15); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.official-cause-list-empty { margin: 0; padding: 20px; border: 1px dashed #30435f; border-radius: 12px; color: var(--muted); text-align: center; }
+@media (max-width: 620px) { .official-cause-list-toolbar { align-items: stretch; flex-direction: column; } .official-cause-list-toolbar > label:last-child { min-width: 0; } }
