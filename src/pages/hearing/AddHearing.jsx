@@ -544,7 +544,7 @@ function AddHearing() {
                     <input aria-label="Search cases" className="hearing-case-search" disabled={detailLoading || casesLoading || Boolean(casesError)} onChange={(event) => setCaseSearch(event.target.value)} placeholder="Search by case, number or client" type="search" value={caseSearch} />
                     <select disabled={detailLoading || casesLoading} id="hearing-case-select" name="caseId" onChange={updateHearingInput} required value={hearingForm.caseId}>
                       <option value="" disabled>{casesLoading ? 'Loading cases...' : visibleCaseOptions.length || caseSearch ? (visibleCaseOptions.length ? 'Select case' : 'No case matches your search') : 'No active cases. Create a case first.'}</option>
-                      {visibleCaseOptions.map((item) => <option key={item.id} value={String(item.id)}>{[item.name || `Case ${item.id}`, item.case_number || item.case_no, item.client_detail?.name].filter(Boolean).join(' · ')}</option>)}
+                      {visibleCaseOptions.map((item) => <option key={item.id} value={String(item.id)}>{[item.name || `Case ${item.id}`, item.case_number, item.client_detail?.name].filter(Boolean).join(' · ')}</option>)}
                     </select>
                     {fieldErrors.caseId && <small className="case-field-error" role="alert">{fieldErrors.caseId}</small>}
                     {casesError && <small role="alert">{casesError} <button className="link-button" onClick={() => { setCasesError(''); setCasesLoaded(false) }} type="button">Retry</button></small>}

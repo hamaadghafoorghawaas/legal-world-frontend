@@ -1,4 +1,5 @@
 import { baseUrl, getAuthHeaders, isLoggedIn } from '../@utils/constants'
+import { loadUploadPolicy, uploadErrorMessage, uploadProblems } from '../utils/uploadPolicy'
 
 const BRIEFCASE_CACHE_MS = 30000
 const briefcaseRequests = new Map()
@@ -28,7 +29,12 @@ async function request(path, options = {}) {
   const isDownload = options.download
   const data = isDownload ? await response.blob() : await response.json().catch(() => ({}))
 
-  if (!response.ok) throw new Error(getErrorMessage(data, 'Unable to reach briefcase services.'))
+  if (!response.ok) {
+    const error = new Error(getErrorMessage(data, 'Unable to reach briefcase services.'))
+    error.status = response.status
+    error.data = data
+    throw error
+  }
   return data
 }
 
@@ -97,6 +103,10 @@ export function fetchBriefcaseFolder(folderId) {
   return cachedRequest(`/briefcase/folders/${folderId}/`)
 }
 
+export function fetchBriefcaseFileActivity(fileId) {
+  return request(`/briefcase/files/${fileId}/activity/`)
+}
+
 export function fetchBriefcaseFolderActivity(folderId) {
   return request(`/briefcase/folders/${folderId}/activity/`)
 }
@@ -125,10 +135,10 @@ export async function createBriefcaseFolder(payload) {
   return result
 }
 
-export async function renameBriefcaseFolder(folderId, name) {
+export async function renameBriefcaseFolder(folderId, name, { allowDuplicateName = false } = {}) {
   const result = await request(`/briefcase/folders/${folderId}/rename/`, {
     method: 'PATCH',
-    body: JSON.stringify({ name }),
+    body: JSON.stringify({ name, allow_duplicate_name: allowDuplicateName }),
   })
   clearBriefcaseCache()
   return result
@@ -158,7 +168,28 @@ export async function deleteBriefcaseFolder(folderId) {
   return result
 }
 
-export function uploadBriefcaseFiles(payload, { onProgress, signal, requestId } = {}) {
+// Files in an upload FormData (field "files" or "file").
+const filesIn = (payload) => (payload instanceof FormData ? [...payload.getAll('files'), ...payload.getAll('file')].filter((item) => item instanceof File) : [])
+
+// Refuse files the server would refuse, before sending them, with its wording.
+async function assertUploadable(files) {
+  const problems = uploadProblems(files, await loadUploadPolicy())
+  if (problems.length) {
+    const error = new Error(problems.join(' '))
+    error.status = 400
+    throw error
+  }
+}
+
+// A proxy may stop an oversized body before the API sees it (413, no JSON).
+const tooLargeMessage = async () => `The file is too large. The limit is ${(await loadUploadPolicy()).max_size_label} per file.`
+
+export async function uploadBriefcaseFiles(payload, options = {}) {
+  await assertUploadable(filesIn(payload))
+  return sendBriefcaseUpload(payload, options)
+}
+
+function sendBriefcaseUpload(payload, { onProgress, signal, requestId } = {}) {
   return new Promise((resolve, reject) => {
     const upload = new XMLHttpRequest()
     upload.open('POST', `${baseUrl}/briefcase/files/`)
@@ -178,10 +209,11 @@ export function uploadBriefcaseFiles(payload, { onProgress, signal, requestId } 
       let data = {}
       try { data = upload.responseText ? JSON.parse(upload.responseText) : {} } catch { data = {} }
       if (upload.status < 200 || upload.status >= 300) {
-        const error = new Error(getErrorMessage(data, 'Unable to upload documents.'))
+        const error = new Error(uploadErrorMessage(data, getErrorMessage(data, 'Unable to upload documents.')))
         error.status = upload.status
         error.data = data
-        reject(error)
+        if (upload.status === 413) tooLargeMessage().then((message) => { error.message = message; reject(error) })
+        else reject(error)
         return
       }
       onProgress?.(100)
@@ -242,9 +274,13 @@ export function fetchBriefcaseFileVersions(fileId) {
 }
 
 export async function uploadBriefcaseFileVersion(fileId, file) {
+  await assertUploadable([file])
   const payload = new FormData()
   payload.append('file', file)
-  const result = await request(`/briefcase/files/${fileId}/versions/`, { method: 'POST', body: payload })
+  const response = await fetch(`${baseUrl}/briefcase/files/${fileId}/versions/`, { method: 'POST', body: payload, headers: getAuthHeaders('').headers })
+  const result = await response.json().catch(() => ({}))
+  if (response.status === 413) throw new Error(await tooLargeMessage())
+  if (!response.ok) throw new Error(uploadErrorMessage(result, getErrorMessage(result, 'Unable to upload this version.')))
   clearBriefcaseCache()
   return result
 }
@@ -260,20 +296,20 @@ function downloadBlob(blob, filename) {
   window.URL.revokeObjectURL(url)
 }
 
-function downloadWithProgress(path, filename, { onProgress, signal } = {}) {
+// Fetches a private file with the user's own sign-in (never a public link).
+function fetchBlob(path, { onProgress, signal } = {}) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open('GET', `${baseUrl}${path}`)
     Object.entries(getAuthHeaders('').headers).forEach(([name, value]) => xhr.setRequestHeader(name, value))
     xhr.responseType = 'blob'
     xhr.onprogress = (event) => event.lengthComputable && onProgress?.(Math.round((event.loaded / event.total) * 100))
-    xhr.onerror = () => reject(new Error('Unable to download the file.'))
+    xhr.onerror = () => reject(new Error('Unable to load the file.'))
     xhr.onabort = () => reject(new DOMException('Download cancelled.', 'AbortError'))
     xhr.onload = () => {
-      if (xhr.status < 200 || xhr.status >= 300) { reject(new Error('Unable to download the file.')); return }
+      if (xhr.status < 200 || xhr.status >= 300) { reject(new Error(xhr.status === 404 ? 'This document is no longer available.' : 'Unable to load the file.')); return }
       onProgress?.(100)
-      downloadBlob(xhr.response, filename)
-      resolve()
+      resolve(xhr.response)
     }
     if (signal) {
       if (signal.aborted) xhr.abort()
@@ -283,9 +319,21 @@ function downloadWithProgress(path, filename, { onProgress, signal } = {}) {
   })
 }
 
+async function downloadWithProgress(path, filename, options) {
+  downloadBlob(await fetchBlob(path, options), filename)
+}
+
 export function downloadBriefcaseFolder(folderId, filename = 'briefcase-folder.zip', options) {
   return downloadWithProgress(`/briefcase/folders/${folderId}/download/`, filename, options)
 }
+
+// The document (or one of its versions) for the in-app viewer.
+export function fetchBriefcaseFileBlob(fileId, { versionId, ...options } = {}) {
+  const query = versionId ? `?version=${encodeURIComponent(versionId)}` : ''
+  return fetchBlob(`/briefcase/files/${fileId}/download/${query}`, options)
+}
+
+export { downloadBlob as saveBriefcaseBlob }
 
 export function downloadBriefcaseFile(fileId, filename = 'document', options) {
   return downloadWithProgress(`/briefcase/files/${fileId}/download/`, filename, options)

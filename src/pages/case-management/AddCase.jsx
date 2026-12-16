@@ -18,6 +18,8 @@ import WatchGuide from '../../components/WatchGuide'
 import { isFirmWorkspace } from '../../data/workspaceAccess'
 import { clearCaseDraft, loadCaseDraft, saveCaseDraft } from '../../utils/caseDraftStorage'
 import { formatDate } from '../../utils/datePreferences'
+import { COURT_OPTIONS, matchCourtOption } from '../../data/courtOptions'
+import { createCustomCourt, fetchCustomCourts } from '../../services/hearingService'
 
 // Any of these filled in makes a form worth keeping as a draft.
 const draftContentFields = ['client', 'name', 'case_type', 'start_date', 'court', 'city', 'case_number', 'fir_diary', 'opposing_party', 'opposing_counsel', 'description']
@@ -217,12 +219,32 @@ function AddCase() {
     return resumeDraft && savedDraft ? { ...initialValues, ...savedDraft.values } : initialValues
   })
   const [fieldErrors, setFieldErrors] = useState({})
-  const workspaceSections = useMemo(() => sections, [])
+  // Editing uses update wording for the last step.
+  const workspaceSections = useMemo(() => (id
+    ? sections.map((section) => (section[0] === 'case-review'
+      ? ['case-review', 'Review & Update Case', 'Please confirm the changes before updating the case.', section[3]]
+      : section))
+    : sections), [id])
+  // Where Back, leaving and saving go: the case itself when editing.
+  const exitPath = id ? `/cases/view/${id}` : '/cases'
 
   const selectedClient = useMemo(() => clients.find((client) => String(client.id) === String(values.client)), [clients, values.client])
   const sectionStatuses = useMemo(() => Object.fromEntries(
     workspaceSections.map(([sectionId]) => [sectionId, getSectionProgress(sectionId, values)]),
   ), [values, workspaceSections])
+
+  // Court picker: the shared directory plus the workspace's own courts (the
+  // same list Add Hearing offers), with "Other" for a court not listed.
+  const [customCourts, setCustomCourts] = useState([])
+  const [courtIsOther, setCourtIsOther] = useState(false)
+  useEffect(() => {
+    let active = true
+    fetchCustomCourts().then((items) => active && setCustomCourts(Array.isArray(items) ? items : [])).catch(() => {})
+    return () => { active = false }
+  }, [])
+  const courtChoices = useMemo(() => [...new Set([...COURT_OPTIONS, ...customCourts.map((court) => court.name)])], [customCourts])
+  const matchedCourt = matchCourtOption(values.court, courtChoices)
+  const showOtherCourt = courtIsOther || Boolean(values.court && !matchedCourt)
 
   const showNotice = (text) => {
     setNotice(text)
@@ -296,7 +318,7 @@ function AddCase() {
         client: data.client?.id || data.client || '',
         court: data.court || '',
         city: data.city || '',
-        case_number: data.case_number || data.case_no || '',
+        case_number: data.case_number || '',
         fir_diary: data.fir_diary || '',
         judge_bench_officer: data.judge_bench_officer || '',
         police_station: data.police_station || '',
@@ -443,6 +465,12 @@ function AddCase() {
     setFlow('saving')
     setLoading(true)
     try {
+      // A court typed under "Other" joins the workspace's court list, so Add
+      // Hearing and the Hearings court filter offer it next time.
+      const otherCourt = String(values.court || '').trim().replace(/\s+/g, ' ')
+      if (otherCourt && !matchCourtOption(otherCourt, courtChoices)) {
+        await createCustomCourt(otherCourt).then((court) => setCustomCourts((current) => [...current, court])).catch(() => {})
+      }
       const saved = await apiRequest(`/case-management/cases/${id ? `${id}/` : ''}`, {
         body: JSON.stringify(buildPayload()),
         method: id ? 'PATCH' : 'POST',
@@ -452,9 +480,9 @@ function AddCase() {
       showSuccessToast(`Case ${id ? 'updated' : 'created'} successfully.`)
       // The draft has become a real case, so it is no longer needed.
       if (resumeDraft) clearCaseDraft()
-      if (leaveAfterSave) navigate(leaveTarget ?? '/cases')
+      if (leaveAfterSave) navigate(leaveTarget ?? exitPath)
       else if (!id && saved?.id) navigate(`/cases/opened?case=${saved.id}`)
-      else navigate('/cases')
+      else navigate(exitPath)
     } catch (error) {
       setFlow('idle')
       const startDateError = Array.isArray(error.fields?.start_date) ? error.fields.start_date[0] : error.fields?.start_date
@@ -511,16 +539,16 @@ function AddCase() {
   const leaveWithoutSaving = () => {
     submittedRef.current = true
     window.sessionStorage.removeItem(quickClientDraftKey)
-    navigate(leaveTarget ?? '/cases')
+    navigate(leaveTarget ?? exitPath)
   }
 
   return (
     <section className="add-case-page add-case-page--clean add-case-entry-page add-case-reference-page" aria-label={`${id ? 'Edit' : 'Add'} case workspace`}>
       <header className="add-case-header">
         <div>
-          <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, '/cases')} to="/cases"><ArrowLeft size={14} />Back to Cases</Link>
+          <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, exitPath)} to={exitPath}><ArrowLeft size={14} />{id ? 'Back to Case' : 'Back to Cases'}</Link>
           <h1>{id ? 'Edit Case' : 'Add Case'}</h1>
-          <p>Open a matter with client, court, parties, hearings, tasks, documents, billing, and approvals in one place.</p>
+          <p>{id ? 'Update this matter’s client, court and party details.' : 'Open a matter with client, court, parties, hearings, tasks, documents, billing, and approvals in one place.'}</p>
         </div>
         <div className="add-case-header-actions">
           <WatchGuide moduleKey="AddCase" />
@@ -540,7 +568,7 @@ function AddCase() {
       </nav>
 
       <section className="case-create-shell">
-        <form aria-label="Add case form" className="case-create-form client-short-form" id="add-case-form" onKeyDown={handleFormKeyDown} ref={formRef} onSubmit={handleSubmit}>
+        <form aria-label={id ? 'Edit case form' : 'Add case form'} className="case-create-form client-short-form" id="add-case-form" onKeyDown={handleFormKeyDown} ref={formRef} onSubmit={handleSubmit}>
           {workspaceSections.map(([sectionId, title, description, Icon], index) => (
             <SectionCard description={description} icon={Icon} id={sectionId} index={index + 1} isOpen={openSections.includes(sectionId)} key={sectionId} onToggle={() => toggleSection(sectionId)} status={sectionStatuses[sectionId]} title={title}>
               {sectionId === 'case-conflict' && (
@@ -577,7 +605,8 @@ function AddCase() {
 
               {sectionId === 'case-court' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Court / Forum</span><input onChange={(event) => setField('court', event.target.value)} placeholder="e.g. Civil Court, Islamabad" value={values.court || ''} /></label>
+                  <label><span>Court / Forum</span><select onChange={(event) => { const choice = event.target.value; if (choice === '__other__') { setCourtIsOther(true); if (matchedCourt) setField('court', '') } else { setCourtIsOther(false); setField('court', choice) } }} value={showOtherCourt ? '__other__' : matchedCourt}><option value="">Not filed yet / select court</option>{courtChoices.map((court) => <option key={court} value={court}>{court}</option>)}<option value="__other__">Other (not in list)…</option></select></label>
+                  {showOtherCourt && <label><span>Other court name</span><input autoFocus={courtIsOther} onBlur={() => { const match = matchCourtOption(values.court, courtChoices); if (match) { setField('court', match); setCourtIsOther(false) } }} onChange={(event) => setField('court', event.target.value)} placeholder="e.g. Rent Controller, Rawalpindi" value={values.court || ''} /></label>}
                   {/* <small>Leave blank if the case has not been filed yet</small> */}
                   <label><span>City / District</span><input onChange={(event) => setField('city', event.target.value)} placeholder="e.g. Islamabad" value={values.city || ''} /></label>
                   <label><span>Case Number</span><input onChange={(event) => setField('case_number', event.target.value)} placeholder="Leave blank if not assigned" value={values.case_number || ''} /></label>
@@ -599,7 +628,9 @@ function AddCase() {
                     ['Court', values.court || 'Pending filing'],
                     ['Case Number', values.case_number || 'Not assigned'],
                     ['Opposing Party', values.opposing_party || 'Not added'],
-                    ['Case Stage', values.court || values.case_number ? 'Filed' : 'Not Filed'],
+                    // Show the exact status sent on save (payload `status: values.status`),
+                    // not a value guessed from whether court details were filled in.
+                    ['Case Stage', values.status || initialValues.status],
                   ].map(([label, value]) => (
                     <article className="case-review-item" key={label}>
                       <span>{label}</span>

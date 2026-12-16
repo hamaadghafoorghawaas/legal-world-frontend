@@ -715,7 +715,7 @@ function CreateInvoice() {
                   {clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name}</option>)}
                 </select>
               </label>
-              <label><span>Case (optional)</span><select disabled={readonly || paidLocked || loadingInvoice} onChange={(event) => setField('caseReference', event.target.value)} value={formData.caseReference}><option value="">No case selected</option>{clientCases.map((caseItem) => <option key={caseItem.id} value={caseItem.case_no || caseItem.name}>{caseItem.name} {caseItem.case_no ? `(${caseItem.case_no})` : ''}</option>)}</select></label>
+              <label><span>Case (optional)</span><select disabled={readonly || paidLocked || loadingInvoice} onChange={(event) => setField('caseReference', event.target.value)} value={formData.caseReference}><option value="">No case selected</option>{clientCases.map((caseItem) => <option key={caseItem.id} value={caseItem.case_no || caseItem.name}>{caseItem.name} {caseItem.case_number ? `(${caseItem.case_number})` : ''}</option>)}</select></label>
               <label><span>Invoice Date *</span><input disabled={readonly || paidLocked || loadingInvoice} onChange={(event) => setField('invoiceDate', event.target.value)} required type="date" value={formData.invoiceDate} /></label>
               <label><span>Due Date *</span><input disabled={readonly || paidLocked || loadingInvoice} onChange={(event) => setField('dueDate', event.target.value)} required type="date" value={formData.dueDate} /></label>
               {/* <label><span>Status</span>

@@ -1,4 +1,4 @@
-import { formatPakistanDayDate, formatPakistanTime } from '../../utils/pakistanTime'
+import { formatPakistanDayDate, formatPakistanTime, pakistanToday } from '../../utils/pakistanTime'
 import {
   BarChart3,
   BadgeDollarSign,
@@ -146,12 +146,15 @@ const billingDataToOutstanding = (invoiceData) => {
   return value === null ? 'PKR 0' : formatMoney(value)
 }
 
-const localDateKey = (date = new Date()) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-
-// Open task whose due date has passed.
-const isOverdueTask = (task) => Boolean(task?.due_date)
-  && String(task.status || '').toLowerCase() !== 'completed'
-  && String(task.due_date).slice(0, 10) < localDateKey()
+// Open task whose due date has passed. The server's is_overdue uses the shared
+// rule (due date before today in Asia/Karachi, not completed); the fallback
+// applies the same rule so a browser in another time zone agrees with it.
+const isOverdueTask = (task) => {
+  if (typeof task?.is_overdue === 'boolean') return task.is_overdue
+  return Boolean(task?.due_date)
+    && String(task.status || '').toLowerCase() !== 'completed'
+    && String(task.due_date).slice(0, 10) < pakistanToday()
+}
 
 const formatTaskDate = (value) => (value ? formatDate(String(value).slice(0, 10), '') : '')
 

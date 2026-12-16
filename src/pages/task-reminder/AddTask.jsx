@@ -167,7 +167,7 @@ function AddTask() {
         case: value,
         client: selectedCase?.client_detail?.id ? String(selectedCase.client_detail.id) : selectedCase?.client_id ? String(selectedCase.client_id) : current.client,
         courtForum: selectedCase?.court || current.courtForum,
-        caseNo: selectedCase?.case_number || selectedCase?.case_no || current.caseNo,
+        caseNo: selectedCase?.case_number || current.caseNo,
       }))
       return
     }

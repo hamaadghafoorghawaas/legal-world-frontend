@@ -33,7 +33,7 @@ function asArray(value) {
 function normalizeCase(caseItem) {
   if (typeof caseItem === 'string') return { id: caseItem, value: caseItem, label: caseItem }
   const value = caseItem.id ?? caseItem.case ?? caseItem.case_reference ?? caseItem.case_no ?? caseItem.name
-  const number = caseItem.case_number || caseItem.case_no || caseItem.reference || ''
+  const number = caseItem.case_number || caseItem.reference || ''
   const name = caseItem.name || caseItem.title || caseItem.case_name || caseItem.case_reference || number || 'Untitled case'
   return {
     id: value,

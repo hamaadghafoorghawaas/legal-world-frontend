@@ -1,7 +1,10 @@
-import { Download, FileText, FolderOpen, LockKeyhole } from 'lucide-react'
+import { Download, FileText, FolderOpen, LinkIcon, LockKeyhole } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { baseUrl } from '../../@utils/constants'
+
+// Same words for unknown, revoked and expired links (as the server says).
+const UNAVAILABLE_MESSAGE = 'This link has expired or been withdrawn. Please contact your lawyer.'
 
 function PublicSharedItem({ folder = false }) {
   const { token } = useParams()
@@ -9,22 +12,39 @@ function PublicSharedItem({ folder = false }) {
   const [protectedItem, setProtectedItem] = useState(false)
   const [code, setCode] = useState('')
   const [error, setError] = useState('')
+  const [unavailable, setUnavailable] = useState(false)
   const endpoint = `${baseUrl}/briefcase/${folder ? 'shared-folder' : 'shared'}/${token}/`
 
   const load = useCallback(async () => {
-    const response = await fetch(folder ? endpoint : `${endpoint}metadata/`, { credentials: 'include' })
+    let response
+    try {
+      response = await fetch(folder ? endpoint : `${endpoint}metadata/`, { credentials: 'include' })
+    } catch {
+      setError('We could not reach Legal World. Check your connection and try again.')
+      return
+    }
     const data = await response.json().catch(() => ({}))
     if (response.status === 403 && data.protected) {
       setProtectedItem(true)
       setItem(null)
       return
     }
-    if (!response.ok) throw new Error(data.detail || 'This shared item is unavailable.')
+    if (response.status === 429) {
+      setError(data.detail || 'Too many attempts. Try again later.')
+      return
+    }
+    if (!response.ok) {
+      // Missing, revoked, expired or malformed: one page, never server text.
+      setUnavailable(true)
+      setProtectedItem(false)
+      setItem(null)
+      return
+    }
     setProtectedItem(false)
     setItem(data)
   }, [endpoint, folder])
 
-  useEffect(() => { load().catch((err) => setError(err.message)) }, [load])
+  useEffect(() => { load() }, [load])
 
   const verify = async (event) => {
     event.preventDefault()
@@ -38,6 +58,11 @@ function PublicSharedItem({ folder = false }) {
       body: JSON.stringify({ access_code: code }),
     })
     const data = await response.json().catch(() => ({}))
+    if (response.status === 404) {
+      setProtectedItem(false)
+      setUnavailable(true)
+      return
+    }
     if (!response.ok) {
       setError(data.detail || data.access_code?.[0] || 'The access code is incorrect.')
       return
@@ -50,7 +75,13 @@ function PublicSharedItem({ folder = false }) {
     <main className="public-share-page">
       <section className="public-share-card">
         <Link className="public-share-brand" to="/">Legal World</Link>
-        {protectedItem ? (
+        {unavailable ? (
+          <>
+            <LinkIcon aria-hidden="true" size={34} />
+            <h1>Link unavailable</h1>
+            <p>{UNAVAILABLE_MESSAGE}</p>
+          </>
+        ) : protectedItem ? (
           <>
             <LockKeyhole aria-hidden="true" size={34} />
             <h1>{folder ? 'Protected folder' : 'Protected document'}</h1>

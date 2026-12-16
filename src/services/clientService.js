@@ -103,10 +103,16 @@ export async function fetchClient(clientId) {
   return request(`/billing-invoice/clients/${clientId}/`)
 }
 
+const caseRows = (data) => (Array.isArray(data) ? data : data?.results || data?.items || [])
+
+// Every case linked to the client: open ones and archived ones (flagged with
+// is_archived), matching the profile's linked_cases count.
 export async function fetchClientCases(clientId) {
-  const data = await request(`/case-management/cases/${toQuery({ client: clientId, archived: false })}`)
-  if (Array.isArray(data)) return data
-  return data?.results || data?.items || []
+  const [open, archived] = await Promise.all([
+    request(`/case-management/cases/${toQuery({ client: clientId, archived: false })}`),
+    request(`/case-management/cases/${toQuery({ client: clientId, archived: true })}`),
+  ])
+  return [...caseRows(open), ...caseRows(archived).map((item) => ({ ...item, is_archived: true }))]
 }
 
 export function fetchClientActivity(clientId, page) {

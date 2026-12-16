@@ -9,6 +9,7 @@ import { isFirmWorkspace } from '../../data/workspaceAccess'
 import { fetchHearings } from '../../services/hearingService'
 import { formatPakistanDate, pakistanDateKey, pakistanToday } from '../../utils/pakistanTime'
 import { formatDate as formatPreferredDate } from '../../utils/datePreferences'
+import { displayCaseNumber } from '../../utils/caseNumber'
 
 const statusTone = {
   'Under Hearing': 'warning',
@@ -177,11 +178,16 @@ function Cases() {
   const liveRows = useMemo(() => caseList.map((item) => ({
     id: item.id,
     title: getCaseValue(item, 'name'),
-    client: item.client_name || item.client?.full_name || '--',
+    clientId: item.client != null && typeof item.client !== 'object' ? String(item.client) : item.client?.id != null ? String(item.client.id) : '',
+    // Current name from the client record; cases whose client no longer exists show the saved text.
+    client: item.client_display_name || item.client_name || item.client?.full_name || '--',
+    clientExists: Boolean(item.client_display_name),
+    clientArchived: Boolean(item.client_archived),
     type: item.case_type || item.type || 'General',
     court: item.court || item.forum || '--',
-    number: item.case_number || item.number || String(item.id || '--'),
-    hearing: formatDate(item.next_hearing?.hearing_datetime || item.end_date),
+    number: displayCaseNumber(item),
+    // Next date = the next future hearing of an open case; never the end date.
+    hearing: item.status === 'Closed' ? '--' : formatDate(item.next_hearing?.hearing_datetime),
     status: item.status || 'Active',
     lawyer: item.assigned?.name || item.assigned_name || '--',
     raw: item,
@@ -189,7 +195,15 @@ function Cases() {
 
   const displayRows = liveRows
 
-  const clientOptions = useMemo(() => [...new Set(liveRows.map((item) => item.client).filter((value) => value && value !== '--'))].sort(), [liveRows])
+  // Only clients that exist in the client table, by id, with their current
+  // names; archived clients are marked.
+  const clientOptions = useMemo(() => {
+    const byId = new Map()
+    liveRows.forEach((item) => {
+      if (item.clientId && item.clientExists) byId.set(item.clientId, `${item.client}${item.clientArchived ? ' (archived)' : ''}`)
+    })
+    return [...byId].map(([value, label]) => ({ value, label })).sort((first, second) => first.label.localeCompare(second.label))
+  }, [liveRows])
   const caseTypeOptions = useMemo(() => [...new Set(liveRows.map((item) => item.type).filter(Boolean))].sort(), [liveRows])
   const courtOptions = useMemo(() => [...new Set(liveRows.map((item) => item.court).filter((value) => value && value !== '--'))].sort(), [liveRows])
 
@@ -207,15 +221,19 @@ function Cases() {
     [upcomingHearings],
   )
 
+  // Next date: the next future hearing of an open case. Closed cases have none,
+  // and the case's end date is never shown as a next date.
+  const nextDateFor = (item) => (item.status === 'Closed' ? '' : upcomingHearingsByCaseId.get(String(item.id))?.hearing_datetime || item.raw?.next_hearing?.hearing_datetime || '')
+
   const filteredRows = displayRows.filter((item) => {
     const haystack = [item.title, item.client, item.type, item.court, item.number, item.status, item.lawyer, item.raw?.city, item.raw?.fir_diary, item.raw?.police_station].join(' ').toLowerCase()
     const searchTerm = searchValue.trim().toLowerCase()
     const matchesSearch = !searchTerm || haystack.includes(searchTerm)
     const matchesStatus = !filterValues.Status || filterValues.Status === 'All' || item.status === filterValues.Status
-    const matchesClient = !filterValues.Client || item.client === filterValues.Client
+    const matchesClient = !filterValues.Client || item.clientId === filterValues.Client
     const matchesType = !filterValues['Case Type'] || item.type === filterValues['Case Type']
     const matchesCourt = !filterValues.Court || item.court.includes(filterValues.Court)
-    const hasUpcomingHearing = upcomingHearingsByCaseId.has(String(item.id))
+    const hasUpcomingHearing = item.status !== 'Closed' && upcomingHearingsByCaseId.has(String(item.id))
     const openedAt = item.raw?.start_date || item.raw?.created_at || ''
     const matchesOpenedFrom = !advancedFilters.openedFrom || (openedAt && openedAt.slice(0, 10) >= advancedFilters.openedFrom)
     const matchesOpenedTo = !advancedFilters.openedTo || (openedAt && openedAt.slice(0, 10) <= advancedFilters.openedTo)
@@ -235,7 +253,8 @@ function Cases() {
   const stats = [
     ['Total Cases', summaryCount('total'), 'All cases, including archived', 'Live', 'blue', BriefcaseBusiness],
     ['Active Cases', summaryCount('active'), 'Open and ongoing, not archived', 'Live', 'teal', Gavel],
-    ['Upcoming Hearings', String(upcomingHearings.length), 'Scheduled hearings', 'Live', 'purple', CalendarDays],
+    // Server count, same rule as Hearings & Calendar (hearing/upcoming.py), all dates ahead.
+    ['Upcoming Hearings', summaryCount('upcoming_hearings'), 'All scheduled, from today on', 'Live', 'purple', CalendarDays],
     ['Archived Cases', summaryCount('archived'), 'Moved to the archive', 'Live', 'orange', Archive],
   ]
 
@@ -353,7 +372,7 @@ function Cases() {
             </div>
             {filteredRows.map((item) => (
               <div className="data-row case-list-row" key={item.id}>
-                <strong><Link className="list-detail-link" to={`/cases/view/${item.id}`}>{item.title}</Link></strong><span className="case-list-client">{item.client}</span><span className="case-list-type">{item.type}</span><span className="case-list-court">{item.court}</span><span className="case-list-number">{item.number}</span><span className="case-list-hearing">{formatDate(upcomingHearingsByCaseId.get(String(item.id))?.hearing_datetime || item.raw?.next_hearing?.hearing_datetime || item.raw?.end_date)}</span>
+                <strong><Link className="list-detail-link" to={`/cases/view/${item.id}`}>{item.title}</Link></strong><span className="case-list-client">{item.client}</span><span className="case-list-type">{item.type}</span><span className="case-list-court">{item.court}</span><span className="case-list-number">{item.number}</span><span className="case-list-hearing">{formatDate(nextDateFor(item))}</span>
                 <Badge tone={statusTone[item.status] || 'neutral'}>{item.status}</Badge>{renderActions(item)}
               </div>
             ))}
@@ -365,7 +384,7 @@ function Cases() {
               <article className="case-grid-card" key={item.id}>
                 <div className="case-grid-card-head"><div><strong><Link className="list-detail-link" to={`/cases/view/${item.id}`}>{item.title}</Link></strong><span>{item.client}</span></div>{renderActions(item)}</div>
                 <div className="case-grid-card-meta">
-                  <span><b>Type</b>{item.type}</span><span><b>Court</b>{item.court}</span><span><b>Case No.</b>{item.number}</span><span><b>Next Date</b>{formatPakistanDate(upcomingHearingsByCaseId.get(String(item.id))?.hearing_datetime || item.raw?.next_hearing?.hearing_datetime || item.raw?.end_date)}</span>
+                  <span><b>Type</b>{item.type}</span><span><b>Court</b>{item.court}</span><span><b>Case No.</b>{item.number}</span><span><b>Next Date</b>{formatPakistanDate(nextDateFor(item))}</span>
                   <span><b>Status</b><Badge tone={statusTone[item.status] || 'neutral'}>{item.status}</Badge></span>
                 </div>
               </article>

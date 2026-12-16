@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, CheckCircle2, FileText, FolderKanban, Gavel } fr
 import { Link, useSearchParams } from 'react-router-dom'
 import WatchGuide from '../components/WatchGuide'
 import { baseUrl, getAuthHeaders } from '../@utils/constants'
+import { displayCaseNumber } from '../utils/caseNumber'
 
 // Shown after Add Case creates a case (/cases/opened?case=<id>). It loads that
 // case from the server, so it never confirms a case that does not exist.
@@ -70,7 +71,7 @@ function CaseOpened() {
         <article className="case-card">
           <div className="case-card-title"><span><CheckCircle2 size={18} /></span><div><h2>Opening Complete</h2><p>The case has been created.</p></div></div>
           <div className="briefcase-simple-review">
-            <div><strong>Case No.</strong><span>{caseItem.case_no || caseItem.case_number || `CASE-${caseItem.id}`}</span></div>
+            <div><strong>Case No.</strong><span>{displayCaseNumber(caseItem)}</span></div>
             <div><strong>Case Title</strong><span>{caseItem.name}</span></div>
             <div><strong>Client</strong><span>{clientName}</span></div>
             <div><strong>Status</strong><span>{caseItem.matter_status || caseItem.status}</span></div>

@@ -22,6 +22,7 @@ import { showSuccessToast } from '../../utils/appToast'
 import useCaseOptions from '../../hooks/useCaseOptions'
 import useClientOptions from '../../hooks/useClientOptions'
 import { createBriefcaseFolder, createBriefcaseFolderType, deleteBriefcaseFolderType, fetchBriefcaseFolder, fetchBriefcaseFolders, fetchBriefcaseFolderTypes, renameBriefcaseFolderType, updateBriefcaseFolder } from '../../services/briefcaseService'
+import { duplicateFolderWarning, folderOptionLabel } from '../../utils/folderLabels'
 
 const sharedFolderTypes = ['Evidence', 'Court Orders', 'Contracts', 'Client Documents', 'KYC', 'Templates', 'General']
 const sections = [
@@ -84,6 +85,8 @@ function CreateFolder() {
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [pendingPayload, setPendingPayload] = useState(null)
   const [error, setError] = useState('')
+  // Server warning that another folder already uses this name; the next save confirms it.
+  const [duplicateWarning, setDuplicateWarning] = useState(null)
   const [folderForm, setFolderForm] = useState(() => ({
     ...initialFolderForm,
     client: searchParams.get('client') || '',
@@ -157,6 +160,7 @@ function CreateFolder() {
 
   const updateFolderInput = (event) => {
     const { name, type, checked, value } = event.target
+    if (name === 'name') setDuplicateWarning(null)
     if (name === 'folder_type' && value === '__add_new_type__') {
       setFolderTypeError('')
       setNewFolderTypeName('')
@@ -284,6 +288,7 @@ function CreateFolder() {
 
   const handleConfirm = async (payload = pendingPayload) => {
     setFlow('saving')
+    if (duplicateWarning && duplicateWarning.name === payload?.name) payload = { ...payload, allow_duplicate_name: true }
     try {
       const savedFolder = editingFolderId
         ? await updateBriefcaseFolder(editingFolderId, payload)
@@ -301,7 +306,13 @@ function CreateFolder() {
       showSuccessToast(`Folder ${editingFolderId ? 'updated' : 'created'} successfully.`)
       navigate('/documents')
     } catch (err) {
-      setError(err.message || 'Unable to create folder.')
+      const warning = duplicateFolderWarning(err)
+      if (warning) {
+        setDuplicateWarning({ name: payload?.name, message: warning })
+        jumpToSection('folder-details')
+      } else {
+        setError(err.message || 'Unable to create folder.')
+      }
       setFlow('idle')
     }
   }
@@ -371,7 +382,7 @@ function CreateFolder() {
                 <div className="form-grid case-form-grid">
                   <label><span>Folder Name *</span><input name="name" onChange={updateFolderInput} placeholder="Evidence Bundle" required value={folderForm.name} /></label>
                   <label><span>Folder Type <em>Optional</em></span><span className="briefcase-type-control"><select disabled={folderTypesLoading} name="folder_type" onChange={updateFolderInput} value={folderForm.folder_type}><option value="">{folderTypesLoading ? 'Loading types...' : 'Select type (optional)'}</option>{sharedFolderTypes.map((folderType) => <option key={folderType} value={folderType}>{folderType}</option>)}{customFolderTypes.map((folderType) => <option key={folderType.id} value={folderType.name}>{folderType.name}</option>)}<option value="__add_new_type__">+ Add New Type...</option></select></span></label>
-                  <label><span>Parent Folder <em>Optional</em></span><select name="parent_id" onChange={updateFolderInput} value={folderForm.parent_id}><option value="">Top level</option>{folderOptions.filter((item) => String(item.id) !== String(editingFolderId)).map((item) => <option key={item.id} value={item.id}>{item.path?.map((part) => part.name).join(' / ') || item.name}</option>)}</select></label>
+                  <label><span>Parent Folder <em>Optional</em></span><select name="parent_id" onChange={updateFolderInput} value={folderForm.parent_id}><option value="">Top level</option>{folderOptions.filter((item) => String(item.id) !== String(editingFolderId)).map((item) => <option key={item.id} value={item.id}>{folderOptionLabel(item, item.path?.map((part) => part.name).join(' / ') || item.name)}</option>)}</select></label>
                   <label><span>Link to Client <em>Optional</em></span><select disabled={clientsLoading} name="client" onChange={updateFolderInput} value={folderForm.client}><option value="">{clientsLoading ? 'Loading clients...' : 'No client selected'}</option>{clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name || client.display_name || `Client ${client.id}`}</option>)}</select>{clientsError && <small role="alert">{clientsError}</small>}</label>
                   <label><span>Link to Case <em>Optional</em></span><select disabled={casesLoading} name="case" onChange={updateFolderInput} value={folderForm.case}><option value="">{casesLoading ? 'Loading cases...' : 'No case selected'}</option>{availableCases.map((caseItem) => <option key={caseItem.id} value={String(caseItem.id)}>{caseItem.name || caseItem.case_no || `Case ${caseItem.id}`}</option>)}</select>{casesError && <small role="alert">{casesError}</small>}</label>
                   <label className="case-wide"><span>Internal Notes <em>Only your team sees these, never the client</em></span><textarea name="notes" onChange={updateFolderInput} placeholder="Strategy, fee remarks or other internal notes..." value={folderForm.notes} /></label>
@@ -409,6 +420,7 @@ function CreateFolder() {
             </SectionCard>
           ))}
         </form>
+        {duplicateWarning && <div className="folder-duplicate-warning" role="alert"><p>{duplicateWarning.message}</p><div><button className="secondary-button" onClick={() => { setDuplicateWarning(null); jumpToSection('folder-details'); document.querySelector('#create-folder-form [name="name"]')?.focus() }} type="button">Change name</button><button className="primary-button" disabled={flow === 'saving'} form="create-folder-form" type="submit">{editingFolderId ? 'Save anyway' : 'Create anyway'}</button></div></div>}
         {error && <p className="form-error">{error}</p>}
       </section>
 

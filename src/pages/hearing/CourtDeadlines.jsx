@@ -11,6 +11,7 @@ import { getCurrentWorkspace, isFirmWorkspace, ROLES } from '../../data/workspac
 import useTeamMemberOptions from '../../hooks/useTeamMemberOptions'
 import {
   deleteHearing,
+  fetchCustomCourts,
   fetchHearingDashboard,
   fetchHearing,
   fetchHearingActivity,
@@ -24,7 +25,7 @@ const hearingStats = (summary = {}) => [
   ['Hearings Today', String(summary.hearings_today ?? '—'), 'Across your courts', 'Live', 'blue', Gavel],
   ['Past Hearings to Review', String(summary.past_hearings_to_review ?? '—'), 'Past scheduled dates', 'Live', 'teal', AlarmClock],
   ['Pending Preparation', String(summary.pending_preparation ?? '—'), 'Incomplete checklists', 'Live', 'purple', ClipboardCheck],
-  ['Upcoming Hearings', String(summary.upcoming_hearings ?? '—'), 'Today through seven days ahead', 'Live', 'orange', CalendarDays],
+  ['Next 7 Days', String(summary.upcoming_hearings ?? '—'), 'Scheduled hearings, today through 7 days ahead', 'Live', 'orange', CalendarDays],
 ]
 
 const statFallback = hearingStats()
@@ -87,16 +88,25 @@ function CourtDeadlines() {
   const activeTabKey = tabKeys[activeTab] || 'all'
   const outcomesTabIndex = tabKeys.indexOf('outcomes')
 
+  // Same court list as Add Case and Add Hearing: the directory plus the
+  // workspace's own courts (added there under "Other").
+  const [customCourtNames, setCustomCourtNames] = useState([])
+  useEffect(() => {
+    let active = true
+    fetchCustomCourts().then((items) => active && setCustomCourtNames((Array.isArray(items) ? items : []).map((court) => court.name))).catch(() => {})
+    return () => { active = false }
+  }, [])
+
   const causeListFilters = useMemo(() => {
     const filters = [
-      { label: 'Court', options: COURT_OPTIONS },
+      { label: 'Court', options: [...new Set([...COURT_OPTIONS, ...customCourtNames])] },
       { label: 'Status', options: hearingStatusOptions },
     ]
     if (showLawyerFilter) {
       filters.splice(1, 0, { label: 'Lawyer', options: lawyerNames })
     }
     return filters
-  }, [lawyerNames, showLawyerFilter])
+  }, [customCourtNames, lawyerNames, showLawyerFilter])
 
   const getHearingQuery = () => {
     const payload = {

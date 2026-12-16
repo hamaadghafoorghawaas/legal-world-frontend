@@ -14,6 +14,9 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import WatchGuide from '../../components/WatchGuide'
 import { showSuccessToast } from '../../utils/appToast'
 import { fetchBriefcaseFolders, uploadBriefcaseFiles } from '../../services/briefcaseService'
+import { formatFileSize, useUploadPolicy } from '../../utils/uploadPolicy'
+import { folderContext, folderOptionLabel } from '../../utils/folderLabels'
+import { DOCUMENT_TYPES } from '../../utils/documentTypes'
 
 function UploadDocuments() {
   const formRef = useRef(null)
@@ -22,6 +25,7 @@ function UploadDocuments() {
   const location = useLocation()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
+  const uploadPolicy = useUploadPolicy()
   const returnedUploadDraft = location.state?.uploadDraft
   const initialFolderId = searchParams.get('folder') || searchParams.get('selectedFolder') || returnedUploadDraft?.selectedFolderId || ''
   const initialDocumentType = searchParams.get('documentType') || ''
@@ -189,6 +193,12 @@ function UploadDocuments() {
     })
   }
 
+  // Documents take the chosen folder's client and case; say which, or that there are none.
+  const selectedFolder = folders.find((item) => String(item.id) === String(selectedFolderId))
+  const selectedFolderNote = !selectedFolder ? '' : folderContext(selectedFolder)
+    ? `Client and case: ${folderContext(selectedFolder)}`
+    : 'This folder has no client or case. Choose or create a folder linked to one if needed.'
+
   const handleFolderChange = (event) => {
     if (event.target.value === '__create_folder__') {
       startFolderCreation()
@@ -237,7 +247,7 @@ function UploadDocuments() {
         <div>
           <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, '/documents')} to="/documents"><ArrowLeft size={14} />Back to Briefcase</Link>
           <h1>Upload Documents</h1>
-          <p>Upload legal files and link them to the correct client, case, and folder.</p>
+          <p>Upload legal files into a folder. They take the folder’s client and case.</p>
         </div>
         <div className="add-case-header-actions">
           <WatchGuide moduleKey="UploadDocuments" />
@@ -255,14 +265,14 @@ function UploadDocuments() {
               <div className="case-upload briefcase-upload-dropzone">
                 <UploadCloud size={32} />
                 <strong>Drag & drop files here</strong>
-                <span>PDF, Word, JPG, or PNG · You can select more than one file.</span>
-                <input accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.txt" className="visually-hidden" multiple onChange={handleFileSelection} ref={fileInputRef} type="file" />
+                <span>{uploadPolicy.help_text} · You can select more than one file.</span>
+                <input accept={uploadPolicy.accept} className="visually-hidden" multiple onChange={handleFileSelection} ref={fileInputRef} type="file" />
                 <button className="case-purple-button" onClick={() => fileInputRef.current?.click()} type="button">Choose Files</button>
               </div>
               {selectedFiles.length > 0 && (
                 <div className="upload-preview-panel briefcase-upload-preview">
                   <strong>{selectedFiles.length} file{selectedFiles.length === 1 ? '' : 's'} selected</strong>
-                  {selectedFiles.map((file) => <span key={`${file.name}-${file.size}`}>{file.name} · {(file.size / 1024 / 1024).toFixed(2)} MB</span>)}
+                  {selectedFiles.map((file) => <span key={`${file.name}-${file.size}`}>{file.name} · {formatFileSize(file.size)}</span>)}
                 </div>
               )}
               {uploadProgress.length > 0 && <div aria-live="polite" className="briefcase-upload-progress-list">{uploadProgress.map((item) => <div className={`briefcase-upload-progress is-${item.status}`} key={item.id}><div><strong>{item.name}</strong><span>{item.status === 'success' ? 'Uploaded' : item.status === 'error' ? `Failed: ${item.error}` : `${item.progress}%`}</span></div><div aria-label={`${item.name}: ${item.status === 'error' ? 'upload failed' : `${item.progress}% uploaded`}`} aria-valuemax="100" aria-valuemin="0" aria-valuenow={item.status === 'error' ? 0 : item.progress} className="briefcase-upload-progress-bar" role="progressbar"><span style={{ width: `${item.status === 'error' ? 0 : item.progress}%` }} /></div><div>{item.status === 'uploading' && <button onClick={() => cancelUpload(item.id)} type="button">Cancel</button>}{item.status === 'error' && <><button onClick={() => retryUpload(item.id)} type="button">Retry</button><button onClick={() => cancelUpload(item.id)} type="button">Remove</button></>}</div></div>)}</div>}
@@ -272,8 +282,8 @@ function UploadDocuments() {
               <div className="form-grid case-form-grid">
                 {isFolderUpload
                   ? <input name="folder" readOnly type="hidden" value={initialFolderId} />
-                  : <label><span>Folder *</span><select name="folder" onChange={handleFolderChange} required value={selectedFolderId}><option value="" disabled>Select folder</option>{folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}<option value="__create_folder__">+ Create new folder…</option></select></label>}
-                <label><span>Document Type</span>{isCustomDocumentType ? <input autoFocus maxLength="40" name="document_type" onChange={(event) => setCustomDocumentType(event.target.value)} placeholder="Enter document type" value={customDocumentType} /> : <select name="document_type" onChange={handleDocumentTypeChange} value={documentType}><option value="">Select type</option><option>Pleading</option><option>Evidence</option><option>Court Order</option><option>CNIC / KYC</option><option>Contract</option><option value="__custom_document_type__">+ Add document type…</option></select>}{isCustomDocumentType && <small>Enter a type for these uploaded documents.</small>}</label>
+                  : <label><span>Folder *</span><select name="folder" onChange={handleFolderChange} required value={selectedFolderId}><option value="" disabled>Select folder</option>{folders.map((folder) => <option key={folder.id} value={folder.id}>{folderOptionLabel(folder)}</option>)}<option value="__create_folder__">+ Create new folder…</option></select>{selectedFolderNote && <small className="upload-folder-context">{selectedFolderNote}</small>}</label>}
+                <label><span>Document Type</span>{isCustomDocumentType ? <input autoFocus maxLength="40" name="document_type" onChange={(event) => setCustomDocumentType(event.target.value)} placeholder="Enter document type" value={customDocumentType} /> : <select name="document_type" onChange={handleDocumentTypeChange} value={documentType}><option value="">Select type</option>{DOCUMENT_TYPES.map((type) => <option key={type}>{type}</option>)}<option value="__custom_document_type__">+ Add document type…</option></select>}{isCustomDocumentType && <small>Enter a type for these uploaded documents.</small>}</label>
                 <label className="case-wide"><span>Tags</span><input name="tags" onChange={(event) => setTags(event.target.value)} placeholder="urgent, affidavit, exhibit A, hearing" value={tags} /></label>
               </div>
               <label className={`briefcase-portal-share ${processingOptions.share_with_client_portal ? 'is-enabled' : ''}`}>

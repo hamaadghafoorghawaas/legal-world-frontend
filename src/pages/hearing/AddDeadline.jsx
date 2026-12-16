@@ -199,7 +199,7 @@ function AddDeadline() {
     const selectedCase = cases.find((caseItem) => String(caseItem.id) === normalizedCaseId)
     setSelectedCaseId(normalizedCaseId)
     setCourtForum(selectedCase?.court || selectedCase?.court_forum || selectedCase?.forum || '')
-    setCaseNumber(selectedCase?.case_number || selectedCase?.case_no || '')
+    setCaseNumber(selectedCase?.case_number || '')
   }
 
   const handleResponsibleLawyerChange = (event) => {

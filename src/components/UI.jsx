@@ -34,8 +34,9 @@ export function Toolbar({
           <option value="">
             {filter.label}
           </option>
-          {filter.options.map((option) => (
-            <option key={option}>{option}</option>
+          {filter.options.map((option) => (typeof option === 'object' && option !== null
+            ? <option key={option.value} value={option.value}>{option.label}</option>
+            : <option key={option}>{option}</option>
           ))}
         </select>
       ))}
@@ -72,7 +73,6 @@ export function ActionMenu({ items, onAction, itemRoutes = {}, placement = 'left
   const location = useLocation()
   const triggerRef = useRef(null)
   const popoverRef = useRef(null)
-  const closeTimerRef = useRef(null)
   const keyboardOpenRef = useRef(false)
   const [isOpen, setIsOpen] = useState(false)
   const [position, setPosition] = useState({ left: 0, top: 0 })
@@ -139,15 +139,6 @@ export function ActionMenu({ items, onAction, itemRoutes = {}, placement = 'left
     Reassign: '/team/assign-work',
   }
 
-  const keepOpen = () => {
-    window.clearTimeout(closeTimerRef.current)
-    setIsOpen(true)
-  }
-
-  const closeSoon = () => {
-    closeTimerRef.current = window.setTimeout(() => setIsOpen(false), 120)
-  }
-
   useLayoutEffect(() => {
     if (!isOpen || !triggerRef.current || !popoverRef.current) return
 
@@ -171,7 +162,11 @@ export function ActionMenu({ items, onAction, itemRoutes = {}, placement = 'left
     const handlePointerDown = (event) => {
       if (!triggerRef.current?.contains(event.target) && !popoverRef.current?.contains(event.target)) setIsOpen(false)
     }
-    const handleViewportChange = () => setIsOpen(false)
+    // Scrolling inside the menu itself must not close it.
+    const handleViewportChange = (event) => {
+      if (event?.type === 'scroll' && popoverRef.current?.contains(event.target)) return
+      setIsOpen(false)
+    }
     document.addEventListener('pointerdown', handlePointerDown)
     window.addEventListener('resize', handleViewportChange)
     window.addEventListener('scroll', handleViewportChange, true)
@@ -233,7 +228,10 @@ export function ActionMenu({ items, onAction, itemRoutes = {}, placement = 'left
   }
 
   return (
-    <div className={`action-menu action-menu--${placement}`} onMouseEnter={keepOpen} onMouseLeave={closeSoon}>
+    // Click-only: hovering never opens or closes the menu. (Hover-open made the
+    // first click close an already open menu, and the close timer on leaving
+    // the trigger could shut the menu before an item's click landed.)
+    <div className={`action-menu action-menu--${placement}`}>
       <button
         aria-expanded={isOpen}
         aria-haspopup="menu"
@@ -261,9 +259,6 @@ export function ActionMenu({ items, onAction, itemRoutes = {}, placement = 'left
         <div
           className={`action-popover action-popover--portal ${items.some((item) => item === 'Analyze with Ask Lex AI' || item === 'View Details & Activity') ? 'action-popover--wide' : ''}`}
           onKeyDown={handleMenuKeyDown}
-          onFocus={keepOpen}
-          onMouseEnter={keepOpen}
-          onMouseLeave={closeSoon}
           ref={popoverRef}
           role="menu"
           style={position}
