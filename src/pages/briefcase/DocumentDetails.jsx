@@ -16,6 +16,7 @@ import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
 import { Badge, EmptyState } from '../../components/UI'
 import { downloadBriefcaseFile, fetchBriefcaseFile, openBriefcaseFile } from '../../services/briefcaseService'
+import DocumentViewer from './DocumentViewer'
 import { formatDateTime } from '../../utils/datePreferences'
 
 const getStatus = (status) => {
@@ -32,6 +33,7 @@ function DocumentDetails() {
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
   const [copyToast, setCopyToast] = useState('')
+  const [viewerOpen, setViewerOpen] = useState(false)
 
   useEffect(() => {
     let mounted = true
@@ -50,7 +52,9 @@ function DocumentDetails() {
     return () => { mounted = false }
   }, [fileId])
 
-  const handleOpen = async () => {
+  const handleOpen = () => setViewerOpen(true)
+  const closeViewer = () => setViewerOpen(false)
+  const openInNewTab = async () => {
     try {
       await openBriefcaseFile(file)
     } catch (err) {
@@ -181,6 +185,7 @@ function DocumentDetails() {
           
         </aside>
       </div>
+      {viewerOpen && <DocumentViewer file={file} onClose={closeViewer} onOpenInNewTab={openInNewTab} />}
     </section>
   )
 }

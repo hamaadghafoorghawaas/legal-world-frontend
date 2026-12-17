@@ -43,7 +43,6 @@ import {
   isFirmWorkspace,
   isSuperAdminWorkspace,
 } from '../../data/workspaceAccess'
-import { formatDate } from '../../utils/datePreferences'
 
 const formatMoney = (value) => {
   const amount = Number(value)
@@ -156,7 +155,6 @@ const isOverdueTask = (task) => {
     && String(task.due_date).slice(0, 10) < pakistanToday()
 }
 
-const formatTaskDate = (value) => (value ? formatDate(String(value).slice(0, 10), '') : '')
 
 // "1 hearing", "2 hearings".
 const pluralCount = (count, noun) => `${formatCount(count)} ${noun}${Number(count) === 1 ? '' : 's'}`
@@ -517,6 +515,16 @@ function Dashboard() {
     return () => { alive = false }
   }, [attentionRange, isPracticeWorkspace])
 
+  const overdueAttentionTasks = attentionTasks.filter((task) => isOverdueTask(task))
+  const dueAttentionTasks = attentionTasks.filter((task) => !isOverdueTask(task))
+  // "Thu 10 Dec, 10:30 AM" (or "Thu 10 Dec, any time") for every task.
+  const renderAttentionTask = (task, overdue) => {
+    const day = task.due_date ? formatPakistanDayDate(String(task.due_date).slice(0, 10)) : ''
+    const time = formatClockTime(task.due_time) || 'any time'
+    const when = day ? `${day}, ${time}` : 'Due date pending'
+    return <article key={task.id} role="listitem"><time className={overdue ? 'is-overdue' : undefined} dateTime={task.due_date || undefined}>{overdue && <span className="attention-item-day">Overdue</span>}{when}</time><div><strong>{task.title || 'Untitled task'}</strong><p>{task.case_name || task.case?.name || task.client_name || 'No linked matter'}</p></div><Link to={`/calendar/new?task=${task.id}&mode=view`}>Open<ChevronRight size={15} /></Link></article>
+  }
+
   if (isPracticeWorkspace) {
     const todayLabel = new Intl.DateTimeFormat('en-PK', {
       weekday: 'long', day: 'numeric', month: 'long',
@@ -568,9 +576,18 @@ function Dashboard() {
             </section>
             <section className="individual-attention-column is-tasks" aria-labelledby="attention-tasks-title">
               <header><CheckCircle2 size={20} /><div><strong id="attention-tasks-title">Tasks</strong><span>{attentionRange === 'today' ? 'Due today' : 'Due this week'}</span></div></header>
-              <div className="individual-attention-records" role="list">
-                {attentionTasks.slice(0, 6).map((task) => <article key={task.id} role="listitem"><time className={isOverdueTask(task) ? 'is-overdue' : undefined}>{isOverdueTask(task) ? `Overdue · ${formatTaskDate(task.due_date)}` : <>{attentionRange !== 'today' && task.due_date && <span className="attention-item-day">{formatPakistanDayDate(task.due_date)}</span>}{formatClockTime(task.due_time) || (attentionRange === 'today' ? formatTaskDate(task.due_date) : '') || (task.due_date ? 'Any time' : 'Due time pending')}</>}</time><div><strong>{task.title || 'Untitled task'}</strong><p>{task.case_name || task.case?.name || task.client_name || 'No linked matter'}</p></div><Link to={`/calendar/new?task=${task.id}&mode=view`}>Open<ChevronRight size={15} /></Link></article>)}
-                {!attentionLoading && !attentionTasks.length && <p className="individual-attention-column-empty">No tasks overdue or {attentionRange === 'today' ? 'due today' : 'due this week'}.</p>}
+              {/* Overdue work is its own group, listed first; every item shows its day, date and time. */}
+              <div className="individual-attention-records">
+                {overdueAttentionTasks.length > 0 && <div className="attention-task-group is-overdue" role="group" aria-labelledby="attention-overdue-title">
+                  <h3 id="attention-overdue-title">Overdue <span>{overdueAttentionTasks.length}</span></h3>
+                  <div role="list">{overdueAttentionTasks.slice(0, 4).map((task) => renderAttentionTask(task, true))}</div>
+                  {overdueAttentionTasks.length > 4 && <Link className="attention-task-more" to="/calendar?status=overdue">View all {overdueAttentionTasks.length} overdue tasks<ChevronRight size={14} /></Link>}
+                </div>}
+                <div className="attention-task-group" role="group" aria-labelledby="attention-due-title">
+                  {overdueAttentionTasks.length > 0 && <h3 id="attention-due-title">{attentionRange === 'today' ? 'Due today' : 'Due this week'} <span>{dueAttentionTasks.length}</span></h3>}
+                  <div role="list">{dueAttentionTasks.slice(0, 6).map((task) => renderAttentionTask(task, false))}</div>
+                  {!attentionLoading && !dueAttentionTasks.length && <p className="individual-attention-column-empty">No tasks {attentionRange === 'today' ? 'due today' : 'due this week'}.</p>}
+                </div>
               </div>
             </section>
           </div>

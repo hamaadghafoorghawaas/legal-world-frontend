@@ -1,4 +1,4 @@
-import { Bot, Check, CheckCheck, ChevronRight, Download, FileText, Folder, FolderOpen, Pin, Plus, Recycle, RotateCcw, Share2, TrendingUp, UploadCloud } from 'lucide-react'
+import { Bot, Check, CheckCheck, ChevronRight, Download, FileText, Folder, FolderOpen, Pin, Plus, Recycle, RotateCcw, Search, Share2, TrendingUp, UploadCloud } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
@@ -18,7 +18,7 @@ import {
   restoreBriefcaseRecycleItem,
   updateBriefcaseFolder,
 } from '../../services/briefcaseService'
-import { formatDateTime } from '../../utils/datePreferences'
+import { formatDate, formatDateTime } from '../../utils/datePreferences'
 import { duplicateFolderWarning, folderContext } from '../../utils/folderLabels'
 import { showSuccessToast } from '../../utils/appToast'
 
@@ -56,6 +56,13 @@ function FolderAiStatus({ folder }) {
   return <span className="folder-ai-status" title={folder.status_help || ''}><Badge tone={AI_STATUS_TONES[label] || 'neutral'}>{label}</Badge></span>
 }
 
+function daysLeftLabel(value) {
+  if (!value) return ''
+  const days = Math.ceil((new Date(value).getTime() - Date.now()) / 86400000)
+  if (days <= 0) return 'Due for removal'
+  return days === 1 ? 'in 1 day' : `in ${days} days`
+}
+
 function Documents() {
   const navigate = useNavigate()
   const isLawFirmWorkspace = isFirmWorkspace()
@@ -76,6 +83,7 @@ function Documents() {
   const [isRecycleLoading, setIsRecycleLoading] = useState(false)
   const [folderShareFolder, setFolderShareFolder] = useState(null)
   const [folderShareRecipient, setFolderShareRecipient] = useState('')
+  const [recycleQuery, setRecycleQuery] = useState('')
   const [folderShareDays, setFolderShareDays] = useState('7')
   const [folderRequireAccessCode, setFolderRequireAccessCode] = useState(false)
   const [folderAccessCode, setFolderAccessCode] = useState('')
@@ -360,6 +368,7 @@ function Documents() {
 
   const openRecycleBin = async () => {
     setRecycleBinOpen(true)
+    setRecycleQuery('')
     setIsRecycleLoading(true)
     try {
       setRecycleBin(await fetchBriefcaseRecycleBin())
@@ -553,7 +562,7 @@ function Documents() {
           </div>
         )}
       </ContentCard>
-      {folderRevokeTarget && <div className="action-modal-backdrop share-revoke-backdrop" role="presentation"><section aria-label="Stop sharing" aria-modal="true" className="action-modal recycle-confirm-modal" role="alertdialog"><h2>Stop sharing?</h2><p>Stop sharing <strong>{folderRevokeTarget.name}</strong> with {folderRevokeTarget.client_name || 'the client'}?</p><p className="modal-note">The current link will stop working at once. You can share again later; that creates a new link.</p><div className="modal-actions"><button className="secondary-button" disabled={isRevokingFolder} onClick={() => setFolderRevokeTarget(null)} type="button">Cancel</button><button className="danger-button" disabled={isRevokingFolder} onClick={confirmFolderRevoke} type="button">{isRevokingFolder ? 'Stopping…' : 'Stop Sharing'}</button></div></section></div>}
+      {folderRevokeTarget && <div className="action-modal-backdrop share-revoke-backdrop" role="presentation"><section aria-label="Stop sharing" aria-modal="true" className="action-modal recycle-confirm-modal" role="alertdialog"><h2>Stop sharing?</h2><p>Stop sharing <strong>{folderRevokeTarget.name}</strong> with {folderRevokeTarget.client_name || 'the client'}?</p><p className="modal-note">The folder link will stop working at once, along with the document links that came from sharing this folder. You can share again later; that creates a new link.</p>{folderRevokeTarget.own_link_file_count > 0 && <p className="modal-note share-revoke-kept">{folderRevokeTarget.own_link_file_count === 1 ? '1 document in this folder was shared on its own and keeps its link' : `${folderRevokeTarget.own_link_file_count} documents in this folder were shared on their own and keep their links`} (with their own access code and expiry). Stop sharing them from the folder if they should close too.</p>}<p className="modal-note">Both the share and this change stay in Folder Activity.</p><div className="modal-actions"><button className="secondary-button" disabled={isRevokingFolder} onClick={() => setFolderRevokeTarget(null)} type="button">Cancel</button><button className="danger-button" disabled={isRevokingFolder} onClick={confirmFolderRevoke} type="button">{isRevokingFolder ? 'Stopping…' : 'Stop Sharing'}</button></div></section></div>}
       {folderPendingRecycle && <div className="action-modal-backdrop" role="presentation"><section aria-modal="true" className="action-modal recycle-confirm-modal" role="dialog"><h2>Move Folder to Recycle Bin</h2><p>Move <strong>{folderPendingRecycle.name}</strong> to Recycle Bin?</p><div className="recycle-folder-callout"><strong>{folderPendingRecycle.file_count} document(s)</strong> inside this folder will remain together and can be restored with the folder.</div><p className="modal-note">The folder and documents will be recoverable for 30 days.</p><div className="modal-actions"><button className="secondary-button" disabled={isRecyclingFolder} onClick={() => setFolderPendingRecycle(null)} type="button">Cancel</button><button className="danger-button" disabled={isRecyclingFolder} onClick={recycleFolder} type="button">{isRecyclingFolder ? 'Moving…' : 'Move Folder to Recycle Bin'}</button></div></section></div>}
       {renameFolder && <div className="action-modal-backdrop" role="presentation"><form aria-label="Rename folder" aria-modal="true" className="action-modal rename-folder-modal" onSubmit={submitFolderRename} role="dialog"><h2>Rename Folder</h2><p>Enter the new folder name.</p><label className="rename-folder-input"><span className="sr-only">Folder name</span><input autoFocus disabled={isRenamingFolder} maxLength="180" onChange={(event) => { setRenameValue(event.target.value); setRenameDuplicate('') }} ref={renameInputRef} value={renameValue} /></label>{renameDuplicate && <p className="folder-duplicate-warning" role="alert">{renameDuplicate}</p>}{renameError && <p className="form-error">{renameError}</p>}<div className="action-modal-actions"><button className="secondary-button" disabled={isRenamingFolder} onClick={closeRenameFolder} type="button">Cancel</button><button className="primary-button local-action-flow" disabled={isRenamingFolder || !renameValue.trim()} type="submit">{isRenamingFolder ? 'Saving…' : renameDuplicate ? 'Rename anyway' : 'Save Name'}</button></div></form></div>}
       {copyToast && <div className="action-toast" role="status"><Check size={16} />{copyToast}</div>}
@@ -565,7 +574,10 @@ function Documents() {
           ...foldersInBin.map((item) => ({ ...item, kind: 'folder', type: 'Folder', location: `${item.file_count} document(s)` })),
           ...filesInBin.map((item) => ({ ...item, kind: 'file', type: 'Document', location: `From ${item.folder_name}` })),
         ].filter((item) => recycleTab === 'all' || recycleTab === `${item.kind}s`)
-        return <div className="action-modal-backdrop" role="presentation"><section aria-modal="true" className="action-modal recycle-bin-modal" role="dialog"><h2>Recycle Bin — My Briefcase</h2><p>Restore deleted folders and documents from one place.</p><div className="detail-tabs recycle-tabs"><button className={recycleTab === 'all' ? 'is-active' : ''} onClick={() => setRecycleTab('all')} type="button">All ({foldersInBin.length + filesInBin.length})</button><button className={recycleTab === 'folders' ? 'is-active' : ''} onClick={() => setRecycleTab('folders')} type="button">Folders ({foldersInBin.length})</button><button className={recycleTab === 'files' ? 'is-active' : ''} onClick={() => setRecycleTab('files')} type="button">Documents ({filesInBin.length})</button></div>{isRecycleLoading ? <p className="modal-note">Loading deleted items…</p> : <div className="recycle-bin-table"><div className="recycle-bin-head"><span>Name</span><span>Type</span><span>Contents / Location</span><span>Deleted</span><span>Action</span></div>{items.length ? items.map((item) => <article className="recycle-bin-row" key={`${item.kind}-${item.id}`}><strong title={item.name}>{item.name}</strong><span data-label="Type"><Badge tone="neutral">{item.type}</Badge></span><span data-label="Contents / Location">{item.location}</span><span data-label="Deleted">{formatDateTime(item.deleted_at)}</span><span className="recycle-bin-restore"><button className="secondary-button" onClick={() => restoreItem(item)} type="button"><RotateCcw size={16} />Restore</button></span></article>) : <p className="modal-note">There are no deleted {recycleTab === 'all' ? 'items' : recycleTab}.</p>}</div>}<p className="modal-note">Items are kept for up to 30 days before permanent removal.</p><div className="modal-actions"><button className="secondary-button" onClick={() => setRecycleBinOpen(false)} type="button">Cancel</button><button className="primary-button" onClick={() => setRecycleBinOpen(false)} type="button">Done</button></div></section></div>
+        const query = recycleQuery.trim().toLowerCase()
+        const shown = query ? items.filter((item) => `${item.name} ${item.location}`.toLowerCase().includes(query)) : items
+        const retention = recycleBin.retention_days || 30
+        return <div className="action-modal-backdrop" role="presentation"><section aria-modal="true" className="action-modal recycle-bin-modal" role="dialog"><h2>Recycle Bin — My Briefcase</h2><p>Restore deleted folders and documents from one place. Each item is removed for good {retention} days after it was deleted.</p><div className="detail-tabs recycle-tabs"><button className={recycleTab === 'all' ? 'is-active' : ''} onClick={() => setRecycleTab('all')} type="button">All ({foldersInBin.length + filesInBin.length})</button><button className={recycleTab === 'folders' ? 'is-active' : ''} onClick={() => setRecycleTab('folders')} type="button">Folders ({foldersInBin.length})</button><button className={recycleTab === 'files' ? 'is-active' : ''} onClick={() => setRecycleTab('files')} type="button">Documents ({filesInBin.length})</button></div><label className="recycle-bin-search"><Search aria-hidden="true" size={16} /><input aria-label="Search the Recycle Bin" onChange={(event) => setRecycleQuery(event.target.value)} placeholder="Search deleted folders and documents" type="search" value={recycleQuery} /></label>{isRecycleLoading ? <p className="modal-note">Loading deleted items…</p> : <div className="recycle-bin-table"><div className="recycle-bin-head"><span>Name</span><span>Type</span><span>Contents / Location</span><span>Deleted on</span><span>Permanently removed on</span><span>Action</span></div>{shown.length ? shown.map((item) => <article className="recycle-bin-row" key={`${item.kind}-${item.id}`}><strong title={item.name}>{item.name}</strong><span data-label="Type"><Badge tone="neutral">{item.type}</Badge></span><span data-label="Contents / Location">{item.location}</span><span data-label="Deleted on">{formatDateTime(item.deleted_at)}</span><span data-label="Permanently removed on">{formatDate(item.removal_date)}<small className="recycle-bin-countdown">{daysLeftLabel(item.removal_date)}</small></span><span className="recycle-bin-restore"><button className="secondary-button" onClick={() => restoreItem(item)} type="button"><RotateCcw size={16} />Restore</button></span></article>) : <p className="modal-note">{query ? `Nothing in the Recycle Bin matches “${recycleQuery.trim()}”.` : `There are no deleted ${recycleTab === 'all' ? 'items' : recycleTab}.`}</p>}</div>}<p className="modal-note">Restore an item before its removal date to keep it.</p><div className="modal-actions"><button className="secondary-button" onClick={() => setRecycleBinOpen(false)} type="button">Cancel</button><button className="primary-button" onClick={() => setRecycleBinOpen(false)} type="button">Done</button></div></section></div>
       })()}
     </section>
   )
