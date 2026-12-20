@@ -115,6 +115,30 @@ const dislikeReasons = [
  * A greeting is not an answer and gets nothing: "Source: …" under "Hello" is
  * noise, and noise is what stops people reading the line that matters.
  */
+/** A turn where the model returned nothing: an error, not an answer. */
+function isFailedTurn(message) {
+  return (message?.metadata?.status || '') === 'model_unavailable'
+}
+
+/**
+ * The sentence shown above an answer the database did not back, or "".
+ *
+ * Driven by the stored status rather than by the answer text, so an answer
+ * written months ago reads the same as one written now. A QA re-test found
+ * the two drifting apart: new answers carried a small tag at the bottom,
+ * older ones a large block at the top.
+ */
+function unverifiedNotice(message) {
+  const status = message?.metadata?.status || ''
+  if (status === 'general_knowledge') {
+    return 'Not checked against the Legal World database. Verify every section number and citation before you rely on it.'
+  }
+  if (status === 'no_verified_evidence') {
+    return 'No verified material in the Legal World database matched this question.'
+  }
+  return ''
+}
+
 function sourceIndicator(message) {
   if (message.is_question) return null
   const metadata = message.metadata || {}
@@ -251,6 +275,7 @@ function AskLexAI() {
   const [tipDismissed, setTipDismissed] = useState(
     () => window.localStorage.getItem('lex-ai:tip-seen') === '1',
   )
+  const [draftText, setDraftText] = useState('')
   const [streaming, setStreaming] = useState(false)
   const [streamingStage, setStreamingStage] = useState('')
   const [uploading, setUploading] = useState(false)
@@ -965,7 +990,18 @@ function AskLexAI() {
           )))
         }
       }
-      if (incoming.token) {
+      // Draft frames carry no id: they are the answer being written, not a
+      // stored message. Kept in their own state so the id-keyed handler
+      // below does not append a new bubble per token, and so the verified
+      // answer can replace the draft wholesale when it arrives.
+      if (incoming.status === 'Draft') {
+        setStreaming(true)
+        setDraftText((current) => current + (incoming.token || ''))
+        return
+      }
+      if (incoming.token && incoming.id) {
+        // The checked answer is here, so the draft has served its purpose.
+        setDraftText('')
         setMessages((current) => {
           const existingIndex = current.findIndex((item) => item.id === incoming.id)
           if (existingIndex === -1) {
@@ -993,11 +1029,13 @@ function AskLexAI() {
       if (incoming.status === 'Done') {
         setStreaming(false)
         setStreamingStage('')
+        setDraftText('')
         refreshHistory()
       }
       if (incoming.status === 'Error') {
         setStreaming(false)
         setStreamingStage('')
+        setDraftText('')
         showNotice(incoming.detail || 'Lex AI could not complete this request.')
       }
     }
@@ -1138,6 +1176,19 @@ function AskLexAI() {
                       <time>{formatChatTime(message.created_at)}</time>
                     </div>
                     <div className="lex-chat-bubble">
+                      {/* AI-10: one treatment for every unverified answer.
+                          A QA re-test found the warning as a small tag at
+                          the bottom on new answers and a large block at the
+                          top on older ones. This is driven by the status
+                          rather than by the answer text, so old and new read
+                          the same, and it sits above the answer because that
+                          is where it changes how the answer is read. */}
+                      {!message.is_question && unverifiedNotice(shown) && (
+                        <div className="lex-unverified-banner" role="note">
+                          <AlertTriangle size={15} />
+                          <span>{unverifiedNotice(shown)}</span>
+                        </div>
+                      )}
                       {message.is_question ? (
                         <p className="lex-plain-text" dir="auto">{message.token || message.data}</p>
                       ) : (
@@ -1234,6 +1285,12 @@ function AskLexAI() {
                     )}
                     {!message.is_question && (
                       <div className="lex-message-actions">
+                        {/* A turn that produced no answer has nothing to copy,
+                            rate, read aloud or file to a case. Offering those
+                            invites a lawyer to save an error message into a
+                            matter. Regenerate stays: it is the one action that
+                            helps, and it is what worked in QA. */}
+                        {!isFailedTurn(shown) && <>
                         <ResponseActionButton
                           label={copiedId === message.id ? 'Copied' : 'Copy response'}
                           onClick={(event) => copyMessage(message, event.currentTarget.closest('.lex-chat-message')?.querySelector('.lex-markdown'))}
@@ -1252,8 +1309,9 @@ function AskLexAI() {
                             <FileDown size={15} />
                           </ResponseActionButton>
                         )}
+                        </>}
                         <ResponseActionButton label="Regenerate response" disabled={streaming} onClick={() => regenerateMessage(message)}><RotateCcw size={15} /></ResponseActionButton>
-                        <ResponseActionButton label="Save to case" disabled={savingMessageId === message.id || loadingCaseOptions} onClick={() => saveMessageToCase(message)}>{savingMessageId === message.id ? <Square size={15} /> : <FolderPlus size={15} />}</ResponseActionButton>
+                        {!isFailedTurn(shown) && <ResponseActionButton label="Save to case" disabled={savingMessageId === message.id || loadingCaseOptions} onClick={() => saveMessageToCase(message)}>{savingMessageId === message.id ? <Square size={15} /> : <FolderPlus size={15} />}</ResponseActionButton>}
                         {sourceIndicator(shown) && (
                           <span className={`lex-source-tag lex-source-${sourceIndicator(shown).tone}`}>
                             {sourceIndicator(shown).tone === 'unverified'
@@ -1272,6 +1330,20 @@ function AskLexAI() {
               })
             ) : (
               hasToken ? null : <div className="lex-empty-state"><Bot size={42} /><strong>Sign In Required</strong><p>Login first so Lex AI can access your chat workspace.</p></div>
+            )}
+            {/* The answer as it is written, before the citation and statute
+                checks have run. Marked unmistakably: what is on screen here
+                may still contain a citation the checks are about to flag,
+                and it is replaced by the verified answer a moment later. */}
+            {draftText && (
+              <div className="lex-draft" role="status" aria-live="polite" aria-atomic="false">
+                <div className="lex-draft-banner">
+                  <PencilLine size={14} />
+                  <strong>Writing — not checked yet</strong>
+                  <span>Citations and section numbers are verified once this finishes.</span>
+                </div>
+                <div className="lex-draft-body" dir="auto">{draftText}</div>
+              </div>
             )}
             {streaming && <div className="lex-streaming-line"><AudioLines size={16} />{streamingStage || 'Lex AI is thinking...'}</div>}
             <div ref={messagesEndRef} />
@@ -1359,6 +1431,13 @@ function AskLexAI() {
         </section>
       </main>
 
+      {isHistoryOpen && (
+        <div
+          className="lex-sidebar-backdrop"
+          role="presentation"
+          onMouseDown={() => setIsHistoryOpen(false)}
+        />
+      )}
       <aside className={`lex-command-sidebar ${isHistoryOpen ? 'is-open' : ''}`} aria-label="Ask Lex AI sidebar">
         {/* <section>
           <h2>Get Started</h2>
@@ -1390,7 +1469,7 @@ function AskLexAI() {
           <div className="lex-side-heading">
             <h2>{archiveMode ? 'Archived Chats' : 'Chats'}</h2>
             <div className="lex-chat-list-actions">
-              {/* <button aria-label="Close chats" className="lex-mobile-history-close" onClick={() => setIsHistoryOpen(false)} type="button"><X size={16} /></button> */}
+              <button aria-label="Close chats" className="lex-mobile-history-close" onClick={() => setIsHistoryOpen(false)} type="button"><X size={16} /></button>
               <button aria-label={archiveMode ? 'Active chats' : 'Archived chats'} className={archiveMode ? 'is-active' : ''} onClick={toggleArchiveChats} title={'Archived chats'} type="button"><Archive size={16} /></button>
               <button aria-label="Refresh chat list" onClick={() => refreshHistory()} title="Refresh chat list" type="button"><RotateCcw size={15} className={loadingHistory ? 'is-spinning' : ''} /></button>
             </div>

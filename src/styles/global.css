@@ -32292,3 +32292,207 @@ span.document-tag-chip { cursor: default; }
 /* Reminder Schedule is a group, not a <label>, so it needs the label layout. */
 .case-form-grid > .task-reminder-schedule { display: grid; gap: 12px; align-content: start; }
 .case-form-grid > .task-reminder-schedule > .task-choice-label { display: block; }
+
+/* The answer as it is being written, before the citation and statute checks
+   have run. Visually distinct on purpose: what is on screen here may still
+   contain a citation the checks are about to flag, and it is replaced by the
+   verified answer a moment later. Streaming was held back for exactly this
+   reason, so the marking is the thing that makes it safe. */
+.lex-draft {
+  margin: 8px 0 12px;
+  border: 1px dashed rgba(232, 177, 86, .45);
+  border-radius: 12px;
+  background: rgba(184, 119, 24, .08);
+  overflow: hidden;
+}
+
+.lex-draft-banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 7px 12px;
+  background: rgba(184, 119, 24, .16);
+  color: #ffe0a8;
+  font-size: .78rem;
+}
+
+.lex-draft-banner > svg { flex: 0 0 auto; }
+.lex-draft-banner > span { color: #e2d3b4; }
+
+.lex-draft-body {
+  padding: 12px 14px;
+  white-space: pre-wrap;
+  line-height: 1.7;
+  color: #cbd5f5;
+  /* Long answers must not push the composer off screen while writing. */
+  max-height: 46vh;
+  overflow-y: auto;
+}
+
+.lex-draft-body:empty { display: none; }
+
+@media (max-width: 720px) {
+  .lex-draft-body { max-height: 38vh; }
+  .lex-draft-banner > span { display: none; }
+}
+
+/* ============================================================
+   AI-21 — the prompt box must be reachable without scrolling.
+
+   The earlier attempt made the composer `position: sticky`, which cannot
+   work here: at <=1180px the page dropped its viewport constraint
+   (`height: auto`) and the sidebar stacked underneath at full height, so
+   there was no bounded scroll container for sticky to stick inside. A QA
+   re-test measured the result: on an 844 px phone the prompt box ended at
+   859 px, and at 768 px it started at 1,199 px, far below the fold.
+
+   This replaces the magic numbers with a layout that cannot drift. The page
+   is bound to the viewport, the conversation is the only part that scrolls,
+   and the composer takes the height it needs after that -- so it is visible
+   by construction at any screen size, not because a number was tuned.
+
+   These rules come last in the file so they win over the earlier
+   `max-width: 1180px` block without !important.
+   ============================================================ */
+@media (max-width: 1180px) {
+  .lex-command-page {
+    /* dvh follows the mobile URL bar; vh is the fallback that does not. */
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .lex-command-main {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  /* The hero holds the conversation and must give it the leftover space
+     rather than growing to fit its content. */
+  .lex-command-hero {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  /* The one scrolling region. The old `calc(100vh - 360px)` assumed the
+     chrome above it was 360 px tall, which is a desktop measurement. */
+  .lex-live-chat {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+  }
+
+  /* Always visible, never sticky: it is simply the last row of a column
+     that is already bounded by the viewport. */
+  .lex-premium-composer {
+    position: relative;
+    flex: 0 0 auto;
+    margin-top: 8px;
+  }
+
+  .lex-mobile-topline {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex: 0 0 auto;
+    margin-bottom: 10px;
+  }
+
+  .lex-mobile-history-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+    padding: 7px 12px;
+    border: 1px solid rgba(148, 163, 184, .32);
+    border-radius: 999px;
+    background: rgba(15, 23, 42, .5);
+    color: #cbd5f5;
+    font-size: .82rem;
+    cursor: pointer;
+  }
+
+  /* The chat list becomes a drawer. Stacking it below the conversation is
+     what made the page taller than the screen in the first place, and it
+     pushed the prompt box out of reach at 768 px. The `is-open` class was
+     already being set by the toggle; nothing used it. */
+  .lex-command-sidebar {
+    position: fixed;
+    inset: 0 0 0 auto;
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    width: min(92vw, 360px);
+    max-height: none;
+    height: 100%;
+    border-radius: 0;
+    overflow-y: auto;
+    transform: translateX(101%);
+    transition: transform .22s ease;
+  }
+
+  .lex-command-sidebar.is-open {
+    transform: translateX(0);
+    box-shadow: -18px 0 50px rgba(0, 0, 0, .45);
+  }
+
+  /* Reduced motion: appear, do not slide. */
+  @media (prefers-reduced-motion: reduce) {
+    .lex-command-sidebar { transition: none; }
+  }
+}
+
+/* Expanding the conversation hides the top line on purpose, but the chat
+   list must still be reachable, so the composer row keeps its own way in. */
+@media (max-width: 1180px) {
+  .lex-command-page.is-conversation-expanded .lex-command-main { height: 100%; }
+}
+
+/* Closing the drawer. The close button existed in the markup but was
+   commented out, and nothing dismissed the panel except picking a chat --
+   which is a dead end once the panel is fixed-position. */
+.lex-mobile-history-close { display: none; }
+
+.lex-sidebar-backdrop { display: none; }
+
+@media (max-width: 1180px) {
+  .lex-mobile-history-close { display: inline-flex; }
+
+  .lex-sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 39;
+    background: rgba(2, 6, 12, .55);
+  }
+}
+
+/* AI-10: the same warning on every unverified answer, above the text rather
+   than tucked under it. Driven by the stored status, so an answer written
+   months ago reads the same as one written now. */
+.lex-unverified-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 0 0 12px;
+  padding: 10px 13px;
+  border: 1px solid rgba(232, 177, 86, .4);
+  border-left-width: 3px;
+  border-radius: 10px;
+  background: rgba(184, 119, 24, .14);
+  color: #ffe0a8;
+  font-size: .83rem;
+  line-height: 1.55;
+}
+
+.lex-unverified-banner > svg { flex: 0 0 auto; margin-top: 2px; }
