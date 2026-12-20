@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CircleHelp, CreditCard, Loader2, Lock, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, CircleHelp, CreditCard, Loader2, Lock, ShieldCheck } from 'lucide-react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import Sidebar from '../components/Sidebar'
 import TopBar from '../components/TopBar'
@@ -128,7 +128,6 @@ function MainLayout() {
     appRoutes[0]
   const isFocusForm =
     location.pathname === '/cases/new' ||
-    location.pathname === '/clients/new' ||
     location.pathname === '/conflict-check/run' ||
     /^\/conflict-check\/[^/]+\/edit$/.test(location.pathname) ||
     location.pathname === '/court-deadlines/new' ||
@@ -186,8 +185,10 @@ function MainLayout() {
       const message = event.detail?.message
       if (!message) return
       window.clearTimeout(dismissTimer)
-      setActionToast(message)
-      dismissTimer = window.setTimeout(() => setActionToast(null), 3200)
+      const isError = event.detail?.tone === 'error'
+      setActionToast({ message, isError })
+      // Problems stay up longer so there is time to read them.
+      dismissTimer = window.setTimeout(() => setActionToast(null), isError ? 6000 : 3200)
     }
 
     window.addEventListener('legal-world:toast', showToast)
@@ -367,7 +368,9 @@ function MainLayout() {
           </section>
         </div>
       )}
-      {actionToast && <div className="action-toast" role="status">{actionToast}</div>}
+      {actionToast && (actionToast.isError
+        ? <div className="action-toast action-toast-error" role="alert"><AlertTriangle aria-hidden="true" size={16} /><span>{actionToast.message}</span></div>
+        : <div className="action-toast" role="status">{actionToast.message}</div>)}
       {limitWarning && (
         <div className="action-modal-backdrop" role="presentation">
           <section className="action-modal" aria-label="Package limit reached" aria-modal="true" role="dialog">

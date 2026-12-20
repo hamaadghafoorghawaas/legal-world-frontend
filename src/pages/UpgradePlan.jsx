@@ -125,7 +125,21 @@ function UpgradePlan() {
   const location = useLocation()
   const isPublicPricing = location.pathname === '/pricing'
   // Signed in, the workspace's own plan is marked instead of offering it again.
-  const currentPlanType = isPublicPricing ? '' : getStoredSubscriptionState().planType
+  const subscriptionState = isPublicPricing ? { planType: '', status: '' } : getStoredSubscriptionState()
+  const currentPlanType = subscriptionState.planType
+  // A paying customer is not offered a free trial; plans above theirs read
+  // "Upgrade to …" with the extra cost, plans below read "Switch to …".
+  const isPayingCustomer = Boolean(currentPlanType) && Boolean(subscriptionState.status) && !['trial_active', 'trial_expired', 'sales_review'].includes(subscriptionState.status)
+  const currentPlan = plans.find((plan) => plan.workspace === currentPlanType)
+  const planPrice = (plan) => getPriceNumber(billingCycle === 'monthly' ? plan.monthly : plan.yearly)
+  const planChange = (plan) => {
+    if (!isPayingCustomer || !currentPlan || plan.audience !== currentPlan.audience) return null
+    const difference = planPrice(plan) - planPrice(currentPlan)
+    if (Number.isNaN(difference) || difference === 0) return null
+    return difference > 0
+      ? { button: `Upgrade to ${plan.name}`, note: `PKR ${difference.toLocaleString('en-US')} more per ${billingCycle === 'monthly' ? 'month' : 'year'} than your ${currentPlan.name} plan` }
+      : { button: `Switch to ${plan.name}`, note: `PKR ${Math.abs(difference).toLocaleString('en-US')} less per ${billingCycle === 'monthly' ? 'month' : 'year'} than your ${currentPlan.name} plan` }
+  }
   // Plans for the visitor's own kind of account come first: individual lawyers
   // (and visitors) see individual plans first, firms see firm plans first.
   const audienceOrder = !isPublicPricing && isFirmWorkspace() ? ['Law Firm', 'Individual Lawyer'] : ['Individual Lawyer', 'Law Firm']
@@ -202,7 +216,7 @@ function UpgradePlan() {
       <div className="pricing-container">
         <section className="pricing-hero">
           <h1>Choose the Right Plan for Your Legal Practice</h1>
-          <p>Start with a 7-day free trial. Cancel anytime.</p>
+          <p>{isPayingCustomer ? `You are on the ${currentPlan?.name || 'current'} plan. Compare plans and change when you need more.` : 'Start with a 7-day free trial. Cancel anytime.'}</p>
           <div className="pricing-toggle" aria-label="Billing cycle">
             <button className={billingCycle === 'monthly' ? 'is-active' : ''} onClick={() => setBillingCycle('monthly')} type="button">Monthly</button>
             <button className={billingCycle === 'yearly' ? 'is-active' : ''} onClick={() => setBillingCycle('yearly')} type="button">Yearly</button>
@@ -217,6 +231,7 @@ function UpgradePlan() {
             ...group.plans.map((plan) => {
             const price = billingCycle === 'monthly' ? plan.monthly : plan.yearly
             const isCurrentPlan = Boolean(currentPlanType) && plan.workspace === currentPlanType
+            const change = planChange(plan)
 
             return (
               <article aria-current={isCurrentPlan ? 'true' : undefined} className={`pricing-plan-card is-${plan.color} ${plan.popular ? 'is-popular' : ''} ${isCurrentPlan ? 'is-current' : ''}`} key={plan.name}>
@@ -236,9 +251,12 @@ function UpgradePlan() {
                 {isCurrentPlan ? (
                   <button className="pricing-outline-button is-current" disabled type="button">Current plan</button>
                 ) : (
-                  <button className={plan.name === 'Enterprise' ? 'pricing-outline-button' : 'pricing-select-button'} onClick={() => handlePlanClick(plan)} type="button">
-                    {plan.button}
-                  </button>
+                  <>
+                    {change && <small className="pricing-plan-difference">{change.note}</small>}
+                    <button className={plan.name === 'Enterprise' ? 'pricing-outline-button' : 'pricing-select-button'} onClick={() => handlePlanClick(plan)} type="button">
+                      {change ? change.button : isPayingCustomer && plan.button === 'Start Free Trial' ? `Choose ${plan.name}` : plan.button}
+                    </button>
+                  </>
                 )}
               </article>
             )
@@ -249,7 +267,7 @@ function UpgradePlan() {
         <section className="pricing-trust-bar" id="support">
           <div><ShieldCheck size={30} /><strong>Trusted by 2,000+ Lawyers</strong><span>Across Pakistan</span></div>
           <div><Lock size={30} /><strong>Bank Level Security</strong><span>Your data is encrypted and 100% secure</span></div>
-          <div><CalendarDays size={30} /><strong>7-Day Free Trial</strong><span>Try all features. Cancel anytime.</span></div>
+          {!isPayingCustomer && <div><CalendarDays size={30} /><strong>7-Day Free Trial</strong><span>Try all features. Cancel anytime.</span></div>}
           <div><MonitorSmartphone size={30} /><strong>Access Anywhere</strong><span>Web, iOS & Android</span></div>
           <div><Headphones size={30} /><strong>Need Help Choosing?</strong><span>Talk to Sales <ArrowRight size={14} /></span></div>
         </section>

@@ -15,6 +15,34 @@ function PublicSharedItem({ folder = false }) {
   const [unavailable, setUnavailable] = useState(false)
   const endpoint = `${baseUrl}/briefcase/${folder ? 'shared-folder' : 'shared'}/${token}/`
 
+  // Shared URLs are capability links, not public pages. The API already sends
+  // X-Robots-Tag; this covers the SPA document that search engines receive.
+  useEffect(() => {
+    const applyMeta = (name, content) => {
+      let element = document.head.querySelector(`meta[name="${name}"]`)
+      const existed = Boolean(element)
+      const previousContent = element?.getAttribute('content')
+      if (!element) {
+        element = document.createElement('meta')
+        element.setAttribute('name', name)
+        document.head.appendChild(element)
+      }
+      element.setAttribute('content', content)
+      return () => {
+        if (!existed) element.remove()
+        else if (previousContent === null) element.removeAttribute('content')
+        else element.setAttribute('content', previousContent)
+      }
+    }
+
+    const restoreRobots = applyMeta('robots', 'noindex, nofollow')
+    const restoreReferrer = applyMeta('referrer', 'no-referrer')
+    return () => {
+      restoreRobots()
+      restoreReferrer()
+    }
+  }, [])
+
   const load = useCallback(async () => {
     let response
     try {

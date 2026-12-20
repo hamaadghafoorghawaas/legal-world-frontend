@@ -135,12 +135,12 @@ const normalizeDuplicateIdentifier = (field, value) => {
   return source.replace(/[^a-zA-Z0-9]/g, '').toUpperCase()
 }
 
-function PhoneNumberInput({ disabled, label, name, required, value, onChange, onBlur, error, placeholder = '300 1234567' }) {
+function PhoneNumberInput({ disabled, label, name, required, value, onChange, onBlur, error, warning, placeholder = '300 1234567' }) {
   const localNumber = formatPakistaniPhone(value)
   const displayPlaceholder = placeholder.startsWith('+92') ? placeholder : `+92 ${placeholder}`
 
   return (
-    <ClientInput error={error} label={label} name={name} required={required} value={value}>
+    <ClientInput error={error} label={label} name={name} required={required} value={value} warning={warning}>
       <span className="phone-number-field">
         <input
           aria-invalid={Boolean(error)}
@@ -255,7 +255,7 @@ function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, c
   )
 }
 
-function ClientInput({ label, name, value, required, children, type = 'text', disabled, onChange, error, ...rest }) {
+function ClientInput({ label, name, value, required, children, type = 'text', disabled, onChange, error, warning, ...rest }) {
   return (
     <label>
       <span>{label}{required ? ' *' : ''}</span>
@@ -271,6 +271,7 @@ function ClientInput({ label, name, value, required, children, type = 'text', di
         />
       )}
       {error && <small className="case-field-error" role="alert">{error}</small>}
+      {warning && <small className="client-duplicate-warning" role="status">{warning}</small>}
     </label>
   )
 }
@@ -299,7 +300,10 @@ function AddClient() {
   const [loading, setLoading] = useState(false)
   const [uploadingKyc, setUploadingKyc] = useState(false)
   const [error, setError] = useState('')
+  const [canRetrySave, setCanRetrySave] = useState(false)
   const [duplicateMatches, setDuplicateMatches] = useState([])
+  const [duplicateWarnings, setDuplicateWarnings] = useState({})
+  const [pendingClientType, setPendingClientType] = useState(null)
   const [initialValues, setInitialValues] = useState(initialForm)
   const [formData, setFormData] = useState(initialForm)
 
@@ -459,6 +463,7 @@ function AddClient() {
 
   const setField = (field, value) => {
     setFormData((current) => ({ ...current, [field]: value }))
+    setDuplicateWarnings((current) => (current[field] ? { ...current, [field]: '' } : current))
   }
 
   const toggleSection = (section) => {
@@ -531,8 +536,6 @@ function AddClient() {
     const value = formData[field]
     if (!normalizeDuplicateIdentifier(field, value)) return
 
-    setFlow('checking-duplicates')
-    setError('')
     try {
       const result = await checkClientDuplicates({
         [field]: value,
@@ -540,15 +543,13 @@ function AddClient() {
       })
       const matches = result.matches || []
       if (matches.length) {
-        setDuplicateMatches(matches)
-        setFlow('duplicate')
+        const label = { cnic_number: 'CNIC / passport number', phone: 'phone number', email: 'email address' }[field] || 'identifier'
+        const phoneNote = field === 'phone' ? ' Phone numbers can be shared; review matches when you save.' : ' Review matches when you save.'
+        setDuplicateWarnings((current) => ({ ...current, [field]: `A client may already use this ${label}.${phoneNote}` }))
       } else {
-        setFlow('idle')
+        setDuplicateWarnings((current) => ({ ...current, [field]: '' }))
       }
-    } catch (errorValue) {
-      setFlow('idle')
-      setError(errorValue.message || 'Unable to check for matching clients.')
-    }
+    } catch { /* Inline duplicate hints are optional and never block typing. */ }
   }
 
   const scrollToFirstError = () => {
@@ -557,8 +558,33 @@ function AddClient() {
   }
 
   const requestLeave = (event, target) => {
-    // Client creation intentionally leaves directly; users can return to the
-    // list without an extra unsaved-changes modal.
+    event?.preventDefault()
+    if (!hasUnsavedChanges) {
+      navigate(target)
+      return
+    }
+    setLeaveTarget(target)
+    setFlow('leave')
+  }
+
+  const requestClientTypeChange = (nextType) => {
+    if (nextType === clientType) return
+    if (isEdit) {
+      setPendingClientType(nextType)
+      return
+    }
+    setClientType(nextType)
+    setField('clientType', nextType)
+    setField('client_category', nextType === 'company' ? 'Company' : 'Individual')
+  }
+
+  const confirmClientTypeChange = () => {
+    if (!pendingClientType) return
+    const nextType = pendingClientType
+    setClientType(nextType)
+    setField('clientType', nextType)
+    setField('client_category', nextType === 'company' ? 'Company' : 'Individual')
+    setPendingClientType(null)
   }
 
   const checkForDuplicates = async () => {
@@ -577,7 +603,8 @@ function AddClient() {
       saveClient()
     } catch (errorValue) {
       setFlow('idle')
-      setError(errorValue.message || 'Unable to check for matching clients.')
+      setCanRetrySave(true)
+      setError('Could not save the client. Check your connection and try again.')
     }
   }
 
@@ -612,6 +639,7 @@ function AddClient() {
   const saveClient = async ({ allowDuplicate = false } = {}) => {
     setFlow('saving')
     setError('')
+    setCanRetrySave(false)
     try {
       // Recheck immediately before an update. This covers every save path
       // (including Save & Leave) and prevents a duplicate CNIC from bypassing
@@ -634,14 +662,17 @@ function AddClient() {
       showSuccessToast(`Client ${isEdit ? 'updated' : 'created'} successfully.`)
       if (!isEdit && returnTo && savedClient?.id) {
         const separator = returnTo.includes('?') ? '&' : '?'
-        navigate(`${returnTo}${separator}newClientId=${encodeURIComponent(savedClient.id)}`, { state: { newClientId: savedClient.id } })
+        navigate(`${returnTo}${separator}newClientId=${encodeURIComponent(savedClient.id)}`, {
+          state: { newClientId: savedClient.id, caseQuickAddDraft: location.state?.caseQuickAddDraft },
+        })
       } else {
         navigate('/clients')
       }
       return true
     } catch (errorValue) {
       setFlow('idle')
-      setError(errorValue.message || 'Unable to save client.')
+      setCanRetrySave(true)
+      setError('Could not save the client. Check your connection and try again.')
       return false
     }
   }
@@ -705,7 +736,7 @@ function AddClient() {
             <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, '/clients')} to="/clients"><ArrowLeft size={14} />Back to Clients</Link>
           )}
           <h1>{title}</h1>
-          <p>Create a client profile and link it with cases, billing, documents, and portal access.</p>
+          <p>{isEdit ? "Update this client's details." : 'Create a client profile and link it with cases, billing, documents, and portal access.'}</p>
         </div>
         <div className="add-case-header-actions">
           <WatchGuide moduleKey="AddClient" />
@@ -754,11 +785,11 @@ function AddClient() {
             </div>
             <div className="client-type-grid">
               <label>
-                <input checked={clientType === 'individual'} disabled={readonly} name="clientType" onChange={() => { setClientType('individual'); setField('clientType', 'individual'); setField('client_category', 'Individual') }} type="radio" />
+                <input checked={clientType === 'individual'} disabled={readonly} name="clientType" onChange={() => requestClientTypeChange('individual')} type="radio" />
                 <span><UserRound size={22} /><span className="client-type-copy"><strong>Individual</strong><small>A single person as a client</small></span><i aria-hidden="true" /></span>
               </label>
               <label>
-                <input checked={clientType === 'company'} disabled={readonly} name="clientType" onChange={() => { setClientType('company'); setField('clientType', 'company'); setField('client_category', 'Company') }} type="radio" />
+                <input checked={clientType === 'company'} disabled={readonly} name="clientType" onChange={() => requestClientTypeChange('company')} type="radio" />
                 <span><Building2 size={22} /><span className="client-type-copy"><strong>Company / Firm</strong><small>A business or organization</small></span><i aria-hidden="true" /></span>
               </label>
             </div>
@@ -767,11 +798,11 @@ function AddClient() {
                 <ClientInput label="Full Name" name="name" required value={formData.name}>
                   <input autoComplete="name" disabled={readonly} placeholder="Ahmed Raza" required value={formData.name} onChange={(event) => setField('name', event.target.value)} />
                 </ClientInput>
-                <ClientInput error={shownError('cnic_number')} label="CNIC / Passport Number" name="cnic_number" required value={formData.cnic_number}>
+                <ClientInput error={shownError('cnic_number')} label="CNIC / Passport Number" name="cnic_number" required value={formData.cnic_number} warning={duplicateWarnings.cnic_number}>
                   <input aria-invalid={Boolean(shownError('cnic_number'))} autoCapitalize="characters" disabled={readonly} inputMode="text" name="cnic_number" onBlur={() => { markTouched('cnic_number'); checkIdentifierOnBlur('cnic_number') }} placeholder="35202-1234567-1 or AB1234567" required value={formatCnicOrPassport(formData.cnic_number)} onChange={(event) => setField('cnic_number', formatCnicOrPassport(event.target.value))} />
                 </ClientInput>
-                <PhoneNumberInput disabled={readonly} error={shownError('phone')} label="Mobile Number" name="phone" onBlur={() => { markTouched('phone'); checkIdentifierOnBlur('phone') }} onChange={(value) => setField('phone', value)} required value={formData.phone} />
-                <ClientInput error={shownError('email')} label="Email Address" name="email" required value={formData.email}>
+                <PhoneNumberInput disabled={readonly} error={shownError('phone')} label="Mobile Number" name="phone" onBlur={() => { markTouched('phone'); checkIdentifierOnBlur('phone') }} onChange={(value) => setField('phone', value)} required value={formData.phone} warning={duplicateWarnings.phone} />
+                <ClientInput error={shownError('email')} label="Email Address" name="email" required value={formData.email} warning={duplicateWarnings.email}>
                   <input aria-invalid={Boolean(shownError('email'))} autoComplete="email" name="email" onBlur={() => { markTouched('email'); checkIdentifierOnBlur('email') }} disabled={readonly} placeholder="ahmed.raza@email.com" required type="email" value={formData.email} onChange={(event) => setField('email', event.target.value)} />
                 </ClientInput>
                 <ClientInput label="Residential Address" name="address" value={formData.address}>
@@ -797,10 +828,10 @@ function AddClient() {
                 <ClientInput error={shownError('ntn_number')} label="NTN / Tax ID" name="ntn_number" value={formData.ntn_number}>
                   <input aria-invalid={Boolean(shownError('ntn_number'))} disabled={readonly} inputMode="numeric" maxLength={9} name="ntn_number" onBlur={() => markTouched('ntn_number')} pattern="[0-9]{7}-[0-9]" placeholder="1234567-8" value={formData.ntn_number} onChange={(event) => setField('ntn_number', event.target.value)} />
                 </ClientInput>
-                <ClientInput error={shownError('email')} label="Official Email" name="email" required value={formData.email}>
+                <ClientInput error={shownError('email')} label="Official Email" name="email" required value={formData.email} warning={duplicateWarnings.email}>
                   <input aria-invalid={Boolean(shownError('email'))} autoComplete="email" name="email" onBlur={() => { markTouched('email'); checkIdentifierOnBlur('email') }} disabled={readonly} placeholder="info@company.com" required type="email" value={formData.email} onChange={(event) => setField('email', event.target.value)} />
                 </ClientInput>
-                <PhoneNumberInput disabled={readonly} error={shownError('phone')} label="Office Number" name="phone" onBlur={() => { markTouched('phone'); checkIdentifierOnBlur('phone') }} onChange={(value) => setField('phone', value)} required value={formData.phone} placeholder="51 1234567" />
+                <PhoneNumberInput disabled={readonly} error={shownError('phone')} label="Office Number" name="phone" onBlur={() => { markTouched('phone'); checkIdentifierOnBlur('phone') }} onChange={(value) => setField('phone', value)} required value={formData.phone} placeholder="51 1234567" warning={duplicateWarnings.phone} />
                 <ClientInput label="Business Address" name="address" value={formData.address}>
                   <textarea disabled={readonly} placeholder="Office No. 4, 3rd Floor, Islamabad" value={formData.address} onChange={(event) => setField('address', event.target.value)} />
                 </ClientInput>
@@ -1039,11 +1070,7 @@ function AddClient() {
       </section>
 
       <footer className="client-sticky-footer add-case-reference-footer">
-        {isExistingClientPreview ? (
-          <button className="secondary-button local-action-flow" onClick={returnToClientCreation} type="button"><ArrowLeft size={15} />Back to New Client</button>
-        ) : (
-          <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/clients')} to="/clients"><ArrowLeft size={15} />Back</Link>
-        )}
+        {isExistingClientPreview && <button className="secondary-button local-action-flow" onClick={returnToClientCreation} type="button"><ArrowLeft size={15} />Back to New Client</button>}
         <span>
           {isExistingClientPreview ? (
             <button className="secondary-button local-action-flow" onClick={returnToClientCreation} type="button">Back to New Client</button>
@@ -1054,7 +1081,8 @@ function AddClient() {
         </span>
       </footer>
 
-      {error ? <div role="status" className="action-toast"><AlertTriangle size={16} />{error}</div> : null}
+      {error ? <div className={`action-toast action-toast-error${canRetrySave ? ' action-toast-with-action' : ''}`} role="alert"><AlertTriangle size={16} /><span>{error}</span>{canRetrySave && <button onClick={() => { if (isEdit && !duplicateIdentifiersChanged) saveClient(); else checkForDuplicates() }} type="button">Retry</button>}</div> : null}
+      {pendingClientType && <div className="action-modal-backdrop" role="presentation"><section aria-modal="true" className="action-modal" role="dialog"><div className="action-modal-heading"><span className="action-modal-icon is-warning"><AlertTriangle size={21} /></span><div><strong>Change client type?</strong><p>Changing an existing client from {clientType === 'company' ? 'Company / Firm' : 'Individual'} to {pendingClientType === 'company' ? 'Company / Firm' : 'Individual'} may make some identity fields inapplicable. Review and save the client afterwards.</p></div></div><div className="action-modal-actions"><button className="secondary-button" onClick={() => setPendingClientType(null)} type="button">Keep current type</button><button className="primary-button" onClick={confirmClientTypeChange} type="button">Change type</button></div></section></div>}
       {flow !== 'idle' && !loading && (
         <div className="action-modal-backdrop" role="presentation">
           <section className="action-modal" aria-label="Client action status" aria-modal="true" role="dialog">

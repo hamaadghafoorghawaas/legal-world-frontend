@@ -460,7 +460,7 @@ function Documents() {
         backLabel="Back to Dashboard"
         backTo="/dashboard"
         eyebrow="My Briefcase"
-        title="Documents"
+        title="My Briefcase"
         description="Keep case files, evidence, orders, and client documents in one place."
         action={
           <div className="toolbar-actions">
@@ -473,10 +473,9 @@ function Documents() {
       />
 
       <section className="cases-stat-grid briefcase-stat-grid" aria-label="Document summary">
-        {stats.map(([label, value, detail, trend, tone, Icon]) => (
+        {stats.map(([label, value, detail, , tone, Icon]) => (
           <article className={`cases-stat cases-stat-${tone}`} key={label}>
             <div className="cases-stat-icon"><Icon aria-hidden="true" size={25} /></div>
-            <span className="cases-stat-trend"><TrendingUp aria-hidden="true" size={14} />{trend}</span>
             <p>{label}</p>
             <strong>{value}</strong>
             <small>{detail}</small>

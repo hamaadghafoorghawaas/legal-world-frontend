@@ -139,8 +139,10 @@ function PrivacySettings() {
           <>
             <p className="privacy-note">
               After you ask, there is a {deletion.waiting_days}-day waiting period in which you can keep using the account and change your mind.
-              After that the account is closed and you can no longer sign in. Records that must be kept for legal or accounting reasons, such as issued invoices and payments, may be retained as described in the Privacy Policy.
-              {deletion.is_workspace_owner ? ' You own this workspace: export your data first, and tell your team members, because their access depends on your account.' : ''}
+              After that the account is closed and you can no longer sign in. Records that must be kept for legal or accounting reasons, such as issued invoices and payments, may be kept for as long as the law requires; see Data Retention in the <Link to="/website/privacy-policy">Privacy Policy</Link>.
+              {deletion.is_workspace_owner ? (deletion.has_team_members
+                ? ' You own this workspace: export your data first, and tell your team members, because their access depends on your account.'
+                : ' Export your data first if you want to keep a copy of your clients, cases and invoices.') : ''}
             </p>
             <button className="danger-button privacy-inline-action" onClick={() => { setDeleteErrors({}); setDeleteDialog(true) }} type="button"><Trash2 size={15} />Delete account</button>
           </>

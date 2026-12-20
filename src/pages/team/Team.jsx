@@ -182,7 +182,7 @@ function Team() {
       />
 
       <section className="cases-stat-grid" aria-label="Team summary">
-        {stats.map(([label, value, detail, trend, tone, Icon]) => <article className={`cases-stat cases-stat-${tone}`} key={label}><div className="cases-stat-icon"><Icon aria-hidden="true" size={25} /></div><span className="cases-stat-trend"><TrendingUp aria-hidden="true" size={14} />{trend}</span><p>{label}</p><strong>{value}</strong><small>{detail}</small><Icon aria-hidden="true" className="cases-stat-watermark" size={92} strokeWidth={1.1} /></article>)}
+        {stats.map(([label, value, detail, , tone, Icon]) => <article className={`cases-stat cases-stat-${tone}`} key={label}><div className="cases-stat-icon"><Icon aria-hidden="true" size={25} /></div><p>{label}</p><strong>{value}</strong><small>{detail}</small><Icon aria-hidden="true" className="cases-stat-watermark" size={92} strokeWidth={1.1} /></article>)}
       </section>
 
       <ContentCard title="Team Directory" description="Search members, roles, access, and workload.">

@@ -839,7 +839,7 @@ function SettingsPage() {
         eyebrow="Settings"
         title="Settings"
         description="Manage your profile, invoices, and account security."
-        action={isSavableTab ? <button className="primary-button local-action-flow" disabled={!isDirty} onClick={handleSave} title={isDirty ? undefined : 'No changes to save'} type="button"><Save size={17} />Save Changes</button> : null}
+        action={isSavableTab ? <button className="primary-button local-action-flow" disabled={settingsState.loading || !isDirty} onClick={handleSave} title={!settingsState.loading && !isDirty ? 'No changes to save' : undefined} type="button"><Save size={17} />Save Changes</button> : null}
       />
 
       {settingsState.error && <div className="settings-error" role="alert">{settingsState.error}</div>}
@@ -1091,7 +1091,7 @@ function SettingsPage() {
           <section className="security-profile-banner">
             <span className="security-profile-avatar"><UserRound size={31} /></span>
             <div className="security-account-name"><strong>{profileHeader.full_name || 'Your account'}</strong><em>{profileHeader.designation || roleName}</em><small>{profileHeader.email || 'Legal World account'}</small></div>
-            <div className="security-profile-stat"><History size={20} /><span><small>Last sign-in</small><strong>{loginHistory[0] ? formatDateTime(loginHistory[0].created_at, loginHistory[0].created_at_display, { withZone: true }) : 'No recent sign-in'}</strong><b>This browser</b></span></div>
+            <div className="security-profile-stat"><History size={20} /><span><small>Last sign-in</small><strong>{settingsState.loading ? <i className="loading-skeleton loading-skeleton-inline" aria-label="Loading last sign-in" /> : loginHistory[0] ? formatDateTime(loginHistory[0].created_at, loginHistory[0].created_at_display, { withZone: true }) : 'No recent sign-in'}</strong><b>This browser</b></span></div>
             <div className="security-profile-stat"><KeyRound size={20} /><span><small>Password last updated</small><strong>{passwordChangedAt ? formatDateTime(passwordChangedAt, '', { withZone: true }) : 'Not changed yet'}</strong><small>Keep your password secure</small></span></div>
           </section>
           <section className="security-redesign-grid">

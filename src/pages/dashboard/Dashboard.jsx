@@ -179,31 +179,29 @@ const modules = [
 ]
 
 const individualModules = [
-  ['Case Management', 'Matters and case stages', '/cases', BriefcaseBusiness],
-  ['Clients', 'Client records and KYC', '/clients', UsersRound],
-  ['My Briefcase', 'Files and case folders', '/documents', Folder],
-  ['Tasks & Reminders', 'Deadlines and reminders', '/calendar', CheckCircle2],
-  ['Hearings & Calendar', 'Agenda and court directory', '/court-deadlines', CalendarClock],
-  ['Billing & Invoices', 'Invoices and payments', '/billing', BadgeDollarSign],
   ['Ask Lex AI', 'Briefing, drafting and files', '/ask-lex-ai', Bot],
+  ['Clients', 'Client records and KYC', '/clients', UsersRound],
+  ['Case Management', 'Matters and case stages', '/cases', BriefcaseBusiness],
+  ['My Briefcase', 'Files and case folders', '/documents', Folder],
+  ['Billing & Invoices', 'Invoices and payments', '/billing', BadgeDollarSign],
+  ['Hearings & Calendar', 'Agenda and court directory', '/court-deadlines', CalendarClock],
+  ['Tasks & Reminders', 'Deadlines and reminders', '/calendar', CheckCircle2],
   ['Settings', 'Profile and preferences', '/settings', SlidersHorizontal],
   ['Feedback', 'Share feedback', '/feedback', MessageSquareText],
 ]
 
 const lawFirmModules = [
-  ...individualModules.slice(0, 5),
+  ...individualModules.slice(0, 7),
   ['Conflict Check', 'Screen related parties across the firm', '/conflict-check', ShieldCheck],
-  ...individualModules.slice(5, 7),
-  ['Approvals', 'Review firm workflows', '/approvals', CheckCircle2],
-  ['Firm Reports', 'Firm performance overview', '/reports', BarChart3],
   ['Team & Users', 'Roles and permissions', '/team', UsersRound],
+  ['Firm Reports', 'Firm performance overview', '/reports', BarChart3],
+  ['Approvals', 'Review firm workflows', '/approvals', CheckCircle2],
   ['Client Portal', 'Secure client access', '/client-portal', UsersRound],
   ['Communications', 'Client and matter notes', '/communications', MessageSquareText],
   ['Trust Accounting', 'Expenses and ledgers', '/accounting', BadgeDollarSign],
   ['Audit Trail', 'Review activity history', '/audit-trail', FileText],
   ['Compliance', 'Firm compliance workspace', '/compliance', ShieldCheck],
-  ['Settings', 'Firm profile and preferences', '/settings', SlidersHorizontal],
-  ['Feedback', 'Share feedback', '/feedback', MessageSquareText],
+  ...individualModules.slice(-2),
 ]
 
 function Dashboard() {
@@ -366,13 +364,13 @@ function Dashboard() {
       : null
 
     return [
-      ['Hearings Today', formatCount(dashboardSummary.hearingsToday), 'Across courts', '12%', 'blue', Gavel],
-      ['Active Cases', resolvedCaseCount != null ? formatCount(resolvedCaseCount) : formatCount(dashboardSummary.activeCases), 'Currently moving', '8%', 'teal', BriefcaseBusiness],
-      // ['Clients', formatCount(dashboardSummary.clientCount), 'Active client records', 'Live', 'blue', UsersRound],
-      ['Pending Tasks', formatCount(dashboardSummary.pendingTasks), 'Assigned to team', '5%', 'purple', CheckCircle2],
-      ['Outstanding', resolvedOutstanding ?? dashboardSummary.outstanding, overdueBillingLabel(billingStats), '7%', 'orange', BadgeDollarSign],
+      ['Hearings Today', formatCount(dashboardSummary.hearingsToday), 'Across courts', 'blue', Gavel],
+      ['Active Cases', resolvedCaseCount != null ? formatCount(resolvedCaseCount) : formatCount(dashboardSummary.activeCases), 'Currently moving', 'teal', BriefcaseBusiness],
+      ['Pending Tasks', formatCount(dashboardSummary.pendingTasks), isLawFirmWorkspace ? 'Assigned to team' : 'Your open tasks', 'purple', CheckCircle2],
+      ['Outstanding', resolvedOutstanding ?? dashboardSummary.outstanding, overdueBillingLabel(billingStats), 'orange', BadgeDollarSign],
     ]
-  }, [briefcaseSummary, billingStats, billingStatus, dashboardSummary])
+  }, [briefcaseSummary, billingStats, billingStatus, dashboardSummary, isLawFirmWorkspace])
+  const dashboardStatsLoading = billingStatus === 'idle' || billingStatus === 'loading'
   const attentionItems = useMemo(() => {
     const items = []
     const overdueInvoices = Number(billingStats?.overdue_invoices ?? 0)
@@ -536,15 +534,12 @@ function Dashboard() {
     return (
       <section className="individual-dashboard" aria-label="Practice dashboard">
         <section className="individual-dashboard-stats" aria-label="Practice summary">
-          {computedDashboardStats.map(([label, value, detail, , tone, Icon]) => (
+          {computedDashboardStats.map(([label, value, detail, tone, Icon]) => (
             <Link className={`individual-dashboard-stat is-${tone}`} key={label} to={
               label === 'Hearings Today' ? '/court-deadlines' : label === 'Active Cases' ? '/cases' : label === 'Pending Tasks' ? '/calendar' : '/billing'
             }>
               <span className="individual-dashboard-stat-icon"><Icon size={17} /></span>
-              <span className="individual-dashboard-stat-live">↗ Live</span>
-              <span className="individual-dashboard-stat-label">{label}</span>
-              <strong>{value}</strong>
-              <small>{detail}</small>
+              {dashboardStatsLoading ? <><span className="loading-skeleton loading-skeleton-label" /><strong className="loading-skeleton loading-skeleton-value" /><small className="loading-skeleton loading-skeleton-detail" /></> : <><span className="individual-dashboard-stat-label">{label}</span><strong>{value}</strong><small>{detail}</small></>}
               <Icon aria-hidden="true" className="individual-dashboard-stat-watermark" size={56} strokeWidth={1.25} />
             </Link>
           ))}
@@ -599,7 +594,7 @@ function Dashboard() {
           </header>
           <nav className="individual-module-grid" aria-label="Practice modules">
             {(isLawFirmWorkspace ? lawFirmModules : individualModules).filter(([, , to]) => canAccessRoute(to.replace(/^\//, ''))).map(([title, detail, to, Icon]) => (
-              <Link key={title} to={to}>
+              <Link key={title} state={{ from: '/dashboard', fromLabel: 'Back to Dashboard' }} to={to}>
                 <span><Icon size={16} /></span>
                 <div><strong>{title}</strong><small>{detail}</small></div>
                 <ChevronRight size={15} />
@@ -650,13 +645,10 @@ function Dashboard() {
       />
 
       <section className="cases-stat-grid" aria-label="Dashboard summary">
-        {computedDashboardStats.map(([label, value, detail, trend, tone, Icon]) => (
+        {computedDashboardStats.map(([label, value, detail, tone, Icon]) => (
           <article className={`cases-stat cases-stat-${tone}`} key={label}>
             <div className="cases-stat-icon"><Icon size={25} /></div>
-            <span className="cases-stat-trend">{trend === 'Live' ? 'Live' : `+ ${trend}`}</span>
-            <p>{label}</p>
-            <strong>{value}</strong>
-            <small>{detail}</small>
+            {dashboardStatsLoading ? <><p className="loading-skeleton loading-skeleton-label" /><strong className="loading-skeleton loading-skeleton-value" /><small className="loading-skeleton loading-skeleton-detail" /></> : <><p>{label}</p><strong>{value}</strong><small>{detail}</small></>}
             <Icon className="cases-stat-watermark" size={92} strokeWidth={1.1} />
           </article>
         ))}

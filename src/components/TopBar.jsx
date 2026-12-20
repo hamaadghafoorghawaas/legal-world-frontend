@@ -223,7 +223,7 @@ function TopBar({ onMenuClick }) {
             >
               <Palette size={16} />Theme Settings
             </button>
-            <Link onClick={() => setOpenMenu(null)} to="/settings"><CreditCard size={16} />Plan and Usage</Link>
+            <Link onClick={() => setOpenMenu(null)} to="/settings?tab=usage"><CreditCard size={16} />Plan and Usage</Link>
             <Link onClick={() => setOpenMenu(null)} to="/feedback"><MessageSquareText size={16} />Feedback</Link>
             <Link className="profile-logout" onClick={() => { clearAccountSession(); setOpenMenu(null) }} to="/login"><LogOut size={16} />Sign Out</Link>
           </div>

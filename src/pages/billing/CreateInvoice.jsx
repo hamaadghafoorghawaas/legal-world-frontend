@@ -25,6 +25,7 @@ import { createInvoice, fetchExchangeRate, fetchInvoice, fetchInvoiceSettings, u
 import { baseUrl, isLoggedIn } from '../../@utils/constants'
 import { pakistanToday } from '../../utils/pakistanTime'
 import { formatDate, formatDateTime } from '../../utils/datePreferences'
+import { formatMoney } from '../../utils/money'
 
 const sections = [
   ['invoice-details', 'Invoice Details', FilePlus2],
@@ -135,10 +136,7 @@ function calculateInvoiceTotals(items, discountValue, taxRateValue) {
 }
 
 function moneyFormat(value, currency = 'PKR') {
-  const num = Number(value || 0)
-  const code = currencies[currency] ? currency : 'PKR'
-  if (Number.isNaN(num)) return `${currencies[code].symbol} 0`
-  return new Intl.NumberFormat('en-PK', { style: 'currency', currency: code, currencyDisplay: 'narrowSymbol', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(num)
+  return formatMoney(value, currencies[currency] ? currency : 'PKR')
 }
 
 function amountFormat(value, currency = 'PKR') {
@@ -279,17 +277,27 @@ function CreateInvoice() {
 
   const title = isEdit ? (readonly ? 'Invoice Details' : 'Edit Invoice') : 'Create New Invoice'
   const paidLocked = isEdit && formData.status === 'Paid'
-  const totals = useMemo(() => {
+  const calculatedTotals = useMemo(() => {
     const { subtotal, discountAmount, taxAmount, totalAmount } = calculateInvoiceTotals(formData.items, formData.discountAmount, formData.taxRate)
     return { subtotal, discountAmount, taxAmount, totalAmount }
   }, [formData.items, formData.discountAmount, formData.taxRate])
-  const pkrEquivalent = useMemo(() => totals.totalAmount * Number(exchangeRate?.rate || 0), [exchangeRate?.rate, totals.totalAmount])
   const hasIncompleteService = formData.items.some((item) => !String(item.description || '').trim() || Number(item.amount) <= 0 || Number(item.quantity || 1) <= 0)
   const invalidServiceItems = formData.items.filter((item) => !String(item.description || '').trim() || Number(item.amount) <= 0 || Number(item.quantity || 1) <= 0)
   const discountValue = Number(formData.discountAmount || 0)
   const taxRateValue = Number(formData.taxRate || 0)
-  const discountInvalid = !Number.isFinite(discountValue) || discountValue < 0 || discountValue > totals.subtotal
+  const discountInvalid = !Number.isFinite(discountValue) || discountValue < 0 || discountValue > calculatedTotals.subtotal
   const taxRateInvalid = !Number.isFinite(taxRateValue) || taxRateValue < 0 || taxRateValue > 100
+  const financialInputsValid = invalidServiceItems.length === 0 && !discountInvalid && !taxRateInvalid
+  const [lastValidTotals, setLastValidTotals] = useState({ subtotal: 0, discountAmount: 0, taxAmount: 0, totalAmount: 0 })
+  const totals = financialInputsValid ? calculatedTotals : lastValidTotals
+  const pkrEquivalent = useMemo(() => totals.totalAmount * Number(exchangeRate?.rate || 0), [exchangeRate?.rate, totals.totalAmount])
+
+  // Invalid values must remain visible for correction, but must not turn the
+  // preview into an impossible invoice. Preserve the last financially valid
+  // calculation until the lawyer fixes the field.
+  useEffect(() => {
+    if (financialInputsValid) setLastValidTotals(calculatedTotals)
+  }, [calculatedTotals, financialInputsValid])
 
   const sectionStatuses = useMemo(() => {
     const statuses = {
@@ -768,7 +776,7 @@ function CreateInvoice() {
                 <span className="additional-charges-status add-case-section-actions"><small className={sectionStatuses['invoice-summary'] === 'Completed' ? 'is-complete' : sectionStatuses['invoice-summary'] === 'In progress' ? 'is-active' : ''}>{sectionStatuses['invoice-summary']}</small></span>
               </div> */}
               <div className="form-grid case-form-grid additional-charges-fields">
-                <label><span>Discount ({formData.currency})</span><input aria-invalid={discountInvalid} disabled={readonly || paidLocked || loadingInvoice} min="0" onChange={(event) => setField('discountAmount', event.target.value)} placeholder="0" type="number" value={formData.discountAmount} />{discountInvalid && <small className="invoice-inline-error">Discount must be between 0 and {moneyFormat(totals.subtotal, formData.currency)}.</small>}</label>
+                <label><span>Discount ({formData.currency})</span><input aria-invalid={discountInvalid} disabled={readonly || paidLocked || loadingInvoice} max={Math.max(calculatedTotals.subtotal, 0)} min="0" onChange={(event) => setField('discountAmount', event.target.value)} placeholder="0" step="0.01" type="number" value={formData.discountAmount} />{discountInvalid && <small className="invoice-inline-error">Discount must be between 0 and {moneyFormat(totals.subtotal, formData.currency)}.</small>}</label>
                 <label><span>Tax Rate (%)</span><input aria-invalid={taxRateInvalid} disabled={readonly || paidLocked || loadingInvoice} max="100" min="0" onChange={(event) => setField('taxRate', event.target.value)} placeholder="0.00" step="0.01" type="number" value={formData.taxRate} />{taxRateInvalid && <small className="invoice-inline-error">Tax rate must be between 0% and 100%.</small>}</label>
                 <label><span>Tax Amount ({formData.currency})</span><input disabled readOnly type="text" value={amountFormat(totals.taxAmount, formData.currency)} /></label>
               </div>

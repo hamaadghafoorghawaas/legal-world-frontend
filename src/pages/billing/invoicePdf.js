@@ -1,5 +1,6 @@
 import { baseUrl, baseUrlNoApi, getAuthHeaders, resolveFileUrl } from '../../@utils/constants'
 import { formatDate as formatPreferredDate } from '../../utils/datePreferences'
+import { formatMoney } from '../../utils/money'
 
 let jspdfLoader = null
 
@@ -39,15 +40,6 @@ export function loadJsPdf() {
   })
 
   return jspdfLoader
-}
-
-function formatMoney(value, currency = 'PKR') {
-  const amount = Number(value || 0)
-  if (Number.isNaN(amount)) return `${currency} 0.00`
-  return `${currency} ${new Intl.NumberFormat('en-PK', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(amount)}`
 }
 
 function formatDate(value) {

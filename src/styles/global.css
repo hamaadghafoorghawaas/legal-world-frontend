@@ -1042,6 +1042,27 @@ input[type='week']:disabled::-webkit-calendar-picker-indicator {
   font-weight: 850;
 }
 
+/* Any toast that reports a problem is red, in every module: an explicit
+   .action-toast-error, an alert toast, or one led by a warning icon. */
+.action-toast-error,
+.action-toast[role='alert'],
+.action-toast:has(> svg.lucide-triangle-alert),
+.action-toast:has(> svg.lucide-alert-triangle) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-color: rgba(248, 113, 113, .68);
+  background: rgba(43, 12, 17, .97);
+  color: #fecaca;
+}
+
+.loading-skeleton { display: block; border-radius: 6px; background: linear-gradient(90deg, rgba(148,163,184,.16), rgba(148,163,184,.32), rgba(148,163,184,.16)); background-size: 200% 100%; animation: loadingSkeleton 1.2s ease-in-out infinite; }
+.loading-skeleton-label { width: 44%; height: 12px; margin: 16px 0 12px; }
+.loading-skeleton-value { width: 68%; height: 28px; margin-bottom: 12px; }
+.loading-skeleton-detail { width: 54%; height: 11px; }
+.loading-skeleton-inline { display: inline-block; width: 132px; height: 16px; vertical-align: middle; }
+@keyframes loadingSkeleton { to { background-position: -200% 0; } }
+
 .action-toast[data-dismissible-toast='true'] {
   cursor: grab;
   touch-action: pan-y;
@@ -5215,7 +5236,9 @@ a.secondary-button {
 .client-grid-card-meta span:last-child,
 .module-grid-card-meta span:last-child { grid-column: 1 / -1; padding-top: 2px; }
 
-@media (max-width: 860px) {
+/* Invoice rows need their field labels on tablet as well as phone.  A dense
+   desktop table at 768px made the stacked values impossible to identify. */
+@media (max-width: 1024px) {
   .content-card > .toolbar { grid-template-columns: 1fr 1fr; }
   .content-card > .toolbar .search-field,
   .content-card > .toolbar .toolbar-actions { grid-column: 1 / -1; }
@@ -6904,8 +6927,8 @@ a.secondary-button {
   .billing-page .invoice-table .invoice-table-actions .action-menu { justify-self: end; }
 }
 @media (max-width: 420px) {
-  .billing-page > .content-card .tabs { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; padding-bottom: 5px; scrollbar-width: thin; }
-  .billing-page > .content-card .tabs .tab { flex: 0 0 auto; white-space: nowrap; }
+  .billing-page > .content-card .tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 100%; overflow: visible; gap: 6px; }
+  .billing-page > .content-card .tabs .tab { min-width: 0; white-space: normal; }
 }
 
 .add-case-reference-page {
@@ -12541,6 +12564,20 @@ a.secondary-button {
   }
 }
 
+/* Client records use labelled cards at tablet widths. The dense table is
+   retained for larger screens where its column headings remain visible. */
+@media (max-width: 1024px) {
+  .clients-page .clients-stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .clients-page .clients-stat-grid .cases-stat {
+    min-height: 150px;
+    padding: 16px;
+  }
+}
+
 @media (max-width: 860px) {
   .clients-page .toolbar,
   .client-type-grid,
@@ -17875,6 +17912,15 @@ small,
 
 .pricing-plan-card > strong small {
   font-size: 12px;
+}
+
+.pricing-plan-difference {
+  display: block;
+  margin: 0 0 8px;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
 }
 
 .pricing-plan-card em {
@@ -31240,6 +31286,13 @@ canvas {
 
 /* Add Case: inline error under a required field */
 .case-field-error { display: block; margin-top: 6px; color: #fca5a5; font-size: 12px; font-weight: 650; }
+.case-validation-summary { margin: 0 0 14px; padding: 12px 14px; border: 1px solid rgba(248,113,113,.58); border-radius: 10px; background: rgba(127,29,29,.2); color: #fecaca; font-size: 13px; font-weight: 700; }
+.case-sort-button { display: inline-flex; align-items: center; gap: 2px; width: fit-content; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+.case-sort-button:hover, .case-sort-button:focus-visible, .case-sort-button.is-active { color: var(--ink); }
+.case-sort-button:focus-visible { outline: 2px solid #8b5cf6; outline-offset: 3px; }
+.case-court-other-button { width: fit-content; margin-top: 8px; padding: 0; border: 0; background: transparent; color: #a78bfa; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.case-court-other-button:hover, .case-court-other-button:focus-visible { color: #c4b5fd; text-decoration: underline; }
+.client-duplicate-warning { display: block; margin-top: 6px; color: #fcd34d; font-size: 12px; font-weight: 650; line-height: 1.4; }
 :root[data-theme='light'] .case-field-error { color: #b91c1c; }
 
 /* Toast with an action button (e.g. "Case archived. Undo") */
@@ -31936,6 +31989,8 @@ html:has(.client-sticky-footer) { scroll-padding-bottom: var(--sticky-footer-spa
 
 /* Duplicate folder-name warning (Create/Edit Folder, Rename dialog). */
 .folder-duplicate-warning { background: #fff7e6; border: 1px solid #f4c46b; border-radius: 8px; color: #7a4b00; font-size: 13px; line-height: 1.45; margin: 12px 0 0; padding: 10px 12px; }
+.folder-name-duplicate-hint { display: flex; align-items: flex-start; gap: 6px; margin-top: 6px; color: #a65300; font-size: 12px; line-height: 1.4; }
+.folder-name-duplicate-hint svg { flex: 0 0 auto; margin-top: 1px; }
 .folder-duplicate-warning p { margin: 0; }
 .folder-duplicate-warning > div { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 10px; }
 .document-rename-error { margin: 6px 0 0; }

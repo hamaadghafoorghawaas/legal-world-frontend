@@ -200,6 +200,16 @@ function CourtDeadlines() {
     }
   }
 
+  // Agenda is a calendar of the whole diary. List tabs and toolbar filters
+  // are not shown there, so retaining them makes hearings disappear with no
+  // explanation (especially the client-side Hearing Results filter).
+  const openAgenda = () => {
+    setActiveTab(0)
+    setSearchValue('')
+    setFilterValues({})
+    setWorkspaceMode('agenda')
+  }
+
   const actionItemRoutes = {
     Open: location.pathname,
     Edit: location.pathname,
@@ -472,10 +482,9 @@ function CourtDeadlines() {
       />
 
       <section className="cases-stat-grid" aria-label="Hearing summary">
-        {(loadingSummary ? statFallback : stats).map(([label, value, detail, trend, tone, Icon]) => (
+        {(loadingSummary ? statFallback : stats).map(([label, value, detail, , tone, Icon]) => (
           <article className={`cases-stat cases-stat-${tone}`} key={label}>
             <div className="cases-stat-icon"><Icon aria-hidden="true" size={25} /></div>
-            <span className="cases-stat-trend"><TrendingUp aria-hidden="true" size={14} />{trend}</span>
             <p>{label}</p>
             <strong>{loading ? '--' : value}</strong>
             <small>{detail}</small>
@@ -489,7 +498,7 @@ function CourtDeadlines() {
         description={workspaceMode === 'official' ? 'Open the court’s website for the latest published lists.' : "Today's court appearances."}
         action={<div className="hearing-workspace-switch" role="tablist" aria-label="Hearing view">
           <button className={workspaceMode === 'hearings' ? 'is-active' : ''} onClick={() => setWorkspaceMode('hearings')} role="tab" aria-selected={workspaceMode === 'hearings'} type="button"><List size={17} />My Hearings</button>
-          <button className={workspaceMode === 'agenda' ? 'is-active' : ''} onClick={() => setWorkspaceMode('agenda')} role="tab" aria-selected={workspaceMode === 'agenda'} type="button"><CalendarDays size={17} />Agenda</button>
+          <button className={workspaceMode === 'agenda' ? 'is-active' : ''} onClick={openAgenda} role="tab" aria-selected={workspaceMode === 'agenda'} type="button"><CalendarDays size={17} />Agenda</button>
           {/* <label className="hearing-calendar-filter"><span className="sr-only">Calendar items</span><select onChange={(event) => setCalendarItemMode(event.target.value)} value={calendarItemMode}><option value="both">Hearings + Tasks</option><option value="hearings">Hearings only</option><option value="tasks">Tasks only</option></select></label>
           <label className="hearing-calendar-filter"><span className="sr-only">Task type</span><select onChange={(event) => setTaskTypeFilter(event.target.value)} value={taskTypeFilter}><option value="">All task types</option><option value="general">General</option><option value="hearing_prep">Hearing preparation</option><option value="filing_deadline">Filing deadline</option><option value="personal_reminder">Personal reminder</option></select></label> */}
           <button className={workspaceMode === 'official' ? 'is-active' : ''} onClick={() => setWorkspaceMode('official')} role="tab" aria-selected={workspaceMode === 'official'} type="button">Official Court Cause Lists</button>

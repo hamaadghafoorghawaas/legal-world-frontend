@@ -230,9 +230,9 @@ function Feedback() {
       setSubmissionReceipt({ ticketNumber, responseTarget: 'within 2 working days' })
       showSuccessToast(`${ticketNumber} received.`)
       setFlow('success')
-    } catch (submitError) {
+    } catch {
       setFlow('idle')
-      setError(feedbackId ? 'Feedback was submitted, but the attachment could not upload. Please try sending again.' : submitError.message || 'Unable to send feedback.')
+      setError(feedbackId ? 'Feedback was submitted, but the attachment could not upload. Please try sending again.' : 'Could not send your feedback. Check your connection and try again.')
     } finally {
       submittingRef.current = false
       setIsSubmitting(false)
@@ -338,7 +338,7 @@ function Feedback() {
         <button className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, MY_FEEDBACK)} type="button">Cancel</button>
         <button className="primary-button local-action-flow" disabled={isSubmitting} form="feedback-form" type="submit"><Send size={17} />{isSubmitting ? 'Sending...' : 'Send Feedback'}</button>
       </footer>}
-      {error && <div role="status" className="action-toast"><AlertTriangle size={16} />{error}</div>}
+      {error && <div role="alert" className="action-toast action-toast-error"><AlertTriangle size={16} /><span>{error}</span></div>}
 
       {flow !== 'idle' && (
         <div className="action-modal-backdrop" role="presentation"><section className="action-modal" aria-label="Feedback action status" aria-modal="true" role="dialog">

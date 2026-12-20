@@ -12,8 +12,12 @@ export default function ClientIdentity({ client, onChange }) {
     aml_notes: client.aml_notes || '',
   })
   const [busy, setBusy] = useState(false)
+  const [editing, setEditing] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [pendingFiles, setPendingFiles] = useState([])
+  const [pendingRemovals, setPendingRemovals] = useState([])
+  const [documentToRemove, setDocumentToRemove] = useState(null)
   const fileInput = useRef(null)
   const identityFields = client.client_type?.toLowerCase() === 'company'
     ? [
@@ -36,13 +40,33 @@ export default function ClientIdentity({ client, onChange }) {
       setBusy(false)
     }
   }
-  const documents = client.kyc_documents || []
+  const documents = (client.kyc_documents || []).filter((document) => !pendingRemovals.includes(document.id))
+  const startEditing = () => { setError(''); setNotice(''); setEditing(true) }
+  const cancelEditing = () => {
+    setForm({ kyc_status: client.kyc_status || 'Pending', identity_method: client.identity_method || '', kyc_notes: client.kyc_notes || '', aml_notes: client.aml_notes || '' })
+    setPendingFiles([])
+    setPendingRemovals([])
+    setDocumentToRemove(null)
+    setEditing(false)
+  }
+  const saveIdentity = async () => {
+    await run(async () => {
+      let updatedClient = await updateClient(client.id, form)
+      const uploaded = []
+      for (const file of pendingFiles) uploaded.push(await uploadIdentityDocument(client.id, file))
+      for (const documentId of pendingRemovals) await removeIdentityDocument(client.id, documentId)
+      onChange({ ...updatedClient, kyc_documents: [...documents, ...uploaded] })
+      setPendingFiles([])
+      setPendingRemovals([])
+      setEditing(false)
+    }, 'Identity verification saved.')
+  }
 
   return (
     <div className="client-identity local-action-flow">
       <div className="company-overview-heading">
         <div><h2>Client Identity</h2><p>Record how this client’s identity was checked.</p></div>
-        <div className="client-detail-badges"><span className={client.kyc_status === 'Verified' ? 'is-verified' : 'is-review'}>{client.kyc_status || 'Pending'}</span></div>
+        <div className="client-detail-badges"><span className={client.kyc_status === 'Verified' ? 'is-verified' : 'is-review'}>{client.kyc_status || 'Pending'}</span><button className="secondary-button" disabled={busy} onClick={startEditing} type="button">Edit identity</button></div>
       </div>
       <h3>Identity Details</h3>
       <div className="client-detail-grid">
@@ -52,9 +76,9 @@ export default function ClientIdentity({ client, onChange }) {
       </div>
       <form id="client-identity-form" onSubmit={(event) => {
         event.preventDefault()
-        if (!busy) run(async () => onChange(await updateClient(client.id, form)), 'Identity verification saved.')
+        if (!busy && editing) saveIdentity()
       }}>
-        <fieldset disabled={busy}>
+        <fieldset disabled={busy || !editing}>
           <legend>Identity Verification</legend>
           <div className="client-identity-grid">
             {['Pending', 'Verified', ...(form.kyc_status === 'Needs documents' ? ['Needs documents'] : [])].map((status) => (
@@ -86,16 +110,13 @@ export default function ClientIdentity({ client, onChange }) {
       <section className="company-overview-section">
         <div className="company-overview-heading">
           <div><h3>Supporting Documents (Optional)</h3><p>PDF, PNG or JPEG · up to 10 MB</p></div>
-          <button className="secondary-button client-identity-upload" disabled={busy} type="button" onClick={() => fileInput.current?.click()}>
+          <button className="secondary-button client-identity-upload" disabled={busy || !editing} type="button" onClick={() => fileInput.current?.click()}>
             <Upload aria-hidden="true" size={17} /> Add Document
           </button>
-            <input accept=".pdf,.png,.jpg,.jpeg" disabled={busy} hidden ref={fileInput} type="file" onChange={(event) => {
+            <input accept=".pdf,.png,.jpg,.jpeg" disabled={busy || !editing} hidden ref={fileInput} type="file" onChange={(event) => {
               const file = event.target.files?.[0]
               event.target.value = ''
-              if (file) run(async () => {
-                const document = await uploadIdentityDocument(client.id, file)
-                onChange({ ...client, kyc_documents: [...documents, document] })
-              }, 'Document added.')
+              if (file) setPendingFiles((current) => [...current, file])
             }} />
         </div>
         {documents.length ? <div className="company-document-list">{documents.map((document) => (
@@ -115,12 +136,7 @@ export default function ClientIdentity({ client, onChange }) {
                   window.setTimeout(() => URL.revokeObjectURL(fileUrl), 60000)
                 })
               }}>Preview</button>
-              <button className="secondary-button" disabled={busy} type="button" onClick={() => {
-                if (window.confirm('Remove this supporting document?')) run(async () => {
-                  await removeIdentityDocument(client.id, document.id)
-                  onChange({ ...client, kyc_documents: documents.filter((item) => item.id !== document.id) })
-                }, 'Document removed.')
-              }}>Remove</button>
+              <button className="secondary-button" disabled={busy || !editing} type="button" onClick={() => setDocumentToRemove(document)}>Remove</button>
             </div>
           </article>
         ))}</div> : <div className="client-identity-document-empty">
@@ -128,9 +144,9 @@ export default function ClientIdentity({ client, onChange }) {
           <span>No supporting documents yet.</span>
         </div>}
       </section>
-      <div className="client-identity-save-action">
-        <button className="primary-button" disabled={busy} form="client-identity-form" type="submit">Save Identity Verification</button>
-      </div>
+      {pendingFiles.length > 0 && <p className="client-identity-note" role="status">{pendingFiles.length} document{pendingFiles.length === 1 ? '' : 's'} selected. They will be uploaded when you save.</p>}
+      {editing && <div className="client-identity-save-action"><button className="secondary-button" disabled={busy} onClick={cancelEditing} type="button">Cancel</button><button className="primary-button" disabled={busy} form="client-identity-form" type="submit">Save Identity Verification</button></div>}
+      {documentToRemove && <div className="action-modal-backdrop" role="presentation"><section aria-modal="true" className="action-modal" role="dialog"><div className="action-modal-heading"><div><strong>Remove supporting document?</strong><p>{documentToRemove.name} will be removed when you save identity verification.</p></div></div><div className="action-modal-actions"><button className="secondary-button" onClick={() => setDocumentToRemove(null)} type="button">Keep document</button><button className="danger-button" onClick={() => { setPendingRemovals((current) => [...current, documentToRemove.id]); setDocumentToRemove(null) }} type="button">Remove on Save</button></div></section></div>}
     </div>
   )
 }

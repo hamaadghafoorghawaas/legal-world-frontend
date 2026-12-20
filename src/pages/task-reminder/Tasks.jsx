@@ -244,7 +244,7 @@ function Tasks() {
         backLabel="Back to Dashboard"
         backTo="/dashboard"
         eyebrow="Tasks & Reminders"
-        title="Tasks"
+        title="Tasks & Reminders"
         description="Track work, reminders, hearings, and filing deadlines."
         action={<Link className="primary-button" to="/calendar/new"><Plus size={17} />Add Task</Link>}
       />

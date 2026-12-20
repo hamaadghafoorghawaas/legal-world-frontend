@@ -16,6 +16,23 @@ function App() {
   const navigate = useNavigate()
   const [sessionExpiredMessage, setSessionExpiredMessage] = useState('')
   const isPublicInvoicePath = location.pathname === '/invoice/view' || location.pathname.startsWith('/invoice/view/')
+  const isPublicPath = isPublicInvoicePath
+    || location.pathname === '/'
+    || location.pathname === '/website'
+    || location.pathname === '/home'
+    || location.pathname === '/blog'
+    || location.pathname.startsWith('/blog/')
+    || location.pathname === '/watch-guides'
+    || location.pathname.startsWith('/watch-guides/')
+    || location.pathname.startsWith('/website/')
+    || location.pathname === '/login'
+    || location.pathname === '/verify-otp'
+    || location.pathname === '/signup/individual'
+    || location.pathname === '/signup/law-firm'
+    || location.pathname === '/pricing'
+    || location.pathname === '/super-admin/login'
+    || location.pathname.startsWith('/s/')
+  const hasAccessToken = Boolean(window.localStorage.getItem('access_token'))
 
   useEffect(() => {
     if (isPublicInvoicePath) return undefined
@@ -67,6 +84,10 @@ function App() {
     window.addEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired)
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired)
   }, [navigate])
+
+  if (!isPublicPath && !hasAccessToken) {
+    return <Navigate replace state={{ from: `${location.pathname}${location.search}` }} to={location.pathname.startsWith('/super-admin') ? '/super-admin/login' : '/login'} />
+  }
 
   return (
     <>

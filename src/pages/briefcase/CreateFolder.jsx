@@ -144,6 +144,17 @@ function CreateFolder() {
     if (!folderForm.client) return cases
     return cases.filter((caseItem) => String(caseItem.client?.id || caseItem.client || caseItem.client_id || '') === String(folderForm.client))
   }, [cases, folderForm.client])
+  const duplicateNameMatches = useMemo(() => {
+    const name = folderForm.name.trim().replace(/\s+/g, ' ').toLocaleLowerCase()
+    if (!name) return []
+    return folderOptions.filter((item) => (
+      String(item.id) !== String(editingFolderId)
+      && String(item.name || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase() === name
+    ))
+  }, [editingFolderId, folderForm.name, folderOptions])
+  const duplicateNameHint = duplicateNameMatches.length
+    ? `A folder with this name already exists: ${duplicateNameMatches.map((item) => folderOptionLabel(item)).join('; ')}. You can change the name or confirm a duplicate when saving.`
+    : ''
   const sectionStatuses = useMemo(() => {
     const statuses = {
       'folder-details': statusFromFields([
@@ -380,7 +391,7 @@ function CreateFolder() {
             >
               {id === 'folder-details' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Folder Name *</span><input name="name" onChange={updateFolderInput} placeholder="Evidence Bundle" required value={folderForm.name} /></label>
+                  <label><span>Folder Name *</span><input aria-describedby={duplicateNameHint ? 'duplicate-folder-name-help' : undefined} name="name" onChange={updateFolderInput} placeholder="Evidence Bundle" required value={folderForm.name} />{duplicateNameHint && <small className="folder-name-duplicate-hint" id="duplicate-folder-name-help" role="status"><AlertTriangle size={14} />{duplicateNameHint}</small>}</label>
                   <label><span>Folder Type <em>Optional</em></span><span className="briefcase-type-control"><select disabled={folderTypesLoading} name="folder_type" onChange={updateFolderInput} value={folderForm.folder_type}><option value="">{folderTypesLoading ? 'Loading types...' : 'Select type (optional)'}</option>{sharedFolderTypes.map((folderType) => <option key={folderType} value={folderType}>{folderType}</option>)}{customFolderTypes.map((folderType) => <option key={folderType.id} value={folderType.name}>{folderType.name}</option>)}<option value="__add_new_type__">+ Add New Type...</option></select></span></label>
                   <label><span>Parent Folder <em>Optional</em></span><select name="parent_id" onChange={updateFolderInput} value={folderForm.parent_id}><option value="">Top level</option>{folderOptions.filter((item) => String(item.id) !== String(editingFolderId)).map((item) => <option key={item.id} value={item.id}>{folderOptionLabel(item, item.path?.map((part) => part.name).join(' / ') || item.name)}</option>)}</select></label>
                   <label><span>Link to Client <em>Optional</em></span><select disabled={clientsLoading} name="client" onChange={updateFolderInput} value={folderForm.client}><option value="">{clientsLoading ? 'Loading clients...' : 'No client selected'}</option>{clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name || client.display_name || `Client ${client.id}`}</option>)}</select>{clientsError && <small role="alert">{clientsError}</small>}</label>

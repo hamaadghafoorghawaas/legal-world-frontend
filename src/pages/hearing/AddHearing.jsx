@@ -83,7 +83,7 @@ function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, c
       <button aria-expanded={isOpen} className="client-accordion-head" onClick={onToggle} type="button">
         <span className="case-card-title">
           <span><Icon size={18} /></span>
-          <div><h2>{index}. {title}</h2><p>{status}</p></div>
+          <div><h2>{index}. {title}</h2></div>
         </span>
         <span className="add-case-section-actions">
           <small className={status === 'Completed' ? 'is-complete' : status === 'In progress' ? 'is-active' : ''}>{status}</small>
@@ -116,6 +116,9 @@ function AddHearing() {
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [savingError, setSavingError] = useState('')
+  // Set as soon as a save starts, so a quick second click cannot send a
+  // second request before the "saving" state has rendered.
+  const savingRef = useRef(false)
   const [fieldErrors, setFieldErrors] = useState({})
   const [detailLoading, setDetailLoading] = useState(false)
   const [savedHearingId, setSavedHearingId] = useState(id || '')
@@ -368,8 +371,8 @@ function AddHearing() {
           city: data.city || '',
         }))
       }
-    } catch (error) {
-      setSavingError(error.message || 'Unable to load hearing.')
+    } catch {
+      setSavingError('Could not load this hearing. Check your connection and try again.')
     } finally {
       setDetailLoading(false)
     }
@@ -434,11 +437,6 @@ function AddHearing() {
     }
     setFieldErrors({})
 
-    if (!formRef.current?.reportValidity()) {
-      scrollToFirstError()
-      return
-    }
-
     handleConfirm()
   }
 
@@ -458,8 +456,9 @@ function AddHearing() {
   }
 
   const handleConfirm = async () => {
-    if (!formRef.current) return
+    if (!formRef.current || savingRef.current) return
 
+    savingRef.current = true
     setFlow('saving')
     try {
       const response = await persistHearing()
@@ -468,9 +467,11 @@ function AddHearing() {
       setInitialSnapshot(hearingForm)
       showSuccessToast(`Hearing ${isDetailMode ? 'updated' : 'created'} successfully.`)
       navigate('/court-deadlines', { replace: true })
-    } catch (error) {
-      setSavingError(error.message || 'Unable to save hearing.')
+    } catch {
+      setSavingError('Could not save the hearing. Check your connection and try again.')
       setFlow('idle')
+    } finally {
+      savingRef.current = false
     }
   }
 
@@ -496,13 +497,17 @@ function AddHearing() {
   const requestLeave = () => {}
 
   const saveAndLeave = async () => {
+    if (savingRef.current) return
+    savingRef.current = true
     setFlow('saving')
     try {
       await persistHearing()
       window.setTimeout(() => navigate(leaveTarget ?? '/court-deadlines'), 650)
-    } catch (error) {
-      setSavingError(error.message || 'Unable to save hearing.')
+    } catch {
+      setSavingError('Could not save the hearing. Check your connection and try again.')
       setFlow('idle')
+    } finally {
+      savingRef.current = false
     }
   }
 
@@ -526,7 +531,7 @@ function AddHearing() {
       </header>
 
       <section className="case-create-shell">
-        <form aria-label="Add hearing form" className="case-create-form client-short-form" id="add-hearing-form" ref={formRef} onSubmit={handleSubmit}>
+        <form aria-label="Add hearing form" className="case-create-form client-short-form" id="add-hearing-form" noValidate ref={formRef} onSubmit={handleSubmit}>
           {sections.map(([sectionId, title, Icon], index) => (
             <SectionCard
               icon={Icon}
@@ -549,7 +554,7 @@ function AddHearing() {
                     {fieldErrors.caseId && <small className="case-field-error" role="alert">{fieldErrors.caseId}</small>}
                     {casesError && <small role="alert">{casesError} <button className="link-button" onClick={() => { setCasesError(''); setCasesLoaded(false) }} type="button">Retry</button></small>}
                   </div>
-                  <div className="hearing-purpose-field hearing-court-field"><span>Court *</span><div className="hearing-purpose-select-control"><select aria-describedby={fieldErrors.court ? 'hearing-court-error' : undefined} aria-invalid={Boolean(fieldErrors.court)} disabled={detailLoading} name="court" onChange={updateHearingInput} required value={hearingForm.court}>
+                  <div className="hearing-purpose-field hearing-court-field"><span>Court *</span><div className="hearing-purpose-select-control"><select aria-describedby={fieldErrors.court ? 'hearing-court-error' : undefined} aria-invalid={Boolean(fieldErrors.court)} disabled={detailLoading} name="court" onChange={updateHearingInput} value={hearingForm.court}>
                     <option value="" disabled>Select court</option>
                     {hearingCourts.map((court) => <option key={court}>{court}</option>)}
                   </select><button aria-expanded={addingCourt} aria-label="Add new court" className="add-hearing-purpose-button" disabled={detailLoading} onClick={() => { setCourtError(''); setAddingCourt((current) => !current) }} title="Add court" type="button"><Plus size={16} /></button></div>{fieldErrors.court && <small className="case-field-error" id="hearing-court-error" role="alert">{fieldErrors.court}</small>}{addingCourt && <div className="hearing-purpose-entry"><input aria-label="New court name" disabled={detailLoading} maxLength={220} onChange={(event) => setNewCourt(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); saveNewCourt() } }} placeholder="Enter court name" value={newCourt} /><button className="secondary-button" disabled={detailLoading || !newCourt.trim()} onClick={saveNewCourt} type="button">Add</button></div>}{courtError && <small role="alert">{courtError}</small>}</div>
@@ -588,11 +593,11 @@ function AddHearing() {
         <span>
           <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/court-deadlines')} to="/court-deadlines">Cancel</Link>
           <button className="secondary-button" disabled={detailLoading} onClick={saveDraft} type="button"><Save size={16} />{draftSaved ? 'Draft Saved' : 'Save Draft'}</button>
-          <button className="primary-button local-action-flow" disabled={detailLoading} form="add-hearing-form" type="submit"><FileText size={16} />Save Hearing</button>
+          <button aria-busy={flow === 'saving'} className="primary-button local-action-flow" disabled={detailLoading || flow === 'saving'} form="add-hearing-form" type="submit"><FileText size={16} />{flow === 'saving' ? 'Saving…' : 'Save Hearing'}</button>
         </span>
       </footer>
 
-      {savingError && <p className="action-toast" role="alert">{savingError}</p>}
+      {savingError && <div className="action-toast action-toast-error" role="alert"><AlertTriangle size={16} /><span>{savingError}</span></div>}
       {detailLoading && <p className="action-toast" role="status">Loading hearing...</p>}
 
       {flow !== 'idle' && (
@@ -606,7 +611,7 @@ function AddHearing() {
                 </div>
                 <div className="action-modal-actions">
                   <button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button>
-                  <button className="primary-button local-action-flow" onClick={handleConfirm} type="button">Save Hearing</button>
+                  <button className="primary-button local-action-flow" disabled={flow === 'saving'} onClick={handleConfirm} type="button">Save Hearing</button>
                 </div>
               </>
             )}

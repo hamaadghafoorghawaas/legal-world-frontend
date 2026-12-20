@@ -4,16 +4,11 @@ import useModalFocus from '../../hooks/useModalFocus'
 import { fetchClientLedger } from '../../services/billingService'
 import { generateClientLedgerPdf } from './clientLedgerPdf'
 import { formatDate } from '../../utils/datePreferences'
+import { formatMoney } from '../../utils/money'
 
 const FOOTNOTE = 'Draft invoices are excluded. Archived issued invoices remain included. The date filter applies to invoice dates.'
 
-function money(value, currency = 'PKR') {
-  const amount = Number(value ?? 0)
-  return `${currency || 'PKR'} ${new Intl.NumberFormat('en-PK', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(Number.isFinite(amount) ? amount : 0)}`
-}
+const money = (value, currency = 'PKR') => formatMoney(value, currency)
 
 function displayDate(value) {
   if (!value) return '—'

@@ -1,6 +1,7 @@
 import { AlertTriangle, Loader2, Printer, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Badge } from '../../components/UI'
+import { formatMoney } from '../../utils/money'
 import useModalFocus from '../../hooks/useModalFocus'
 import {
   correctInvoicePayment,
@@ -14,14 +15,6 @@ function formatDate(value) {
   const [year, month, day] = String(value || '').split('-').map(Number)
   if (!year || !month || !day) return '—'
   return `${String(day).padStart(2, '0')}-${monthNames[month - 1]}-${year}`
-}
-
-function formatMoney(value, currency = 'PKR') {
-  const amount = Number(value || 0)
-  return `${currency || 'PKR'} ${new Intl.NumberFormat('en-PK', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(Number.isFinite(amount) ? amount : 0)}`
 }
 
 function ReceiptCard({ receipt }) {

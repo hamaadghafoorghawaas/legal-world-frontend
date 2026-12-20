@@ -36,8 +36,11 @@ function safeName(initials) {
 
 function Clients() {
   const [viewMode, setViewMode] = useState('list')
+  const [useResponsiveCards, setUseResponsiveCards] = useState(() => typeof window !== 'undefined' && window.innerWidth <= 1024)
   const [search, setSearch] = useState('')
-  const [filters, setFilters] = useState({})
+  // The API's historical default omits archived records. Make that scope
+  // visible instead of presenting an unqualified "All" list.
+  const [filters, setFilters] = useState({ Status: 'Active' })
   const [tabIndex, setTabIndex] = useState(0)
   const [pipelineFilter, setPipelineFilter] = useState('All')
   const [loading, setLoading] = useState(false)
@@ -269,6 +272,19 @@ function Clients() {
   )
 
   const emptyState = !loading && !clients.length
+  const showCardList = viewMode === 'grid' || useResponsiveCards
+  const selectedStatus = filters.Status || 'all'
+  const archivedCount = Number(clientSummary?.archived_clients || 0)
+  const listScopeLabel = selectedStatus === 'all'
+    ? 'all statuses'
+    : `${selectedStatus.toLowerCase()} clients${selectedStatus === 'Active' && archivedCount ? ` (${archivedCount} archived)` : ''}`
+
+  useEffect(() => {
+    const updateResponsiveLayout = () => setUseResponsiveCards(window.innerWidth <= 1024)
+    updateResponsiveLayout()
+    window.addEventListener('resize', updateResponsiveLayout)
+    return () => window.removeEventListener('resize', updateResponsiveLayout)
+  }, [])
 
   return (
     <section className="clients-page" aria-label="Clients workspace">
@@ -286,10 +302,9 @@ function Clients() {
         }
       />
       <section className="cases-stat-grid clients-stat-grid" aria-label="Client summary">
-        {stats.map(([label, value, detail, trend, tone, Icon]) => (
+        {stats.map(([label, value, detail, , tone, Icon]) => (
           <article className={`cases-stat cases-stat-${tone}`} key={label}>
             <div className="cases-stat-icon"><Icon aria-hidden="true" size={25} /></div>
-            <span className="cases-stat-trend"><TrendingUp aria-hidden="true" size={14} />{trend}</span>
             <p>{label}</p>
             <strong>{loading ? '...' : value}</strong>
             <small>{detail}</small>
@@ -311,7 +326,7 @@ function Clients() {
           filters={[
             // { label: 'Client Type', options: ['Individual', 'Company', 'Government', 'Firm'] },
             // { label: 'Practice Tag', options: ['Civil', 'Criminal', 'Family', 'Property', 'Corporate', 'Tax'] },
-            { label: 'Status', options: ['Active', 'Archived'] },
+            { label: 'Status', options: [{ value: 'all', label: 'All statuses' }, 'Active', 'Archived'] },
           ]}
           filterValues={filters}
           onFilterChange={onFilterChange}
@@ -350,7 +365,7 @@ function Clients() {
           {error ? <span role="status"><em>{error}</em></span> : null}
         </div> */}
 
-        {viewMode === 'list' ? (
+        {!showCardList ? (
           <div className="data-table clients-table" aria-label="Client list table">
             <div className="data-row data-head">
               {sortLabel('name', 'Client')}<span>Email</span><span>Phone</span>{sortLabel('active_cases', 'Cases')}{sortLabel('last_activity', 'Last Activity')}<span>Status</span><span>Type</span><span>Actions</span>
@@ -363,7 +378,7 @@ function Clients() {
           </div>
         )}
         <div className="cases-table-footer">
-          <span>Showing {(clients.length ? ((page - 1) * pageSize + 1) : 0)} to {Math.min(page * pageSize, totalCount)} of {totalCount} clients</span>
+          <span>Showing {(clients.length ? ((page - 1) * pageSize + 1) : 0)} to {Math.min(page * pageSize, totalCount)} of {totalCount} {listScopeLabel}</span>
           <div className="cases-pagination" aria-label="Client list pages">
             <button
               aria-label="Previous page"

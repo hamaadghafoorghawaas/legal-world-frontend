@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router-dom'
 import { MoreHorizontal, Search } from 'lucide-react'
@@ -68,6 +68,10 @@ export function Tabs({ tabs, active = 0, onChange }) {
 export function Badge({ children, tone = 'neutral' }) {
   return <span className={`badge badge-${tone}`}>{children}</span>
 }
+
+// Only one ActionMenu may be open at a time. Opening a menu closes the one
+// open before it directly, without depending on a pointer event reaching it.
+let closeOpenActionMenu = null
 
 export function ActionMenu({ items, onAction, itemRoutes = {}, placement = 'left', disabledItems = {} }) {
   const location = useLocation()
@@ -139,6 +143,30 @@ export function ActionMenu({ items, onAction, itemRoutes = {}, placement = 'left
     Reassign: '/team/assign-work',
   }
 
+  // Menus are rendered in fixed popovers, so two independently-open rows can
+  // otherwise remain above a modal. Opening or using one menu closes every
+  // other ActionMenu before the next UI (including a dialog) is shown.
+  useEffect(() => {
+    const closeForAnotherMenu = (event) => {
+      if (event.detail !== triggerRef.current) setIsOpen(false)
+    }
+    window.addEventListener('legalworld:action-menu-open', closeForAnotherMenu)
+    return () => window.removeEventListener('legalworld:action-menu-open', closeForAnotherMenu)
+  }, [])
+
+  const closeThisMenu = useCallback(() => setIsOpen(false), [])
+
+  const announceMenuOpen = () => {
+    if (closeOpenActionMenu && closeOpenActionMenu !== closeThisMenu) closeOpenActionMenu()
+    window.dispatchEvent(new CustomEvent('legalworld:action-menu-open', { detail: triggerRef.current }))
+  }
+
+  useEffect(() => {
+    if (!isOpen) return undefined
+    closeOpenActionMenu = closeThisMenu
+    return () => { if (closeOpenActionMenu === closeThisMenu) closeOpenActionMenu = null }
+  }, [isOpen, closeThisMenu])
+
   useLayoutEffect(() => {
     if (!isOpen || !triggerRef.current || !popoverRef.current) return
 
@@ -167,7 +195,15 @@ export function ActionMenu({ items, onAction, itemRoutes = {}, placement = 'left
       if (event?.type === 'scroll' && popoverRef.current?.contains(event.target)) return
       setIsOpen(false)
     }
+    // Escape closes the menu wherever focus is, not only inside the popover.
+    const handleEscape = (event) => {
+      if (event.key !== 'Escape') return
+      setIsOpen(false)
+      if (popoverRef.current?.contains(document.activeElement)) triggerRef.current?.focus()
+    }
     document.addEventListener('pointerdown', handlePointerDown)
+    document.addEventListener('click', handlePointerDown)
+    document.addEventListener('keydown', handleEscape)
     window.addEventListener('resize', handleViewportChange)
     window.addEventListener('scroll', handleViewportChange, true)
     if (keyboardOpenRef.current) {
@@ -175,6 +211,8 @@ export function ActionMenu({ items, onAction, itemRoutes = {}, placement = 'left
     }
     return () => {
       document.removeEventListener('pointerdown', handlePointerDown)
+      document.removeEventListener('click', handlePointerDown)
+      document.removeEventListener('keydown', handleEscape)
       window.removeEventListener('resize', handleViewportChange)
       window.removeEventListener('scroll', handleViewportChange, true)
     }
@@ -185,6 +223,7 @@ export function ActionMenu({ items, onAction, itemRoutes = {}, placement = 'left
     const disabledReason = disabledItems[item]
     const handleAction = () => {
       setIsOpen(false)
+      announceMenuOpen()
       onAction?.(item, triggerRef.current)
     }
 
@@ -239,12 +278,14 @@ export function ActionMenu({ items, onAction, itemRoutes = {}, placement = 'left
         className="icon-button action-trigger"
         onClick={() => {
           keyboardOpenRef.current = false
-          setIsOpen((open) => !open)
+          if (!isOpen) announceMenuOpen()
+          setIsOpen(!isOpen)
         }}
         onKeyDown={(event) => {
           if (event.key === 'ArrowDown' || event.key === 'Enter' || event.key === ' ') {
             event.preventDefault()
             keyboardOpenRef.current = true
+            announceMenuOpen()
             setIsOpen(true)
           } else if (event.key === 'Escape') {
             setIsOpen(false)

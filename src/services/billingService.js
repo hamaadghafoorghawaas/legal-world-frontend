@@ -101,8 +101,7 @@ function toQuery(params = {}) {
 
 function normalizeMoney(value) {
   const num = Number(value ?? 0)
-  if (Number.isNaN(num)) return 'PKR 0'
-  return `PKR ${new Intl.NumberFormat('en-PK').format(num)}`
+  return `PKR ${new Intl.NumberFormat('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number.isFinite(num) ? num : 0)}`
 }
 
 function formatPayload(values = {}) {

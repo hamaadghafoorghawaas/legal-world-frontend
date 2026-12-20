@@ -1,6 +1,6 @@
 import { AlertTriangle, CheckCircle2, Eye, ScanSearch, ShieldAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
 import { Badge, Toolbar } from '../../components/UI'
@@ -23,6 +23,9 @@ const statIcons = {
 }
 
 function ConflictCheck() {
+  const location = useLocation()
+  const returnTo = location.state?.from || '/dashboard'
+  const returnLabel = location.state?.fromLabel || 'Back to Dashboard'
   const firmWorkspace = isFirmWorkspace()
   const [checks, setChecks] = useState([])
   const [stats, setStats] = useState(statsFallback)
@@ -86,8 +89,8 @@ function ConflictCheck() {
   return (
     <section className="conflict-page" aria-label="Conflict Check workspace">
       <PageHeader
-        backLabel="Back to Cases"
-        backTo="/cases"
+        backLabel={returnLabel}
+        backTo={returnTo}
         eyebrow="Conflict Check"
         title="Conflict Check"
         description="Check parties before accepting a client or case."

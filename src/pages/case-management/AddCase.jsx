@@ -163,7 +163,7 @@ const getSectionProgress = (sectionId, values) => {
   }
 
   if (sectionId === 'case-review') {
-    return statusFromFields(requiredCaseFields.map(([field]) => values[field]))
+    return requiredCaseFields.every(([field]) => hasValue(values[field])) ? 'Ready' : 'Incomplete'
   }
 
   return 'Not started'
@@ -199,6 +199,7 @@ function AddCase() {
   const [savedDraft] = useState(() => (id ? null : loadCaseDraft()))
   const [quickClientDraft] = useState(() => {
     if (id) return null
+    if (location.state?.caseQuickAddDraft?.values) return location.state.caseQuickAddDraft
     try {
       return JSON.parse(window.sessionStorage.getItem(quickClientDraftKey) || 'null')
     } catch {
@@ -210,6 +211,7 @@ function AddCase() {
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [loading, setLoading] = useState(false)
   const [notice, setNotice] = useState('')
+  const [saveError, setSaveError] = useState('')
   const [openSections, setOpenSections] = useState(['case-conflict'])
   const [teamUsers, setTeamUsers] = useState([])
   const isLawFirmWorkspace = isFirmWorkspace()
@@ -219,6 +221,7 @@ function AddCase() {
     return resumeDraft && savedDraft ? { ...initialValues, ...savedDraft.values } : initialValues
   })
   const [fieldErrors, setFieldErrors] = useState({})
+  const [validationSummary, setValidationSummary] = useState('')
   // Editing uses update wording for the last step.
   const workspaceSections = useMemo(() => (id
     ? sections.map((section) => (section[0] === 'case-review'
@@ -273,6 +276,7 @@ function AddCase() {
   const setField = (field, value) => {
     setValues((current) => ({ ...current, [field]: value }))
     setFieldErrors((current) => (current[field] ? { ...current, [field]: '' } : current))
+    setValidationSummary('')
   }
 
   const toggleSection = (section) => {
@@ -288,9 +292,13 @@ function AddCase() {
       ])
       const clientList = normalizeList(clientData)
       setClients(clientList)
-      const returnedClientId = searchParams.get('newClientId') || location.state?.newClientId
-      if (returnedClientId && clientList.some((client) => String(client.id) === String(returnedClientId))) {
-        setValues((current) => ({ ...current, client: String(returnedClientId) }))
+      // A client profile opens /cases/new?clientId=<id>; quick-add returns use
+      // newClientId. Both paths should select the client before the lawyer
+      // reaches the form, while leaving the select available to change.
+      const preselectedClientId = searchParams.get('clientId') || searchParams.get('newClientId') || location.state?.newClientId
+      if (!id && preselectedClientId && clientList.some((client) => String(client.id) === String(preselectedClientId))) {
+        setValues((current) => ({ ...current, client: String(preselectedClientId) }))
+        if (quickClientDraft?.values) showNotice('New client selected. Your case details were restored.')
       }
       const workspaceUsers = normalizeList(userData)
       setTeamUsers(workspaceUsers)
@@ -345,7 +353,7 @@ function AddCase() {
   useEffect(() => {
     loadLookups()
     loadDetails()
-  }, [id])
+  }, [id, location.search])
 
   useEffect(() => {
     if (!selectedClient) return
@@ -426,6 +434,7 @@ function AddCase() {
     const [firstMissing] = Object.keys(missing)
     if (firstMissing) {
       setFieldErrors(missing)
+      setValidationSummary(`Complete the required fields before creating the case: ${Object.values(missing).join(', ')}.`)
       setOpenSections(['case-conflict'])
       // Wait for the section to render before moving focus to the field.
       window.requestAnimationFrame(() => {
@@ -435,6 +444,7 @@ function AddCase() {
       })
       return
     }
+    setValidationSummary('')
     if (!formRef.current?.reportValidity()) {
       scrollToFirstError()
       return
@@ -464,6 +474,7 @@ function AddCase() {
   const handleConfirm = async ({ leaveAfterSave = false } = {}) => {
     setFlow('saving')
     setLoading(true)
+    setSaveError('')
     try {
       // A court typed under "Other" joins the workspace's court list, so Add
       // Hearing and the Hearings court filter offer it next time.
@@ -490,7 +501,7 @@ function AddCase() {
         setFieldErrors((current) => ({ ...current, start_date: `Opening date: ${startDateError}` }))
         setOpenSections(['case-conflict'])
       }
-      showNotice(error.message)
+      setSaveError('Could not save the case. Check your connection and try again.')
     } finally {
       setLoading(false)
     }
@@ -506,9 +517,10 @@ function AddCase() {
   }
 
   const quickAddClient = () => {
-    window.sessionStorage.setItem(quickClientDraftKey, JSON.stringify({ values }))
+    const caseQuickAddDraft = { values }
+    window.sessionStorage.setItem(quickClientDraftKey, JSON.stringify(caseQuickAddDraft))
     const returnTo = '/cases/new?quickClient=1'
-    navigate(`/clients/new?returnTo=${encodeURIComponent(returnTo)}`)
+    navigate(`/clients/new?returnTo=${encodeURIComponent(returnTo)}`, { state: { caseQuickAddDraft } })
   }
 
   const handleFormKeyDown = (event) => {
@@ -569,6 +581,7 @@ function AddCase() {
 
       <section className="case-create-shell">
         <form aria-label={id ? 'Edit case form' : 'Add case form'} className="case-create-form client-short-form" id="add-case-form" onKeyDown={handleFormKeyDown} ref={formRef} onSubmit={handleSubmit}>
+          {validationSummary && <p className="case-validation-summary" role="alert">{validationSummary}</p>}
           {workspaceSections.map(([sectionId, title, description, Icon], index) => (
             <SectionCard description={description} icon={Icon} id={sectionId} index={index + 1} isOpen={openSections.includes(sectionId)} key={sectionId} onToggle={() => toggleSection(sectionId)} status={sectionStatuses[sectionId]} title={title}>
               {sectionId === 'case-conflict' && (
@@ -605,7 +618,7 @@ function AddCase() {
 
               {sectionId === 'case-court' && (
                 <div className="form-grid case-form-grid">
-                  <label><span>Court / Forum</span><select onChange={(event) => { const choice = event.target.value; if (choice === '__other__') { setCourtIsOther(true); if (matchedCourt) setField('court', '') } else { setCourtIsOther(false); setField('court', choice) } }} value={showOtherCourt ? '__other__' : matchedCourt}><option value="">Not filed yet / select court</option>{courtChoices.map((court) => <option key={court} value={court}>{court}</option>)}<option value="__other__">Other (not in list)…</option></select></label>
+                  <label><span>Court / Forum</span><input aria-describedby="case-court-directory-help" disabled={showOtherCourt} list="case-court-directory" onBlur={() => { const match = matchCourtOption(values.court, courtChoices); if (match) { setField('court', match); setCourtIsOther(false) } else if (values.court.trim()) setCourtIsOther(true) }} onChange={(event) => setField('court', event.target.value)} placeholder="Search the court directory" value={matchedCourt || values.court || ''} /><datalist id="case-court-directory">{courtChoices.map((court) => <option key={court} value={court} />)}</datalist><small id="case-court-directory-help">Search the same court directory used by Hearings &amp; Calendar.</small>{!showOtherCourt && <button className="case-court-other-button" onClick={() => { setCourtIsOther(true); setField('court', '') }} type="button">Court not listed? Add other</button>}</label>
                   {showOtherCourt && <label><span>Other court name</span><input autoFocus={courtIsOther} onBlur={() => { const match = matchCourtOption(values.court, courtChoices); if (match) { setField('court', match); setCourtIsOther(false) } }} onChange={(event) => setField('court', event.target.value)} placeholder="e.g. Rent Controller, Rawalpindi" value={values.court || ''} /></label>}
                   {/* <small>Leave blank if the case has not been filed yet</small> */}
                   <label><span>City / District</span><input onChange={(event) => setField('city', event.target.value)} placeholder="e.g. Islamabad" value={values.city || ''} /></label>
@@ -667,6 +680,7 @@ function AddCase() {
         </div>
       )}
       {notice && <div className="action-toast" role="status">{notice}</div>}
+      {saveError && <div className="action-toast action-toast-error action-toast-with-action" role="alert"><AlertTriangle size={16} /><span>{saveError}</span><button onClick={() => handleConfirm()} type="button">Retry</button></div>}
     </section>
   )
 }

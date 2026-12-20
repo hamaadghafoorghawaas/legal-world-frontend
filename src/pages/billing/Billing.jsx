@@ -13,6 +13,7 @@ import { isFirmWorkspace } from '../../data/workspaceAccess'
 import { fetchClients } from '../../services/clientService'
 import { archiveInvoice, BILLING_UPDATED_EVENT, downloadInvoice, fetchInvoicePreview, fetchInvoices, fetchInvoiceSummary, printInvoice, restoreInvoice, voidInvoice } from '../../services/billingService'
 import { formatDate, formatDateTime } from '../../utils/datePreferences'
+import { formatMoney } from '../../utils/money'
 
 const statusTone = {
   Draft: 'info',
@@ -56,11 +57,7 @@ function parseToDateTimeValue(value) {
   return value ? formatDateTime(value, '--') : '--'
 }
 
-function moneyFormat(value) {
-  const num = Number(value || 0)
-  if (Number.isNaN(num)) return 'PKR 0.00'
-  return `PKR ${new Intl.NumberFormat('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(num)}`
-}
+const moneyFormat = (value) => formatMoney(value)
 
 function tabFilterValue(tab) {
   if (tab === 'All Invoices') return ''
@@ -84,12 +81,8 @@ function Billing() {
   const [totalPages, setTotalPages] = useState(1)
   const [totalCount, setTotalCount] = useState(0)
   const [clients, setClients] = useState([])
-  const [stats, setStats] = useState([
-    ['Outstanding', 'PKR 0', '0 unpaid invoices', '12%', 'blue', BadgeDollarSign],
-    ['Collected', 'PKR 0', 'This month', '18%', 'teal', TrendingUp],
-    ['Overdue', '0', 'Need reminder', '7%', 'orange', BellRing],
-    ['Archived Invoices', '0', 'Archived invoices', '5%', 'purple', Archive],
-  ])
+  const [stats, setStats] = useState([])
+  const [summaryLoading, setSummaryLoading] = useState(true)
   const [preview, setPreview] = useState(null)
   const [brandLogoFailed, setBrandLogoFailed] = useState(false)
   const [actionLoading, setActionLoading] = useState('')
@@ -144,6 +137,7 @@ function Billing() {
   }
 
   const loadSummary = async () => {
+    setSummaryLoading(true)
     try {
       const [summary, archivedInvoices] = await Promise.all([
         fetchInvoiceSummary(),
@@ -156,7 +150,9 @@ function Billing() {
         ['Archived unpaid', moneyFormat(summary.archived_unpaid_amount), `${summary.archived_unpaid_invoices || 0} archived balances`, '5%', 'purple', Archive],
       ])
     } catch {
-      // keep dashboard defaults
+      // Keep values empty rather than presenting an unconfirmed PKR 0.
+    } finally {
+      setSummaryLoading(false)
     }
   }
 
@@ -414,13 +410,10 @@ function Billing() {
       />
 
       <section className="cases-stat-grid" aria-label="Billing summary">
-        {stats.map(([label, value, detail, trend, tone, Icon]) => (
-          <article className={`cases-stat cases-stat-${tone}`} key={label}>
+        {(summaryLoading ? [['Loading billing', '', '', '', 'blue', BadgeDollarSign], ['Loading billing', '', '', '', 'teal', TrendingUp], ['Loading billing', '', '', '', 'orange', BellRing], ['Loading billing', '', '', '', 'purple', Archive]] : stats).map(([label, value, detail, , tone, Icon], index) => (
+          <article className={`cases-stat cases-stat-${tone}`} key={`${label}-${index}`}>
             <div className="cases-stat-icon"><Icon aria-hidden="true" size={25} /></div>
-            <span className="cases-stat-trend"><TrendingUp aria-hidden="true" size={14} />{trend}</span>
-            <p>{label}</p>
-            <strong>{value}</strong>
-            <small>{detail}</small>
+            {summaryLoading ? <><p className="loading-skeleton loading-skeleton-label" /><strong className="loading-skeleton loading-skeleton-value" /><small className="loading-skeleton loading-skeleton-detail" /></> : <><p>{label}</p><strong>{value}</strong><small>{detail}</small></>}
             <Icon aria-hidden="true" className="cases-stat-watermark" size={92} strokeWidth={1.1} />
           </article>
         ))}
@@ -666,7 +659,7 @@ function Billing() {
             <footer className="action-modal-actions invoice-preview-actions">
               <button className="secondary-button" onClick={() => setPreview(null)} type="button">Close</button>
               <button className="secondary-button" onClick={async () => { try { await printInvoice(preview.id) } catch (errorValue) { showNotice(errorValue.message || 'Unable to print invoice.') } }} type="button">Print</button>
-              <button className="primary-button" onClick={() => { setPreview(null); navigate(`/billing/new?invoiceId=${preview.id}`) }} type="button">Edit Invoice</button>
+              <button className="primary-button" onClick={() => { setPreview(null); navigate(`/billing/new?invoiceId=${preview.id}`) }} type="button">{preview.status === 'Paid' ? 'Edit instructions' : 'Edit Invoice'}</button>
             </footer>
           </section>
         </div>

@@ -237,6 +237,7 @@ function MarkdownText({ text = '' }) {
 function AskLexAI() {
   const location = useLocation()
   const navigate = useNavigate()
+  const caseIdFromRoute = new URLSearchParams(location.search).get('caseId') || ''
   const [activeChatId, setActiveChatId] = useState(null)
   const [archiveMode, setArchiveMode] = useState(false)
   const [attachments, setAttachments] = useState([])
@@ -262,7 +263,7 @@ function AskLexAI() {
   const [renameSaving, setRenameSaving] = useState(false)
   const [recordingTime, setRecordingTime] = useState(0)
   const [searchQuery, setSearchQuery] = useState('')
-  const [selectedCaseId, setSelectedCaseId] = useState('')
+  const [selectedCaseId, setSelectedCaseId] = useState(caseIdFromRoute)
   const [saveTarget, setSaveTarget] = useState(null)
   const [saveFileName, setSaveFileName] = useState('')
   const [loadingCaseOptions, setLoadingCaseOptions] = useState(false)
@@ -292,6 +293,17 @@ function AskLexAI() {
 
   const hasToken = Boolean(isLoggedIn())
   const visibleHistory = useMemo(() => chatHistory.filter((item) => item?.id), [chatHistory])
+  const selectedCase = useMemo(
+    () => cases.find((item) => String(item.id) === String(selectedCaseId)),
+    [cases, selectedCaseId],
+  )
+
+  // A case opened from its workspace arrives with `?caseId=`. Keep the
+  // selection in sync with the route so the same Ask Lex page also works
+  // when a lawyer changes case from the selector below.
+  useEffect(() => {
+    setSelectedCaseId(caseIdFromRoute)
+  }, [caseIdFromRoute])
 
   const showNotice = (text) => {
     setNotice(text)
@@ -545,11 +557,24 @@ function AskLexAI() {
       setAttachments([])
       setStreaming(true)
 
+      const caseFacts = selectedCase
+        ? [
+            `Case: ${selectedCase.name || selectedCase.case_title || `Case ${selectedCase.id}`}`,
+            selectedCase.case_no || selectedCase.case_number ? `Case number: ${selectedCase.case_no || selectedCase.case_number}` : '',
+            selectedCase.client_name || selectedCase.client_display_name ? `Client: ${selectedCase.client_name || selectedCase.client_display_name}` : '',
+            selectedCase.court ? `Court: ${selectedCase.court}` : '',
+            selectedCase.status ? `Status: ${selectedCase.status}` : '',
+          ].filter(Boolean).join('\n')
+        : ''
+      const questionWithContext = caseFacts
+        ? `Use the following case context when answering. Do not invent missing facts.\n${caseFacts}\n\nQuestion: ${cleanPrompt}`
+        : cleanPrompt
+
       const payload = {
         attachments: promptAttachments.map((item) => (item.briefcase_file_id
           ? { briefcase_file_id: item.briefcase_file_id, name: item.name, type: item.type }
           : { file: item.file, name: item.name, type: item.type })),
-        question: cleanPrompt,
+        question: questionWithContext,
         sender: '',
         // '' means follow the question's own language, which is the default.
         answer_language: answerLanguage,
@@ -1439,6 +1464,21 @@ function AskLexAI() {
         />
       )}
       <aside className={`lex-command-sidebar ${isHistoryOpen ? 'is-open' : ''}`} aria-label="Ask Lex AI sidebar">
+        <section className="lex-case-context">
+          <div>
+            <strong>Case context</strong>
+            <span>{selectedCase ? 'Lex will use this case when answering and saving output.' : 'Optional — choose a case for context and Save to case.'}</span>
+          </div>
+          <label className="lex-sidebar-search">
+            <BriefcaseBusiness size={16} />
+            <select aria-label="Case context" onChange={(event) => setSelectedCaseId(event.target.value)} value={selectedCaseId}>
+              <option value="">No case selected</option>
+              {cases.map((item) => <option key={item.id} value={item.id}>{item.name || item.case_title || item.case_number || `Case ${item.id}`}</option>)}
+            </select>
+          </label>
+          {selectedCase && <Link className="lex-side-card" to={`/cases/${selectedCase.id}`}><BriefcaseBusiness size={18} /><span><strong>{selectedCase.name || selectedCase.case_title || `Case ${selectedCase.id}`}</strong><small>{selectedCase.case_no || selectedCase.case_number || 'Selected case'}</small></span></Link>}
+        </section>
+
         {/* <section>
           <h2>Get Started</h2>
           <button className="lex-side-card" onClick={startNewChat} type="button"><MessageSquareText size={22} /><span><strong>New Chat</strong><small>Start a new legal conversation</small></span></button>

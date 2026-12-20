@@ -1,5 +1,6 @@
 import { drawRoundedPanel, loadJsPdf, splitParagraph } from './invoicePdf'
 import { formatDate as formatPreferredDate } from '../../utils/datePreferences'
+import { formatMoney } from '../../utils/money'
 
 const INTRO = 'Live calculations from issued invoices and recorded payments. Archived issued invoices are included; drafts are excluded.'
 const FOOTER_NOTE = 'For reporting, invoice filters use invoice dates; Revenue uses payment dates. Archived issued invoices are included.'
@@ -12,14 +13,6 @@ const colors = {
   text: [15, 23, 42],
   muted: [100, 116, 139],
   dim: [71, 85, 105],
-}
-
-function formatMoney(value, currency = 'PKR') {
-  const amount = Number(value || 0)
-  return `${currency || 'PKR'} ${new Intl.NumberFormat('en-PK', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(Number.isFinite(amount) ? amount : 0)}`
 }
 
 function formatDate(value) {

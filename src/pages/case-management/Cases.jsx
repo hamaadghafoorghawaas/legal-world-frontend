@@ -10,6 +10,7 @@ import { fetchHearings } from '../../services/hearingService'
 import { formatPakistanDate, pakistanDateKey, pakistanToday } from '../../utils/pakistanTime'
 import { formatDate as formatPreferredDate } from '../../utils/datePreferences'
 import { displayCaseNumber } from '../../utils/caseNumber'
+import { fetchClients } from '../../services/clientService'
 
 const statusTone = {
   'Under Hearing': 'warning',
@@ -105,6 +106,8 @@ function Cases() {
   const [caseSummary, setCaseSummary] = useState(null)
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false)
   const [advancedFilters, setAdvancedFilters] = useState({ openedFrom: '', openedTo: '', court: '', hearing: '' })
+  const [filterClients, setFilterClients] = useState([])
+  const [sort, setSort] = useState({ field: 'next_date', direction: 'asc' })
 
   // action: optional { label, onClick } shown as a button in the toast (Undo).
   const showNotice = (text, action = null) => {
@@ -195,15 +198,22 @@ function Cases() {
 
   const displayRows = liveRows
 
-  // Only clients that exist in the client table, by id, with their current
-  // names; archived clients are marked.
-  const clientOptions = useMemo(() => {
-    const byId = new Map()
-    liveRows.forEach((item) => {
-      if (item.clientId && item.clientExists) byId.set(item.clientId, `${item.client}${item.clientArchived ? ' (archived)' : ''}`)
-    })
-    return [...byId].map(([value, label]) => ({ value, label })).sort((first, second) => first.label.localeCompare(second.label))
-  }, [liveRows])
+  // The filter must come from the client table itself, not historic names
+  // embedded in case records. This prevents deleted/stale names appearing.
+  const clientOptions = useMemo(() => filterClients
+    .map((client) => ({
+      value: String(client.id),
+      label: `${client.display_name || client.name || `Client ${client.id}`}${client.is_archived || client.status === 'Archived' ? ' (archived)' : ''}`,
+    }))
+    .sort((first, second) => first.label.localeCompare(second.label)), [filterClients])
+
+  useEffect(() => {
+    let active = true
+    fetchClients({ status: 'all', page_size: 1000 })
+      .then((response) => { if (active) setFilterClients(response.items || []) })
+      .catch(() => { if (active) setFilterClients([]) })
+    return () => { active = false }
+  }, [])
   const caseTypeOptions = useMemo(() => [...new Set(liveRows.map((item) => item.type).filter(Boolean))].sort(), [liveRows])
   const courtOptions = useMemo(() => [...new Set(liveRows.map((item) => item.court).filter((value) => value && value !== '--'))].sort(), [liveRows])
 
@@ -224,6 +234,34 @@ function Cases() {
   // Next date: the next future hearing of an open case. Closed cases have none,
   // and the case's end date is never shown as a next date.
   const nextDateFor = (item) => (item.status === 'Closed' ? '' : upcomingHearingsByCaseId.get(String(item.id))?.hearing_datetime || item.raw?.next_hearing?.hearing_datetime || '')
+
+  const sortedRows = useMemo(() => [...filteredRows].sort((first, second) => {
+    const valueFor = (item) => {
+      if (sort.field === 'title') return item.title
+      if (sort.field === 'client') return item.client
+      if (sort.field === 'status') return item.status
+      return nextDateFor(item)
+    }
+    const firstValue = String(valueFor(first) || '')
+    const secondValue = String(valueFor(second) || '')
+    // Cases without a future hearing always stay below dated cases.
+    if (sort.field === 'next_date' && (!firstValue || !secondValue)) {
+      if (!firstValue && !secondValue) return 0
+      return firstValue ? -1 : 1
+    }
+    const comparison = firstValue.localeCompare(secondValue, undefined, { numeric: true, sensitivity: 'base' })
+    return sort.direction === 'asc' ? comparison : -comparison
+  }), [filteredRows, sort, upcomingHearingsByCaseId])
+
+  const toggleSort = (field) => setSort((current) => ({
+    field,
+    direction: current.field === field && current.direction === 'asc' ? 'desc' : 'asc',
+  }))
+  const sortHeader = (field, label) => {
+    const active = sort.field === field
+    const direction = active ? sort.direction : 'none'
+    return <button aria-label={`Sort by ${label}${active ? `, currently ${direction}` : ''}`} aria-sort={direction} className={`case-sort-button ${active ? 'is-active' : ''}`} onClick={() => toggleSort(field)} type="button">{label}<span aria-hidden="true">{active ? (sort.direction === 'asc' ? ' ↑' : ' ↓') : ' ↕'}</span></button>
+  }
 
   const filteredRows = displayRows.filter((item) => {
     const haystack = [item.title, item.client, item.type, item.court, item.number, item.status, item.lawyer, item.raw?.city, item.raw?.fir_diary, item.raw?.police_station].join(' ').toLowerCase()
@@ -328,10 +366,9 @@ function Cases() {
       />
 
       <section className="cases-stat-grid" aria-label="Case summary">
-        {stats.map(([label, value, detail, trend, tone, Icon]) => (
+        {stats.map(([label, value, detail, , tone, Icon]) => (
           <article className={`cases-stat cases-stat-${tone}`} key={label}>
             <div className="cases-stat-icon"><Icon aria-hidden="true" size={25} /></div>
-            <span className="cases-stat-trend"><TrendingUp aria-hidden="true" size={14} />{trend}</span>
             <p>{label}</p>
             <strong>{loading ? '...' : value}</strong>
             <small>{detail}</small>
@@ -368,9 +405,9 @@ function Cases() {
         {viewMode === 'list' ? (
           <div className="data-table case-table" aria-label="Case list table">
             <div className="data-row data-head">
-              <span>Case Title</span><span>Client</span><span>Type</span><span>Court</span><span>Case No.</span><span>Next Date</span><span>Status</span><span>Action</span>
+              {sortHeader('title', 'Case Title')} {sortHeader('client', 'Client')}<span>Type</span><span>Court</span><span>Case No.</span>{sortHeader('next_date', 'Next Date')}{sortHeader('status', 'Status')}<span>Action</span>
             </div>
-            {filteredRows.map((item) => (
+            {sortedRows.map((item) => (
               <div className="data-row case-list-row" key={item.id}>
                 <strong><Link className="list-detail-link" to={`/cases/view/${item.id}`}>{item.title}</Link></strong><span className="case-list-client">{item.client}</span><span className="case-list-type">{item.type}</span><span className="case-list-court">{item.court}</span><span className="case-list-number">{item.number}</span><span className="case-list-hearing">{formatDate(nextDateFor(item))}</span>
                 <Badge tone={statusTone[item.status] || 'neutral'}>{item.status}</Badge>{renderActions(item)}
@@ -380,7 +417,7 @@ function Cases() {
           </div>
         ) : (
           <div className="case-grid-view" aria-label="Case grid">
-            {filteredRows.map((item) => (
+            {sortedRows.map((item) => (
               <article className="case-grid-card" key={item.id}>
                 <div className="case-grid-card-head"><div><strong><Link className="list-detail-link" to={`/cases/view/${item.id}`}>{item.title}</Link></strong><span>{item.client}</span></div>{renderActions(item)}</div>
                 <div className="case-grid-card-meta">
