@@ -1205,7 +1205,7 @@ function SettingsPage() {
             <Link className="primary-button settings-card-action" to="/settings/upgrade"><BadgeCheck size={16} />Upgrade Plan</Link>
           </ContentCard>
 
-          <ContentCard title="Usage Limits" description="Storage, seats, AI tokens, and cases.">
+          <ContentCard title="Usage Limits" description={isLawFirmWorkspace ? 'Storage, users, AI tokens, and cases.' : 'Storage, AI tokens, and cases.'}>
             <div className="usage-limit-grid">
               {usageLimitRows.map(([key, label, limit]) => {
                 const Icon = usageIconMap[key] ?? Database

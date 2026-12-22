@@ -28,6 +28,8 @@ import {
   updateClient,
 } from '../../services/clientService'
 import { isFirmWorkspace } from '../../data/workspaceAccess'
+import { displayClientNumber } from '../../utils/clientNumber'
+import { CLIENT_IDENTITY_DOCUMENT_ACCEPT, CLIENT_IDENTITY_DOCUMENT_RULE, validateClientIdentityDocument } from '../../utils/clientIdentityDocuments'
 
 const sections = [
   // ['identity', 'Identity & KYC', FileCheck2],
@@ -194,20 +196,24 @@ const initialForm = {
   portal_invite_status: 'Later',
   preferred_update_channel: 'WhatsApp',
   portal_internal_notes: '',
+  status: 'Active',
+  is_archived: false,
 }
 
 function normalizePayload(values, kycDocuments = []) {
   const billingType = String(values.billing_type || '').trim()
+  const isCompany = values.clientType === 'company'
   return {
-    client_type: values.clientType === 'company' ? 'Company' : 'Individual',
+    client_type: isCompany ? 'Company' : 'Individual',
     client_category: values.client_category,
     source: values.source,
     name: values.name,
-    cnic_number: values.cnic_number,
-    passport_number: values.passport_number,
-    ntn_number: values.ntn_number,
-    registration_number: values.registration_number,
-    authorized_representative: values.authorized_representative.trim(),
+    // Never retain identity fields that are hidden by the selected client type.
+    cnic_number: isCompany ? '' : values.cnic_number,
+    passport_number: isCompany ? '' : values.passport_number,
+    ntn_number: isCompany ? values.ntn_number : '',
+    registration_number: isCompany ? values.registration_number : '',
+    authorized_representative: isCompany ? values.authorized_representative.trim() : '',
     kyc_status: values.kyc_status,
     kyc_notes: values.kyc_notes,
     kyc_documents: kycDocuments.map((documentItem) => ({
@@ -233,7 +239,10 @@ function normalizePayload(values, kycDocuments = []) {
     portal_invite_status: values.portal_invite_status,
     preferred_update_channel: values.preferred_update_channel,
     portal_internal_notes: values.portal_internal_notes,
-    status: 'Active',
+    // Preserve archival state during edits. Status is not editable on this
+    // form, so it must never be silently reset to Active.
+    status: values.status || 'Active',
+    is_archived: Boolean(values.is_archived),
   }
 }
 
@@ -299,6 +308,9 @@ function AddClient() {
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [loading, setLoading] = useState(false)
   const [uploadingKyc, setUploadingKyc] = useState(false)
+  // State updates do not take effect before a second Enter keypress. This ref
+  // is synchronous, so it blocks every duplicate submit path immediately.
+  const submitLockRef = useRef(false)
   const [error, setError] = useState('')
   const [canRetrySave, setCanRetrySave] = useState(false)
   const [duplicateMatches, setDuplicateMatches] = useState([])
@@ -430,6 +442,8 @@ function AddClient() {
           portal_invite_status: data.portal_invite_status || 'Later',
           preferred_update_channel: data.preferred_update_channel || 'WhatsApp',
           portal_internal_notes: data.portal_internal_notes || '',
+          status: data.status || (data.is_archived ? 'Archived' : 'Active'),
+          is_archived: Boolean(data.is_archived),
         }
         setFormData(next)
         setInitialValues(next)
@@ -480,6 +494,13 @@ function AddClient() {
   const handleFiles = async (event) => {
     const selectedFiles = Array.from(event.target.files ?? [])
     if (!selectedFiles.length) return
+
+    const invalidFile = selectedFiles.find((file) => validateClientIdentityDocument(file))
+    if (invalidFile) {
+      setError(validateClientIdentityDocument(invalidFile))
+      event.target.value = ''
+      return
+    }
 
     setUploadingKyc(true)
     setError('')
@@ -573,21 +594,32 @@ function AddClient() {
       setPendingClientType(nextType)
       return
     }
+    applyClientType(nextType)
+  }
+
+  const applyClientType = (nextType) => {
     setClientType(nextType)
-    setField('clientType', nextType)
-    setField('client_category', nextType === 'company' ? 'Company' : 'Individual')
+    setFormData((current) => ({
+      ...current,
+      clientType: nextType,
+      client_category: nextType === 'company' ? 'Company' : 'Individual',
+      ...(nextType === 'company'
+        ? { cnic_number: '', passport_number: '' }
+        : { ntn_number: '', registration_number: '', authorized_representative: '' }),
+    }))
+    setDuplicateWarnings({})
   }
 
   const confirmClientTypeChange = () => {
     if (!pendingClientType) return
     const nextType = pendingClientType
-    setClientType(nextType)
-    setField('clientType', nextType)
-    setField('client_category', nextType === 'company' ? 'Company' : 'Individual')
+    applyClientType(nextType)
     setPendingClientType(null)
   }
 
   const checkForDuplicates = async () => {
+    if (submitLockRef.current) return false
+    submitLockRef.current = true
     setFlow('checking-duplicates')
     setError('')
     try {
@@ -598,10 +630,12 @@ function AddClient() {
       setDuplicateMatches(matches)
       if (matches.length) {
         setFlow('duplicate')
+        submitLockRef.current = false
         return
       }
-      saveClient()
+      return saveClient({ submissionLocked: true })
     } catch (errorValue) {
+      submitLockRef.current = false
       setFlow('idle')
       setCanRetrySave(true)
       setError('Could not save the client. Check your connection and try again.')
@@ -610,6 +644,7 @@ function AddClient() {
 
   const handleSubmit = (event) => {
     event.preventDefault()
+    if (submitLockRef.current) return
 
     const invalidFields = Object.keys(formatErrors).filter((field) => formatErrors[field])
     if (invalidFields.length) {
@@ -636,7 +671,9 @@ function AddClient() {
     checkForDuplicates()
   }
 
-  const saveClient = async ({ allowDuplicate = false } = {}) => {
+  const saveClient = async ({ allowDuplicate = false, submissionLocked = false } = {}) => {
+    if (submitLockRef.current && !submissionLocked) return false
+    submitLockRef.current = true
     setFlow('saving')
     setError('')
     setCanRetrySave(false)
@@ -674,6 +711,8 @@ function AddClient() {
       setCanRetrySave(true)
       setError('Could not save the client. Check your connection and try again.')
       return false
+    } finally {
+      submitLockRef.current = false
     }
   }
 
@@ -802,8 +841,8 @@ function AddClient() {
                   <input aria-invalid={Boolean(shownError('cnic_number'))} autoCapitalize="characters" disabled={readonly} inputMode="text" name="cnic_number" onBlur={() => { markTouched('cnic_number'); checkIdentifierOnBlur('cnic_number') }} placeholder="35202-1234567-1 or AB1234567" required value={formatCnicOrPassport(formData.cnic_number)} onChange={(event) => setField('cnic_number', formatCnicOrPassport(event.target.value))} />
                 </ClientInput>
                 <PhoneNumberInput disabled={readonly} error={shownError('phone')} label="Mobile Number" name="phone" onBlur={() => { markTouched('phone'); checkIdentifierOnBlur('phone') }} onChange={(value) => setField('phone', value)} required value={formData.phone} warning={duplicateWarnings.phone} />
-                <ClientInput error={shownError('email')} label="Email Address" name="email" required value={formData.email} warning={duplicateWarnings.email}>
-                  <input aria-invalid={Boolean(shownError('email'))} autoComplete="email" name="email" onBlur={() => { markTouched('email'); checkIdentifierOnBlur('email') }} disabled={readonly} placeholder="ahmed.raza@email.com" required type="email" value={formData.email} onChange={(event) => setField('email', event.target.value)} />
+                <ClientInput error={shownError('email')} label="Email Address" name="email" value={formData.email} warning={duplicateWarnings.email}>
+                  <input aria-invalid={Boolean(shownError('email'))} autoComplete="email" name="email" onBlur={() => { markTouched('email'); checkIdentifierOnBlur('email') }} disabled={readonly} placeholder="ahmed.raza@email.com" type="email" value={formData.email} onChange={(event) => setField('email', event.target.value)} />
                 </ClientInput>
                 <ClientInput label="Residential Address" name="address" value={formData.address}>
                   <textarea disabled={readonly} placeholder="House No. 123, Street 5, Islamabad" value={formData.address} onChange={(event) => setField('address', event.target.value)} />
@@ -845,9 +884,9 @@ function AddClient() {
 
             <div className="client-kyc-upload">
               <label className="client-kyc-dropzone">
-                <span className="client-kyc-upload-copy"><Files aria-hidden="true" size={26} /><span><strong>Supporting documents</strong><small>PDF, JPG, PNG, or DOCX files</small></span></span>
+                <span className="client-kyc-upload-copy"><Files aria-hidden="true" size={26} /><span><strong>Supporting documents</strong><small>{CLIENT_IDENTITY_DOCUMENT_RULE}</small></span></span>
                 <span className="client-kyc-add-files"><Upload aria-hidden="true" size={18} />{uploadingKyc ? 'Uploading...' : 'Add Files'}</span>
-                <input accept=".pdf,.jpg,.jpeg,.png,.docx" aria-label="Add documents" disabled={readonly || uploadingKyc} multiple onChange={handleFiles} type="file" />
+                <input accept={CLIENT_IDENTITY_DOCUMENT_ACCEPT} aria-label="Add documents" disabled={readonly || uploadingKyc} multiple onChange={handleFiles} type="file" />
               </label>
               <div className="client-file-list">
                 {uploadedFiles.map((file) => (
@@ -1077,12 +1116,12 @@ function AddClient() {
           ) : (
             <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/clients')} to="/clients">Cancel</Link>
           )}
-          {!readonly && <button className="primary-button local-action-flow" form="add-client-form" type="submit"><Save size={16} />{isEdit ? 'Update Client' : 'Save Client'} <ArrowRight size={16} /></button>}
+          {!readonly && <button className="primary-button local-action-flow" disabled={flow === 'checking-duplicates' || flow === 'saving'} form="add-client-form" type="submit"><Save size={16} />{isEdit ? 'Update Client' : 'Save Client'} <ArrowRight size={16} /></button>}
         </span>
       </footer>
 
       {error ? <div className={`action-toast action-toast-error${canRetrySave ? ' action-toast-with-action' : ''}`} role="alert"><AlertTriangle size={16} /><span>{error}</span>{canRetrySave && <button onClick={() => { if (isEdit && !duplicateIdentifiersChanged) saveClient(); else checkForDuplicates() }} type="button">Retry</button>}</div> : null}
-      {pendingClientType && <div className="action-modal-backdrop" role="presentation"><section aria-modal="true" className="action-modal" role="dialog"><div className="action-modal-heading"><span className="action-modal-icon is-warning"><AlertTriangle size={21} /></span><div><strong>Change client type?</strong><p>Changing an existing client from {clientType === 'company' ? 'Company / Firm' : 'Individual'} to {pendingClientType === 'company' ? 'Company / Firm' : 'Individual'} may make some identity fields inapplicable. Review and save the client afterwards.</p></div></div><div className="action-modal-actions"><button className="secondary-button" onClick={() => setPendingClientType(null)} type="button">Keep current type</button><button className="primary-button" onClick={confirmClientTypeChange} type="button">Change type</button></div></section></div>}
+      {pendingClientType && <div className="action-modal-backdrop" role="presentation"><section aria-modal="true" className="action-modal" role="dialog"><div className="action-modal-heading"><span className="action-modal-icon is-warning"><AlertTriangle size={21} /></span><div><strong>Change client type?</strong><p>Changing an existing client from {clientType === 'company' ? 'Company / Firm' : 'Individual'} to {pendingClientType === 'company' ? 'Company / Firm' : 'Individual'} clears identity fields that do not apply to the new type. Review and save the client afterwards.</p></div></div><div className="action-modal-actions"><button className="secondary-button" onClick={() => setPendingClientType(null)} type="button">Keep current type</button><button className="primary-button" onClick={confirmClientTypeChange} type="button">Change type and clear fields</button></div></section></div>}
       {flow !== 'idle' && !loading && (
         <div className="action-modal-backdrop" role="presentation">
           <section className="action-modal" aria-label="Client action status" aria-modal="true" role="dialog">
@@ -1108,7 +1147,7 @@ function AddClient() {
                     <article className="duplicate-client-record" key={client.id}>
                       <div>
                         <h3>{client.name}</h3>
-                        <p>{client.client_type} · {client.client_number} · {client.status}</p>
+                        <p>{client.client_type} · {displayClientNumber(client)} · {client.status}</p>
                         <span>Matched: {client.matched_fields.join(', ')}</span>
                       </div>
                       <button

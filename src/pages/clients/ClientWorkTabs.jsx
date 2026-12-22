@@ -1,6 +1,6 @@
 import { CalendarDays, CheckCircle2, FileText, Plus, Receipt } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { formatPakistanDayDate, formatPakistanTime } from '../../utils/pakistanTime'
+import { formatHearingDateTime, formatHearingDay, formatHearingTime, hearingCourt } from '../../utils/pakistanTime'
 import { formatDate } from '../../utils/datePreferences'
 
 const money = (value, currency = 'PKR') => {
@@ -33,8 +33,8 @@ export function ClientWorkSummary({ overview, onOpen }) {
       </button>
       <button className="client-work-card" onClick={() => onOpen('Hearings')} type="button">
         <CalendarDays size={18} /><span>Next hearing</span>
-        <strong>{nextHearing ? formatPakistanDayDate(nextHearing.hearing_datetime) : overview ? 'None scheduled' : '…'}</strong>
-        <small>{nextHearing ? [formatPakistanTime(nextHearing.hearing_datetime), nextHearing.court_forum].filter(Boolean).join(' · ') : ' '}</small>
+        <strong>{nextHearing ? formatHearingDay(nextHearing.hearing_datetime) : overview ? 'None scheduled' : '…'}</strong>
+        <small>{nextHearing ? [formatHearingTime(nextHearing, ''), hearingCourt(nextHearing, '')].filter(Boolean).join(' · ') : ' '}</small>
       </button>
       <button className={`client-work-card ${Number(tasks?.overdue) ? 'is-overdue' : ''}`} onClick={() => onOpen('Tasks')} type="button">
         <CheckCircle2 size={18} /><span>Open tasks</span>
@@ -56,7 +56,7 @@ export function ClientHearingsTab({ overview, loading }) {
     <Section empty="No upcoming hearings for this client." hasItems={items.length > 0} loading={loading} subtitle="Upcoming court dates across this client's cases" title="Hearings">
       {items.map((hearing) => (
         <article key={hearing.id}>
-          <div><strong>{formatPakistanDayDate(hearing.hearing_datetime)} · {formatPakistanTime(hearing.hearing_datetime)}</strong><p>{[hearing.case_title, hearing.court_forum, hearing.purpose].filter(Boolean).join(' · ')}</p></div>
+          <div><strong>{formatHearingDateTime(hearing)}</strong><p>{[hearing.case_title, hearing.court_forum, hearing.purpose].filter(Boolean).join(' · ')}</p></div>
           <Link className="secondary-button" to={`/court-deadlines/${hearing.id}/details`}>Open</Link>
         </article>
       ))}
@@ -113,7 +113,7 @@ export function ClientBillingTab({ overview, loading, clientId }) {
     >
       {items.map((invoice) => (
         <article key={invoice.id}>
-          <div><strong>{invoice.invoice_number || `Invoice ${invoice.id}`} · {money(invoice.total_amount, invoice.currency)}</strong><p className={invoice.is_overdue ? 'is-overdue' : undefined}>{[invoice.is_overdue ? 'Overdue' : invoice.status, `Balance ${money(invoice.balance_amount, invoice.currency)}`, `Due ${shortDate(invoice.due_date)}`].join(' · ')}</p></div>
+          <div><strong>{invoice.invoice_number || `Invoice ${invoice.id}`} · {money(invoice.total_amount, invoice.currency)}</strong><p className={invoice.is_overdue ? 'is-overdue' : undefined}>{[invoice.is_overdue ? 'Overdue' : invoice.status, `Paid ${money(invoice.paid_amount, invoice.currency)}`, `Balance ${money(invoice.balance_amount, invoice.currency)}`, `Due ${shortDate(invoice.due_date)}`].join(' · ')}</p></div>
           <Link className="secondary-button" to={`/billing/detail?invoiceId=${invoice.id}&readonly=1`}>Open</Link>
         </article>
       ))}

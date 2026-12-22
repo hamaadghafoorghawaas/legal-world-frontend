@@ -91,3 +91,34 @@ export function formatPakistanDayDate(value, fallback = '') {
   )
   return `${weekday} ${day} ${month}`
 }
+
+/**
+ * One way to show a hearing everywhere (list, grid, case tab, details,
+ * dashboard, client): "Mon 14 Dec 2026", "9:30 AM", "Mon 14 Dec 2026, 9:30 AM",
+ * all in Pakistan time, and "Time not fixed" for date-only hearings.
+ */
+export function formatHearingDay(value, fallback = '—') {
+  const date = toDate(value)
+  if (!date) return fallback
+  const { weekday, day, month, year } = Object.fromEntries(
+    new Intl.DateTimeFormat('en-GB', { timeZone: PAKISTAN_TIME_ZONE, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+      .formatToParts(date).map(({ type, value: part }) => [type, part]),
+  )
+  return `${weekday} ${day} ${month} ${year}`
+}
+
+export function formatHearingTime(hearing, fallback = 'Time pending') {
+  if (hearing?.time_not_fixed) return 'Time not fixed'
+  return formatPakistanTime(hearing?.hearing_datetime) || fallback
+}
+
+export function formatHearingDateTime(hearing, fallback = '—') {
+  const day = formatHearingDay(hearing?.hearing_datetime, '')
+  if (!day) return fallback
+  return hearing?.time_not_fixed ? `${day} · Time not fixed` : `${day}, ${formatHearingTime(hearing, '')}`.replace(/, $/, '')
+}
+
+/** The hearing's own court (saved from the case's court when none was given). */
+export function hearingCourt(hearing, fallback = 'Court not specified') {
+  return String(hearing?.court_forum || '').trim() || fallback
+}

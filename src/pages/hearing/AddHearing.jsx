@@ -26,6 +26,7 @@ import {
   fetchCustomCourts,
   updateHearing,
 } from '../../services/hearingService'
+import { hearingCaseTitle } from '../../utils/hearingCaseTitle'
 
 const getSections = () => [
   ['hearing-court', 'Hearing Details', Gavel],
@@ -345,7 +346,7 @@ function AddHearing() {
         ...initialHearingForm,
         client: data.client_id ? String(data.client_id) : '',
         caseId: data.case_id ? String(data.case_id) : '',
-        caseTitle: data.case_title || data.case_detail?.name || '',
+        caseTitle: hearingCaseTitle(data),
         court: data.court_forum || '',
         city: data.city || '',
         caseNo: data.case_number || data.case_detail?.case_number || '',
@@ -523,7 +524,7 @@ function AddHearing() {
         <div>
           <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, '/court-deadlines')} to="/court-deadlines"><ArrowLeft size={14} />Back to Hearings</Link>
           <h1>{isDetailMode ? 'Open Hearing' : 'Add Hearing'}</h1>
-          <p>Add a court date with case, lawyer, court, reminder, and preparation notes.</p>
+          <p>{isLawFirm ? 'Add a court date with case, court, reminder, preparation notes, and the responsible lawyer.' : 'Add a court date with case, court, reminder and notes.'}</p>
         </div>
         <div className="add-case-header-actions">
           <WatchGuide moduleKey="AddHearing" />
@@ -580,7 +581,7 @@ function AddHearing() {
                   </div>
                   <label><span>Reminders <em>(optional; choose one or more)</em></span><select disabled={detailLoading} multiple name="reminder" onChange={(event) => setHearingForm((current) => ({ ...current, reminder: Array.from(event.target.selectedOptions).map((option) => option.value).filter(Boolean).join(', ') }))} size={5} value={hearingForm.reminder ? hearingForm.reminder.split(', ') : ['']}><option value="">No reminder</option>{reminders.map((item) => <option key={item} value={item}>{item}</option>)}</select><small className="is-time-not-fixed">{hearingForm.reminder || 'No reminder selected'}</small></label>
                   <label className="case-wide"><span>Preparation Notes <em>(Optional)</em></span><textarea disabled={detailLoading} name="hearingNotes" onChange={updateHearingInput} placeholder="e.g. Prepare arguments, review order, bring case file..." value={hearingForm.hearingNotes} /></label>
-                  <p className="hearing-quick-entry-note">Further information—bench, judge, cause-list number, preparation checklist, order and next hearing—is managed from the saved hearing's detail page. Individual lawyers do not need an Assigned Lawyer field.</p>
+                  <p className="hearing-quick-entry-note">Further information—bench, judge, cause-list number, preparation checklist, order and next hearing—is available after you save this hearing.</p>
                 </div>
               )}
             </SectionCard>

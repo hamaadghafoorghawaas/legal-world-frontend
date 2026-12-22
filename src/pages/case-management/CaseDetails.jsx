@@ -6,7 +6,7 @@ import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
 import { fetchBriefcaseFiles, linkBriefcaseFileToCase, unlinkBriefcaseFileFromCase, uploadBriefcaseFiles } from '../../services/briefcaseService'
 import { createHearing, deleteHearing, fetchHearings , fetchHearingClashes } from '../../services/hearingService'
-import { formatPakistanDate, formatPakistanDateTime, pakistanDateTimeValue, pakistanToday } from '../../utils/pakistanTime'
+import { formatHearingDateTime, formatPakistanDate, formatPakistanDateTime, hearingCourt, pakistanDateTimeValue, pakistanToday } from '../../utils/pakistanTime'
 import { COURT_OPTIONS } from '../../data/courtOptions'
 import { fetchInvoices } from '../../services/billingService'
 import { formatDate as formatPreferredDate, formatDateTime as formatPreferredDateTime } from '../../utils/datePreferences'
@@ -22,7 +22,8 @@ const money = (value) => `PKR ${new Intl.NumberFormat('en-PK', { minimumFraction
 
 // "14 Dec 2026, 9:00 PM" in Pakistan time.
 // A hearing whose court time is not fixed shows its date only.
-const formatHearingDate = (value, hearing) => (hearing?.time_not_fixed ? `${formatPakistanDate(value, '—')} · Time not fixed` : formatPakistanDateTime(value, '—'))
+// Same date-time format as Hearings & Calendar and the hearing details page.
+const formatHearingDate = (value, hearing) => formatHearingDateTime({ ...hearing, hearing_datetime: value })
 const hearingReminders = ['Same day', '1 day before', '3 days before', '7 days before']
 const emptyHearingForm = (court = '') => ({ date: '', time: '', timeNotFixed: false, court, reminder: '', purpose: '', notes: '' })
 
@@ -153,7 +154,12 @@ function CaseDetails() {
       const data = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(data.detail || 'Unable to load case activity.')
       const results = Array.isArray(data.results) ? data.results : []
-      setActivityEntries((current) => append ? [...current, ...results] : results)
+      // Newer entries shift later pages, so skip any entry already shown.
+      setActivityEntries((current) => {
+        if (!append) return results
+        const seen = new Set(current.map((entry) => entry.id))
+        return [...current, ...results.filter((entry) => !seen.has(entry.id))]
+      })
       setActivityNext(data.next || null)
       setActivityCount(Number(data.count) || results.length)
     } catch (requestError) {
@@ -167,9 +173,13 @@ function CaseDetails() {
     fetchCase().catch(() => {})
   }, [fetchCase])
 
+  // Hearings, tasks, notes and documents change from other tabs and pages:
+  // reload the history each time it is opened so every entry is shown.
   useEffect(() => {
-    fetchActivity()
-  }, [fetchActivity])
+    if (activeTab !== 'History') return undefined
+    const timer = window.setTimeout(() => { fetchActivity() }, 0)
+    return () => window.clearTimeout(timer)
+  }, [activeTab, fetchActivity])
 
   useEffect(() => {
     if (!caseItem?.name) return
@@ -179,16 +189,11 @@ function CaseDetails() {
   useEffect(() => {
     if (!caseItem) return undefined
     let active = true
-    const references = [caseItem.case_no, caseItem.case_number, caseItem.name].filter(Boolean).map((value) => String(value).trim())
     setBillingLoading(true)
-    Promise.all(references.map((search) => fetchInvoices({ search, page_size: 200 }).catch(() => ({ items: [] }))))
-      .then((responses) => {
-        if (!active) return
-        const matching = responses.flatMap((response) => response.items || []).filter((invoice, index, rows) => (
-          references.includes(String(invoice.case_reference || '').trim()) && rows.findIndex((row) => row.id === invoice.id) === index
-        ))
-        setBillingInvoices(matching)
-      })
+    // The server matches every form of the case reference (number, CASE-<id>, name).
+    fetchInvoices({ case: caseItem.id, page_size: 200 })
+      .then((response) => { if (active) setBillingInvoices(response.items || []) })
+      .catch(() => { if (active) setBillingInvoices([]) })
       .finally(() => { if (active) setBillingLoading(false) })
     return () => { active = false }
   }, [caseItem?.id, caseItem?.case_no, caseItem?.case_number, caseItem?.name])
@@ -703,7 +708,7 @@ function CaseDetails() {
       </div>
       <ContentCard title="Filing & case references" description="Keep filing, diary and assigned case numbers together."><div className="case-reference-card"><span className="case-reference-icon"><FileText size={18} /></span><div><small>Case number</small><strong>{displayCaseNumber(caseItem)}</strong><span>{[caseItem.court, caseItem.city].filter(Boolean).join(' · ') || 'Court and city not recorded'}</span></div></div><p className="case-reference-note">References are optional. Adding or removing a reference is recorded in Case History.</p></ContentCard>
     </>
-    if (activeTab === 'Hearings') return <ContentCard title="Hearing Tracker" description="Record past and upcoming court hearings." action={<button className="primary-button" onClick={openHearingModal} type="button"><Plus size={17} />Add Hearing</button>}><div className="case-hearing-tracker">{hearings.length ? hearings.map((hearing) => <article className="case-work-row case-hearing-row" key={hearing.id}><span className="case-work-row-icon" aria-hidden="true"><CalendarDays size={19} /></span><div className="case-work-row-content"><strong>{formatHearingDate(hearing.hearing_datetime, hearing)} · {hearing.purpose || 'Hearing'}</strong><small>{hearing.court_forum || caseItem.court || 'Court not specified'}{caseItem.judge_bench_officer ? ` · ${caseItem.judge_bench_officer}` : ''}{hearing.notes ? ` · ${hearing.notes}` : ''}</small></div>{caseItem.status === 'Closed' && isFutureOpenHearing(hearing) ? <span className="case-work-status is-warning" title="This case is closed but this hearing is still scheduled. Cancel or delete it if it will not go ahead.">{hearing.status || 'Scheduled'} · case closed</span> : <span className="case-work-status">{hearing.status || 'Scheduled'}</span>}<div className="case-work-row-actions"><Link className="secondary-button local-action-flow" to={`/court-deadlines/${hearing.id}`}><Edit3 size={15} />Edit</Link><button className="secondary-button is-danger-action local-action-flow" disabled={isSaving} onClick={() => setPendingDelete({ type: 'hearing', id: hearing.id, label: hearing.purpose || 'this hearing' })} type="button"><Trash2 size={15} />Delete</button></div></article>) : renderEmpty('No hearings scheduled', 'Add the next court date to keep this matter on track.')}</div></ContentCard>
+    if (activeTab === 'Hearings') return <ContentCard title="Hearing Tracker" description="Record past and upcoming court hearings." action={<button className="primary-button" onClick={openHearingModal} type="button"><Plus size={17} />Add Hearing</button>}><div className="case-hearing-tracker">{hearings.length ? hearings.map((hearing) => <article className="case-work-row case-hearing-row" key={hearing.id}><span className="case-work-row-icon" aria-hidden="true"><CalendarDays size={19} /></span><div className="case-work-row-content"><strong>{formatHearingDate(hearing.hearing_datetime, hearing)} · {hearing.purpose || 'Hearing'}</strong><small>{hearingCourt(hearing)}{caseItem.judge_bench_officer ? ` · ${caseItem.judge_bench_officer}` : ''}{hearing.notes ? ` · ${hearing.notes}` : ''}</small></div>{caseItem.status === 'Closed' && isFutureOpenHearing(hearing) ? <span className="case-work-status is-warning" title="This case is closed but this hearing is still scheduled. Cancel or delete it if it will not go ahead.">{hearing.status || 'Scheduled'} · case closed</span> : <span className="case-work-status">{hearing.status || 'Scheduled'}</span>}<div className="case-work-row-actions"><Link className="secondary-button local-action-flow" to={`/court-deadlines/${hearing.id}`}><Edit3 size={15} />Edit</Link><button className="secondary-button is-danger-action local-action-flow" disabled={isSaving} onClick={() => setPendingDelete({ type: 'hearing', id: hearing.id, label: hearing.purpose || 'this hearing' })} type="button"><Trash2 size={15} />Delete</button></div></article>) : renderEmpty('No hearings scheduled', 'Add the next court date to keep this matter on track.')}</div></ContentCard>
     if (activeTab === 'Tasks') return <ContentCard title="Case Tasks" description="Track your own work and deadlines." action={<button className="primary-button" onClick={openTaskForm} type="button"><Plus size={17} />Add Task</button>}><div className="case-task-tracker">{caseItem.tasks?.length ? caseItem.tasks.map((task) => <article className={`case-work-row case-task-row ${task.is_completed ? 'is-done' : ''}`} key={task.id}><span className="case-work-row-icon" aria-hidden="true"><FileText size={18} /></span><div className="case-work-row-content"><strong>{task.description || 'Untitled task'}</strong><small>{task.due_date ? `Due ${formatDate(task.due_date)}` : 'No due date'}</small></div><div className="case-task-state">{task.is_overdue && !task.is_completed && <span className="case-task-overdue">Overdue</span>}{caseItem.status === 'Closed' && !task.is_completed && <span className="case-task-overdue is-closed-case" title="This case is closed but the task is still open. Mark it done or delete it if it is no longer needed.">Case closed</span>}{task.is_completed ? <span className="case-task-complete"><Check size={15} />Done</span> : <button className="secondary-button case-task-done-button local-action-flow" disabled={isSaving} onClick={() => completeTask(task.id)} type="button"><Check size={15} />Done</button>}</div><div className="case-work-row-actions"><button className="secondary-button local-action-flow" disabled={isSaving} onClick={() => editCaseTask(task)} type="button"><Edit3 size={15} />Edit</button><button className="secondary-button is-danger-action local-action-flow" disabled={isSaving} onClick={() => setPendingDelete({ type: 'task', id: task.id, label: task.description || 'this task' })} type="button"><Trash2 size={15} />Delete</button></div></article>) : renderEmpty('No tasks linked', 'Add a task to keep this matter moving.')}</div></ContentCard>
     if (activeTab === 'Documents') return <ContentCard title="Case Documents" description="Link files from My Briefcase or add document references." action={<button className="primary-button" onClick={openDocumentModal} type="button"><Plus size={17} />Add Document</button>}><div className="case-document-tracker">{caseItem.documents?.length ? caseItem.documents.map((document) => <article key={document.id}><span className="case-detail-row-icon"><FileText size={17} /></span><div><strong>{document.description || document.original_name || document.file}</strong><small>{document.linked_case_name || 'Linked to this case'}</small></div>{document.briefcase_file_id && <button className="secondary-button" disabled={isSaving} onClick={() => unlinkCaseDocument(document)} type="button"><X size={15} />Unlink</button>}{document.file && (String(document.file).startsWith('/documents/')
   ? <Link className="case-detail-view-link" to={document.file}><Eye size={15} />View</Link>

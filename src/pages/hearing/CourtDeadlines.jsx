@@ -1,6 +1,6 @@
-import { formatPakistanDate, formatPakistanDateTime, formatPakistanTime, pakistanDateKey, pakistanDateTimeValue, pakistanToday } from '../../utils/pakistanTime'
+import { formatHearingDateTime, formatHearingDay, formatHearingTime, formatPakistanDate, hearingCourt, pakistanDateKey, pakistanDateTimeValue, pakistanToday } from '../../utils/pakistanTime'
 import { AlarmClock, CalendarDays, ChevronLeft, ChevronRight, ClipboardCheck, Gavel, List, Plus, TrendingUp } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import ContentCard from '../../components/ContentCard'
 import PageHeader from '../../components/PageHeader'
@@ -40,7 +40,8 @@ const hearingBadgeTone = (status) => (status === 'Completed' ? 'success' : statu
 
 // Hearing dates are shown, grouped and compared in Pakistan time.
 const toDisplayDate = (value) => formatPakistanDate(value)
-const toDisplayDateTime = (value) => formatPakistanDateTime(value)
+// Hearing dates and times read the same on every page.
+const toDisplayDateTime = (value) => formatHearingDateTime({ hearing_datetime: value }, '--')
 const todayInputValue = () => pakistanToday()
 const dateKey = (value) => pakistanDateKey(value)
 
@@ -354,10 +355,10 @@ function CourtDeadlines() {
     .filter((item) => activeTabKey !== 'outcomes' || String(item.outcome || '').trim())
     .map((item) => ({
     id: item.id,
-    date: formatPakistanDate(item.hearing_date || item.hearing_datetime),
-    time: item.time_not_fixed ? 'Time not fixed' : (formatPakistanTime(item.hearing_datetime) || item.time || '--'),
+    date: formatHearingDay(item.hearing_datetime || item.hearing_date),
+    time: formatHearingTime(item, item.time || '--'),
     timeNotFixed: Boolean(item.time_not_fixed),
-    court: item.court_forum || '--',
+    court: hearingCourt(item),
     matter: item.case_detail?.name || item.case_title || '--',
     purpose: item.purpose || '--',
     lawyer: item.appearing_lawyer?.name || item.lawyer || '--',
@@ -565,8 +566,11 @@ function CourtDeadlines() {
             <div className="data-row data-head"><span>Date &amp; time</span><span>Court</span><span>Case</span><span>Purpose</span>{showLawyerColumn && <span>Lawyer</span>}<span>Status</span><span>Action</span></div>
             {loading && <p className="cases-table-placeholder">Loading hearing list...</p>}
             {!loading && hearingRows.length === 0 && <p className="cases-table-placeholder">No hearing entries found.</p>}
-            {!loading && hearingRows.map((item) => (
-              <div className="data-row" key={item.id}>
+            {/* Hearings come sorted by date and time: a heading starts each day. */}
+            {!loading && hearingRows.map((item, index) => (
+              <Fragment key={item.id}>
+              {(index === 0 || hearingRows[index - 1].date !== item.date) && <div className="hearing-day-heading" role="heading" aria-level="3">{item.date}</div>}
+              <div className="data-row">
                 <strong className="hearing-date-cell">{item.date}<small className={item.timeNotFixed ? 'is-time-not-fixed' : undefined}>{item.time}</small></strong><span>{item.court}</span><span><Link className="list-detail-link" to={`/court-deadlines/${item.id}/details`}>{item.matter}</Link></span><span>{item.purpose}</span>{showLawyerColumn && <span>{item.lawyer}</span>}
                 <Badge tone={item.status === 'Completed' ? 'success' : item.status === 'Cancelled' ? 'danger' : item.status === 'Adjourned' || item.status === 'Postponed' || item.status === 'Past hearing — review' ? 'warning' : 'info'}>{item.status}</Badge>
                 <ActionMenu
@@ -575,6 +579,7 @@ function CourtDeadlines() {
                   onAction={(action) => handleHearingAction(action, item.id)}
                 />
               </div>
+              </Fragment>
             ))}
           </div>
         ) : (
@@ -652,8 +657,8 @@ function CourtDeadlines() {
               <div className="hearing-record-content">
                 <section className="hearing-record-section"><h3>Hearing details</h3><div className="hearing-record-facts">
                   <div><small>Case</small><strong>{recordDialog.details.case_detail?.name || recordDialog.details.case_title || recordDialog.item.matter || '--'}</strong></div>
-                  <div><small>Court / forum</small><strong>{recordDialog.details.court_forum || recordDialog.item.court || '--'}</strong></div>
-                  <div><small>Hearing date</small><strong>{recordDialog.details.time_not_fixed ? `${formatPakistanDate(recordDialog.details.hearing_datetime)} · Time not fixed` : toDisplayDateTime(recordDialog.details.hearing_datetime || recordDialog.item.rawDate)}</strong></div>
+                  <div><small>Court / forum</small><strong>{hearingCourt(recordDialog.details, recordDialog.item.court || 'Court not specified')}</strong></div>
+                  <div><small>Hearing date</small><strong>{formatHearingDateTime(recordDialog.details.hearing_datetime ? recordDialog.details : { hearing_datetime: recordDialog.item.rawDate, time_not_fixed: recordDialog.item.timeNotFixed })}</strong></div>
                   <div><small>Case number</small><strong>{recordDialog.details.case_number || recordDialog.item.caseNumber || '--'}</strong></div>
                   <div><small>Status</small><strong>{recordDialog.details.status || recordDialog.item.status || '--'}</strong></div>
                   <div><small>Purpose</small><strong>{recordDialog.details.purpose || recordDialog.item.purpose || '--'}</strong></div>

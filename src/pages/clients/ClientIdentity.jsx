@@ -1,6 +1,7 @@
 import { FileText, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { previewIdentityDocument, removeIdentityDocument, updateClient, uploadIdentityDocument } from '../../services/clientService'
+import { CLIENT_IDENTITY_DOCUMENT_ACCEPT, CLIENT_IDENTITY_DOCUMENT_RULE, validateClientIdentityDocument } from '../../utils/clientIdentityDocuments'
 
 const methods = ['Original ID reviewed in person', 'Remote video verification', 'Electronic identity check', 'Certified copy reviewed', 'Other']
 
@@ -109,14 +110,16 @@ export default function ClientIdentity({ client, onChange }) {
       {notice && <p role="status">{notice}</p>}
       <section className="company-overview-section">
         <div className="company-overview-heading">
-          <div><h3>Supporting Documents (Optional)</h3><p>PDF, PNG or JPEG · up to 10 MB</p></div>
+          <div><h3>Supporting Documents (Optional)</h3><p>{CLIENT_IDENTITY_DOCUMENT_RULE}</p></div>
           <button className="secondary-button client-identity-upload" disabled={busy || !editing} type="button" onClick={() => fileInput.current?.click()}>
             <Upload aria-hidden="true" size={17} /> Add Document
           </button>
-            <input accept=".pdf,.png,.jpg,.jpeg" disabled={busy || !editing} hidden ref={fileInput} type="file" onChange={(event) => {
+            <input accept={CLIENT_IDENTITY_DOCUMENT_ACCEPT} disabled={busy || !editing} hidden ref={fileInput} type="file" onChange={(event) => {
               const file = event.target.files?.[0]
               event.target.value = ''
-              if (file) setPendingFiles((current) => [...current, file])
+              const validationError = validateClientIdentityDocument(file)
+              if (validationError) setError(validationError)
+              else if (file) setPendingFiles((current) => [...current, file])
             }} />
         </div>
         {documents.length ? <div className="company-document-list">{documents.map((document) => (

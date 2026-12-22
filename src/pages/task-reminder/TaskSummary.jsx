@@ -1,5 +1,6 @@
 import { Bell, Briefcase, CalendarDays, FileText, Users } from 'lucide-react'
 import { dayMonthYearTime, isPastDue, reminderMoments, taskDueLabel } from '../../utils/taskSchedule'
+import { formatPakistanDateTime } from '../../utils/pakistanTime'
 import { REPEAT_OPTIONS, TASK_TYPE_LABELS } from './taskOptions'
 
 // View Details: the task as a read-only record, so nothing looks editable.
@@ -20,7 +21,7 @@ function Field({ label, children, wide }) {
   return <div className={`task-summary-field${wide ? ' is-wide' : ''}`}><dt>{label}</dt><dd>{children || <span className="task-summary-empty">Not set</span>}</dd></div>
 }
 
-export default function TaskSummary({ task, cases = [], clientOptions = [], hearings = [], users = [], isLawFirmWorkspace }) {
+export default function TaskSummary({ task, delivery = {}, cases = [], clientOptions = [], hearings = [], users = [], isLawFirmWorkspace }) {
   const caseRecord = cases.find((item) => String(item.id) === String(task.case))
   const clientName = clientOptions.find(([id]) => String(id) === String(task.client))?.[1]
   const hearing = hearings.find((item) => String(item.id) === String(task.hearing))
@@ -58,6 +59,9 @@ export default function TaskSummary({ task, cases = [], clientOptions = [], hear
             {reminderLabel}
             {moments.length > 0 && <ul className="task-summary-list">{moments.map((moment) => <li key={moment.daysBefore}>{dayMonthYearTime(moment.at)}{moment.past ? ' (passed)' : ''}</li>)}</ul>}
           </Field>
+          <Field label="Reminder sent">{delivery.sentAt ? `Reminder sent at ${formatPakistanDateTime(delivery.sentAt)}` : 'Not sent yet'}</Field>
+          <Field label="Next reminder">{delivery.nextAt ? formatPakistanDateTime(delivery.nextAt) : 'None scheduled'}</Field>
+          {delivery.error && <Field label="Reminder problem" wide><span className="task-summary-text">{delivery.error}</span></Field>}
         </dl>
       </section>
 

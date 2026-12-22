@@ -7,6 +7,7 @@ import { ClientBillingTab, ClientDocumentsTab, ClientHearingsTab, ClientTasksTab
 import { createCompanyContact, removeCompanyContact, updateCompanyContact, fetchClient, fetchClientCases, fetchClientOverview, fetchCompanyContacts, fetchCompanyDocuments, removeCompanyDocument, updateClient, uploadCompanyDocument } from '../../services/clientService'
 import { formatDate as formatPreferredDate } from '../../utils/datePreferences'
 import { displayCaseNumber } from '../../utils/caseNumber'
+import { displayClientNumber } from '../../utils/clientNumber'
 
 const formatDate = (value) => formatPreferredDate(value, '—')
 
@@ -154,7 +155,7 @@ function ClientDetails() {
       <header className="client-detail-hero">
         <span className="client-detail-avatar">{initials(client.name)}</span>
         <div className="client-detail-heading">
-          <p>CL-{String(client.id).padStart(3, '0')} · {clientType.toUpperCase()} CLIENT</p>
+          <p>{displayClientNumber(client)} · {clientType.toUpperCase()} CLIENT</p>
           <h1>{client.name || 'Client'}</h1>
           <div className="client-detail-badges"><span className="is-status">{client.status || 'Active'}</span><span className={identityStatus.toLowerCase() === 'verified' ? 'is-verified' : 'is-review'}>KYC: {identityStatus}</span></div>
         </div>

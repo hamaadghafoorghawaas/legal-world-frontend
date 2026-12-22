@@ -3,11 +3,10 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { deleteHearing, downloadHearingOrder, fetchHearing, updateHearing } from '../../services/hearingService'
 import './hearingDetails.css'
-import { formatPakistanDateTime, pakistanDateTimeValue } from '../../utils/pakistanTime'
-import { formatDate } from '../../utils/datePreferences'
+import { formatHearingDateTime, formatHearingDay, formatHearingTime, hearingCourt, pakistanDateTimeValue } from '../../utils/pakistanTime'
+import { hearingCaseTitle } from '../../utils/hearingCaseTitle'
 
 const zone = 'Asia/Karachi'
-const dateFormat = { format: (value) => formatDate(value, '--', { timeZone: zone }) }
 const timeFormat = new Intl.DateTimeFormat('en-GB', { timeStyle: 'short', timeZone: zone })
 const inputDate = new Intl.DateTimeFormat('sv-SE', { timeZone: zone })
 
@@ -36,11 +35,10 @@ function HearingRecord({ hearing, onSave }) {
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState(null)
   const next = hearing.next_hearing_datetime ? new Date(hearing.next_hearing_datetime) : null
-  const date = new Date(hearing.hearing_datetime)
   const rows = [
-    ['Court', hearing.court_forum],
-    ['Hearing Date', dateFormat.format(date)],
-    ['Time', hearing.time_not_fixed ? 'Time not fixed' : timeFormat.format(date)],
+    ['Court', hearingCourt(hearing)],
+    ['Hearing Date', formatHearingDay(hearing.hearing_datetime)],
+    ['Time', formatHearingTime(hearing)],
     ['Purpose', hearing.purpose],
     ['Reminder', hearing.reminder],
     ['Preparation Notes', hearing.notes],
@@ -85,7 +83,7 @@ function HearingRecord({ hearing, onSave }) {
       const created = updated?.next_hearing
       if (!values.next_hearing_datetime || !created) return { message: 'Outcome saved.' }
       return {
-        message: `Outcome saved. This hearing is marked ${updated.status}. Next hearing ${hadNextHearing ? 'moved to' : 'scheduled for'} ${formatPakistanDateTime(created.hearing_datetime)}.`,
+        message: `Outcome saved. This hearing is marked ${updated.status}. Next hearing ${hadNextHearing ? 'moved to' : 'scheduled for'} ${formatHearingDateTime(created)}.`,
         link: `/court-deadlines/${created.id}/details`,
       }
     })
@@ -105,7 +103,7 @@ function HearingRecord({ hearing, onSave }) {
       )}
       <div className="hearing-details-columns">
         <article className="hearing-details-panel">
-          <header><div><h2>{hearing.case_title}</h2><p>{hearing.case_number}</p></div>
+          <header><div><h2>{hearingCaseTitle(hearing)}</h2><p>{hearing.case_number}</p></div>
             <span className="hearing-details-status">{hearing.status}</span></header>
           <dl>{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || '—'}</dd></div>)}</dl>
           <div className="hearing-details-actions">
@@ -138,7 +136,7 @@ function HearingRecord({ hearing, onSave }) {
               link.click()
               window.setTimeout(() => URL.revokeObjectURL(url), 1000)
             })}>Download Court Order</button>}
-            {hearing.next_hearing && <p className="hearing-next-link">Next hearing: <Link to={`/court-deadlines/${hearing.next_hearing.id}/details`}>{formatPakistanDateTime(hearing.next_hearing.hearing_datetime)}</Link> ({hearing.next_hearing.status})</p>}
+            {hearing.next_hearing && <p className="hearing-next-link">Next hearing: <Link to={`/court-deadlines/${hearing.next_hearing.id}/details`}>{formatHearingDateTime(hearing.next_hearing)}</Link> ({hearing.next_hearing.status})</p>}
             {hearing.previous_hearing_id && <p className="hearing-next-link">Adjourned from <Link to={`/court-deadlines/${hearing.previous_hearing_id}/details`}>the previous hearing</Link>.</p>}
             <label>Next Hearing Date<input name="next_date" type="date" defaultValue={next ? inputDate.format(next) : ''} /></label>
             <label>Next Hearing Time (optional)<input name="next_time" type="time" defaultValue={next ? timeFormat.format(next) : ''} /></label>

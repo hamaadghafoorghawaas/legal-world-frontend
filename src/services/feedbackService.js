@@ -62,6 +62,14 @@ export function sendFeedbackReply(id, message) {
   return request(`/feedback/${id}/replies/`, { method: 'POST', body: JSON.stringify({ message }) })
 }
 
+export function closeFeedback(id) {
+  return request(`/feedback/${id}/close/`, { method: 'POST', body: '{}' })
+}
+
+export function rateFeedback(id, rating, comment = '') {
+  return request(`/feedback/${id}/rating/`, { method: 'POST', body: JSON.stringify({ rating, comment }) })
+}
+
 export function fetchAdminFeedback() {
   return request('/feedback/admin/')
 }

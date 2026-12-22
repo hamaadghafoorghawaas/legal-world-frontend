@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Search, X } from 'lucide-react'
+import { Search, Star, X } from 'lucide-react'
 import useModalFocus from '../hooks/useModalFocus'
-import { fetchFeedback, fetchFeedbackDetail, sendFeedbackReply } from '../services/feedbackService'
+import { closeFeedback, fetchFeedback, fetchFeedbackDetail, rateFeedback, sendFeedbackReply } from '../services/feedbackService'
 import './myFeedback.css'
 import FeedbackAttachments from '../components/FeedbackAttachments'
 import { FEEDBACK_STATUS_FILTERS, visibleFeedbackModules } from '../data/feedbackOptions'
@@ -98,6 +98,9 @@ function FeedbackConversation({ id, onClose }) {
   const [reply, setReply] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [confirmClose, setConfirmClose] = useState(false)
+  const [rating, setRating] = useState(0)
+  const [ratingComment, setRatingComment] = useState('')
   // Focus moves into the dialog and stays there; Escape closes it (unless a
   // message is sending); focus returns to the ticket that opened it.
   const dialog = useModalFocus({ onClose, canClose: !busy })
@@ -128,6 +131,21 @@ function FeedbackConversation({ id, onClose }) {
       // the thread authoritative if another participant posted at the same time.
       const refreshedTicket = await fetchFeedbackDetail(id)
       setTicket(refreshedTicket)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // Close and rate act on the ticket and return it whole, so the dialog shows the result at once.
+  async function act(action) {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      setTicket(await action())
+      setConfirmClose(false)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -174,6 +192,33 @@ function FeedbackConversation({ id, onClose }) {
           <label className="feedback-reply-compose"><span>Add a message</span><textarea maxLength={4000} placeholder="Add more context, answer a question, or share an update…" required rows={4} value={reply} onChange={(event) => setReply(event.target.value)} /><small>{reply.length}/4000</small></label>
           <button className="primary-button" disabled={busy || !reply.trim()} type="submit">{busy ? 'Sending…' : 'Send Message'}</button>
         </form>}
+        {ticket.status !== 'Closed' && (
+          <section className="my-feedback-section feedback-close-panel" aria-label="Close feedback">
+            {confirmClose ? <>
+              <p>Close {ticket.ticket_number || 'this feedback'}? Support will stop working on it and you can no longer add messages.</p>
+              <div className="feedback-close-actions">
+                <button className="secondary-button" disabled={busy} onClick={() => setConfirmClose(false)} type="button">Keep open</button>
+                <button className="primary-button" disabled={busy} onClick={() => act(() => closeFeedback(id))} type="button">{busy ? 'Closing…' : 'Close feedback'}</button>
+              </div>
+            </> : <button className="secondary-button" disabled={busy} onClick={() => setConfirmClose(true)} type="button">I don't need more help: close this feedback</button>}
+          </section>
+        )}
+        {CLOSED_STATUSES.includes(ticket.status) && (
+          <section className="my-feedback-section feedback-rating-panel" aria-label="Rate support">
+            <h3>Rate the support</h3>
+            {ticket.customer_rating ? (
+              <p><span className="feedback-rating-stars" aria-label={`${ticket.customer_rating} out of 5`}>{[1, 2, 3, 4, 5].map((value) => <Star aria-hidden="true" className={value <= ticket.customer_rating ? 'is-filled' : ''} key={value} size={18} />)}</span>{ticket.customer_rating_comment ? ` “${ticket.customer_rating_comment}”` : ' Thank you for your rating.'}</p>
+            ) : <form onSubmit={(event) => { event.preventDefault(); if (rating) act(() => rateFeedback(id, rating, ratingComment.trim())) }}>
+              <div className="feedback-rating-stars" role="radiogroup" aria-label="Rating from 1 to 5">
+                {[1, 2, 3, 4, 5].map((value) => (
+                  <button aria-checked={rating === value} aria-label={`${value} out of 5`} className={value <= rating ? 'is-filled' : ''} key={value} onClick={() => setRating(value)} role="radio" type="button"><Star aria-hidden="true" size={22} /></button>
+                ))}
+              </div>
+              <label className="feedback-reply-compose"><span>Comment (optional)</span><textarea maxLength={2000} rows={2} value={ratingComment} onChange={(event) => setRatingComment(event.target.value)} /></label>
+              <button className="primary-button" disabled={busy || !rating} type="submit">{busy ? 'Sending…' : 'Send rating'}</button>
+            </form>}
+          </section>
+        )}
         {history.length > 0 && (
           <section className="my-feedback-section" aria-label="Activity history">
             <h3>Activity history</h3>
