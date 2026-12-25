@@ -7,6 +7,7 @@ import ClientLedgerModal from '../billing/ClientLedgerModal'
 import { fetchClients, fetchClientSummary, archiveClient, updateClientStatus } from '../../services/clientService'
 import { ActionMenu, Badge, Tabs, Toolbar, ViewToggle } from '../../components/UI'
 import { showSuccessToast } from '../../utils/appToast'
+import { displayClientNumber } from '../../utils/clientNumber'
 
 const statusTone = {
   Active: 'success',
@@ -207,7 +208,7 @@ function Clients() {
     const isArchived = client.is_archived || client.status === 'Archived'
 
     return <div className="data-row" key={client.id}>
-      <strong className="client-cell"><span className="avatar">{safeName(client.name)}</span><Link className="list-detail-link" to={`/clients/${client.id}`}>{client.name}</Link></strong>
+      <strong className="client-cell"><span className="avatar">{safeName(client.name)}</span><span className="client-cell-name"><Link className="list-detail-link" to={`/clients/${client.id}`}>{client.name}</Link><small className="client-number">{displayClientNumber(client)}</small></span></strong>
       <span>{client.email || '--'}</span>
       <span>{client.phone || '--'}</span>
       <span>{client.active_cases || 0}</span>
@@ -241,6 +242,7 @@ function Clients() {
           <span className="avatar">{safeName(client.name)}</span>
           <div>
             <strong><Link className="list-detail-link" to={`/clients/${client.id}`}>{client.name}</Link></strong>
+            <small className="client-number">{displayClientNumber(client)}</small>
             <span>{client.email || '--'}</span>
           </div>
         </div>
@@ -320,7 +322,7 @@ function Clients() {
           tabs={['All', 'Individuals', 'Companies']}
         />
         <Toolbar
-          placeholder="Search by name, CNIC, phone, email or ID (CL-022)..."
+          placeholder="Search by name, CNIC, phone, email or client number (CL-022)..."
           searchValue={search}
           onSearchChange={onSearchChange}
           filters={[

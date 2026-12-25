@@ -36,6 +36,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { baseUrl } from '../@utils/constants'
 import { sendContactEmail } from '../services/publicWebsiteService'
 import { trackConversion, trackEvent } from '../utils/analytics'
+import PricingTerms from '../components/PricingTerms'
 
 const features = [
   ['Ask Lex AI', Bot, 'Legal research, drafting, review, and matter intelligence in one assistant.'],
@@ -845,6 +846,7 @@ function OnePagePricingSection() {
           )
         })}
       </div>
+      <PricingTerms />
 
       {salesModal && (
         <div className="pricing-sales-modal" role="dialog" aria-modal="true" aria-labelledby="website-sales-title">

@@ -17,7 +17,7 @@ import PageHeader from '../../components/PageHeader'
 import { Badge, EmptyState } from '../../components/UI'
 import { downloadBriefcaseFile, fetchBriefcaseFile, openBriefcaseFile } from '../../services/briefcaseService'
 import DocumentViewer from './DocumentViewer'
-import { formatDateTime } from '../../utils/datePreferences'
+import { formatDate, formatDateTime } from '../../utils/datePreferences'
 
 const getStatus = (status) => {
   if (status === 'Completed') return ['success', 'AI processing complete']
@@ -165,6 +165,13 @@ function DocumentDetails() {
                 <button className="icon-button" onClick={copyShareLink} title="Copy share link" type="button">{copied ? <Check size={16} /> : <Clipboard size={16} />}</button>
               </div>
             ) : <p className="document-empty-copy">Client sharing was not selected for this document.</p>}
+            {file.share_url && (
+              <dl className="document-share-record">
+                <div><dt>Shared with</dt><dd>{file.share_recipient_name || 'Client name not entered'}</dd></div>
+                <div><dt>Link expires</dt><dd>{file.share_expires_at ? formatDate(file.share_expires_at, '--', { timeZone: 'Asia/Karachi' }) : 'No expiry'}</dd></div>
+              </dl>
+            )}
+            {file.share_url && <p className="document-share-delivery">Copy this link and send it to {file.share_recipient_name || 'your client'} yourself, for example by email or WhatsApp. LegalWorld does not send it for you.</p>}
           </ContentCard>
         </div>
 

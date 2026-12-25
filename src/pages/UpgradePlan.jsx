@@ -18,6 +18,7 @@ import { Link, useLocation } from 'react-router-dom'
 import WatchGuide from '../components/WatchGuide'
 import { ACCOUNT_TYPES, getStoredSubscriptionState, isFirmWorkspace, saveSubscriptionPayload } from '../data/workspaceAccess'
 import { trackConversion, trackEvent } from '../utils/analytics'
+import PricingTerms from '../components/PricingTerms'
 
 const sharedPlanFeatures = [
   'Ask Lex AI',
@@ -263,6 +264,7 @@ function UpgradePlan() {
           }),
           ])}
         </section>
+        <PricingTerms />
 
         <section className="pricing-trust-bar" id="support">
           <div><ShieldCheck size={30} /><strong>Trusted by 2,000+ Lawyers</strong><span>Across Pakistan</span></div>

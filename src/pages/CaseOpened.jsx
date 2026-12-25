@@ -58,7 +58,7 @@ function CaseOpened() {
         <div>
           <Link className="add-case-back" to="/cases"><ArrowLeft size={14} />Back to Cases</Link>
           <h1>Case Opened</h1>
-          <p>{caseItem.name} is ready for hearings, documents, billing, tasks, and team work.</p>
+          <p>{caseItem.name} is ready for hearings, documents, billing, and tasks.</p>
         </div>
         <div className="add-case-header-actions">
           <WatchGuide moduleKey="CaseOpened" />

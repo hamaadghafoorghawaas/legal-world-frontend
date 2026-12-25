@@ -1,4 +1,5 @@
-import { formatPakistanDayDate, formatPakistanTime, pakistanToday } from '../../utils/pakistanTime'
+import { formatHearingDay, formatHearingTime, formatPakistanDayDate, pakistanToday } from '../../utils/pakistanTime'
+import { hearingCaseTitle } from '../../utils/hearingCaseTitle'
 import {
   BarChart3,
   BadgeDollarSign,
@@ -366,7 +367,7 @@ function Dashboard() {
     return [
       ['Hearings Today', formatCount(dashboardSummary.hearingsToday), 'Across courts', 'blue', Gavel],
       ['Active Cases', resolvedCaseCount != null ? formatCount(resolvedCaseCount) : formatCount(dashboardSummary.activeCases), 'Currently moving', 'teal', BriefcaseBusiness],
-      ['Pending Tasks', formatCount(dashboardSummary.pendingTasks), isLawFirmWorkspace ? 'Assigned to team' : 'Your open tasks', 'purple', CheckCircle2],
+      ['Pending Tasks', formatCount(dashboardSummary.pendingTasks), isLawFirmWorkspace ? 'Assigned to team' : 'Due or overdue', 'purple', CheckCircle2],
       ['Outstanding', resolvedOutstanding ?? dashboardSummary.outstanding, overdueBillingLabel(billingStats), 'orange', BadgeDollarSign],
     ]
   }, [briefcaseSummary, billingStats, billingStatus, dashboardSummary, isLawFirmWorkspace])
@@ -515,6 +516,16 @@ function Dashboard() {
 
   const overdueAttentionTasks = attentionTasks.filter((task) => isOverdueTask(task))
   const dueAttentionTasks = attentionTasks.filter((task) => !isOverdueTask(task))
+  const renderAttentionHearing = (hearing, needsOutcome) => {
+    const time = formatHearingTime(hearing, hearing.time || 'Time pending')
+    // This week spans several days, so each item also shows its day and date.
+    const day = attentionRange === 'today' ? '' : formatHearingDay(hearing.hearing_datetime, '')
+    return <article key={hearing.id} role="listitem"><time>{(day || needsOutcome) && <span className="attention-item-day">{day || formatHearingDay(hearing.hearing_datetime, '')}</span>}{time}</time><div><strong>{hearingCaseTitle(hearing) || 'Untitled hearing'}</strong><p>{[hearing.court_forum, hearing.purpose].filter(Boolean).join(' · ') || 'Court details pending'}</p></div><Link to={`/court-deadlines/${hearing.id}/details`}>{needsOutcome ? 'Record outcome' : 'Open'}<ChevronRight size={15} /></Link></article>
+  }
+  // Past hearings with no outcome yet (the server's requires_review) are not "scheduled":
+  // list them apart, first, so the lawyer records what happened.
+  const outcomeNeededHearings = attentionHearings.filter((hearing) => hearing.requires_review)
+  const scheduledAttentionHearings = attentionHearings.filter((hearing) => !hearing.requires_review)
   // "Thu 10 Dec, 10:30 AM" (or "Thu 10 Dec, any time") for every task.
   const renderAttentionTask = (task, overdue) => {
     const day = task.due_date ? formatPakistanDayDate(String(task.due_date).slice(0, 10)) : ''
@@ -559,14 +570,17 @@ function Dashboard() {
           <div className="individual-attention-work-grid">
             <section className="individual-attention-column is-hearings" aria-labelledby="attention-hearings-title">
               <header><Gavel size={20} /><div><strong id="attention-hearings-title">Hearings</strong><span>{attentionRange === 'today' ? 'Scheduled today' : 'Scheduled this week'}</span></div></header>
-              <div className="individual-attention-records" role="list">
-                {attentionHearings.slice(0, 6).map((hearing) => {
-                  const time = hearing.time_not_fixed ? 'Time not fixed' : formatPakistanTime(hearing.hearing_datetime) || hearing.time || 'Time pending'
-                  // This week spans several days, so each item also shows its day and date.
-                  const day = attentionRange === 'today' ? '' : formatPakistanDayDate(hearing.hearing_datetime)
-                  return <article key={hearing.id} role="listitem"><time>{day && <span className="attention-item-day">{day}</span>}{time}</time><div><strong>{hearing.case_detail?.name || hearing.case_title || 'Untitled hearing'}</strong><p>{[hearing.court_forum, hearing.purpose].filter(Boolean).join(' · ') || 'Court details pending'}</p></div><Link to={`/court-deadlines/${hearing.id}/details`}>Open<ChevronRight size={15} /></Link></article>
-                })}
-                {!attentionLoading && !attentionHearings.length && <p className="individual-attention-column-empty">No hearings {attentionRange === 'today' ? 'today' : 'this week'}.</p>}
+              <div className="individual-attention-records">
+                {outcomeNeededHearings.length > 0 && <div className="attention-task-group is-overdue" role="group" aria-labelledby="attention-outcome-title">
+                  <h3 id="attention-outcome-title">Outcome needed <span>{outcomeNeededHearings.length}</span></h3>
+                  <div role="list">{outcomeNeededHearings.slice(0, 4).map((hearing) => renderAttentionHearing(hearing, true))}</div>
+                  {outcomeNeededHearings.length > 4 && <Link className="attention-task-more" to="/court-deadlines">View all {outcomeNeededHearings.length} hearings needing an outcome<ChevronRight size={14} /></Link>}
+                </div>}
+                <div className="attention-task-group" role="group" aria-labelledby="attention-scheduled-title">
+                  {outcomeNeededHearings.length > 0 && <h3 id="attention-scheduled-title">{attentionRange === 'today' ? 'Scheduled today' : 'Scheduled this week'} <span>{scheduledAttentionHearings.length}</span></h3>}
+                  <div role="list">{scheduledAttentionHearings.slice(0, 6).map((hearing) => renderAttentionHearing(hearing, false))}</div>
+                  {!attentionLoading && !scheduledAttentionHearings.length && <p className="individual-attention-column-empty">No {outcomeNeededHearings.length ? 'more ' : ''}hearings {attentionRange === 'today' ? 'today' : 'this week'}.</p>}
+                </div>
               </div>
             </section>
             <section className="individual-attention-column is-tasks" aria-labelledby="attention-tasks-title">

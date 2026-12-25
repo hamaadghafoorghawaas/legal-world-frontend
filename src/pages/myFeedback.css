@@ -99,3 +99,12 @@
 .my-feedback-dialog .my-feedback-dialog-close:hover { background: rgba(124, 58, 237, .16); }
 .my-feedback-dialog .my-feedback-dialog-close:focus-visible { outline: 2px solid #a987ff; outline-offset: 2px; }
 :root[data-theme='light'] .my-feedback-dialog .my-feedback-dialog-close { border-color: #E2E8F0; }
+
+/* Close and rate a ticket from its conversation dialog. */
+.feedback-close-panel p { margin: 0 0 10px; }
+.feedback-close-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.feedback-rating-panel form { display: grid; gap: 10px; }
+.feedback-rating-stars { display: inline-flex; gap: 4px; vertical-align: middle; }
+.feedback-rating-stars button { border: 0; background: none; padding: 2px; cursor: pointer; color: #cbd5e1; }
+.feedback-rating-stars .is-filled, .feedback-rating-stars svg.is-filled { color: #f59e0b; fill: #f59e0b; }
+.feedback-rating-stars svg:not(.is-filled) { color: #cbd5e1; }

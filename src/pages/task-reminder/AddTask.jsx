@@ -161,6 +161,8 @@ function AddTask() {
   const [taskForm, setTaskForm] = useState(() => taskFormFromParams(searchParams))
   // The schedule as loaded, so editing an old task's other details asks nothing.
   const [loadedSchedule, setLoadedSchedule] = useState(null)
+  // When the server last sent this task's reminder, the next one, or why it failed.
+  const [reminderDelivery, setReminderDelivery] = useState({ sentAt: '', nextAt: '', error: '' })
   const [pastDueDialog, setPastDueDialog] = useState(false)
   const [titleError, setTitleError] = useState('')
   const [users, setUsers] = useState([])
@@ -197,6 +199,7 @@ function AddTask() {
     if (!taskId) return
     fetchTask(taskId)
       .then((task) => {
+        setReminderDelivery({ sentAt: task.reminder_sent_at || '', nextAt: task.next_reminder_at || '', error: task.reminder_error || '' })
         setLoadedSchedule({ dueDate: task.due_date || '', dueTime: task.due_time ? String(task.due_time).slice(0, 5) : '', reminder: task.reminders?.join(',') === '3,1,0' ? 'multiple' : task.reminder || '1 day before', customReminderDays: task.custom_reminder_days ?? '' })
         setTaskForm({
         title: task.title || '', taskType: task.task_type || '', priority: task.priority || 'Medium', notes: task.description || '',
@@ -377,7 +380,7 @@ function AddTask() {
 
       <section className="case-create-shell">
         {recordLoading && <p className="cases-table-placeholder">Loading task...</p>}
-        {isViewMode && !recordLoading && <TaskSummary cases={cases} clientOptions={clientOptions} hearings={hearings} isLawFirmWorkspace={isLawFirmWorkspace} task={taskForm} users={users} />}
+        {isViewMode && !recordLoading && <TaskSummary cases={cases} clientOptions={clientOptions} delivery={reminderDelivery} hearings={hearings} isLawFirmWorkspace={isLawFirmWorkspace} task={taskForm} users={users} />}
         {!isViewMode && <form aria-label="Task form" className="case-create-form client-short-form" id="add-task-form" ref={formRef} onSubmit={handleSubmit}>
           <fieldset disabled={recordLoading} style={{ border: 0, margin: 0, padding: 0 }}>
           {visibleSections.map(([id, title, Icon], index) => (

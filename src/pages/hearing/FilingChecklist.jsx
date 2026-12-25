@@ -351,7 +351,7 @@ function FilingChecklist() {
                 <div className="form-grid case-form-grid">
                   <label><span>Sets Required</span><input name="setsRequired" min="1" placeholder="4" type="number" value={formValues.setsRequired || ''} /></label>
                   <label><span>Court Fee</span><input name="courtFee" placeholder="PKR amount / exempt" value={formValues.courtFee || ''} /></label>
-                  <label><span>Prepared By</span><select disabled={teamLoading} name="preparedBy" value={formValues.preparedBy || ''}><option value="" disabled>{teamLoading ? 'Loading team...' : 'Select person'}</option>{teamMembers.map((member) => <option key={member.id} value={String(member.id)}>{getTeamMemberLabel(member)}</option>)}</select>{teamError && <small role="alert">{teamError}</small>}</label>
+                  <label><span>Prepared By</span><select disabled={teamLoading} name="preparedBy" value={formValues.preparedBy || ''}><option value="" disabled>{teamLoading ? 'Loading…' : 'Select person'}</option>{teamMembers.map((member) => <option key={member.id} value={String(member.id)}>{getTeamMemberLabel(member)}</option>)}</select>{teamError && <small role="alert">{teamError}</small>}</label>
                   <label><span>Status</span><select name="status" value={formValues.status || 'Preparing'}><option>Preparing</option><option>Ready for filing</option><option>Filed</option><option>Defect raised</option></select></label>
                 </div>
               )}

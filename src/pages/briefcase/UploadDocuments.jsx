@@ -14,6 +14,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import WatchGuide from '../../components/WatchGuide'
 import { showSuccessToast } from '../../utils/appToast'
 import { fetchBriefcaseFolders, uploadBriefcaseFiles } from '../../services/briefcaseService'
+import { fetchClient } from '../../services/clientService'
 import { formatFileSize, useUploadPolicy } from '../../utils/uploadPolicy'
 import { folderContext, folderOptionLabel } from '../../utils/folderLabels'
 import { DOCUMENT_TYPES } from '../../utils/documentTypes'
@@ -31,6 +32,11 @@ function UploadDocuments() {
   const initialDocumentType = searchParams.get('documentType') || ''
   const initialTags = searchParams.get('tags') || ''
   const isFolderUpload = Boolean(searchParams.get('folder'))
+  // Opened from a client profile: files must go into one of that client's folders.
+  const clientId = searchParams.get('clientId') || ''
+  const backTarget = clientId ? `/clients/${clientId}` : '/documents'
+  const [clientName, setClientName] = useState('')
+  const [foldersLoaded, setFoldersLoaded] = useState(false)
   const [flow, setFlow] = useState('idle')
   const [leaveTarget, setLeaveTarget] = useState(null)
   const [selectedFiles, setSelectedFiles] = useState(returnedUploadDraft?.selectedFiles || [])
@@ -49,13 +55,28 @@ function UploadDocuments() {
   const [error, setError] = useState('')
 
   useEffect(() => {
-    fetchBriefcaseFolders()
+    fetchBriefcaseFolders(clientId ? { client: clientId } : undefined)
       .then((data) => {
         const items = Array.isArray(data?.results) ? data.results : Array.isArray(data) ? data : []
-        setFolders(items)
+        // Filter here too, so another client's folder is never offered.
+        setFolders(clientId ? items.filter((item) => String(item.client ?? '') === String(clientId)) : items)
       })
       .catch((err) => setError(err.message || 'Unable to load folders.'))
-  }, [])
+      .finally(() => setFoldersLoaded(true))
+  }, [clientId])
+
+  useEffect(() => {
+    if (!clientId) return
+    fetchClient(clientId)
+      .then((data) => setClientName(data?.name || data?.full_name || ''))
+      .catch(() => setClientName(''))
+  }, [clientId])
+
+  // A folder chosen before (or returned from Create Folder) must belong to this client.
+  useEffect(() => {
+    if (!clientId || !foldersLoaded || !selectedFolderId) return
+    if (!folders.some((item) => String(item.id) === String(selectedFolderId))) setSelectedFolderId('')
+  }, [clientId, folders, foldersLoaded, selectedFolderId])
 
   const scrollToFirstError = () => {
     const firstInvalid = formRef.current?.querySelector(':invalid')
@@ -116,7 +137,7 @@ function UploadDocuments() {
         setUploadProgress((current) => current.map((row) => row.id === rowId ? { ...row, progress: 100, status: 'success' } : row))
       }
       showSuccessToast(`${selectedFiles.length > 1 ? 'Documents uploaded' : 'Document uploaded'} successfully.`)
-      navigate('/documents')
+      navigate(backTarget)
     } catch (err) {
       setUploadProgress((current) => current.map((row) => row.status === 'uploading' ? { ...row, status: 'error', error: err.message || 'Upload failed.' } : row))
       setError(err.message || 'Unable to save documents.')
@@ -178,7 +199,9 @@ function UploadDocuments() {
   }
 
   const startFolderCreation = () => {
-    navigate(`/documents/create-folder?returnTo=${encodeURIComponent('/documents/upload')}&returnSelectFolder=1`, {
+    const returnTo = clientId ? `/documents/upload?clientId=${encodeURIComponent(clientId)}` : '/documents/upload'
+    const clientParam = clientId ? `&client=${encodeURIComponent(clientId)}` : ''
+    navigate(`/documents/create-folder?returnTo=${encodeURIComponent(returnTo)}&returnSelectFolder=1${clientParam}`, {
       state: {
         uploadDraft: {
           selectedFiles,
@@ -234,20 +257,20 @@ function UploadDocuments() {
 
   const saveAndLeave = () => {
     setFlow('saving')
-    window.setTimeout(() => navigate(leaveTarget ?? '/documents'), 650)
+    window.setTimeout(() => navigate(leaveTarget ?? backTarget), 650)
   }
 
   const leaveWithoutSaving = () => {
-    navigate(leaveTarget ?? '/documents')
+    navigate(leaveTarget ?? backTarget)
   }
 
   return (
     <section className="add-case-page add-case-page--clean add-case-entry-page add-case-reference-page briefcase-form-page" aria-label="Upload documents workspace">
       <header className="add-case-header">
         <div>
-          <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, '/documents')} to="/documents"><ArrowLeft size={14} />Back to Briefcase</Link>
+          <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, backTarget)} to={backTarget}><ArrowLeft size={14} />{clientId ? 'Back to Client' : 'Back to Briefcase'}</Link>
           <h1>Upload Documents</h1>
-          <p>Upload legal files into a folder. They take the folder’s client and case.</p>
+          <p>{clientId ? `Upload files into one of ${clientName || 'this client'}’s folders.` : 'Upload legal files into a folder. They take the folder’s client and case.'}</p>
         </div>
         <div className="add-case-header-actions">
           <WatchGuide moduleKey="UploadDocuments" />
@@ -282,7 +305,7 @@ function UploadDocuments() {
               <div className="form-grid case-form-grid">
                 {isFolderUpload
                   ? <input name="folder" readOnly type="hidden" value={initialFolderId} />
-                  : <label><span>Folder *</span><select name="folder" onChange={handleFolderChange} required value={selectedFolderId}><option value="" disabled>Select folder</option>{folders.map((folder) => <option key={folder.id} value={folder.id}>{folderOptionLabel(folder)}</option>)}<option value="__create_folder__">+ Create new folder…</option></select>{selectedFolderNote && <small className="upload-folder-context">{selectedFolderNote}</small>}</label>}
+                  : <>{clientId && <label className="case-wide"><span>Client</span><input readOnly value={clientName || 'Loading client…'} /></label>}<label><span>Folder *</span><select name="folder" onChange={handleFolderChange} required value={selectedFolderId}><option value="" disabled>{clientId && foldersLoaded && !folders.length ? 'No folders for this client yet' : 'Select folder'}</option>{folders.map((folder) => <option key={folder.id} value={folder.id}>{folderOptionLabel(folder)}</option>)}<option value="__create_folder__">+ Create new folder…</option></select>{selectedFolderNote && <small className="upload-folder-context">{selectedFolderNote}</small>}{clientId && foldersLoaded && !folders.length && <small className="upload-folder-context">Choose “Create new folder” to make one for this client.</small>}</label></>}
                 <label><span>Document Type</span>{isCustomDocumentType ? <input autoFocus maxLength="40" name="document_type" onChange={(event) => setCustomDocumentType(event.target.value)} placeholder="Enter document type" value={customDocumentType} /> : <select name="document_type" onChange={handleDocumentTypeChange} value={documentType}><option value="">Select type</option>{DOCUMENT_TYPES.map((type) => <option key={type}>{type}</option>)}<option value="__custom_document_type__">+ Add document type…</option></select>}{isCustomDocumentType && <small>Enter a type for these uploaded documents.</small>}</label>
                 <label className="case-wide"><span>Tags</span><input name="tags" onChange={(event) => setTags(event.target.value)} placeholder="urgent, affidavit, exhibit A, hearing" value={tags} /></label>
               </div>
@@ -299,9 +322,9 @@ function UploadDocuments() {
       </section>
 
       <footer className="client-sticky-footer add-case-reference-footer">
-        <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/documents')} to="/documents"><ArrowLeft size={15} />Back</Link>
+        <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, backTarget)} to={backTarget}><ArrowLeft size={15} />Back</Link>
         <span>
-          <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/documents')} to="/documents">Cancel</Link>
+          <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, backTarget)} to={backTarget}>Cancel</Link>
           <button className="secondary-button" type="button"><Save size={16} />Save Draft</button>
           <button className="primary-button local-action-flow" disabled={flow === 'saving'} form="upload-documents-form" type="submit">{flow === 'saving' ? 'Uploading…' : 'Save Documents'} <ArrowRight size={16} /></button>
         </span>
