@@ -235,6 +235,30 @@ function Cases() {
   // and the case's end date is never shown as a next date.
   const nextDateFor = (item) => (item.status === 'Closed' ? '' : upcomingHearingsByCaseId.get(String(item.id))?.hearing_datetime || item.raw?.next_hearing?.hearing_datetime || '')
 
+  const filteredRows = displayRows.filter((item) => {
+    const haystack = [item.title, item.client, item.type, item.court, item.number, item.status, item.lawyer, item.raw?.city, item.raw?.fir_diary, item.raw?.police_station].join(' ').toLowerCase()
+    const searchTerm = searchValue.trim().toLowerCase()
+    const matchesSearch = !searchTerm || haystack.includes(searchTerm)
+    const matchesStatus = !filterValues.Status || filterValues.Status === 'All' || item.status === filterValues.Status
+    const matchesClient = !filterValues.Client || item.clientId === filterValues.Client
+    const matchesType = !filterValues['Case Type'] || item.type === filterValues['Case Type']
+    const matchesCourt = !filterValues.Court || item.court.includes(filterValues.Court)
+    const hasUpcomingHearing = item.status !== 'Closed' && upcomingHearingsByCaseId.has(String(item.id))
+    const openedAt = item.raw?.start_date || item.raw?.created_at || ''
+    const matchesOpenedFrom = !advancedFilters.openedFrom || (openedAt && openedAt.slice(0, 10) >= advancedFilters.openedFrom)
+    const matchesOpenedTo = !advancedFilters.openedTo || (openedAt && openedAt.slice(0, 10) <= advancedFilters.openedTo)
+    const matchesAdvancedCourt = !advancedFilters.court || item.court === advancedFilters.court
+    const matchesHearing = !advancedFilters.hearing
+      || (advancedFilters.hearing === 'upcoming' && hasUpcomingHearing)
+      || (advancedFilters.hearing === 'none' && !hasUpcomingHearing)
+    const matchesTab = isArchiveView || activeCaseTab === 0
+      || (activeCaseTab === 1 && item.status === 'New')
+      || (activeCaseTab === 2 && isActiveCase(item))
+      || (activeCaseTab === 3 && hasUpcomingHearing)
+      || (activeCaseTab === 4 && isClosedCase(item))
+    return matchesSearch && matchesStatus && matchesClient && matchesType && matchesCourt && matchesOpenedFrom && matchesOpenedTo && matchesAdvancedCourt && matchesHearing && matchesTab
+  })
+
   const sortedRows = useMemo(() => [...filteredRows].sort((first, second) => {
     const valueFor = (item) => {
       if (sort.field === 'title') return item.title
@@ -262,30 +286,6 @@ function Cases() {
     const direction = active ? sort.direction : 'none'
     return <button aria-label={`Sort by ${label}${active ? `, currently ${direction}` : ''}`} aria-sort={direction} className={`case-sort-button ${active ? 'is-active' : ''}`} onClick={() => toggleSort(field)} type="button">{label}<span aria-hidden="true">{active ? (sort.direction === 'asc' ? ' ↑' : ' ↓') : ' ↕'}</span></button>
   }
-
-  const filteredRows = displayRows.filter((item) => {
-    const haystack = [item.title, item.client, item.type, item.court, item.number, item.status, item.lawyer, item.raw?.city, item.raw?.fir_diary, item.raw?.police_station].join(' ').toLowerCase()
-    const searchTerm = searchValue.trim().toLowerCase()
-    const matchesSearch = !searchTerm || haystack.includes(searchTerm)
-    const matchesStatus = !filterValues.Status || filterValues.Status === 'All' || item.status === filterValues.Status
-    const matchesClient = !filterValues.Client || item.clientId === filterValues.Client
-    const matchesType = !filterValues['Case Type'] || item.type === filterValues['Case Type']
-    const matchesCourt = !filterValues.Court || item.court.includes(filterValues.Court)
-    const hasUpcomingHearing = item.status !== 'Closed' && upcomingHearingsByCaseId.has(String(item.id))
-    const openedAt = item.raw?.start_date || item.raw?.created_at || ''
-    const matchesOpenedFrom = !advancedFilters.openedFrom || (openedAt && openedAt.slice(0, 10) >= advancedFilters.openedFrom)
-    const matchesOpenedTo = !advancedFilters.openedTo || (openedAt && openedAt.slice(0, 10) <= advancedFilters.openedTo)
-    const matchesAdvancedCourt = !advancedFilters.court || item.court === advancedFilters.court
-    const matchesHearing = !advancedFilters.hearing
-      || (advancedFilters.hearing === 'upcoming' && hasUpcomingHearing)
-      || (advancedFilters.hearing === 'none' && !hasUpcomingHearing)
-    const matchesTab = isArchiveView || activeCaseTab === 0
-      || (activeCaseTab === 1 && item.status === 'New')
-      || (activeCaseTab === 2 && isActiveCase(item))
-      || (activeCaseTab === 3 && hasUpcomingHearing)
-      || (activeCaseTab === 4 && isClosedCase(item))
-    return matchesSearch && matchesStatus && matchesClient && matchesType && matchesCourt && matchesOpenedFrom && matchesOpenedTo && matchesAdvancedCourt && matchesHearing && matchesTab
-  })
 
   const summaryCount = (key) => (caseSummary ? String(caseSummary[key] ?? 0) : '—')
   const stats = [
