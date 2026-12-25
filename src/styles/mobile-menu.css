@@ -1203,11 +1203,21 @@
 
 /* Ask Lex AI: a focused mobile research workspace. */
 .lex-mobile-topline { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.lex-mobile-history-toggle, .lex-mobile-history-close { display: none; }
+/* The chat list is a drawer up to 1180px (see global.css), so its buttons are
+   hidden only where the list is always on screen. */
+@media (min-width: 1181px) {
+  .lex-mobile-history-toggle, .lex-mobile-history-close { display: none !important; }
+}
+/* The dark-theme colours above leave both unreadable on the light surface. */
+:root[data-theme='light'] .lex-mobile-history-toggle {
+  border-color: #BFDBFE;
+  background: #EFF6FF;
+  color: #1D4ED8;
+}
+:root[data-theme='light'] .lex-command-sidebar .lex-side-heading { background: #F8FAFC; }
 
 @media (max-width: 620px) {
-  .lex-command-page { display: block; overflow: visible; }
-  .lex-command-main { min-height: calc(100dvh - 80px); padding: 12px; border-radius: 16px; overflow: visible; }
+  .lex-command-main { padding: 12px; border-radius: 16px; }
   .lex-mobile-topline { min-height: 36px; margin-bottom: 6px; }
   .lex-back-link { margin: 0; font-size: 12px; }
 
@@ -1230,7 +1240,7 @@
   .lex-brand-mark { width: 52px; height: 52px; border-radius: 17px; }
   .lex-brand-mark img { width: 41px; height: 41px; }
   .lex-command-hero h1 { font-size: clamp(28px, 10vw, 34px); letter-spacing: -.035em; }
-  .lex-command-hero > p { max-width: 30ch; margin: -2px 0 2px; color: #b9c8da; font-size: 13px; line-height: 1.42; }
+  .lex-intro > p { max-width: 30ch; margin: -2px 0 2px; color: #b9c8da; font-size: 13px; line-height: 1.42; }
 
   .lex-action-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 9px; }
   .lex-action-card { justify-items: start; gap: 7px; min-height: 118px; padding: 12px; border-radius: 14px; text-align: left; }
@@ -1251,9 +1261,6 @@
   .lex-response-action { min-width: 34px; min-height: 34px; }
 
   .lex-premium-composer {
-    position: sticky;
-    bottom: max(8px, env(safe-area-inset-bottom));
-    z-index: 20;
     min-height: 104px;
     margin-top: 4px;
     padding: 12px 12px 56px;
@@ -1297,7 +1304,7 @@
   .lex-action-grid { gap: 7px; }
   .lex-action-card { min-height: 108px; padding: 10px; }
   .lex-action-card small { -webkit-line-clamp: 1; }
-  .lex-command-hero > p { font-size: 12px; }
+  .lex-intro > p { font-size: 12px; }
 }
 
 /* Case management: case-first lists and interruption-free forms on phones. */

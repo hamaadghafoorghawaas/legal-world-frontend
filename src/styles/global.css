@@ -97,7 +97,7 @@ button { cursor: pointer; }
 .client-detail-badges .is-review, .client-detail-section-heading .is-review { border-color: #ba861f; color: #f8ce78; }
 .client-detail-actions { display: flex; flex-wrap: wrap; gap: 9px; justify-content: flex-end; margin-left: auto; }
 .client-detail-actions .secondary-button, .client-detail-actions .primary-button { align-items: center; display: inline-flex; font-size: 13px; gap: 7px; min-height: 42px; padding: 0 14px; }
-.client-detail-stats { display: grid; gap: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 24px 0; }
+.client-detail-stats { display: grid; gap: 16px; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 24px 0; }
 .client-detail-field { background: #101925; border: 1px solid #30435f; border-radius: 13px; display: flex; flex-direction: column; gap: 7px; height: 100%; justify-content: center; min-height: 0; overflow: hidden; padding: 16px 18px; }
 .client-detail-field span { color: #9cb3d4; font-size: 12px; }
 .client-detail-field strong { -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: #f4f6ff; display: -webkit-box; font: 800 17px/1.35 var(--font-heading); overflow: hidden; overflow-wrap: anywhere; }
@@ -902,13 +902,16 @@ input[type='week']:disabled::-webkit-calendar-picker-indicator {
 
 .duplicate-client-results {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 
+/* Always stacked: the dialog is never wide enough for the name and the button
+   side by side, and dialog buttons are full width on tablets. */
 .duplicate-client-record {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
+  align-items: stretch;
   gap: 18px;
   padding: 18px;
   border: 1px solid #31445d;
@@ -916,7 +919,10 @@ input[type='week']:disabled::-webkit-calendar-picker-indicator {
   background: rgba(4, 13, 27, .45);
 }
 
+.duplicate-client-record > div { min-width: 0; }
+
 .duplicate-client-record h3 {
+  overflow-wrap: anywhere;
   margin: 0;
   color: var(--ink);
   font-size: 21px;
@@ -938,7 +944,8 @@ input[type='week']:disabled::-webkit-calendar-picker-indicator {
 
 .duplicate-client-record .secondary-button {
   flex: 0 0 auto;
-  min-width: 190px;
+  width: 100%;
+  min-width: 0;
 }
 
 .duplicate-save-anyway {
@@ -947,8 +954,6 @@ input[type='week']:disabled::-webkit-calendar-picker-indicator {
 }
 
 @media (max-width: 620px) {
-  .duplicate-client-record { align-items: stretch; flex-direction: column; }
-  .duplicate-client-record .secondary-button { width: 100%; }
   .duplicate-client-intro strong { font-size: 23px; }
 }
 
@@ -2916,6 +2921,10 @@ a.secondary-button {
   text-align: center;
 }
 
+/* Groups the welcome content. On desktop its children stay grid items of the
+   hero; below 1180px it becomes the scrolling area above the prompt box. */
+.lex-intro { display: contents; }
+
 .lex-brand-mark {
   display: grid;
   place-items: center;
@@ -2940,7 +2949,7 @@ a.secondary-button {
   letter-spacing: 0;
 }
 
-.lex-command-hero > p {
+.lex-intro > p {
   max-width: 760px;
   margin: -4px 0 2px;
   color: #d7e1ee;
@@ -4214,7 +4223,7 @@ a.secondary-button {
     font-size: 36px;
   }
 
-  .lex-command-hero > p {
+  .lex-intro > p {
     font-size: 17px;
   }
 
@@ -16164,7 +16173,7 @@ small,
 :root[data-theme='light'] .asklex-panel span,
 :root[data-theme='light'] .asklex-panel small,
 :root[data-theme='light'] .asklex-empty-chat p,
-:root[data-theme='light'] .lex-command-hero > p,
+:root[data-theme='light'] .lex-intro > p,
 :root[data-theme='light'] .lex-action-card small,
 :root[data-theme='light'] .lex-side-card small,
 :root[data-theme='light'] .lex-conversation span,
@@ -29433,7 +29442,6 @@ canvas {
 
   .client-detail-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 14px 0; }
   .client-detail-stats .client-detail-field { min-height: 92px; padding: 14px; }
-  .client-detail-stats .client-detail-field:last-child { grid-column: 1 / -1; min-height: 78px; }
   .client-detail-field span { font-size: 11px; }
   .client-detail-field strong { font-size: 15px; }
 
@@ -31549,24 +31557,6 @@ canvas {
   gap: 6px;
 }
 
-/* AI-21: the prompt box is reachable without scrolling on a phone or tablet,
-   and the chat list can be opened below desktop width. */
-@media (max-width: 1180px) {
-  .lex-mobile-history-toggle { display: inline-flex; }
-
-  .lex-command-main {
-    position: sticky;
-    bottom: 0;
-  }
-
-  .lex-premium-composer {
-    position: sticky;
-    bottom: 0;
-    z-index: 7;
-    background: var(--panel, #060d16);
-  }
-}
-
 /* AI-15: a regenerated answer keeps the one it replaced, and the reader can
    step between them instead of losing the first. */
 .lex-version-switch {
@@ -32411,7 +32401,13 @@ span.document-tag-chip { cursor: default; }
    `max-width: 1180px` block without !important.
    ============================================================ */
 @media (max-width: 1180px) {
-  .lex-command-page {
+  /* The page sits under the top bar, so giving the page itself 100dvh pushed
+     its last row, the prompt box, off the screen by the top bar's height.
+     The whole panel is bound to the viewport instead and the page takes what
+     the top bar leaves. */
+  .app-panel:has(.lex-command-page) {
+    display: flex;
+    flex-direction: column;
     /* dvh follows the mobile URL bar; vh is the fallback that does not. */
     height: 100vh;
     height: 100dvh;
@@ -32419,28 +32415,71 @@ span.document-tag-chip { cursor: default; }
     overflow: hidden;
   }
 
-  .lex-command-main {
+  .app-panel:has(.lex-command-page) > .topbar { flex: 0 0 auto; }
+
+  .main-content:has(.lex-command-page) {
     display: flex;
+    flex: 1 1 0;
     flex-direction: column;
     min-height: 0;
-    height: 100%;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+    overflow: hidden;
+  }
+
+  .lex-command-page {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    height: auto;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .lex-command-main {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-height: 0;
+    height: auto;
     overflow: hidden;
   }
 
   /* The hero holds the conversation and must give it the leftover space
      rather than growing to fit its content. */
-  .lex-command-hero {
+  .lex-integrated-page .lex-command-hero,
+  .lex-integrated-page .lex-command-hero.has-chat {
     display: flex;
     flex-direction: column;
-    flex: 1 1 auto;
+    align-items: center;
+    flex: 1 1 0;
+    height: auto;
     min-height: 0;
+    padding-bottom: 0;
     overflow: hidden;
   }
+
+  /* Before the first question the welcome cards are what scrolls, so the
+     prompt box stays put however tall they are. */
+  .lex-intro {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 0;
+    padding: 4px 6px; /* keeps card borders clear of the clipped edge */
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .lex-intro > * { flex: 0 0 auto; }
+  .lex-intro ~ .lex-live-chat:not(:has(.lex-empty-state)) { display: none; }
 
   /* The one scrolling region. The old `calc(100vh - 360px)` assumed the
      chrome above it was 360 px tall, which is a desktop measurement. */
   .lex-live-chat {
-    flex: 1 1 auto;
+    flex: 1 1 0;
     min-height: 0;
     max-height: none;
     overflow-y: auto;
@@ -32507,10 +32546,26 @@ span.document-tag-chip { cursor: default; }
   }
 }
 
+/* From 1024px the shell is drawn at 80% zoom, where a full screen is 125dvh. */
+@media (min-width: 1024px) and (max-width: 1180px) {
+  .app-panel:has(.lex-command-page) { height: 125dvh; }
+}
+
+/* On desktop the chat list sits beside the conversation at every width. The
+   generic container rules stacked it below the fold up to about 1316px, where
+   the Chats button is not shown, so it could only be found by scrolling. */
+@media (min-width: 1181px) {
+  .lex-command-page:not(.is-conversation-expanded) {
+    grid-template-columns: minmax(0, 1fr) minmax(286px, 340px) !important;
+    height: calc(125dvh - 128px);
+    overflow: hidden;
+  }
+}
+
 /* Expanding the conversation hides the top line on purpose, but the chat
    list must still be reachable, so the composer row keeps its own way in. */
 @media (max-width: 1180px) {
-  .lex-command-page.is-conversation-expanded .lex-command-main { height: 100%; }
+  .lex-command-page.is-conversation-expanded { display: flex; }
 }
 
 /* Closing the drawer. The close button existed in the markup but was

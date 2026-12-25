@@ -1,6 +1,7 @@
 import { FileText, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { previewIdentityDocument, removeIdentityDocument, updateClient, uploadIdentityDocument } from '../../services/clientService'
+import { formatDateTime } from '../../utils/datePreferences'
 import { CLIENT_IDENTITY_DOCUMENT_ACCEPT, CLIENT_IDENTITY_DOCUMENT_RULE, validateClientIdentityDocument } from '../../utils/clientIdentityDocuments'
 
 const methods = ['Original ID reviewed in person', 'Remote video verification', 'Electronic identity check', 'Certified copy reviewed', 'Other']
@@ -69,6 +70,10 @@ export default function ClientIdentity({ client, onChange }) {
         <div><h2>Client Identity</h2><p>Record how this client’s identity was checked.</p></div>
         <div className="client-detail-badges"><span className={client.kyc_status === 'Verified' ? 'is-verified' : 'is-review'}>{client.kyc_status || 'Pending'}</span><button className="secondary-button" disabled={busy} onClick={startEditing} type="button">Edit identity</button></div>
       </div>
+      {client.kyc_status === 'Verified' && <div className="client-detail-grid">
+        <article className="client-detail-field"><span>Verified By</span><strong>{client.kyc_verified_by_name || 'Not recorded'}</strong></article>
+        <article className="client-detail-field"><span>Verified On</span><strong>{formatDateTime(client.kyc_verified_at, 'Not recorded')}</strong></article>
+      </div>}
       <h3>Identity Details</h3>
       <div className="client-detail-grid">
         {identityFields.map(([label, value]) => (

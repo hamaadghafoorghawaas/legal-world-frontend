@@ -8,6 +8,7 @@ import { createCompanyContact, removeCompanyContact, updateCompanyContact, fetch
 import { formatDate as formatPreferredDate } from '../../utils/datePreferences'
 import { displayCaseNumber } from '../../utils/caseNumber'
 import { displayClientNumber } from '../../utils/clientNumber'
+import { displayPhone } from '../../utils/phoneNumber'
 
 const formatDate = (value) => formatPreferredDate(value, '—')
 
@@ -169,6 +170,7 @@ function ClientDetails() {
       <section className="client-detail-stats" aria-label="Client summary">
         <DetailCard label="Linked Cases">{client.linked_cases ?? client.active_cases ?? 0}</DetailCard>
         <DetailCard label="Client Type">{clientType}</DetailCard>
+        <DetailCard label="Last Activity">{formatDate(client.last_activity)}</DetailCard>
         <DetailCard label="Last Updated">{formatDate(client.updated_at || client.last_updated || client.created_at)}</DetailCard>
       </section>
 
@@ -194,7 +196,7 @@ function ClientDetails() {
             <section className="client-detail-section">
               <div className="client-detail-section-heading"><div><p>How to reach them</p><h2>Contact Information</h2></div></div>
               <div className="client-detail-grid">
-                <DetailCard label="Mobile Number">{client.phone}</DetailCard>
+                <DetailCard label="Mobile Number">{displayPhone(client.phone)}</DetailCard>
                 <DetailCard label="Email Address">{client.email}</DetailCard>
                 <DetailCard label="Address">{client.address}</DetailCard>
               </div>
@@ -211,7 +213,7 @@ function ClientDetails() {
               {visibleContacts.map((contact) => <article key={contact.id}>
                 <div>
                   <strong>{contact.full_name} {contact.is_primary && <span>Primary Contact</span>}</strong>
-                  <p>{[contact.designation, contact.mobile_number, contact.email].filter(Boolean).join(' · ')}</p>
+                  <p>{[contact.designation, displayPhone(contact.mobile_number), contact.email].filter(Boolean).join(' · ')}</p>
                 </div>
                 {contact.id !== 'authorized-representative' && <div className="company-contact-actions">
                   {!contact.is_primary && <button className="secondary-button" disabled={saving} onClick={() => manageContact(contact, false)} type="button">Set Primary</button>}
@@ -248,7 +250,7 @@ function ClientDetails() {
           <section className="client-detail-section">
             <div className="client-detail-section-heading"><div><p>How to reach them</p><h2>Contact Information</h2></div></div>
             <div className="client-detail-grid">
-              <DetailCard label="Mobile Number">{client.phone}</DetailCard>
+              <DetailCard label="Mobile Number">{displayPhone(client.phone)}</DetailCard>
               <DetailCard label="Email Address">{client.email}</DetailCard>
               <DetailCard label="Address">{client.address}</DetailCard>
             </div>

@@ -91,7 +91,7 @@ export function ClientDocumentsTab({ overview, loading, clientId }) {
     >
       {items.map((document) => (
         <article key={document.id}>
-          <div><strong>{document.name}</strong><p>{[document.folder_name, document.case_name, shortDate(document.created_at)].filter(Boolean).join(' · ')}</p></div>
+          <div><strong>{document.name}</strong><p>{[document.folder_name, document.case_name, formatDate(document.created_at, '—')].filter(Boolean).join(' · ')}</p></div>
           <Link className="secondary-button" to={`/documents/${document.folder_id}/${document.id}`}>Open</Link>
         </article>
       ))}

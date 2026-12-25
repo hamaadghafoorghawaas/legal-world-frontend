@@ -30,7 +30,9 @@ async function request(path, options = {}) {
 
   const data = await response.json().catch(() => ({}))
   if (!response.ok) {
-    throw new Error(getErrorMessage(data, 'Unable to process client request.'))
+    const error = new Error(getErrorMessage(data, 'Unable to process client request.'))
+    error.status = response.status
+    throw error
   }
   return data
 }

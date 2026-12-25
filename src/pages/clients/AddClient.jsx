@@ -30,6 +30,7 @@ import {
 import { isFirmWorkspace } from '../../data/workspaceAccess'
 import { displayClientNumber } from '../../utils/clientNumber'
 import { CLIENT_IDENTITY_DOCUMENT_ACCEPT, CLIENT_IDENTITY_DOCUMENT_RULE, validateClientIdentityDocument } from '../../utils/clientIdentityDocuments'
+import { groupNationalDigits, nationalDigits } from '../../utils/phoneNumber'
 
 const sections = [
   // ['identity', 'Identity & KYC', FileCheck2],
@@ -74,17 +75,7 @@ const formatCnic = (value) => {
   return `${digits.slice(0, 5)}-${digits.slice(5, 12)}-${digits.slice(12)}`
 }
 
-const formatPakistaniPhone = (value) => {
-  let digits = String(value || '').replace(/\D/g, '')
-  if (digits.startsWith('92')) digits = digits.slice(2)
-  if (digits.startsWith('0')) digits = digits.slice(1)
-  digits = digits.slice(0, 10)
-  if (digits.length <= 3) return digits
-  if (digits.length === 9 && ['21', '42', '51', '61', '91'].includes(digits.slice(0, 2))) {
-    return `${digits.slice(0, 2)} ${digits.slice(2)}`
-  }
-  return `${digits.slice(0, 3)} ${digits.slice(3)}`
-}
+const formatPakistaniPhone = (value) => groupNationalDigits(nationalDigits(value).slice(0, 10))
 
 // Format checks, the same rules as the server (billing_invoice/client_validation.py).
 // Empty values return '': the required attribute handles missing fields.
@@ -98,13 +89,6 @@ const cnicOrPassportError = (value) => {
     return /^[a-z0-9]{6,20}$/i.test(compact) && /\d/.test(compact) ? '' : 'Passport number must be 6 to 20 letters and digits.'
   }
   return text.replace(/\D/g, '').length === 13 ? '' : 'CNIC must have 13 digits (e.g. 35202-1234567-1).'
-}
-
-const nationalDigits = (value) => {
-  let digits = String(value || '').replace(/\D/g, '')
-  if (digits.startsWith('92')) digits = digits.slice(2)
-  if (digits.startsWith('0')) digits = digits.slice(1)
-  return digits
 }
 
 const phoneError = (value, { mobile = false } = {}) => {
@@ -196,8 +180,6 @@ const initialForm = {
   portal_invite_status: 'Later',
   preferred_update_channel: 'WhatsApp',
   portal_internal_notes: '',
-  status: 'Active',
-  is_archived: false,
 }
 
 function normalizePayload(values, kycDocuments = []) {
@@ -239,10 +221,8 @@ function normalizePayload(values, kycDocuments = []) {
     portal_invite_status: values.portal_invite_status,
     preferred_update_channel: values.preferred_update_channel,
     portal_internal_notes: values.portal_internal_notes,
-    // Preserve archival state during edits. Status is not editable on this
-    // form, so it must never be silently reset to Active.
-    status: values.status || 'Active',
-    is_archived: Boolean(values.is_archived),
+    // Status is not sent: it is only changed by Archive and Restore, so saving
+    // this form can never overwrite it.
   }
 }
 
@@ -442,8 +422,6 @@ function AddClient() {
           portal_invite_status: data.portal_invite_status || 'Later',
           preferred_update_channel: data.preferred_update_channel || 'WhatsApp',
           portal_internal_notes: data.portal_internal_notes || '',
-          status: data.status || (data.is_archived ? 'Archived' : 'Active'),
-          is_archived: Boolean(data.is_archived),
         }
         setFormData(next)
         setInitialValues(next)
@@ -617,6 +595,14 @@ function AddClient() {
     setPendingClientType(null)
   }
 
+  // The server refuses a second client with the same CNIC / passport number;
+  // other matches (phone, email, NTN) are only warnings. A client that already
+  // shares its number can still be edited while the number stays the same.
+  const identityChanged = !isEdit || ['cnic_number', 'passport_number'].some(
+    (field) => normalizeDuplicateIdentifier(field, formData[field]) !== normalizeDuplicateIdentifier(field, initialValues[field]),
+  )
+  const hasIdentityMatch = identityChanged && duplicateMatches.some((client) => client.matched_fields?.includes('CNIC / Passport'))
+
   const checkForDuplicates = async () => {
     if (submitLockRef.current) return false
     submitLockRef.current = true
@@ -708,8 +694,11 @@ function AddClient() {
       return true
     } catch (errorValue) {
       setFlow('idle')
-      setCanRetrySave(true)
-      setError('Could not save the client. Check your connection and try again.')
+      // A refusal (400) says what is wrong, and sending the same details again
+      // cannot succeed. Anything else is worth a retry.
+      const refused = errorValue.status === 400
+      setCanRetrySave(!refused)
+      setError(refused ? errorValue.message : 'Could not save the client. Check your connection and try again.')
       return false
     } finally {
       submitLockRef.current = false
@@ -1140,7 +1129,9 @@ function AddClient() {
                 <div className="duplicate-client-intro">
                   <small>Duplicate client detection</small>
                   <strong>Possible existing client found</strong>
-                  <p>Review these matching records before creating a new client. No record has been saved yet.</p>
+                  <p>{hasIdentityMatch
+                    ? 'A client with this CNIC / passport number already exists, so it cannot be saved again. Open the existing profile, or go back and correct the number.'
+                    : `Review these matching records before ${isEdit ? 'saving your changes' : 'creating a new client'}. No record has been saved yet.`}</p>
                 </div>
                 <div className="duplicate-client-results">
                   {duplicateMatches.map((client) => (
@@ -1162,7 +1153,7 @@ function AddClient() {
                 </div>
                 <div className="action-modal-actions duplicate-client-actions">
                   <button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Back to New Client</button>
-                  <button className="primary-button local-action-flow duplicate-save-anyway" onClick={saveDuplicateAnyway} type="button">Save Anyway</button>
+                  {!hasIdentityMatch && <button className="primary-button local-action-flow duplicate-save-anyway" onClick={saveDuplicateAnyway} type="button">Save Anyway</button>}
                 </div>
               </div>
             )}

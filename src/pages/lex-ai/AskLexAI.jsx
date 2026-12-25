@@ -1138,7 +1138,7 @@ function AskLexAI() {
             </button>
           )}
           {!messages.length && !loadingChat && (
-            <>
+            <div className="lex-intro">
               <div className="lex-brand-mark">
                 <img alt="Legal World" src="/legal-world-logo.jpg" />
               </div>
@@ -1179,7 +1179,7 @@ function AskLexAI() {
                   </button>
                 ))}
               </div>
-            </>
+            </div>
           )}
 
           <div className="lex-live-chat" aria-live="polite">

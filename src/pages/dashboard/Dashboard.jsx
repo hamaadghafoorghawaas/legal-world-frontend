@@ -525,7 +525,8 @@ function Dashboard() {
   // Past hearings with no outcome yet (the server's requires_review) are not "scheduled":
   // list them apart, first, so the lawyer records what happened.
   const outcomeNeededHearings = attentionHearings.filter((hearing) => hearing.requires_review)
-  const scheduledAttentionHearings = attentionHearings.filter((hearing) => !hearing.requires_review)
+  // Adjourned, completed, postponed and cancelled hearings need nothing here.
+  const scheduledAttentionHearings = attentionHearings.filter((hearing) => hearing.still_to_come)
   // "Thu 10 Dec, 10:30 AM" (or "Thu 10 Dec, any time") for every task.
   const renderAttentionTask = (task, overdue) => {
     const day = task.due_date ? formatPakistanDayDate(String(task.due_date).slice(0, 10)) : ''
@@ -560,7 +561,7 @@ function Dashboard() {
           <header className="individual-panel-header">
             <div>
               <h2 id="attention-title">Needs Attention</h2>
-              <p>{attentionRange === 'today' ? todayLabel : 'This week'} · {pluralCount(attentionHearings.length, 'hearing')} · {pluralCount(attentionTasks.length, 'task')}</p>
+              <p>{attentionRange === 'today' ? todayLabel : 'This week'} · {pluralCount(outcomeNeededHearings.length + scheduledAttentionHearings.length, 'hearing')} · {pluralCount(attentionTasks.length, 'task')}</p>
             </div>
             <nav aria-label="Attention actions">
               <button className={`individual-filter-action${attentionRange === 'today' ? ' is-active' : ''}`} onClick={() => setAttentionRange('today')} type="button">Today</button>
@@ -579,7 +580,7 @@ function Dashboard() {
                 <div className="attention-task-group" role="group" aria-labelledby="attention-scheduled-title">
                   {outcomeNeededHearings.length > 0 && <h3 id="attention-scheduled-title">{attentionRange === 'today' ? 'Scheduled today' : 'Scheduled this week'} <span>{scheduledAttentionHearings.length}</span></h3>}
                   <div role="list">{scheduledAttentionHearings.slice(0, 6).map((hearing) => renderAttentionHearing(hearing, false))}</div>
-                  {!attentionLoading && !scheduledAttentionHearings.length && <p className="individual-attention-column-empty">No {outcomeNeededHearings.length ? 'more ' : ''}hearings {attentionRange === 'today' ? 'today' : 'this week'}.</p>}
+                  {!attentionLoading && !scheduledAttentionHearings.length && <p className="individual-attention-column-empty">No {outcomeNeededHearings.length ? 'more ' : ''}hearings scheduled {attentionRange === 'today' ? 'today' : 'this week'}.</p>}
                 </div>
               </div>
             </section>
@@ -623,7 +624,7 @@ function Dashboard() {
               <h2 id="usage-title">Plan &amp; Usage</h2>
               <p>{subscriptionDetails.currentPlan} · Live usage</p>
             </div>
-            <Link className="individual-filter-action" to="/settings">Manage plan</Link>
+            <Link className="individual-filter-action" to="/settings?tab=usage">Manage plan</Link>
           </header>
           <div className={`individual-usage-grid${isLawFirmWorkspace ? ' is-law-firm' : ''}`}>
             {practiceUsageRows.map(({ key, label, percent, used, limit, usedValue, limitValue }) => {

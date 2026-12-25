@@ -43,7 +43,7 @@ export default function ClientActivity({ clientId }) {
               <article key={event.id}>
                 <div>
                   <strong>{event.title}</strong>
-                  <p><time dateTime={event.created_at}>{dateFormat.format(new Date(event.created_at))}</time></p>
+                  <p>By {event.actor_name || 'user not recorded'} · <time dateTime={event.created_at}>{dateFormat.format(new Date(event.created_at))}</time></p>
                 </div>
                 <div className="client-detail-badges"><span>Activity</span></div>
               </article>

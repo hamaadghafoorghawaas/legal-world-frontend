@@ -8,6 +8,7 @@ import { fetchClients, fetchClientSummary, archiveClient, updateClientStatus } f
 import { ActionMenu, Badge, Tabs, Toolbar, ViewToggle } from '../../components/UI'
 import { showSuccessToast } from '../../utils/appToast'
 import { displayClientNumber } from '../../utils/clientNumber'
+import { displayPhone } from '../../utils/phoneNumber'
 
 const statusTone = {
   Active: 'success',
@@ -210,7 +211,7 @@ function Clients() {
     return <div className="data-row" key={client.id}>
       <strong className="client-cell"><span className="avatar">{safeName(client.name)}</span><span className="client-cell-name"><Link className="list-detail-link" to={`/clients/${client.id}`}>{client.name}</Link><small className="client-number">{displayClientNumber(client)}</small></span></strong>
       <span>{client.email || '--'}</span>
-      <span>{client.phone || '--'}</span>
+      <span>{displayPhone(client.phone) || '--'}</span>
       <span>{client.active_cases || 0}</span>
       {/* <span>{client.balance_display || moneyFormat(client.outstanding_balance || 0)}</span> */}
       <span>{client.last_activity_display || '--'}</span>
@@ -263,7 +264,7 @@ function Clients() {
         />
       </div>
       <div className="client-grid-card-meta">
-        <span><b>Phone</b>{client.phone || '--'}</span>
+        <span><b>Phone</b>{displayPhone(client.phone) || '--'}</span>
         <span><b>Cases</b>{client.active_cases || 0}</span>
         {/* <span><b>Balance</b>{client.balance_display || moneyFormat(client.outstanding_balance || 0)}</span> */}
         <span><b>Last Activity</b>{client.last_activity_display || '--'}</span>
