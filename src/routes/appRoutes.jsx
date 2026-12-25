@@ -1,6 +1,7 @@
 import {
   BadgeDollarSign,
   Bell,
+  BookOpen,
   Bot,
   BriefcaseBusiness,
   CalendarCheck,
@@ -28,6 +29,8 @@ import {
   UsersRound,
 } from 'lucide-react'
 import AskLexAI from '../pages/lex-ai/AskLexAI'
+import Library from '../pages/library/Library'
+import LibraryRecord from '../pages/library/LibraryRecord'
 import AccountingExpenses from '../pages/billing/AccountingExpenses'
 import AuthFlow from '../pages/AuthFlow'
 import AddCase from '../pages/case-management/AddCase'
@@ -479,6 +482,20 @@ export const appRoutes = [
     label: 'Ask Lex AI',
     icon: Bot,
     element: <AskLexAI />,
+  },
+  {
+    path: 'library',
+    label: 'Library',
+    icon: BookOpen,
+    element: <Library />,
+  },
+  {
+    // A record opens on its own page so it can be linked to and shared.
+    path: 'library/:documentId',
+    label: 'Library Record',
+    icon: BookOpen,
+    hidden: true,
+    element: <LibraryRecord />,
   },
   {
     path: 'cases',

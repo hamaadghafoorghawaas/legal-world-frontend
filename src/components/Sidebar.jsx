@@ -43,6 +43,9 @@ const sidebarLabels = {
 const navOrder = [
   'dashboard',
   'ask-lex-ai',
+  // Next to Ask Lex AI: the two read the same corpus, and a lawyer who
+  // wants the statute itself rather than an answer about it looks here.
+  'library',
   'clients',
   'cases',
   'documents',
