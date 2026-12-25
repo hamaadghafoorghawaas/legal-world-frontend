@@ -1,0 +1,95 @@
+import { baseUrl, getAuthHeaders, isLoggedIn } from '../@utils/constants'
+
+/**
+ * The Library: Legal Knowledge, read-only, for the lawyer using the app.
+ *
+ * Every endpoint here is under `library/`, never `admin/`. The server draws
+ * the same line, and the separation is worth keeping visible on both sides:
+ * `admin/` is where the writing endpoints live.
+ */
+
+// baseUrl already ends in /api -- adding it again gave /api/api/ and a 404.
+const API = `${baseUrl}/legal-knowledge/library`
+
+function message(data, fallback) {
+  if (!data || typeof data !== 'object') return fallback
+  return data.detail || data.message || data.error || fallback
+}
+
+async function get(path, fallback) {
+  const response = await fetch(`${API}${path}`, { headers: getAuthHeaders() })
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    const failure = new Error(message(data, fallback))
+    failure.status = response.status
+    throw failure
+  }
+  return data
+}
+
+/** Counts per record type and the newest records, for the landing page. */
+export function fetchLibraryOverview() {
+  return get('/overview/', 'The Library could not be loaded.')
+}
+
+/**
+ * Search, or browse when `q` is empty.
+ *
+ * `recordTypes` repeats the parameter, which is what the view reads; an
+ * unknown value is dropped by the server rather than rejected, so a stale
+ * bookmark still returns results.
+ */
+export function searchLibrary({
+  q = '', recordTypes = [], jurisdiction = '', court = '', year = '',
+  page = 1, pageSize = 20, sort = '',
+} = {}) {
+  const params = new URLSearchParams()
+  if (q) params.set('q', q)
+  recordTypes.filter(Boolean).forEach((type) => params.append('record_type', type))
+  if (jurisdiction) params.set('jurisdiction', jurisdiction)
+  if (court) params.set('court', court)
+  if (year) params.set('year', year)
+  if (sort) params.set('sort', sort)
+  params.set('page', String(page))
+  params.set('page_size', String(pageSize))
+  return get(`/search/?${params.toString()}`, 'The search could not be completed.')
+}
+
+/** One record in full: text, provisions, judgment details, related records. */
+export function fetchLibraryRecord(documentId) {
+  return get(`/records/${documentId}/`, 'This record could not be opened.')
+}
+
+/**
+ * The original file as a blob.
+ *
+ * Fetched rather than linked because the endpoint authenticates with a
+ * Bearer token and an `<iframe src>` cannot send a header. It also keeps the
+ * stored path off the page: media is served without a permission check, so a
+ * path in the markup would be a way around this endpoint entirely.
+ */
+export async function fetchLibraryRecordFile(documentId, { download = false } = {}) {
+  const token = isLoggedIn()
+  const response = await fetch(
+    `${API}/records/${documentId}/file/${download ? '?download=1' : ''}`,
+    { headers: token ? { Authorization: `Bearer ${token}` } : {} },
+  )
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}))
+    throw new Error(message(data, 'The original file could not be opened.'))
+  }
+  return response.blob()
+}
+
+/** Save the original to disk, under the name it was uploaded with. */
+export async function downloadLibraryRecord(documentId, filename) {
+  const blob = await fetchLibraryRecordFile(documentId, { download: true })
+  const url = window.URL.createObjectURL(blob)
+  const anchor = window.document.createElement('a')
+  anchor.href = url
+  anchor.download = filename || 'document'
+  window.document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
+  window.URL.revokeObjectURL(url)
+}

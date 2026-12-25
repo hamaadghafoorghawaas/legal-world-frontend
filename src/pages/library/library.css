@@ -1,0 +1,623 @@
+/* Library — reading the legal corpus.
+   Scoped under .lib- so none of this leaks into the rest of the app. */
+
+.lib-page { display: flex; flex-direction: column; gap: 18px; }
+
+.lib-muted { color: #90a1b8; font-size: .88rem; display: flex; align-items: center; gap: 7px; }
+.lib-spin { animation: lib-rotate 1s linear infinite; }
+@keyframes lib-rotate { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .lib-spin { animation: none; } }
+
+.lib-error {
+  padding: 10px 14px;
+  border: 1px solid rgba(248, 113, 113, .4);
+  border-radius: 10px;
+  background: rgba(153, 27, 27, .16);
+  color: #fecaca;
+  font-size: .86rem;
+}
+
+.lib-notice {
+  padding: 9px 13px;
+  border: 1px solid rgba(232, 177, 86, .35);
+  border-radius: 9px;
+  background: rgba(184, 119, 24, .12);
+  color: #ffe0a8;
+  font-size: .83rem;
+}
+
+/* ── Search ─────────────────────────────────────────────────────────── */
+
+.lib-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px 4px 16px;
+  border: 1px solid rgba(148, 163, 184, .3);
+  border-radius: 999px;
+  background: rgba(15, 23, 42, .45);
+}
+
+.lib-search:focus-within { border-color: rgba(96, 165, 250, .6); }
+.lib-search > svg { flex: 0 0 auto; color: #93c5fd; }
+
+.lib-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: #e2e8f0;
+  font-size: .95rem;
+  padding: 12px 0;
+  outline: none;
+}
+
+.lib-search-clear {
+  border: 0; background: transparent; color: #90a1b8;
+  cursor: pointer; padding: 6px; border-radius: 50%;
+}
+.lib-search-clear:hover { color: #e2e8f0; background: rgba(148, 163, 184, .18); }
+
+.lib-search-go {
+  flex: 0 0 auto;
+  padding: 10px 20px;
+  border: 0;
+  border-radius: 999px;
+  background: #1d4ed8;
+  color: #fff;
+  font-size: .88rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lib-search-go:hover { background: #2563eb; }
+
+.lib-examples { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: .82rem; }
+.lib-examples > span { color: #90a1b8; }
+.lib-examples button {
+  padding: 5px 11px; border: 1px solid rgba(148, 163, 184, .28);
+  border-radius: 999px; background: transparent; color: #cbd5f5;
+  font-size: .8rem; cursor: pointer;
+}
+.lib-examples button:hover { border-color: rgba(96, 165, 250, .5); color: #e2e8f0; }
+
+/* ── Browse ─────────────────────────────────────────────────────────── */
+
+.lib-browse h2, .lib-recent h2, .lib-related h2 {
+  font-size: 1rem; margin: 0 0 10px; color: #e2e8f0;
+}
+
+.lib-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 11px;
+}
+
+.lib-tile {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+  padding: 15px; border: 1px solid rgba(148, 163, 184, .24);
+  border-radius: 12px; background: rgba(15, 23, 42, .4);
+  cursor: pointer; text-align: left; transition: border-color .15s ease, transform .15s ease;
+}
+.lib-tile:hover { border-color: rgba(96, 165, 250, .55); transform: translateY(-1px); }
+.lib-tile > svg { color: #93c5fd; }
+.lib-tile strong { font-size: 1.4rem; color: #e2e8f0; line-height: 1.1; }
+.lib-tile span { font-size: .8rem; color: #90a1b8; }
+
+.lib-recent ul, .lib-related ul, .lib-suggestions { list-style: none; margin: 0; padding: 0; }
+.lib-recent li, .lib-related li, .lib-suggestions li { border-bottom: 1px solid rgba(148, 163, 184, .14); }
+.lib-recent button, .lib-related button, .lib-suggestions button {
+  display: flex; flex-direction: column; gap: 2px; width: 100%;
+  padding: 11px 2px; border: 0; background: transparent;
+  color: #cbd5f5; text-align: left; cursor: pointer; font-size: .9rem;
+}
+.lib-recent button:hover, .lib-related button:hover, .lib-suggestions button:hover { color: #93c5fd; }
+.lib-recent small, .lib-related small { color: #90a1b8; font-size: .78rem; }
+
+/* ── Results ────────────────────────────────────────────────────────── */
+
+.lib-results-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 20px; align-items: start; }
+
+.lib-filter-toggle { display: none; }
+.lib-filter-backdrop { display: none; }
+
+.lib-filters {
+  position: sticky; top: 16px;
+  padding: 14px; border: 1px solid rgba(148, 163, 184, .22);
+  border-radius: 12px; background: rgba(15, 23, 42, .4);
+}
+.lib-filters-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.lib-filters-head strong { display: flex; align-items: center; gap: 6px; font-size: .85rem; color: #e2e8f0; }
+.lib-filters-head button { display: none; border: 0; background: transparent; color: #90a1b8; cursor: pointer; }
+
+.lib-filters fieldset { border: 0; padding: 0; margin: 0; }
+.lib-filters legend { font-size: .76rem; text-transform: uppercase; letter-spacing: .05em; color: #90a1b8; margin-bottom: 6px; }
+.lib-filters label { display: flex; align-items: center; gap: 8px; padding: 5px 0; font-size: .84rem; color: #cbd5f5; cursor: pointer; }
+.lib-filters label span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-filters label small { color: #7d8ba3; font-size: .75rem; }
+
+.lib-results { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.lib-results-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; justify-content: space-between; }
+.lib-results-head p { margin: 0; font-size: .86rem; color: #90a1b8; }
+.lib-results-head b { color: #e2e8f0; }
+
+.lib-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.lib-chips button {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 4px 9px; border: 1px solid rgba(96, 165, 250, .4);
+  border-radius: 999px; background: rgba(59, 130, 246, .16);
+  color: #e0ecff; font-size: .76rem; cursor: pointer;
+}
+
+.lib-result {
+  padding: 14px 16px; border: 1px solid rgba(148, 163, 184, .2);
+  border-radius: 12px; background: rgba(15, 23, 42, .36);
+}
+.lib-result-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.lib-type {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 2px 8px; border-radius: 999px;
+  background: rgba(59, 130, 246, .16); color: #bfdbfe;
+  font-size: .72rem; text-transform: uppercase; letter-spacing: .04em;
+}
+.lib-provision {
+  padding: 2px 8px; border-radius: 999px;
+  background: rgba(39, 132, 78, .18); color: #b7f0cf; font-size: .72rem;
+}
+
+.lib-result h3 { margin: 0 0 4px; font-size: .98rem; }
+.lib-result h3 button {
+  border: 0; background: transparent; color: #e2e8f0;
+  font: inherit; text-align: left; cursor: pointer; padding: 0;
+}
+.lib-result h3 button:hover { color: #93c5fd; text-decoration: underline; }
+.lib-meta { margin: 0 0 7px; font-size: .79rem; color: #90a1b8; }
+
+.lib-snippet { margin: 0 0 10px; font-size: .86rem; line-height: 1.6; color: #b7c3d6; }
+.lib-snippet mark { background: rgba(250, 204, 21, .26); color: #fde68a; padding: 0 2px; border-radius: 3px; }
+
+.lib-result-actions { display: flex; gap: 8px; }
+.lib-result-actions button, .lib-record-actions button, .lib-back {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 13px; border: 1px solid rgba(148, 163, 184, .3);
+  border-radius: 8px; background: rgba(15, 23, 42, .5);
+  color: #cbd5f5; font-size: .82rem; cursor: pointer;
+}
+.lib-result-actions button:hover, .lib-record-actions button:hover { border-color: rgba(96, 165, 250, .55); color: #e2e8f0; }
+.lib-result-actions button:disabled, .lib-record-actions button:disabled { opacity: .55; cursor: default; }
+
+.lib-pager { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 12px 0; font-size: .84rem; color: #90a1b8; }
+.lib-pager button {
+  padding: 6px 14px; border: 1px solid rgba(148, 163, 184, .3);
+  border-radius: 8px; background: transparent; color: #cbd5f5; cursor: pointer;
+}
+.lib-pager button:disabled { opacity: .4; cursor: default; }
+
+/* ── Record ─────────────────────────────────────────────────────────── */
+
+.lib-record-actions { display: flex; gap: 8px; }
+
+.lib-judgment {
+  padding: 14px 16px; border: 1px solid rgba(148, 163, 184, .2);
+  border-radius: 12px; background: rgba(15, 23, 42, .36);
+}
+.lib-judgment dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 0; }
+.lib-judgment dt { font-size: .74rem; text-transform: uppercase; letter-spacing: .04em; color: #90a1b8; margin-bottom: 2px; }
+.lib-judgment dd { margin: 0; font-size: .88rem; color: #e2e8f0; }
+.lib-headnote { margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(148, 163, 184, .18); }
+.lib-headnote strong { display: block; font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; color: #90a1b8; margin-bottom: 5px; }
+.lib-headnote p { margin: 0; font-size: .89rem; line-height: 1.65; color: #cbd5f5; }
+
+/* The rail holds section headings, and at 240 px most of them were cut
+   off mid-word ("Short title, extent and comm..."), which makes it hard to
+   tell two sections apart at a glance. */
+.lib-record-body { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 24px; align-items: start; }
+
+.lib-contents {
+  position: sticky; top: 16px; max-height: 72vh; overflow-y: auto;
+  padding: 13px; border: 1px solid rgba(148, 163, 184, .22);
+  border-radius: 12px; background: rgba(15, 23, 42, .4);
+}
+.lib-contents > strong { display: block; font-size: .76rem; text-transform: uppercase; letter-spacing: .05em; color: #90a1b8; margin-bottom: 8px; }
+.lib-contents ul { list-style: none; margin: 0; padding: 0; }
+.lib-contents li { border-left: 2px solid transparent; }
+.lib-contents li.is-active { border-left-color: #60a5fa; background: rgba(59, 130, 246, .1); }
+.lib-contents a { display: block; padding: 6px 9px; color: #cbd5f5; text-decoration: none; font-size: .82rem; }
+.lib-contents a:hover { color: #93c5fd; }
+.lib-contents small { display: block; color: #7d8ba3; font-size: .74rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.lib-text { min-width: 0; }
+.lib-text section { padding: 14px 0; border-bottom: 1px solid rgba(148, 163, 184, .13); scroll-margin-top: 20px; }
+.lib-text h3 { margin: 0 0 7px; font-size: .95rem; color: #e2e8f0; }
+.lib-text p { margin: 0; font-size: .9rem; line-height: 1.75; color: #cbd5f5; white-space: pre-wrap; }
+/* Reading a judgment. The measure is set further down, with the rest of
+   the page column, so there is one place that decides it. */
+.lib-plain > p { margin: 0 0 1.05em; white-space: pre-wrap; }
+.lib-plain > p:last-child { margin-bottom: 0; }
+
+.lib-viewer { border: 1px solid rgba(148, 163, 184, .26); border-radius: 12px; overflow: hidden; background: rgba(15, 23, 42, .5); }
+.lib-viewer-bar { display: flex; align-items: center; justify-content: space-between; padding: 8px 13px; border-bottom: 1px solid rgba(148, 163, 184, .2); font-size: .83rem; }
+.lib-viewer-bar strong { display: flex; align-items: center; gap: 6px; color: #e2e8f0; }
+.lib-viewer-bar button { display: inline-flex; align-items: center; gap: 5px; border: 0; background: transparent; color: #90a1b8; cursor: pointer; font-size: .82rem; }
+.lib-viewer iframe { display: block; width: 100%; height: 70vh; border: 0; background: #fff; }
+.lib-viewer img { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; }
+
+/* ── Narrow screens ─────────────────────────────────────────────────── */
+
+@media (max-width: 900px) {
+  .lib-results-layout, .lib-record-body { grid-template-columns: minmax(0, 1fr); }
+
+  .lib-filter-toggle {
+    display: inline-flex; align-items: center; gap: 7px; align-self: flex-start;
+    padding: 8px 14px; border: 1px solid rgba(148, 163, 184, .3);
+    border-radius: 999px; background: rgba(15, 23, 42, .5);
+    color: #cbd5f5; font-size: .84rem; cursor: pointer;
+  }
+
+  /* A sheet rather than a column: stacking the filters above the results
+     would push the first result off the screen on a phone. */
+  .lib-filters {
+    position: fixed; inset: auto 0 0 0; z-index: 40;
+    max-height: 70vh; overflow-y: auto;
+    border-radius: 16px 16px 0 0;
+    transform: translateY(101%);
+    transition: transform .22s ease;
+  }
+  .lib-filters.is-open { transform: translateY(0); }
+  .lib-filters-head button { display: inline-flex; }
+
+  .lib-filter-backdrop { display: block; position: fixed; inset: 0; z-index: 39; background: rgba(2, 6, 12, .55); }
+
+  .lib-contents { position: static; max-height: 240px; }
+  .lib-viewer iframe { height: 56vh; }
+
+  @media (prefers-reduced-motion: reduce) { .lib-filters { transition: none; } }
+}
+
+/* A record with no provisions has no contents rail, so the grid must not
+   keep a column for one. It did, and a judgment's text was squeezed into a
+   240 px strip while the rest of the page sat empty. */
+.lib-record-body.is-plain { grid-template-columns: minmax(0, 1fr); }
+
+/* When the uploaded file is the document the reader is meant to read --
+   a judgment arrives as one unstructured block of OCR output -- the viewer
+   takes the height a page of A4 actually needs. */
+.lib-viewer.is-primary iframe { height: 82vh; min-height: 420px; }
+.lib-viewer.is-primary { border-color: rgba(96, 165, 250, .32); }
+
+/* The machine reading, kept but not offered first. */
+.lib-extracted {
+  margin-top: 4px;
+  border: 1px solid rgba(148, 163, 184, .2);
+  border-radius: 10px;
+  background: rgba(15, 23, 42, .3);
+}
+
+.lib-extracted > summary {
+  padding: 10px 14px;
+  cursor: pointer;
+  font-size: .83rem;
+  color: #90a1b8;
+  list-style: none;
+}
+.lib-extracted > summary::-webkit-details-marker { display: none; }
+.lib-extracted > summary::before { content: '▸ '; }
+.lib-extracted[open] > summary::before { content: '▾ '; }
+.lib-extracted > summary:hover { color: #cbd5f5; }
+
+.lib-extracted > p {
+  padding: 0 14px 14px;
+  max-height: 60vh;
+  overflow-y: auto;
+  font-size: .86rem;
+  line-height: 1.7;
+  color: #b7c3d6;
+}
+
+@media (max-width: 900px) {
+  .lib-viewer.is-primary iframe { height: 68vh; }
+}
+
+/* Shown when a record has no stored original: scraped judgments are
+   captured as text and never had one. Without this the reader looks for a
+   Download button that was never going to be there. */
+.lib-no-file {
+  margin: 0;
+  padding: 9px 13px;
+  border: 1px solid rgba(148, 163, 184, .22);
+  border-radius: 9px;
+  background: rgba(15, 23, 42, .36);
+  color: #90a1b8;
+  font-size: .82rem;
+}
+
+/* ── Reading width ──────────────────────────────────────────────────────
+   Two goes at this were wrong in opposite directions. Capping only the
+   paragraph left the heading and the details card running the full width
+   of the window while the text stopped short, so a few hundred pixels down
+   the right read as something failing to render. Capping the page but
+   keeping a narrower measure inside it was worse: the text then sat
+   indented from the card above it, floating between two gaps.
+
+   One width for everything. The page column is sized for reading, and the
+   heading, the notice, the details card and the text all share its edges,
+   so the whitespace outside is plainly a margin. */
+.lib-record {
+  width: 100%;
+  /* No cap of our own. The app shell already stops at
+     `.main-content { width: min(1440px, 100%); padding: 28px }`, which
+     leaves 1384 px to work with -- so every pixel this file took off that
+     became margin on top of margin, which is the space that kept showing
+     up on both sides. */
+  max-width: 100%;
+}
+
+/* The text fills that column rather than stopping short inside it. A line
+   runs to around a hundred characters here -- past the sixty-to-eighty
+   that typography books ask for, and chosen anyway: the generous leading
+   below carries it, and the alternative was the narrow indented column
+   that looked wrong on screen. Well short of the hundred and thirty a
+   full-width window was giving. */
+.lib-plain,
+.lib-text > section {
+  max-width: 100%;
+  margin-inline: 0;
+}
+
+/* Larger than the interface around it, and looser. This is the part that
+   gets read for minutes at a time, not glanced at -- and now that the page
+   runs the full width of the shell, the leading is doing more work: a line
+   this long is only readable with air between the lines. */
+.lib-record .lib-plain > p,
+.lib-record .lib-text p {
+  font-size: 1.02rem;
+  line-height: 1.95;
+  color: #d6dfec;
+}
+
+.lib-record .lib-text h3 { font-size: 1.02rem; }
+
+/* has-rail is still set by the component -- the rail and the reading
+   measure below both key off it -- but it no longer narrows the page. */
+.lib-record.has-rail { max-width: 100%; }
+
+@media (max-width: 920px) {
+  .lib-record { max-width: 100%; }
+  .lib-record .lib-plain > p,
+  .lib-record .lib-text p { font-size: .95rem; line-height: 1.78; }
+}
+
+/* ── The document bar ───────────────────────────────────────────────────
+   The original, and what can be done with it, in one place under the
+   heading. These buttons used to sit in the page header beside "Watch
+   Guide": a help video and the document itself are not the same kind of
+   thing, and a lawyer looking for the PDF should not have to find it
+   among the page furniture. A record with no file says so in this exact
+   spot, so the question is answered either way. */
+.lib-docbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 11px 15px;
+  border: 1px solid rgba(96, 165, 250, .3);
+  border-radius: 11px;
+  background: rgba(30, 58, 138, .14);
+}
+
+.lib-docbar.is-empty {
+  border-color: rgba(148, 163, 184, .22);
+  background: rgba(15, 23, 42, .36);
+}
+
+.lib-docbar-what {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin-inline-end: auto;
+}
+
+.lib-docbar-what > svg { flex: 0 0 auto; color: #93c5fd; }
+.lib-docbar.is-empty .lib-docbar-what > svg { color: #7d8ba3; }
+
+.lib-docbar-what strong {
+  display: block;
+  font-size: .88rem;
+  color: #e2e8f0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 42ch;
+}
+
+.lib-docbar-what small { display: block; font-size: .76rem; color: #90a1b8; }
+
+.lib-docbar-actions { display: flex; gap: 8px; flex: 0 0 auto; }
+
+.lib-docbar-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 15px;
+  border: 1px solid rgba(148, 163, 184, .3);
+  border-radius: 8px;
+  background: rgba(15, 23, 42, .5);
+  color: #cbd5f5;
+  font-size: .84rem;
+  cursor: pointer;
+}
+
+.lib-docbar-actions button.is-primary {
+  border-color: transparent;
+  background: #1d4ed8;
+  color: #fff;
+  font-weight: 600;
+}
+.lib-docbar-actions button.is-primary:hover { background: #2563eb; }
+.lib-docbar-actions button:hover { border-color: rgba(96, 165, 250, .55); color: #e2e8f0; }
+.lib-docbar-actions button:disabled { opacity: .55; cursor: default; }
+
+/* ── Statute facts ──────────────────────────────────────────────────────
+   A judgment had a details card; a statute had nothing under its title but
+   the word "Pakistan", while its number, commencement and size sat unused
+   in the payload. */
+.lib-factbar {
+  padding: 13px 16px;
+  border: 1px solid rgba(148, 163, 184, .2);
+  border-radius: 12px;
+  background: rgba(15, 23, 42, .36);
+}
+
+.lib-factbar dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.lib-factbar dt {
+  font-size: .72rem;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: #90a1b8;
+  margin-bottom: 2px;
+}
+.lib-factbar dd { margin: 0; font-size: .87rem; color: #e2e8f0; }
+
+/* ── Contents rail ──────────────────────────────────────────────────── */
+
+.lib-contents-filter {
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 7px 10px;
+  border: 1px solid rgba(148, 163, 184, .28);
+  border-radius: 8px;
+  background: rgba(2, 6, 12, .4);
+  color: #e2e8f0;
+  font-size: .8rem;
+  outline: none;
+}
+.lib-contents-filter:focus { border-color: rgba(96, 165, 250, .6); }
+
+.lib-contents-none { padding: 8px 9px; font-size: .8rem; color: #7d8ba3; }
+
+/* ── Section permalinks ─────────────────────────────────────────────────
+   A lawyer cites the section, not the Act and a page number, so the link
+   to one section is worth a click rather than hand-editing the URL. */
+.lib-text h3 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.lib-anchor-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #7d8ba3;
+  font-size: .72rem;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity .12s ease;
+}
+
+.lib-text section:hover .lib-anchor-copy,
+.lib-anchor-copy:focus-visible { opacity: 1; }
+.lib-anchor-copy:hover { color: #93c5fd; border-color: rgba(96, 165, 250, .4); }
+
+/* Touch has no hover, so the link must simply be there. */
+@media (hover: none) {
+  .lib-anchor-copy { opacity: 1; }
+}
+
+
+/* Headings in the rail wrap to two lines rather than being cut off. Two
+   sections of an Act often differ only in their last few words. */
+.lib-contents small {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  overflow: hidden;
+  line-height: 1.4;
+}
+
+.lib-contents { max-height: 78vh; }
+
+/* A wide column means a long line, and a long line needs more air between
+   the lines or the eye drops to the wrong one coming back. This is the
+   trade the wider page buys: the window is used, and the leading pays for
+   it. If it still reads long, the column is one number away from narrower. */
+.lib-record.has-rail .lib-text p { line-height: 1.95; }
+.lib-record.has-rail .lib-text > section { padding: 16px 0 18px; }
+
+/* How much of the question a result answers. The relevance floor keeps the
+   weakest matches out entirely; this tells the reader how the ones that got
+   through compare, so a partial match is not mistaken for a full one. */
+.lib-match {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, .14);
+  color: #90a1b8;
+  font-size: .72rem;
+}
+
+.lib-match.is-full {
+  background: rgba(39, 132, 78, .18);
+  color: #b7f0cf;
+}
+
+/* ── Denser results ─────────────────────────────────────────────────────
+   Browsing a type showed thirteen tall cards each holding a badge, a
+   title, one line and a button -- a lot of scrolling for very little, and
+   every badge saying JUDGMENT when the reader had just filtered to
+   judgments. The row carries the click, so the button is gone too. */
+.lib-result {
+  cursor: pointer;
+  transition: border-color .14s ease, background .14s ease;
+}
+
+.lib-result:hover,
+.lib-result:focus-visible {
+  border-color: rgba(96, 165, 250, .5);
+  background: rgba(30, 58, 138, .12);
+  outline: none;
+}
+
+.lib-result:focus-visible { box-shadow: 0 0 0 2px rgba(96, 165, 250, .45); }
+.lib-result:hover h3 { color: #93c5fd; }
+.lib-result h3 { margin: 0 0 4px; font-size: .98rem; color: #e2e8f0; transition: color .14s ease; }
+
+/* With no query there is no passage to show, so the row only needs to
+   carry a title and where the case comes from. */
+.lib-result.is-compact { padding: 11px 15px; }
+.lib-result.is-compact .lib-result-head:empty { display: none; }
+.lib-result.is-compact .lib-meta { margin-bottom: 0; }
+.lib-result.is-compact .lib-result-actions { margin-top: 9px; }
+
+/* ── Sort ───────────────────────────────────────────────────────────── */
+
+.lib-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: .8rem;
+  color: #90a1b8;
+}
+
+.lib-sort select {
+  padding: 5px 9px;
+  border: 1px solid rgba(148, 163, 184, .28);
+  border-radius: 8px;
+  background: rgba(15, 23, 42, .5);
+  color: #cbd5f5;
+  font-size: .8rem;
+  cursor: pointer;
+}
+.lib-sort select:focus { outline: none; border-color: rgba(96, 165, 250, .6); }

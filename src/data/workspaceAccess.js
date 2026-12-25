@@ -26,6 +26,7 @@ export const ROLES = {
 export const MODULES = {
   dashboard: 'dashboard',
   askLexAI: 'ask_lex_ai',
+  library: 'library',
   cases: 'cases',
   clients: 'clients',
   documents: 'documents',
@@ -82,6 +83,7 @@ const firmPackageFeatures = [...sharedPackageFeatures.slice(0, -1), 'Conflict Ch
 const sharedModules = [
   MODULES.dashboard,
   MODULES.askLexAI,
+  MODULES.library,
   MODULES.cases,
   MODULES.clients,
   MODULES.documents,
@@ -769,6 +771,7 @@ export function hasPlanFeature(feature, workspace = getCurrentWorkspace()) {
 export function inferModuleFromRoute(path = '') {
   if (path.startsWith('super-admin')) return MODULES.superAdmin
   if (path.startsWith('ask-lex-ai')) return MODULES.askLexAI
+  if (path.startsWith('library')) return MODULES.library
   if (path.startsWith('cases')) return MODULES.cases
   if (path.startsWith('clients')) return MODULES.clients
   if (path.startsWith('documents') || path.startsWith('briefcase')) return MODULES.documents
