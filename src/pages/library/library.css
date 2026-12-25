@@ -190,7 +190,7 @@
   padding: 6px 14px; border: 1px solid rgba(148, 163, 184, .3);
   border-radius: 8px; background: transparent; color: #cbd5f5; cursor: pointer;
 }
-.lib-pager button:disabled { opacity: .4; cursor: default; }
+.lib-pager button:disabled { opacity: .4; cursor: not-allowed; }
 
 /* ── Record ─────────────────────────────────────────────────────────── */
 

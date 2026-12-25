@@ -18,7 +18,11 @@
 .copilot-facts{margin-top:2px}
 .copilot-composer-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:4px;color:#8492a8;font-size:11px}
 .copilot-submit{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:#7040d4;color:white;border:1px solid #986ff0;border-radius:9px;padding:10px 14px;font-size:12px;font-weight:700;cursor:pointer}
-.copilot-submit:disabled{opacity:.55;cursor:wait}
+/* Disabled on an empty box is not the same as disabled mid-request. An
+   hourglass over "Ask LexAI" before a question has been typed promises
+   something is happening when nothing is. */
+.copilot-submit:disabled{opacity:.55;cursor:not-allowed}
+.copilot-submit.is-busy:disabled{cursor:wait}
 .copilot-error{display:flex;gap:8px;align-items:center;padding:10px;border-radius:8px;background:rgba(167,49,49,.2);color:#ffc2c2;font-size:12px}
 .copilot-empty{text-align:center;padding:35px;color:#aab6c8}
 .copilot-empty>div{width:43px;height:43px;margin:auto auto 12px;border-radius:13px;background:rgba(123,80,213,.18);display:grid;place-items:center;color:#c5a8ff}

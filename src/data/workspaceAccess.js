@@ -796,13 +796,35 @@ export function inferModuleFromRoute(path = '') {
   return MODULES.dashboard
 }
 
+// The only modules the backend permission payload can ever mention. A firm
+// owner builds a role by ticking account/law_firm_permissions.py's
+// LAW_FIRM_PERMISSION_OPTIONS, and that list covers these eight and nothing
+// else, so no role can hold a permission row for any other module.
+//
+// Reading the payload as "not listed means denied" therefore hid every module
+// outside this list from anyone who holds a role -- Library, Conflict Check,
+// Settings, Feedback and Team Management all vanished on live while working
+// locally, where the test users have no role at all and the payload comes back
+// empty. Keep the backend authoritative over what it actually governs, and let
+// the plan and the role decide the rest.
+const BACKEND_MANAGED_MODULES = [
+  MODULES.dashboard,
+  MODULES.askLexAI,
+  MODULES.cases,
+  MODULES.clients,
+  MODULES.documents,
+  MODULES.tasks,
+  MODULES.calendar,
+  MODULES.billing,
+]
+
 export function canAccessModule(module, workspace = getCurrentWorkspace()) {
   const backendPermissions = getStoredBackendPermissions()
   const rolePermissions = ROLE_PERMISSIONS[workspace.roleKey] ?? ROLE_PERMISSIONS[ROLES.viewer]
   const planModules = getPlanConfig(workspace).modules
   const normalizedModule = normalizePermissionKey(module)
 
-  if (backendPermissions) {
+  if (backendPermissions && BACKEND_MANAGED_MODULES.includes(module)) {
     return planModules.includes(module) && backendPermissions.modules.includes(normalizedModule)
   }
 
