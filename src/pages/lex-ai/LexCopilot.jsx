@@ -107,7 +107,7 @@ function LexCopilot() {
             {error && <div className="copilot-error"><AlertTriangle size={16} />{error}</div>}
             <div className="copilot-composer-footer">
               <span>Database-only evidence mode · model knowledge is not used when no source is found</span>
-              <button className="copilot-submit" disabled={loading || !question.trim()} type="submit">{loading ? 'Searching…' : 'Ask LexAI'} <ArrowUp size={17} /></button>
+              <button className={`copilot-submit${loading ? ' is-busy' : ''}`} disabled={loading || !question.trim()} type="submit">{loading ? 'Searching…' : 'Ask LexAI'} <ArrowUp size={17} /></button>
             </div>
           </form>
         </div>
@@ -126,7 +126,7 @@ function LexCopilot() {
           {result.missing_information?.length > 0 && <div className="copilot-missing">
             <strong>Information required to continue</strong>
             <div className="copilot-missing-fields">{result.missing_information.map((label) => <label key={label}>{label}<input value={facts[fieldKey(label)] || ''} onChange={(event) => updateFact(label, event.target.value)} /></label>)}</div>
-            <button className="copilot-submit" disabled={loading} onClick={ask} type="button">Continue with these facts <ArrowUp size={16} /></button>
+            <button className={`copilot-submit${loading ? ' is-busy' : ''}`} disabled={loading} onClick={ask} type="button">Continue with these facts <ArrowUp size={16} /></button>
           </div>}
           <div className="copilot-answer"><ReactMarkdown remarkPlugins={[remarkGfm]}>{result.answer || ''}</ReactMarkdown></div>
           {result.sources?.length > 0 && <section className="copilot-sources">
