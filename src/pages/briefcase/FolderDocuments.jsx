@@ -1,491 +1,299 @@
-import { ArrowLeft, Check, ChevronDown, ChevronRight, Download, FileText, FolderOpen, History, MoveRight, Share2, Trash2, Upload, UploadCloud, X } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ActionMenu, Badge, EmptyState } from '../../components/UI'
-import { deleteBriefcaseFile, downloadBriefcaseFile, fetchBriefcaseFileActivity, fetchBriefcaseFileVersions, fetchBriefcaseFiles, fetchBriefcaseFolder, fetchBriefcaseFolderActivity, fetchBriefcaseFolders, moveBriefcaseFile, openBriefcaseFile, recordBriefcaseFolderActivity, updateBriefcaseFile, updateBriefcaseFolder, uploadBriefcaseFileVersion, uploadBriefcaseFiles } from '../../services/briefcaseService'
-import { formatDate, formatDateTime } from '../../utils/datePreferences'
-import { useUploadPolicy } from '../../utils/uploadPolicy'
-import DocumentViewer from './DocumentViewer'
-import { folderContext } from '../../utils/folderLabels'
-import { showSuccessToast } from '../../utils/appToast'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import Sym from '../../components/Sym'
+import { deleteBriefcaseFile, downloadBriefcaseFile, fetchBriefcaseFile, fetchBriefcaseFolder, fetchBriefcaseFolderActivity, moveBriefcaseFile, recordBriefcaseFolderActivity, restoreBriefcaseRecycleItem } from '../../services/briefcaseService'
+import { formatDateTime } from '../../utils/datePreferences'
 import { documentTypeOptions, parseTags } from '../../utils/documentTypes'
-import AccessCodeField from '../../components/AccessCodeField'
+import { useUploadPolicy } from '../../utils/uploadPolicy'
+import { Confirm } from '../case-management/CaseParts'
+import { joinDots, plural, shortDate, useLoad } from '../clients/clientData'
+import { EmptyState, MoreMenu, Panel, PillSelect, Segmented, Timeline } from '../clients/ClientParts'
+import useNarrow from '../clients/useNarrow'
+import { MoveFiles, RenameFile, ShareLink, StopSharing } from './BriefcaseDialogs'
+import { accessOf, AI_FILTERS, aiKey, asList, fileAi, fileKind, folderAi, folderType, indexFile, lexState, loadFiles, loadFolders, SORT_OPTIONS, sorted } from './briefcaseData'
+import { Access, AiChip, AiHelp, DropZone, DuplicateFile, FileIcon, FilterMenu, FolderIcon, Pager, Path, UploadRows } from './BriefcaseParts'
+import FilePreview from './FilePreview'
+import useDrop from './useDrop'
+import useFolderActions from './useFolderActions'
+import useUploads from './useUploads'
 
-const fileKind = (name = '') => {
-  const extension = name.split('.').pop()?.toLowerCase()
-  if (extension === 'pdf') return 'PDF Document'
-  if (['doc', 'docx'].includes(extension)) return 'Word Document'
-  if (['xls', 'xlsx'].includes(extension)) return 'Spreadsheet'
-  if (['jpg', 'jpeg', 'png', 'webp'].includes(extension)) return 'Image'
-  return 'Document'
-}
+const noFilters = { types: [], by: '', ai: '', tag: '' }
 
-const folderTreeOptions = (folders = []) => {
-  const children = folders.reduce((map, item) => ({ ...map, [item.parent_id || 'root']: [...(map[item.parent_id || 'root'] || []), item] }), {})
-  const walk = (parent = 'root', depth = 0) => (children[parent] || []).flatMap((item) => [{ ...item, treeLabel: `${'— '.repeat(depth)}${item.name}` }, ...walk(item.id, depth + 1)])
-  return walk()
-}
-
-async function copyText(text) {
-  if (navigator.clipboard?.writeText) {
-    await navigator.clipboard.writeText(text)
-    return
-  }
-  const textarea = document.createElement('textarea')
-  textarea.value = text
-  textarea.setAttribute('readonly', '')
-  textarea.style.position = 'fixed'
-  textarea.style.opacity = '0'
-  document.body.appendChild(textarea)
-  textarea.select()
-  const copied = document.execCommand('copy')
-  textarea.remove()
-  if (!copied) throw new Error('Unable to copy the link. Please copy it manually.')
-}
-
-const fileExtension = (name) => {
-  const value = String(name || '').trim()
-  const dot = value.lastIndexOf('.')
-  return dot > 0 ? value.slice(dot).toLowerCase() : ''
-}
-
-// The stored values ("Pending", "Not requested") read as unexplained jargon;
-// these say what each means for Ask Lex AI.
-const DOCUMENT_AI_STATUS = {
-  Completed: ['AI ready', 'Ask Lex AI can search and summarise this document.'],
-  Pending: ['Processing', 'Ask Lex AI is still reading this document.'],
-  Failed: ['Could not be read', 'Ask Lex AI could not read this document. Upload a new version to try again.'],
-  'Not requested': ['AI off', 'AI processing was not selected when this document was uploaded.'],
-}
-function documentAiStatus(file) {
-  const [label, help] = DOCUMENT_AI_STATUS[file?.ai_processing_status] || DOCUMENT_AI_STATUS['Not requested']
-  return { label, help }
-}
-
-function FolderDocuments() {
-  const { folderId } = useParams()
+function Folder({ folderId, fileId }) {
   const navigate = useNavigate()
-  const inputRef = useRef(null)
-  const uploadPolicy = useUploadPolicy()
-  const uploadControllers = useRef(new Map())
-  const downloadControllers = useRef(new Map())
-  const [folder, setFolder] = useState(null)
-  const [files, setFiles] = useState([])
-  const [searchValue, setSearchValue] = useState('')
-  const [typeFilter, setTypeFilter] = useState('')
-  const [tagFilter, setTagFilter] = useState('')
-  const [isLoading, setIsLoading] = useState(true)
-  const [isUploading, setIsUploading] = useState(false)
-  const [uploadProgress, setUploadProgress] = useState([])
-  const [uploadNotice, setUploadNotice] = useState('')
-  const [downloadProgress, setDownloadProgress] = useState({})
-  const [error, setError] = useState('')
-  const [selectedIds, setSelectedIds] = useState([])
-  const [folderOptions, setFolderOptions] = useState([])
-  const [moveDialogOpen, setMoveDialogOpen] = useState(false)
-  const [moveTarget, setMoveTarget] = useState('')
-  const [expandedMoveFolderIds, setExpandedMoveFolderIds] = useState(() => new Set())
-  const [bulkWorking, setBulkWorking] = useState(false)
-  const [documentShareFile, setDocumentShareFile] = useState(null)
-  const [documentShareDays, setDocumentShareDays] = useState('7')
-  const [requireAccessCode, setRequireAccessCode] = useState(false)
-  const [accessCode, setAccessCode] = useState('')
-  const [accessCodeError, setAccessCodeError] = useState('')
-  const [documentShareLink, setDocumentShareLink] = useState('')
-  const [copiedShareLink, setCopiedShareLink] = useState('')
-  const [copyToast, setCopyToast] = useState('')
-  const [versionFile, setVersionFile] = useState(null)
-  const [versions, setVersions] = useState([])
-  const [versionDialogFile, setVersionDialogFile] = useState(null)
-  const [versionUploading, setVersionUploading] = useState(false)
-  const [detailFile, setDetailFile] = useState(null)
-  const [detailTab, setDetailTab] = useState('details')
-  const [detailVersions, setDetailVersions] = useState([])
-  const [renameFile, setRenameFile] = useState(null)
-  const [renameValue, setRenameValue] = useState('')
-  const [renameError, setRenameError] = useState('')
-  // Document whose client link is about to be revoked (asks first).
-  const [revokeTarget, setRevokeTarget] = useState(null)
-  const [revoking, setRevoking] = useState(false)
-  const [renaming, setRenaming] = useState(false)
-  const [shareDialogOpen, setShareDialogOpen] = useState(false)
-  // The name the lawyer gives for whoever receives the link; stored on the share.
-  const [shareRecipient, setShareRecipient] = useState('')
-  // { file, version?, versionLabel? } shown in the in-app viewer.
-  const [viewer, setViewer] = useState(null)
-  const [shareExpiryDays, setShareExpiryDays] = useState('7')
-  const [shareLink, setShareLink] = useState('')
-  const [folderRequireAccessCode, setFolderRequireAccessCode] = useState(false)
-  const [folderAccessCode, setFolderAccessCode] = useState('')
-  const [folderAccessCodeError, setFolderAccessCodeError] = useState('')
-  const [filePendingRecycle, setFilePendingRecycle] = useState(null)
-  const [isRecyclingFile, setIsRecyclingFile] = useState(false)
-  const [folderActivity, setFolderActivity] = useState([])
-  const [detailActivity, setDetailActivity] = useState(null) // null while loading
-  const [activityLoading, setActivityLoading] = useState(true)
-  const [activityExpanded, setActivityExpanded] = useState(false)
-  const params = useMemo(() => ({ folder: folderId, search: searchValue }), [folderId, searchValue])
+  const location = useLocation()
+  const policy = useUploadPolicy()
+  const narrow = useNarrow()
+  const [text, setText] = useState('')
+  const [filters, setFilters] = useState(noFilters)
+  const [sort, setSort] = useState('-updated_at')
+  const [view, setView] = useState('list')
+  const [page, setPage] = useState(1)
+  const [size, setSize] = useState(25)
+  const [chosen, setChosen] = useState([])
+  const [dialog, setDialog] = useState(null)
+  const [preview, setPreview] = useState(fileId ? { id: Number(fileId) } : null)
+  const [indexing, setIndexing] = useState('')
+  const [allActivity, setAllActivity] = useState(false)
+  const headBox = useRef(null)
 
-  const loadFolder = async (showLoading = true) => {
-    if (showLoading) setIsLoading(true)
-    try {
-      const [folderData, fileData, activityData] = await Promise.all([fetchBriefcaseFolder(folderId), fetchBriefcaseFiles(params), fetchBriefcaseFolderActivity(folderId)])
-      setFolder(folderData)
-      setFiles(Array.isArray(fileData?.results) ? fileData.results : Array.isArray(fileData) ? fileData : [])
-      setFolderActivity(Array.isArray(activityData) ? activityData : activityData.results || [])
-      setActivityLoading(false)
-      setSelectedIds([])
-      setError('')
-    } catch (err) { setError(err.message || 'Unable to open this folder.') } finally { if (showLoading) setIsLoading(false) }
+  const folder = useLoad(() => fetchBriefcaseFolder(folderId))
+  const files = useLoad(() => loadFiles({ folder: folderId }))
+  const folders = useLoad(loadFolders)
+  const activity = useLoad(() => fetchBriefcaseFolderActivity(folderId).then(asList))
+  const refresh = () => [folder, files, folders, activity].forEach((load) => load.reload())
+  const actions = useFolderActions({ refresh, onDeleted: (item) => navigate('/documents', { state: { deletedFolder: { id: item.id, name: item.name } } }) })
+  const { say, fail } = actions
+
+  const uploads = useUploads()
+  const send = async () => {
+    const saved = await uploads.start({ folder: folderId })
+    if (saved.length) { refresh(); say(`${plural(saved.length, 'file')} saved to this folder.`) }
   }
+  const drop = useDrop((list) => { uploads.add(list, policy); send() })
 
+  const all = useMemo(() => files.data || [], [files.data])
+  const item = folder.data
+  const shownFile = preview && all.find((file) => file.id === preview.id)
+
+  // A link to one file still works after the file was moved to another folder.
   useEffect(() => {
-    let mounted = true
-    Promise.all([fetchBriefcaseFolder(folderId), fetchBriefcaseFiles(params), fetchBriefcaseFolderActivity(folderId)])
-      .then(([folderData, fileData, activityData]) => {
-        if (!mounted) return
-        setFolder(folderData)
-        setFiles(Array.isArray(fileData?.results) ? fileData.results : Array.isArray(fileData) ? fileData : [])
-        setFolderActivity(Array.isArray(activityData) ? activityData : activityData.results || [])
-        setError('')
-      })
-      .catch((err) => { if (mounted) setError(err.message || 'Unable to open this folder.') })
-      .finally(() => { if (mounted) { setIsLoading(false); setActivityLoading(false) } })
-    return () => { mounted = false }
-  }, [params, folderId])
+    if (!fileId || !files.data || files.data.some((file) => file.id === Number(fileId))) return
+    fetchBriefcaseFile(fileId)
+      .then((file) => navigate(`/documents/${file.folder}/${file.id}`, { replace: true }))
+      .catch(() => say('This file is no longer here. It may be in the Recycle Bin.'))
+  // Only the first list decides: a file deleted later on this page is no surprise.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fileId, Boolean(files.data)])
 
-  const uploadOne = async (row) => {
-    const payload = new FormData()
-    payload.append('folder', folderId)
-    payload.append('files', row.file)
-    const controller = new AbortController()
-    uploadControllers.current.set(row.id, controller)
-    const uploadOptions = {
-      signal: controller.signal,
-      requestId: row.id,
-      onProgress: (progress) => setUploadProgress((current) => current.map((item) => item.id === row.id ? { ...item, progress } : item)),
+  // The folder's history says which files were opened.
+  const seen = shownFile?.id
+  useEffect(() => {
+    if (!seen) return
+    recordBriefcaseFolderActivity(folderId, { event: 'document_preview_opened', file_id: seen }).catch(() => {})
+  }, [folderId, seen])
+
+  // Create Folder sends people here to make the client link.
+  const { share } = actions
+  const wantsShare = Boolean(location.state?.share && item)
+  useEffect(() => {
+    if (!wantsShare) return
+    share(item)
+    navigate(location.pathname, { replace: true, state: null })
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantsShare])
+
+  const search = text.trim().toLowerCase()
+  const people = [...new Set(all.map((file) => file.uploaded_by_name).filter(Boolean))].sort()
+  const tags = [...new Set(all.flatMap((file) => parseTags(file.tags)))].sort((a, b) => a.localeCompare(b))
+  const rows = sorted(all.filter((file) => (!search || `${file.original_name} ${fileKind(file.original_name).label} ${file.document_type || ''} ${file.tags || ''}`.toLowerCase().includes(search))
+    && (!filters.types.length || filters.types.includes(file.document_type))
+    && (!filters.by || file.uploaded_by_name === filters.by)
+    && (!filters.ai || aiKey(file) === filters.ai)
+    && (!filters.tag || parseTags(file.tags).some((tag) => tag.toLowerCase() === filters.tag.toLowerCase()))), sort)
+  const pages = Math.max(1, Math.ceil(rows.length / size))
+  const at = Math.min(page, pages)
+  const visible = rows.slice((at - 1) * size, at * size)
+  const picked = rows.filter((file) => chosen.includes(file.id))
+  const pagePicked = visible.filter((file) => chosen.includes(file.id)).length
+  useEffect(() => { if (headBox.current) headBox.current.indeterminate = pagePicked > 0 && pagePicked < visible.length })
+
+  const change = (next) => { setFilters({ ...filters, ...next }); setPage(1); setChosen([]) }
+  const reset = () => { setFilters(noFilters); setText(''); setPage(1) }
+  const toggle = (id) => setChosen(chosen.includes(id) ? chosen.filter((other) => other !== id) : [...chosen, id])
+  const toggleAll = () => { const ids = visible.map((file) => file.id); setChosen(pagePicked === visible.length ? chosen.filter((id) => !ids.includes(id)) : [...new Set([...chosen, ...ids])]) }
+  const close = () => setDialog(null)
+  const open = (file, section) => setPreview({ id: file.id, section })
+  const closePreview = () => { setPreview(null); if (fileId) navigate(`/documents/${folderId}`, { replace: true }); else activity.reload() }
+
+  const download = async (list) => {
+    say(`Downloading ${list.length === 1 ? list[0].original_name : plural(list.length, 'file')}…`)
+    // One after another: browsers drop downloads that start together.
+    for (const file of list) {
+      try { await downloadBriefcaseFile(file.id, file.original_name) } catch (error) { fail(error); return }
     }
-    try {
-      await uploadBriefcaseFiles(payload, uploadOptions)
-    } catch (uploadError) {
-      if (uploadError.status !== 409) throw uploadError
-      const newVersion = window.confirm('A file with this name exists. Upload it as a new version? Select Cancel to keep both instead.')
-      payload.set('on_duplicate', newVersion ? 'new_version' : 'keep_both')
-      await uploadBriefcaseFiles(payload, uploadOptions)
-    } finally {
-      uploadControllers.current.delete(row.id)
+  }
+  const remove = async (list) => {
+    const gone = []
+    for (const file of list) {
+      try { await deleteBriefcaseFile(file.id); gone.push(file) } catch { /* Counted below. */ }
     }
-    setUploadProgress((current) => current.map((item) => item.id === row.id ? { ...item, progress: 100, status: 'success', error: '' } : item))
-    return true
+    if (!gone.length) throw new Error('Nothing was moved. Check your connection and try again.')
+    setChosen([])
+    setPreview(null)
+    refresh()
+    say(joinDots(`${plural(gone.length, 'file')} moved to Recycle Bin`, gone.length < list.length && `${list.length - gone.length} could not be moved`), {
+      label: 'Undo',
+      run: () => Promise.all(gone.map((file) => restoreBriefcaseRecycleItem('file', file.id))).then(() => say(`${plural(gone.length, 'file')} restored.`)).catch(fail).finally(refresh),
+    })
   }
-
-  const upload = async (selectedFiles) => {
-    const documents = Array.from(selectedFiles || [])
-    if (!documents.length) return
-    setIsUploading(true)
-    setError('')
-    setUploadNotice('')
-    const uploadRows = documents.map((file, index) => ({ id: `${file.name}-${file.size}-${file.lastModified}-${index}`, name: file.name, file, progress: 0, status: 'uploading', error: '' }))
-    // Keep previous failed rows visible: they are actionable until the lawyer
-    // removes them, rather than disappearing behind a new upload attempt.
-    setUploadProgress((current) => [...current, ...uploadRows])
-    let uploadedCount = 0
-    try {
-      for (const row of uploadRows) {
-        try {
-          await uploadOne(row)
-          uploadedCount += 1
-        } catch (uploadError) {
-          // A cancelled row is immediately removed by cancelUpload. Every
-          // other failure remains in place with its Retry and Remove actions.
-          if (uploadError.name !== 'AbortError') {
-            setUploadProgress((current) => current.map((item) => item.id === row.id
-              ? { ...item, progress: 0, status: 'error', error: uploadError.message || 'Upload failed.' }
-              : item))
-          }
-        }
-      }
-      if (uploadedCount) {
-        await loadFolder(false)
-        setUploadNotice(`${uploadedCount} document${uploadedCount === 1 ? '' : 's'} uploaded successfully.`)
-      }
-    } finally { setIsUploading(false) }
+  const moved = (list, target, failed) => {
+    close()
+    setChosen([])
+    setPreview(null)
+    refresh()
+    say(joinDots(`${plural(list.length, 'file')} moved to ${target.name}`, failed.length > 0 && `${failed.length} could not be moved`), {
+      label: 'Undo',
+      run: () => Promise.all(list.map((file) => moveBriefcaseFile(file.id, { folder: folderId }))).then(() => say(`${plural(list.length, 'file')} moved back.`)).catch(fail).finally(refresh),
+    })
   }
-
-  const cancelUpload = (rowId) => {
-    uploadControllers.current.get(rowId)?.abort()
-    uploadControllers.current.delete(rowId)
-    setUploadProgress((current) => current.filter((row) => row.id !== rowId))
-  }
-
-  const retryUpload = (rowId) => {
-    const row = uploadProgress.find((item) => item.id === rowId)
-    if (!row?.file) return
-    setUploadProgress((current) => current.map((item) => item.id === rowId ? { ...item, progress: 0, status: 'uploading', error: '' } : item))
-    setIsUploading(true)
-    uploadOne(row)
-      .then(() => loadFolder(false))
-      .then(() => setUploadNotice(`“${row.name}” uploaded successfully.`))
-      .catch((error) => {
-        if (error.name !== 'AbortError') setUploadProgress((current) => current.map((item) => item.id === rowId ? { ...item, progress: 0, status: 'error', error: error.message || 'Upload failed.' } : item))
-      })
-      .finally(() => setIsUploading(false))
-  }
-
-  const downloadFile = async (file) => {
-    const key = `file-${file.id}`
-    const controller = new AbortController()
-    downloadControllers.current.set(key, controller)
-    setDownloadProgress((current) => ({ ...current, [key]: { progress: 0, status: 'downloading' } }))
-    try {
-      await downloadBriefcaseFile(file.id, file.original_name, { signal: controller.signal, onProgress: (progress) => setDownloadProgress((current) => ({ ...current, [key]: { progress, status: 'downloading' } })) })
-      setDownloadProgress((current) => ({ ...current, [key]: { progress: 100, status: 'success' } }))
-    } catch (err) {
-      if (err.name !== 'AbortError') setError(err.message || 'Unable to download document.')
-      setDownloadProgress((current) => ({ ...current, [key]: { progress: 0, status: err.name === 'AbortError' ? 'cancelled' : 'error' } }))
-    } finally { downloadControllers.current.delete(key) }
-  }
-
-  const shareFolder = async () => {
-    if (!shareRecipient.trim()) { setError('Enter the name of the client you are sharing with.'); return }
-    if (folderRequireAccessCode && !folderAccessCode.trim()) { setFolderAccessCodeError('Enter an access code.'); return }
-    try {
-      const expires = new Date()
-      expires.setDate(expires.getDate() + Number(shareExpiryDays))
-      const updated = await updateBriefcaseFolder(folderId, { share_with_client_portal: true, require_code: folderRequireAccessCode, share_expires_at: expires.toISOString(), share_recipient_name: shareRecipient.trim(), share_access_code: folderRequireAccessCode ? folderAccessCode : '' })
-      setFolder(updated)
-      setShareLink(updated.share_url || '')
-      showSuccessToast(`Client link created for “${updated.name}”.`)
-    } catch (err) { setError(err.message || 'Unable to generate the client link.') }
-  }
-
-  // Re-read the audit trail after any change, for the folder and an open document.
-  const refreshActivity = (fileId = detailFile?.id) => {
-    fetchBriefcaseFolderActivity(folderId).then((items) => setFolderActivity(Array.isArray(items) ? items : items.results || [])).catch(() => {})
-    if (fileId) fetchBriefcaseFileActivity(fileId).then((items) => setDetailActivity(Array.isArray(items) ? items : items.results || [])).catch(() => {})
-  }
-  const applyUpdatedFile = (updated) => {
-    refreshActivity(detailFile?.id === updated.id ? updated.id : undefined)
-    setFiles((items) => items.map((item) => item.id === updated.id ? updated : item))
-    setDetailFile((current) => current?.id === updated.id ? updated : current)
-    setDocumentShareFile((current) => current?.id === updated.id ? updated : current)
-  }
-
-  const handleFileAction = async (action, file) => {
-    try {
-      if (action === 'Open') {
-        openFile(file)
-        return
-      }
-      if (action === 'Analyze with Ask Lex AI') {
-        navigate('/ask-lex-ai', { state: { briefcaseAttachment: { id: file.id, name: file.original_name, type: file.mime_type || file.content_type || '' } } })
-        return
-      }
-      if (action === 'Share with Client') { setShareRecipient(file.share_recipient_name || folder?.client_name || ''); setDocumentShareFile(file); setDocumentShareLink(''); setCopiedShareLink(''); setAccessCode(''); setAccessCodeError(''); setRequireAccessCode(false) }
-      if (action === 'Stop Sharing') setRevokeTarget(file)
-      if (action === 'Download') await downloadFile(file)
-      if (action === 'View Details & Activity') {
-        setDetailFile(file)
-        setDetailTab('details')
-        setDetailActivity(null)
-        fetchBriefcaseFileActivity(file.id).then((items) => setDetailActivity(Array.isArray(items) ? items : items.results || [])).catch(() => setDetailActivity([]))
-        setDetailVersions(await fetchBriefcaseFileVersions(file.id))
-      }
-      if (action === 'Version History') {
-        const history = await fetchBriefcaseFileVersions(file.id)
-        setVersions(history)
-        setVersionFile(null)
-        setVersionDialogFile(file)
-      }
-      if (action === 'Edit') { setRenameFile(file); setRenameValue(file.original_name); setRenameError('') }
-      if (action === 'Move') { await openMoveDialog([file.id]) }
-      if (action === 'Move to Recycle Bin') setFilePendingRecycle(file)
-    } catch (err) { setError(err.message || 'Unable to complete document action.') }
-  }
-
-  const openFile = (file) => {
-    setViewer({ file })
-    recordBriefcaseFolderActivity(folderId, { event: 'document_preview_opened', file_id: file.id })
-      .then(() => fetchBriefcaseFolderActivity(folderId))
-      .then((items) => setFolderActivity(Array.isArray(items) ? items : items.results || []))
-      .catch(() => {})
-  }
-
-  const openVersion = (version) => {
-    const position = versions.findIndex((item) => item.id === version.id)
-    setViewer({ file: versionDialogFile, version, versionLabel: position >= 0 ? `Version ${versions.length - position}` : 'Earlier version' })
-  }
-  const closeViewer = useCallback(() => setViewer(null), [])
-  // The secondary action: the previous behaviour, a new tab via a short-lived link.
-  const openViewerInNewTab = async () => {
-    if (!viewer) return
-    try {
-      await openBriefcaseFile(viewer.file, viewer.version ? { versionId: viewer.version.id, name: viewer.version.original_name } : {})
-    } catch (err) { setError(err.message || 'Unable to open this document.') }
-  }
-
-  const shareDocument = async () => {
-    if (documentShareFile && !shareRecipient.trim()) { setError('Enter the name of the client you are sharing with.'); return }
-    if (!documentShareFile) return
-    if (requireAccessCode && !accessCode.trim()) { setAccessCodeError('Enter an access code.'); return }
-    try {
-      const expires = new Date()
-      expires.setDate(expires.getDate() + Number(documentShareDays))
-      const updated = await updateBriefcaseFile(documentShareFile.id, { share_with_client_portal: true, require_code: requireAccessCode, share_expires_at: expires.toISOString(), share_recipient_name: shareRecipient.trim(), share_access_code: requireAccessCode ? accessCode : '' })
-      setDocumentShareLink(updated.share_url || '')
-      applyUpdatedFile(updated)
-      showSuccessToast(`Client link created for “${updated.original_name}”.`)
-    } catch (err) { setError(err.message || 'Unable to share this document.') }
-  }
-  const copyShareLink = async (link, type) => {
-    try {
-      await copyText(link)
-      setCopiedShareLink(type)
-      setCopyToast('Link copied to clipboard.')
-      window.setTimeout(() => {
-        setCopiedShareLink('')
-        setCopyToast('')
-      }, 2500)
-    } catch (err) { setError(err.message || 'Unable to copy the link.') }
-  }
-  const uploadVersion = async () => {
-    if (!versionFile || !versionDialogFile) return
-    setVersionUploading(true)
-    try {
-      const updated = await uploadBriefcaseFileVersion(versionDialogFile.id, versionFile)
-      applyUpdatedFile(updated)
-      showSuccessToast(`New version of “${updated.original_name}” uploaded.`)
-      setVersions(await fetchBriefcaseFileVersions(updated.id))
-      setVersionFile(null)
-      setVersionDialogFile(updated)
-    } catch (err) { setError(err.message || 'Unable to upload this version.') } finally { setVersionUploading(false) }
-  }
-  const revokeDocumentShare = () => { if (detailFile) setRevokeTarget(detailFile) }
-  const confirmRevokeShare = async () => {
-    if (!revokeTarget) return
-    setRevoking(true)
-    try {
-      const updated = await updateBriefcaseFile(revokeTarget.id, { share_with_client_portal: false, share_access_code: '' })
-      applyUpdatedFile(updated)
-      setRevokeTarget(null)
-      showSuccessToast(`Stopped sharing “${updated.original_name}”. The old link no longer works.`)
-    } catch (err) { setError(err.message || 'Unable to revoke access.'); setRevokeTarget(null) } finally { setRevoking(false) }
-  }
-  const closeRename = () => { setRenameFile(null); setRenameError('') }
-  const saveRename = async (event) => {
-    event.preventDefault()
-    if (!renameFile) return
-    const name = renameValue.trim()
-    // Same rules as the server, checked here so the message shows in the dialog at once.
-    if (!name) { setRenameError('Enter a name.'); return }
-    const originalExtension = fileExtension(renameFile.original_name)
-    if (originalExtension && fileExtension(name) !== originalExtension) {
-      setRenameError(`Keep the original ${originalExtension} extension when renaming this document.`)
-      return
+  const index = async (list) => {
+    let ready = 0
+    let done = 0
+    for (const file of list) {
+      setIndexing(`Reading ${++done} of ${list.length}…`)
+      try { if ((await indexFile(file)).ai_processing_status === 'Completed') ready += 1 } catch { /* Counted below. */ }
     }
-    setRenaming(true)
-    setRenameError('')
-    try {
-      const updated = await updateBriefcaseFile(renameFile.id, { original_name: name })
-      applyUpdatedFile(updated)
-      closeRename()
-      showSuccessToast(`Renamed to “${updated.original_name}”.`)
-    } catch (err) {
-      // Field errors from the API ({"original_name": ["…"]}) stay in the dialog, under the field.
-      const fieldError = err.data?.original_name
-      setRenameError((Array.isArray(fieldError) ? fieldError[0] : fieldError) || err.message || 'Unable to rename this document.')
-    } finally { setRenaming(false) }
+    setIndexing('')
+    refresh()
+    say(ready === list.length ? `Lex AI can now search ${ready === 1 ? `“${list[0].original_name}”` : plural(ready, 'more file')}.` : `${plural(list.length - ready, 'file')} still could not be read. Try again later, or upload a clearer copy.`)
   }
 
-  const typeOptions = documentTypeOptions(files)
-  const tagOptions = [...new Set(files.flatMap((file) => parseTags(file.tags)))].sort((a, b) => a.localeCompare(b))
-  const visibleFiles = files.filter((file) => {
-    const query = searchValue.trim().toLowerCase()
-    if (typeFilter && (file.document_type || '') !== typeFilter) return false
-    if (tagFilter && !parseTags(file.tags).some((tag) => tag.toLowerCase() === tagFilter.toLowerCase())) return false
-    return !query || `${file.original_name} ${fileKind(file.original_name)} ${file.document_type || ''} ${file.tags || ''}`.toLowerCase().includes(query)
-  })
-  const selectedFiles = visibleFiles.filter((file) => selectedIds.includes(file.id))
-  const toggleFile = (fileId) => setSelectedIds((current) => current.includes(fileId) ? current.filter((id) => id !== fileId) : [...current, fileId])
-  const toggleAll = () => setSelectedIds(selectedFiles.length === visibleFiles.length ? [] : visibleFiles.map((file) => file.id))
-  const openMoveDialog = async (fileIds = null) => {
-    try {
-      const data = await fetchBriefcaseFolders()
-      setFolderOptions(folderTreeOptions((Array.isArray(data?.results) ? data.results : Array.isArray(data) ? data : []).filter((item) => String(item.id) !== String(folderId))))
-      if (fileIds) setSelectedIds(fileIds)
-      setMoveTarget('')
-      setMoveDialogOpen(true)
-    } catch (err) { setError(err.message || 'Unable to load destination folders.') }
+  const menuItems = (file) => {
+    const access = accessOf(file)
+    return [
+      { label: 'Preview', icon: 'visibility', onClick: () => open(file) },
+      { label: 'Rename', icon: 'edit', onClick: () => setDialog({ type: 'rename', file }) },
+      { label: 'Move to…', icon: 'drive_file_move', onClick: () => setDialog({ type: 'move', files: [file] }) },
+      { label: 'Share', icon: 'share', onClick: () => setDialog({ type: 'share', file }) },
+      { label: 'Copy link', icon: 'content_copy', onClick: () => actions.copyLink(file), hidden: access.key !== 'shared' || !file.share_url },
+      { label: 'Stop sharing', icon: 'link_off', onClick: () => setDialog({ type: 'stop', file }), hidden: !file.share_with_client_portal },
+      { label: 'Download', icon: 'download', onClick: () => download([file]) },
+      { label: 'Ask Lex AI about this file', icon: 'auto_awesome', onClick: () => navigate('/ask-lex-ai', lexState(file)) },
+      { label: 'Versions and activity', icon: 'history', onClick: () => open(file, 'versions') },
+      { label: 'Move to Recycle Bin', icon: 'delete', onClick: () => setDialog({ type: 'delete', files: [file] }), danger: true },
+    ]
   }
-  const moveFolderChildren = folderOptions.reduce((map, item) => ({ ...map, [item.parent_id || 'root']: [...(map[item.parent_id || 'root'] || []), item] }), {})
-  const toggleMoveFolder = (folderId) => setExpandedMoveFolderIds((current) => { const next = new Set(current); if (next.has(folderId)) next.delete(folderId); else next.add(folderId); return next })
-  const renderMoveFolders = (parent = 'root', depth = 0) => (moveFolderChildren[parent] || []).flatMap((item) => [
-    <div className="folder-move-tree-row" key={item.id} style={{ paddingInlineStart: `${depth * 18}px` }}>
-      {moveFolderChildren[item.id]?.length ? <button aria-expanded={expandedMoveFolderIds.has(item.id)} aria-label={`${expandedMoveFolderIds.has(item.id) ? 'Collapse' : 'Expand'} ${item.name}`} className="briefcase-tree-toggle" onClick={() => toggleMoveFolder(item.id)} type="button"><ChevronRight className={expandedMoveFolderIds.has(item.id) ? 'is-expanded' : ''} size={15} /></button> : <span className="briefcase-tree-toggle-spacer" />}
-      <button className={moveTarget === String(item.id) ? 'folder-move-option is-selected' : 'folder-move-option'} onClick={() => setMoveTarget(String(item.id))} type="button">{item.name}{folderContext(item) && <small className="briefcase-folder-context">{folderContext(item)}</small>}</button>
-    </div>,
-    ...(expandedMoveFolderIds.has(item.id) ? renderMoveFolders(item.id, depth + 1) : []),
-  ])
-  const moveSelected = async () => {
-    if (!moveTarget || !selectedIds.length) return
-    setBulkWorking(true)
-    try {
-      const count = selectedIds.length
-      const destination = folderOptions.find((item) => String(item.id) === String(moveTarget))
-      await Promise.all(selectedIds.map((id) => moveBriefcaseFile(id, { folder: Number(moveTarget) })))
-      setMoveDialogOpen(false)
-      setSelectedIds([])
-      await loadFolder(false)
-      showSuccessToast(`Moved ${count === 1 ? '1 document' : `${count} documents`} to “${destination?.name || 'the selected folder'}”.`)
-    } catch (err) { setError(err.message || 'Unable to move selected documents.') } finally { setBulkWorking(false) }
-  }
-  const recycleSelected = async () => {
-    if (!selectedIds.length || !window.confirm(`Move ${selectedIds.length} selected document(s) to Recycle Bin?`)) return
-    setBulkWorking(true)
-    try {
-      const count = selectedIds.length
-      await Promise.all(selectedIds.map((id) => deleteBriefcaseFile(id)))
-      setSelectedIds([])
-      await loadFolder(false)
-      showSuccessToast(`Moved ${count === 1 ? '1 document' : `${count} documents`} to Recycle Bin.`)
-    } catch (err) { setError(err.message || 'Unable to move selected documents to Recycle Bin.') } finally { setBulkWorking(false) }
-  }
-  const recycleFile = async () => {
-    if (!filePendingRecycle) return
-    setIsRecyclingFile(true)
-    try {
-      const name = filePendingRecycle.original_name
-      await deleteBriefcaseFile(filePendingRecycle.id)
-      setFilePendingRecycle(null)
-      await loadFolder(false)
-      showSuccessToast(`Moved “${name}” to Recycle Bin.`)
-    } catch (err) { setError(err.message || 'Unable to move document to Recycle Bin.') } finally { setIsRecyclingFile(false) }
+  const menu = (file, index) => <MoreMenu items={menuItems(file)} label={`Actions for ${file.original_name}`} up={index > 3 && index >= visible.length - 4} />
+
+  if (!item) {
+    return (
+      <section aria-label="Folder" className="lw-dash cl-page">
+        <Path steps={[['My Briefcase', '/documents']]}>Folder</Path>
+        <section className="lw-card">{folder.error
+          ? <EmptyState action={<div className="cl-actions"><button className="lw-btn is-tonal" onClick={refresh} type="button"><Sym name="refresh" size={20} />Try again</button><Link className="lw-btn is-outline" to="/documents">Back to My Briefcase</Link></div>} icon="cloud_off" title="We couldn’t open this folder">It may be in the Recycle Bin, or your connection dropped.</EmptyState>
+          : <div aria-label="Loading folder" className="lw-skeleton-rows" role="status">{[1, 2, 3, 4, 5].map((row) => <div key={row}><i /><span><b /><b /></span><span><b /></span></div>)}</div>}</section>
+        {actions.view}
+      </section>
+    )
   }
 
-  return <section className="folder-workspace" aria-label="Folder documents workspace">
-    <nav className="folder-workspace-back" aria-label="Folder path"><Link to="/documents"><ArrowLeft size={15} />My Briefcase</Link>{folder?.path?.map((part, index) => <span key={part.id}> / {index === folder.path.length - 1 ? part.name : <Link to={`/documents/${part.id}`}>{part.name}</Link>}</span>)}</nav>
-    <header className="folder-workspace-header"><div><span className="folder-workspace-eyebrow">MY BRIEFCASE / FOLDERS</span><h1><FolderOpen size={36} />{folder?.name || 'Folder'}</h1><p>My Briefcase</p></div><div className="folder-workspace-actions"><Link className="secondary-button local-action-flow" to={`/documents/create-folder?parent=${folderId}`}><FolderOpen size={16} />New Subfolder</Link><Link className="secondary-button local-action-flow" to={`/documents/create-folder?edit=${folderId}`}>Edit Folder</Link><button className="secondary-button local-action-flow" disabled={!folder} onClick={() => { setShareLink(''); setCopiedShareLink(''); setFolderRequireAccessCode(false); setFolderAccessCode(''); setFolderAccessCodeError(''); setShareRecipient(folder?.share_recipient_name || folder?.client_name || ''); setShareDialogOpen(true) }} type="button"><Share2 size={16} />Share with Client</button><button className="primary-button local-action-flow" onClick={() => inputRef.current?.click()} type="button"><UploadCloud size={17} />Upload File</button></div></header>
-    {folder && <div className="folder-workspace-meta"><span>Type: <b>{folder.folder_type || 'General'}</b></span><span>Client: <b>{folder.client_name || 'Not linked'}</b></span><span>Case: <b>{folder.linked_case || 'Not linked'}</b></span><Badge tone={folder.share_with_client_portal ? 'success' : 'neutral'}>{folder.share_with_client_portal ? (folder.share_recipient_name ? `Shared with ${folder.share_recipient_name}` : 'Shared') : 'Private'}</Badge></div>}
-    <section className="folder-documents-panel"><div><h2>Documents <small>{folder?.file_count || 0}</small></h2><p>Files saved in this folder.</p></div><input accept={uploadPolicy.accept} hidden multiple onChange={(event) => upload(event.target.files)} ref={inputRef} type="file" /><div className={`folder-upload-zone ${isUploading ? 'is-uploading' : ''}`} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); upload(event.dataTransfer.files) }} role="button" tabIndex="0"><div><strong><UploadCloud size={16} />{isUploading ? 'Uploading documents…' : 'Add documents to this folder'}</strong><span>Drag files here or choose them from your computer · {uploadPolicy.help_text}</span></div><button className="primary-button local-action-flow" disabled={isUploading} onClick={() => inputRef.current?.click()} type="button"><Upload size={16} />Upload</button></div>{uploadProgress.length > 0 && <div aria-live="polite" className="briefcase-upload-progress-list folder-upload-progress-list">{uploadProgress.map((item) => <div className={`briefcase-upload-progress is-${item.status}`} key={item.id}><div><strong>{item.name}</strong><span>{item.status === 'success' ? 'Uploaded' : item.status === 'error' ? `Failed: ${item.error}` : `Uploading… ${item.progress}%`}</span></div><div aria-label={`${item.name}: ${item.status === 'error' ? 'upload failed' : item.status === 'success' ? 'uploaded' : `${item.progress}% uploaded`}`} aria-valuemax="100" aria-valuemin="0" aria-valuenow={item.status === 'error' ? 0 : item.progress} className="briefcase-upload-progress-bar" role="progressbar"><span style={{ width: `${item.status === 'error' ? 0 : item.progress}%` }} /></div><div className="folder-upload-row-actions">{item.status === 'uploading' && <button className="secondary-button" onClick={() => cancelUpload(item.id)} type="button">Cancel</button>}{item.status === 'error' && <><button className="secondary-button" onClick={() => retryUpload(item.id)} type="button">Retry</button><button className="secondary-button" onClick={() => setUploadProgress((current) => current.filter((row) => row.id !== item.id))} type="button">Remove</button></>}</div></div>)}</div>}{uploadNotice && <p className="briefcase-upload-notice" role="status">{uploadNotice}</p>}<div className="folder-document-filters"><label className="folder-document-search"><FileText size={15} /><input onChange={(event) => setSearchValue(event.target.value)} placeholder="Search documents, types, tags..." value={searchValue} /></label><select aria-label="Filter by type" onChange={(event) => setTypeFilter(event.target.value)} value={typeFilter}><option value="">All types</option>{typeOptions.map((type) => <option key={type}>{type}</option>)}</select><select aria-label="Filter by tag" disabled={!tagOptions.length} onChange={(event) => setTagFilter(event.target.value)} value={tagFilter}><option value="">{tagOptions.length ? 'All tags' : 'No tags yet'}</option>{tagOptions.map((tag) => <option key={tag}>{tag}</option>)}</select></div>{selectedIds.length > 0 && <div className="folder-selection-bar"><strong><Check size={18} />{selectedIds.length} documents selected</strong><span><button className="secondary-button local-action-flow" disabled={bulkWorking} onClick={openMoveDialog} type="button"><MoveRight size={16} />Move to Folder</button><button className="danger-button local-action-flow" disabled={bulkWorking} onClick={recycleSelected} type="button"><Trash2 size={16} />Move to Recycle Bin</button><button className="secondary-button" onClick={() => setSelectedIds([])} type="button">Clear Selection</button></span></div>}{error && <p className="form-error">{error}</p>}{isLoading ? <EmptyState icon={FolderOpen} title="Loading documents" description="Fetching the contents of this folder." /> : !visibleFiles.length ? <EmptyState icon={FileText} title={searchValue ? 'No matching documents' : 'No documents yet'} description={searchValue ? 'Try another search term.' : 'Upload files directly into this folder.'} /> : <div className="folder-document-table"><div className="folder-document-row folder-document-head"><span className="folder-row-checkbox"><input aria-label="Select all documents" checked={visibleFiles.length > 0 && selectedFiles.length === visibleFiles.length} onChange={toggleAll} type="checkbox" /></span><span>Document</span><span>Type</span><span>Size</span><span>Sharing</span><span>Updated</span><span>Action</span></div>{visibleFiles.map((file) => <div className={`folder-document-row ${selectedIds.includes(file.id) ? 'is-selected' : ''}`} key={file.id}><span className="folder-row-checkbox"><input aria-label={`Select ${file.original_name}`} checked={selectedIds.includes(file.id)} onChange={() => toggleFile(file.id)} type="checkbox" /></span><strong><FileText size={18} /><button aria-label={`Open ${file.original_name}`} className="document-file-name document-file-name-button" onClick={() => openFile(file)} title={file.original_name} type="button">{file.original_name}</button>{file.version_count > 0 && <small className="document-version-badge">V{Number(file.version_count) + 1}</small>}{parseTags(file.tags).length > 0 && <span className="document-tag-chips">{parseTags(file.tags).map((tag) => <button className={tagFilter.toLowerCase() === tag.toLowerCase() ? 'document-tag-chip is-active' : 'document-tag-chip'} key={tag} onClick={() => setTagFilter(tagFilter.toLowerCase() === tag.toLowerCase() ? '' : tag)} title={`Show documents tagged ${tag}`} type="button">{tag}</button>)}</span>}</strong><span className="document-type-cell" data-label="Type"><strong>{file.document_type || 'General'}</strong><small>{fileKind(file.original_name)}</small></span><span data-label="Size">{file.size_label}</span><span className="folder-document-sharing" data-label="Sharing"><Badge tone={file.share_with_client_portal ? 'success' : 'neutral'}>{file.share_with_client_portal ? 'Shared' : 'Private'}</Badge></span><span data-label="Updated">{formatDate(file.updated_at)}</span><ActionMenu itemRoutes={{ Move: `/documents/${folderId}` }} items={['Open', 'Analyze with Ask Lex AI', file.share_with_client_portal ? 'Stop Sharing' : 'Share with Client', 'Download', 'View Details & Activity', 'Version History', 'Edit', 'Move', 'Move to Recycle Bin']} onAction={(action) => handleFileAction(action, file)} /></div>)}</div>}</section>
-    {Object.entries(downloadProgress).some(([, item]) => item.status === 'downloading') && <div className="folder-download-progress" aria-live="polite">{Object.entries(downloadProgress).filter(([, item]) => item.status === 'downloading').map(([key, item]) => <div key={key}><span>Downloading… {item.progress}%</span><progress max="100" value={item.progress} /><button className="secondary-button" onClick={() => downloadControllers.current.get(key)?.abort()} type="button">Cancel</button></div>)}</div>}
-    <section className={`folder-activity-panel${activityExpanded ? ' is-expanded' : ''}`} aria-label="Folder activity">
-      <button aria-controls="folder-activity-content" aria-expanded={activityExpanded} className="folder-activity-header" onClick={() => setActivityExpanded((current) => !current)} type="button">
-        <span><strong>Folder Activity</strong><small>Recent activity for this folder and its documents.</small></span>
-        <ChevronDown aria-hidden="true" size={21} />
-      </button>
-      {activityExpanded && <div id="folder-activity-content">{activityLoading ? <p className="folder-activity-empty">Loading activity…</p> : folderActivity.length ? <div className="folder-activity-list">{folderActivity.map((item) => <article className="folder-activity-item" key={item.id}><div className="folder-activity-field folder-activity-field--title"><span>Activity</span><strong>{item.title}</strong>{item.detail && <small className="folder-activity-detail">{item.detail}</small>}</div><div className="folder-activity-field"><span>Performed by</span><strong>{item.actor_name || 'System'}</strong></div><div className="folder-activity-field"><span>Date &amp; time</span><time dateTime={item.created_at}>{formatDateTime(item.created_at)}</time></div></article>)}</div> : <p className="folder-activity-empty">No activity has been recorded for this folder yet.</p>}</div>}
+  const inside = (folders.data || []).filter((other) => String(other.parent_id) === String(folderId))
+  const indexed = all.filter((file) => aiKey(file) === 'Completed').length
+  const failed = all.filter((file) => aiKey(file) === 'Failed')
+  const pending = all.filter((file) => aiKey(file) === 'Pending').length
+  const off = all.length - indexed - failed.length - pending
+  const upload = <Link className="lw-btn is-primary" to={`/documents/upload?folder=${folderId}`}><Sym name="upload" size={20} />Upload</Link>
+  const shareButton = <button className="lw-btn is-outline" onClick={() => actions.share(item)} type="button"><Sym name="share" size={20} />Share</button>
+  const history = activity.data || []
+
+  return (
+    <section aria-label={item.name} className={`lw-dash cl-page bf-page ${drop.over ? 'is-over' : ''}`} {...drop.props}>
+      <header className="cl-head">
+        <div>
+          <Path steps={[['My Briefcase', '/documents'], ...(item.path || []).slice(0, -1).map((step) => [step.name, `/documents/${step.id}`])]}>{item.name}</Path>
+          <h1>{item.name}</h1>
+          <p>{joinDots(folderType(item), item.linked_case ? `Linked to ${item.linked_case}` : item.client_name, accessOf(item).label, `${plural(all.length, 'file')}, ${item.size_label}`)}</p>
+        </div>
+        <div className="cl-actions"><MoreMenu items={actions.items(item)} label="Folder actions" />{shareButton}{upload}</div>
+      </header>
+
+      {all.length > 0 && indexed < all.length && <section className="lw-card bf-ai">
+        <span><Sym name="auto_awesome" size={20} /></span>
+        <div><b>{indexed} of {plural(all.length, 'file')} {all.length === 1 ? 'is' : 'are'} indexed for Lex AI</b><p>{joinDots(failed.length > 0 && `${plural(failed.length, 'file')} could not be read`, pending > 0 && `${pending} being read`, off > 0 && `Indexing is off for ${off}`)}. Lex AI answers only from indexed files.</p></div>
+        {failed.length > 0 && <button className="lw-btn is-outline" disabled={Boolean(indexing)} onClick={() => index(failed)} type="button"><Sym className={indexing ? 'lw-spin' : ''} name={indexing ? 'progress_activity' : 'refresh'} size={20} />{indexing || 'Retry failed'}</button>}
+      </section>}
+
+      {item.notes && <section className="lw-card bf-notes"><Sym name="sticky_note_2" size={20} /><div><b>Internal notes</b><p>{item.notes}</p></div></section>}
+
+      {uploads.rows.length > 0 && <section className="lw-card"><UploadRows onRetry={(id) => { uploads.retry(id); send() }} uploads={uploads} /></section>}
+
+      {inside.length > 0 && <section aria-label="Subfolders"><ul className="cl-cards bf-cards bf-subfolders">{sorted(inside, 'name').map((sub) => <li key={sub.id}><Link to={`/documents/${sub.id}`}><FolderIcon folder={sub} /><span><b>{sub.name}</b><small>{joinDots(sub.files_label, folderAi(sub).label)}</small></span></Link></li>)}</ul></section>}
+
+      <section className="lw-card cl-list">
+        {picked.length > 0 ? (
+          <div aria-label="Selected files" className="bf-bulk" role="toolbar">
+            <button aria-label="Clear selection" className="lw-icon-btn" onClick={() => setChosen([])} type="button"><Sym name="close" size={20} /></button>
+            <b role="status">{plural(picked.length, 'file')} selected</b>
+            <span>
+              <button className="lw-btn is-text" onClick={() => download(picked)} type="button"><Sym name="download" size={20} />Download</button>
+              <button className="lw-btn is-text" onClick={() => setDialog({ type: 'move', files: picked })} type="button"><Sym name="drive_file_move" size={20} />Move</button>
+              {picked.length === 1 && <button className="lw-btn is-text" onClick={() => setDialog({ type: 'share', file: picked[0] })} type="button"><Sym name="share" size={20} />Share</button>}
+              <button className="lw-btn is-text is-alert" onClick={() => setDialog({ type: 'delete', files: picked })} type="button"><Sym name="delete" size={20} />Delete</button>
+            </span>
+          </div>
+        ) : all.length > 0 && <div className="cl-toolbar">
+          <label className="cl-search"><Sym name="search" size={20} /><input aria-label="Search in this folder" onChange={(event) => { setText(event.target.value); setPage(1) }} placeholder="Search in this folder" type="search" value={text} /></label>
+          <FilterMenu label="Document type" onChange={(types) => change({ types })} options={documentTypeOptions(all)} value={filters.types} />
+          {people.length > 0 && <PillSelect label="Uploaded by" onChange={(by) => change({ by })} options={[['', 'Uploaded by'], ...people.map((name) => [name, name])]} value={filters.by} />}
+          <PillSelect label="AI status" onChange={(ai) => change({ ai })} options={[['', 'AI status'], ...AI_FILTERS]} value={filters.ai} />
+          {tags.length > 0 && <PillSelect label="Tag" onChange={(tag) => change({ tag })} options={[['', 'Tag'], ...tags.map((tag) => [tag, tag])]} value={filters.tag} />}
+          <span className="bf-right"><PillSelect label="Sort" onChange={setSort} options={SORT_OPTIONS} value={sort} />
+            {!narrow && <Segmented label="View" name="file-view" onChange={setView} options={[['list', 'List', 'list'], ['grid', 'Grid', 'grid_view']]} value={view} />}</span>
+        </div>}
+
+        {files.error && !files.data ? (
+          <EmptyState action={<button className="lw-btn is-tonal" onClick={refresh} type="button"><Sym name="refresh" size={20} />Try again</button>} icon="cloud_off" title="We couldn’t load the files">Check your internet connection and try again. Your files are safe.</EmptyState>
+        ) : !files.data ? (
+          <div aria-label="Loading files" className="lw-skeleton-rows" role="status">{[1, 2, 3, 4, 5].map((row) => <div key={row}><i /><span><b /><b /></span><span><b /></span></div>)}</div>
+        ) : !all.length ? (
+          <DropZone disabled={uploads.busy} onFiles={(list) => { uploads.add(list, policy); send() }} policy={policy} />
+        ) : !rows.length ? (
+          <EmptyState action={<button className="lw-btn is-tonal" onClick={reset} type="button">Clear search and filters</button>} icon="search" title="No files match">Try another word, or clear the filters.</EmptyState>
+        ) : narrow || view === 'grid' ? (
+          <ul className="cl-cards bf-cards bf-files">{visible.map((file, index) => (
+            <li className={chosen.includes(file.id) ? 'is-chosen' : undefined} key={file.id}>
+              <div className="cl-card-top"><FileIcon name={file.original_name} /><input aria-label={`Select ${file.original_name}`} checked={chosen.includes(file.id)} onChange={() => toggle(file.id)} type="checkbox" />{menu(file, index)}</div>
+              <button className="bf-open" onClick={() => open(file)} title={file.original_name} type="button">{file.original_name}</button>
+              <small>{joinDots(fileKind(file.original_name).label, file.size_label, file.document_type)}</small>
+              <hr />
+              <p><Access item={file} /><AiChip ai={fileAi(file)} /></p>
+            </li>
+          ))}</ul>
+        ) : (
+          <table className="cl-table bf-table bf-file-table">
+            <thead><tr>
+              <th><input aria-label="Select all files on this page" checked={pagePicked === visible.length} onChange={toggleAll} ref={headBox} type="checkbox" /></th>
+              <th>Name</th><th>Document type</th><th>Size</th><th>Modified</th><th>Uploaded by</th><th><span className="bf-th">AI status<AiHelp /></span></th><th><span className="cl-hidden">Actions</span></th>
+            </tr></thead>
+            <tbody>{visible.map((file, index) => (
+              <tr className={chosen.includes(file.id) ? 'is-chosen' : undefined} key={file.id}>
+                <td><input aria-label={`Select ${file.original_name}`} checked={chosen.includes(file.id)} onChange={() => toggle(file.id)} type="checkbox" /></td>
+                <td><div className="bf-name"><FileIcon name={file.original_name} /><span><button className="bf-open" onClick={() => open(file)} title={file.original_name} type="button">{file.original_name}</button><small>{file.share_with_client_portal && <Sym name={accessOf(file).icon} size={14} />}{joinDots(fileKind(file.original_name).label, file.version_count > 0 && `Version ${file.version_count + 1}`, file.share_with_client_portal && accessOf(file).label)}</small></span></div></td>
+                <td className={file.document_type ? undefined : 'is-muted'}>{file.document_type || '—'}</td>
+                <td>{file.size_label}</td>
+                <td>{shortDate(file.updated_at)}</td>
+                <td title={file.uploaded_by_name}>{file.uploaded_by_name || '—'}</td>
+                <td><AiChip ai={fileAi(file)} /></td>
+                <td><div className="bf-row-actions"><button aria-label={`Preview ${file.original_name}`} className="lw-icon-btn" onClick={() => open(file)} title="Preview" type="button"><Sym name="visibility" size={20} /></button>{menu(file, index)}</div></td>
+              </tr>
+            ))}</tbody>
+          </table>
+        )}
+        {rows.length > 0 && <Pager at={at} count={rows.length} onPage={setPage} onSize={(value) => { setSize(value); setPage(1) }} pages={pages} size={size} />}
+      </section>
+
+      <Panel action={history.length > 5 && <button className="lw-link" onClick={() => setAllActivity(!allActivity)} type="button">{allActivity ? 'Show less' : `Show all ${history.length}`}</button>} detail="Uploads, moves, sharing and previews in this folder" empty={!history.length && <p>Nothing has happened here yet.</p>} load={activity} title="Folder activity">
+        <Timeline items={history.slice(0, allActivity ? undefined : 5).map((entry) => ({ key: entry.id, icon: 'history', title: entry.title, body: entry.detail, meta: joinDots(entry.actor_name || 'System', formatDateTime(entry.created_at)) }))} />
+      </Panel>
+
+      {drop.over > 0 && all.length > 0 && <div className="bf-overlay"><Sym name="download" size={28} /><b>Drop to upload {plural(drop.over, 'file')} to this folder</b></div>}
+      {shownFile && <FilePreview file={shownFile} folder={item} key={shownFile.id} onChanged={refresh} onClose={closePreview} onIndex={(file) => index([file])} onMove={(file) => setDialog({ type: 'move', files: [file] })} onRename={(file) => setDialog({ type: 'rename', file })} onShare={(file) => setDialog({ type: 'share', file })} section={preview.section} />}
+      {dialog?.type === 'rename' && <RenameFile file={dialog.file} onClose={close} onDone={(updated) => { close(); refresh(); say(`Renamed to “${updated.original_name}”.`) }} />}
+      {dialog?.type === 'move' && <MoveFiles files={dialog.files} folderId={folderId} onClose={close} onDone={moved} />}
+      {dialog?.type === 'share' && <ShareLink clientName={item.client_name} item={dialog.file} kind="file" onClose={close} onDone={refresh} onStop={(file) => setDialog({ type: 'stop', file })} />}
+      {dialog?.type === 'stop' && <StopSharing item={dialog.file} kind="file" onClose={close} onDone={() => { refresh(); say(`“${dialog.file.original_name}” is private again.`) }} />}
+      {dialog?.type === 'delete' && <Confirm busyLabel="Moving…" confirm="Move to Recycle Bin" onClose={close} run={() => remove(dialog.files)} title="Move to Recycle Bin?">{dialog.files.length === 1 ? `“${dialog.files[0].original_name}” stays` : `${plural(dialog.files.length, 'file')} stay`} in the Recycle Bin for 30 days. You can restore {dialog.files.length === 1 ? 'it' : 'them'} until then.</Confirm>}
+      <DuplicateFile question={uploads.question} />
+      {actions.view}
     </section>
-    {moveDialogOpen && <div className="action-modal-backdrop" role="presentation"><section aria-label="Move selected documents" aria-modal="true" className="action-modal" role="dialog"><div className="action-modal-heading"><span className="action-modal-icon"><MoveRight size={21} /></span><div><strong>Move to Folder</strong><p>Select where to move the {selectedIds.length} selected documents.</p></div></div><div aria-label="Destination folder tree" className="folder-move-tree"><p className="folder-move-tree-placeholder">Select destination folder</p>{renderMoveFolders()}</div><div className="action-modal-actions"><button className="secondary-button" disabled={bulkWorking} onClick={() => setMoveDialogOpen(false)} type="button">Cancel</button><button className="primary-button" disabled={!moveTarget || bulkWorking} onClick={moveSelected} type="button">{bulkWorking ? 'Moving…' : 'Move Documents'}</button></div></section></div>}
-    {copyToast && <div className="action-toast" role="status"><Check size={16} />{copyToast}</div>}
-    {shareDialogOpen && <div className="action-modal-backdrop" role="presentation"><section aria-label="Share folder with client" aria-modal="true" className="action-modal document-share-modal" role="dialog"><div className="action-modal-heading"><span className="action-modal-icon"><Share2 size={21} /></span><div><strong>Share Folder with Client</strong><p>Choose who may view this folder and for how long.</p></div></div>{shareLink ? <div className="folder-share-link"><strong>Client preview link created</strong><p className="share-delivery-note">Copy this link and send it to {folder?.share_recipient_name || 'your client'}. LegalWorld does not send it for you.</p><input readOnly value={shareLink} /><button className="secondary-button" onClick={() => copyShareLink(shareLink, 'folder')} type="button">{copiedShareLink === 'folder' ? <><Check size={16} />Copied!</> : 'Copy Link'}</button></div> : <><div className="folder-share-summary"><strong><FolderOpen size={22} />{folder?.name}</strong><span>{folder?.client_name || 'No linked client'} · {folder?.file_count || 0} document(s)</span></div><label className="folder-share-expiry"><span>Shared with (client name) *</span><input maxLength="120" onChange={(event) => setShareRecipient(event.target.value)} placeholder="Name of the person you will send the link to" value={shareRecipient} /></label><p className="share-delivery-note">LegalWorld does not send this link for you. After generating it, copy it and send it to your client yourself, for example by email or WhatsApp.</p><label className="folder-share-expiry"><span>Link expires after</span><select onChange={(event) => setShareExpiryDays(event.target.value)} value={shareExpiryDays}><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option></select></label><label className="document-code-toggle"><input checked={folderRequireAccessCode} onChange={(event) => setFolderRequireAccessCode(event.target.checked)} type="checkbox" />Require access code</label>{folderRequireAccessCode && <AccessCodeField error={folderAccessCodeError} onChange={(value) => { setFolderAccessCode(value); setFolderAccessCodeError('') }} value={folderAccessCode} />}</>}<div className="action-modal-actions"><button className="secondary-button" onClick={() => setShareDialogOpen(false)} type="button">{shareLink ? 'Close' : 'Cancel'}</button>{!shareLink && <button className="primary-button local-action-flow" onClick={shareFolder} type="button">Generate Preview Link </button>}</div></section></div>}
-    {documentShareFile && <div className="action-modal-backdrop" role="presentation"><section aria-label="Share document with client" aria-modal="true" className="action-modal document-share-modal" role="dialog"><div className="action-modal-heading"><span className="action-modal-icon"><Share2 size={21} /></span><div><strong>Share Document with Client</strong><p>Choose who may view this document and for how long.</p></div></div>{documentShareLink ? <div className="folder-share-link"><strong>Client preview link created</strong><p className="share-delivery-note">Copy this link and send it to {documentShareFile.share_recipient_name || 'your client'}. LegalWorld does not send it for you.</p><input readOnly value={documentShareLink} /><button className="secondary-button" onClick={() => copyShareLink(documentShareLink, 'document')} type="button">{copiedShareLink === 'document' ? <><Check size={16} />Copied!</> : 'Copy Link'}</button></div> : <><div className="folder-share-summary"><strong><FileText size={22} />{documentShareFile.original_name}</strong><span>{folder?.client_name || 'No linked client'} · {documentShareFile.size_label}</span></div><label className="folder-share-expiry"><span>Shared with (client name) *</span><input maxLength="120" onChange={(event) => setShareRecipient(event.target.value)} placeholder="Name of the person you will send the link to" value={shareRecipient} /></label><p className="share-delivery-note">LegalWorld does not send this link for you. After generating it, copy it and send it to your client yourself, for example by email or WhatsApp.</p><label className="folder-share-expiry"><span>Link expires after</span><select onChange={(event) => setDocumentShareDays(event.target.value)} value={documentShareDays}><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option></select></label><label className="document-code-toggle"><input checked={requireAccessCode} onChange={(event) => setRequireAccessCode(event.target.checked)} type="checkbox" />Require access code</label>{requireAccessCode && <AccessCodeField error={accessCodeError} onChange={(value) => { setAccessCode(value); setAccessCodeError('') }} value={accessCode} />}</>}<div className="action-modal-actions"><button className="secondary-button" onClick={() => setDocumentShareFile(null)} type="button">{documentShareLink ? 'Close' : 'Cancel'}</button>{!documentShareLink && <button className="primary-button local-action-flow" onClick={shareDocument} type="button">Generate Preview Link</button>}</div></section></div>}
-    {detailFile && <div className="action-modal-backdrop" role="presentation"><section aria-label="Document Details" aria-modal="true" className="action-modal document-details-modal" role="dialog"><h2>Document Details</h2><div className="document-detail-summary"><strong title={detailFile.original_name}>{detailFile.original_name}</strong><span>{fileKind(detailFile.original_name)} · {detailFile.size_label}</span></div><nav className="document-detail-tabs">{['details', 'versions', 'activity', 'sharing'].map((tab) => <button className={detailTab === tab ? 'is-active' : ''} key={tab} onClick={() => setDetailTab(tab)} type="button">{tab}</button>)}</nav>{detailTab === 'details' && <div className="document-detail-grid"><div><span>Folder</span><strong>{folder?.name || 'My Briefcase'}</strong></div><div><span>Uploaded by</span><strong>{detailFile.uploaded_by_name || 'Unknown'}</strong></div><div><span>Uploaded on</span><strong>{formatDateTime(detailFile.created_at)}</strong></div><div><span>Last updated</span><strong>{formatDateTime(detailFile.updated_at)}</strong></div><div><span>Document type</span><strong>{detailFile.document_type || 'General'}</strong></div><div><span>Format</span><strong>{fileKind(detailFile.original_name)}</strong></div><div><span>Tags</span><strong>{parseTags(detailFile.tags).length ? <span className="document-tag-chips">{parseTags(detailFile.tags).map((tag) => <span className="document-tag-chip" key={tag}>{tag}</span>)}</span> : 'None'}</strong></div><div><span>Client</span><strong>{folder?.client_name || 'Not linked'}</strong></div><div><span>Size</span><strong>{detailFile.size_label}</strong></div><div><span>Linked Case</span><strong>{folder?.linked_case || 'Not linked'}</strong></div><div><span>AI Status</span><strong title={documentAiStatus(detailFile).help}>{documentAiStatus(detailFile).label}</strong></div></div>}{detailTab === 'versions' && <div className="document-detail-panel">{[...detailVersions].reverse().map((version, index) => <p key={version.id}>Version {index + 1} — {formatDate(version.created_at)}</p>)}<p>Version {detailVersions.length + 1} — {formatDate(detailFile.updated_at)} <b>Current</b></p><button className="secondary-button" onClick={() => { setDetailFile(null); setVersionDialogFile(detailFile); setVersions(detailVersions) }} type="button">Manage Versions</button></div>}{detailTab === 'activity' && <div className="document-detail-panel document-activity-list">{detailActivity === null ? <p>Loading activity…</p> : detailActivity.length ? detailActivity.map((item) => <p key={item.id}><strong>{item.title}</strong>{item.detail && <><br /><span>{item.detail}</span></>}<br /><small>{item.actor_name || 'System'} · {formatDateTime(item.created_at)}</small></p>) : <p>No activity recorded for this document yet.</p>}</div>}{detailTab === 'sharing' && <div className="document-detail-panel">{detailFile.share_with_client_portal ? <><p><span className="share-recipient-label">{detailFile.shared_via_folder ? 'Shared through the folder link' : 'Shared on its own link'}</span><br /><strong>{detailFile.share_recipient_name || folder?.client_name || 'Client'} <b>Active</b></strong><br />Expires {detailFile.share_expires_at ? formatDateTime(detailFile.share_expires_at) : 'Never'}</p>{detailFile.share_url && <div className="document-share-link-row"><input aria-label="Client link" onFocus={(event) => event.target.select()} readOnly value={detailFile.share_url} /><button className="secondary-button" onClick={() => copyShareLink(detailFile.share_url, 'details')} type="button">{copiedShareLink === 'details' ? 'Copied' : 'Copy Link'}</button></div>}<button className="danger-button" onClick={revokeDocumentShare} type="button">Revoke Access</button></> : <p>This document is private. Use Share with Client from the document menu to create access.</p>}</div>}<div className="action-modal-actions"><button className="secondary-button" onClick={() => setDetailFile(null)} type="button">Cancel</button><button className="primary-button" onClick={() => setDetailFile(null)} type="button">Done</button></div></section></div>}
-    {versionDialogFile && <div className="action-modal-backdrop" role="presentation"><section aria-label="Document version history" aria-modal="true" className="action-modal document-version-modal" role="dialog"><div className="action-modal-heading"><span className="action-modal-icon"><History size={21} /></span><div><strong>Document Version History</strong><p>Every revision is retained. Select a filename to open that exact version.</p></div></div><p className="folder-type-help">The main document list always shows the latest uploaded filename and extension.</p><div className="document-version-table"><div><span>Version & file</span><span>Uploaded</span><span>Size</span><span>Open</span></div><div><strong><span>v{versions.length + 1} <small>Current</small></span><button className="document-version-name" onClick={() => openFile(versionDialogFile)} title={versionDialogFile.original_name} type="button">{versionDialogFile.original_name}</button></strong><span>{formatDate(versionDialogFile.updated_at)}</span><span>{versionDialogFile.size_label}</span><button className="secondary-button document-version-open" onClick={() => openFile(versionDialogFile)} type="button">Open</button></div>{versions.map((version, index) => <div key={version.id}><strong><span>v{versions.length - index}</span><button className="document-version-name" onClick={() => openVersion(version)} title={version.original_name} type="button">{version.original_name}</button></strong><span>{formatDate(version.created_at)}</span><span>{version.size_label}</span><button className="secondary-button document-version-open" onClick={() => openVersion(version)} type="button">Open</button></div>)}</div><input accept={uploadPolicy.accept} className="document-version-input" onChange={(event) => setVersionFile(event.target.files?.[0] || null)} type="file" /><p className="folder-type-help">{uploadPolicy.help_text}</p><div className="action-modal-actions"><button className="secondary-button" onClick={() => setVersionDialogFile(null)} type="button">Cancel</button><button className="primary-button local-action-flow" disabled={!versionFile || versionUploading} onClick={uploadVersion} type="button">{versionUploading ? 'Uploading…' : 'Upload New Version'}</button></div></section></div>}
-    {renameFile && <div className="action-modal-backdrop" role="presentation"><section aria-label="Rename document" aria-modal="true" className="action-modal document-rename-modal" role="dialog"><form onSubmit={saveRename}><div className="action-modal-heading"><span className="action-modal-icon"><FileText size={21} /></span><div><strong>Rename Document</strong><p>Update the name shown in your briefcase. The file and versions stay unchanged.</p></div></div><label className="document-rename-field"><span>Document name</span><input aria-describedby="document-rename-help" aria-invalid={Boolean(renameError)} autoFocus maxLength="255" onChange={(event) => { setRenameValue(event.target.value); setRenameError('') }} value={renameValue} /></label>{renameError ? <p className="form-error document-rename-error" id="document-rename-help" role="alert">{renameError}</p> : fileExtension(renameFile.original_name) && <p className="folder-type-help" id="document-rename-help">Keep the {fileExtension(renameFile.original_name)} ending.</p>}<div className="action-modal-actions"><button className="secondary-button" disabled={renaming} onClick={closeRename} type="button">Cancel</button><button className="primary-button local-action-flow" disabled={renaming} type="submit">{renaming ? 'Saving…' : 'Save Name'}</button></div></form></section></div>}
-    {revokeTarget && <div className="action-modal-backdrop share-revoke-backdrop" role="presentation"><section aria-label="Stop sharing" aria-modal="true" className="action-modal recycle-confirm-modal" role="alertdialog"><h2>Stop sharing?</h2><p>Stop sharing <strong>{revokeTarget.original_name}</strong> with {folder?.client_name || 'the client'}?</p><p className="modal-note">The current link will stop working at once. You can share again later; that creates a new link.</p>{revokeTarget.shared_via_folder && folder?.share_with_client_portal && <p className="modal-note">This document is shared through the folder link, so it will also stop appearing on the shared folder page.</p>}<div className="modal-actions"><button className="secondary-button" disabled={revoking} onClick={() => setRevokeTarget(null)} type="button">Cancel</button><button className="danger-button" disabled={revoking} onClick={confirmRevokeShare} type="button">{revoking ? 'Stopping…' : 'Stop Sharing'}</button></div></section></div>}
-    {filePendingRecycle && <div className="action-modal-backdrop" role="presentation"><section aria-modal="true" className="action-modal recycle-confirm-modal" role="dialog"><h2>Move Document to Recycle Bin</h2><p>Move <strong>{filePendingRecycle.original_name}</strong> to Recycle Bin?</p><p className="modal-note">The document will be recoverable for 30 days.</p><div className="modal-actions"><button className="secondary-button" disabled={isRecyclingFile} onClick={() => setFilePendingRecycle(null)} type="button">Cancel</button><button className="danger-button" disabled={isRecyclingFile} onClick={recycleFile} type="button">{isRecyclingFile ? 'Moving…' : 'Move Document to Recycle Bin'}</button></div></section></div>}
-    {viewer && <DocumentViewer file={viewer.file} key={`${viewer.file.id}-${viewer.version?.id || 'current'}`} onClose={closeViewer} onOpenInNewTab={openViewerInNewTab} onShare={() => { const target = viewer.file; setViewer(null); handleFileAction('Share with Client', target) }} version={viewer.version} versionLabel={viewer.versionLabel} />}
-  </section>
+  )
+}
+
+/** Each folder starts fresh, so nothing of the last one is ever shown. */
+function FolderDocuments() {
+  const { folderId, fileId } = useParams()
+  return <Folder fileId={fileId} folderId={folderId} key={`${folderId}/${fileId || ''}`} />
 }
 
 export default FolderDocuments

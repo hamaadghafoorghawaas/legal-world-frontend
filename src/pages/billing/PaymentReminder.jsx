@@ -1,506 +1,179 @@
-import { AlertTriangle, BellRing, CalendarClock, CheckCircle2, Loader2, Mail, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import useModalFocus from '../../hooks/useModalFocus'
-import { fetchClients } from '../../services/clientService'
+import Dialog from '../../components/Dialog'
+import Sym from '../../components/Sym'
 import {
-  fetchInvoice,
-  fetchInvoiceReminderMessage,
-  fetchInvoices,
-  getInvoiceReminderPolicy,
-  previewInvoiceReminderPolicy,
-  saveInvoiceReminderPolicy,
-  scheduleInvoiceReminder,
-  sendInvoiceReminder,
+  fetchInvoicePreview, fetchInvoiceReminderMessage, getInvoiceReminderPolicy, previewInvoiceReminderPolicy, saveInvoiceReminderPolicy, scheduleInvoiceReminder, sendInvoiceReminder, sendInvoiceReminders,
 } from '../../services/billingService'
-import { formatDate } from '../../utils/datePreferences'
+import { pakistanToday } from '../../utils/pakistanTime'
+import { amountOnly, fetchAllClients, joinDots, money, plural, shortDate, useLoad } from '../clients/clientData'
+import { EmptyState, Segmented } from '../clients/ClientParts'
+import { can, dueText, fetchOpenInvoices, isOverdue, nameOf } from './billingData'
+import { Field, InvoiceChip, Switch } from './BillingParts'
 
-const moneyFormat = (value, currency = 'PKR') => `${currency || 'PKR'} ${new Intl.NumberFormat('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value || 0))}`
+const LIMIT = 2000
+const tidy = (text) => String(text || '').replace(/\r\n?/g, '\n').trim()
+const STEP = { before: 'Before the due date', due: 'On the due date', overdue: 'After the due date' }
+const SKIPPED = { cooldown: 'already reminded in the last 24 hours', no_client_email: 'no client email', already_paid: 'already paid' }
 
-function displayDate(value) {
-  return formatDate(value, '--')
+/** Days for the automatic reminders of one invoice, with the dates they fall on. */
+function Rules({ invoiceId, rules, onChange }) {
+  const [plan, setPlan] = useState({ dates: rules.planned_sequence || [], error: false })
+  const { days_before: before, days_after: after, include_on_due_date: due } = rules
+  const valid = [before, after].every((days) => String(days).trim() !== '' && Number.isInteger(Number(days)) && days >= 0 && days <= 30)
+  useEffect(() => {
+    if (!valid) return undefined
+    let active = true
+    const timer = setTimeout(() => {
+      previewInvoiceReminderPolicy(invoiceId, { days_before: Number(before), days_after: Number(after), include_on_due_date: due })
+        .then((result) => { if (active) setPlan({ dates: result.planned_sequence || [], error: false }) })
+        .catch(() => { if (active) setPlan({ dates: [], error: true }) })
+    }, 400)
+    return () => { active = false; clearTimeout(timer) }
+  }, [after, before, due, invoiceId, valid])
+  const days = (field, label) => {
+    const value = rules[field]
+    const wrong = String(value).trim() === '' || !Number.isInteger(Number(value)) || value < 0 || value > 30
+    return <Field error={wrong ? 'A whole number from 0 to 30' : ''} hint={Number(value) ? 'days' : 'Not sent'} label={label}><input max="30" min="0" onChange={(event) => onChange({ [field]: event.target.value })} type="number" value={value} /></Field>
+  }
+  return <>
+    <Switch checked={rules.enabled} detail="Emails go out at 9:00 AM and stop when the invoice is paid." onChange={(enabled) => onChange({ enabled })} title="Remind the client automatically" />
+    {rules.enabled && <>
+      <div className="cl-pair">{days('days_before', 'Days before due')}{days('days_after', 'Days after due')}</div>
+      <label className="cl-check"><input checked={due} onChange={(event) => onChange({ include_on_due_date: event.target.checked })} type="checkbox" />Also on the due date</label>
+      {plan.error ? <p className="is-alert" role="alert">The reminder dates could not be loaded.</p> : valid && plan.dates.length > 0 && <dl className="bl-box">{plan.dates.map((item) => <div key={`${item.type}-${item.date}`}><dt>{STEP[item.type] || item.type}</dt><dd>{joinDots(shortDate(item.date), item.status !== 'upcoming' && item.status)}</dd></div>)}</dl>}
+    </>}
+  </>
 }
 
-function displaySequenceDate(value) {
-  return formatDate(value, '--')
-}
-
-const reminderTypeLabels = {
-  before: 'before',
-  due: 'due date',
-  overdue: 'overdue',
-}
-
-function isEligible(invoice) {
-  return invoice
-    && Number(invoice.balance_amount || 0) > 0
-    && !['Draft', 'Paid', 'Cancelled', 'Archived'].includes(invoice.status)
-    && !invoice.is_archived
-}
-
-function normalizeMessage(value) {
-  return String(value || '').replace(/\r\n?/g, '\n').trim()
-}
-
-function pktDateTimeValue(dateValue, timeValue) {
-  if (!dateValue || !timeValue) return Number.NaN
-  return Date.parse(`${dateValue}T${timeValue}:00+05:00`)
-}
-
-function pktToday() {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    day: '2-digit',
-    month: '2-digit',
-    timeZone: 'Asia/Karachi',
-    year: 'numeric',
-  }).formatToParts(new Date())
-  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]))
-  return `${values.year}-${values.month}-${values.day}`
-}
-
-export function PaymentReminderModal({ invoiceId = '', onClose, onSuccess, returnFocusElement = null }) {
-  const formRef = useRef(null)
-  const previewRequestRef = useRef(0)
-  const isInvoiceLocked = Boolean(invoiceId)
-  const [clients, setClients] = useState([])
-  const [invoices, setInvoices] = useState([])
-  const [selectedInvoiceId, setSelectedInvoiceId] = useState(invoiceId ? String(invoiceId) : '')
-  const [loading, setLoading] = useState(true)
-  const [submitting, setSubmitting] = useState(false)
-  const [sent, setSent] = useState(false)
+/** Reminder emails: send now to one or more clients, send later, or set one invoice's automatic reminders. */
+export function PaymentReminderModal({ invoiceId = '', onClose, onSuccess }) {
+  const [mode, setMode] = useState('now')
+  const [picked, setPicked] = useState(null)
+  const [edited, setEdited] = useState(null)
+  const [date, setDate] = useState('')
+  const [time, setTime] = useState('09:00')
+  const [rules, setRules] = useState(null)
+  const [message, setMessage] = useState({})
+  const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [mode, setMode] = useState('manual')
-  const [when, setWhen] = useState('now')
-  const [scheduleDate, setScheduleDate] = useState('')
-  const [scheduleTime, setScheduleTime] = useState('09:00')
-  const [message, setMessage] = useState('')
-  const [defaultMessage, setDefaultMessage] = useState('')
-  const [messageLoading, setMessageLoading] = useState(false)
-  const [messageLoadError, setMessageLoadError] = useState('')
-  const [messageReloadKey, setMessageReloadKey] = useState(0)
-  const [fieldErrors, setFieldErrors] = useState({})
-  const [policyEnabled, setPolicyEnabled] = useState(false)
-  const [daysBefore, setDaysBefore] = useState('3')
-  const [daysAfter, setDaysAfter] = useState('3')
-  const [onDueDate, setOnDueDate] = useState(true)
-  const [plannedSequence, setPlannedSequence] = useState([])
-  const [policyLoading, setPolicyLoading] = useState(false)
-  const [policyLoadError, setPolicyLoadError] = useState('')
-  const [policyReloadKey, setPolicyReloadKey] = useState(0)
-  const [policyLoadedInvoiceId, setPolicyLoadedInvoiceId] = useState('')
-  const [policyDirty, setPolicyDirty] = useState(false)
-  const [previewLoading, setPreviewLoading] = useState(false)
-  const [previewError, setPreviewError] = useState('')
-  const [previewRetryKey, setPreviewRetryKey] = useState(0)
-  const dialogRef = useModalFocus({ onClose, canClose: !submitting, returnFocusElement })
+  const sending = useRef(false)
 
-  const selectedInvoice = useMemo(
-    () => invoices.find((invoice) => String(invoice.id) === String(selectedInvoiceId)) || null,
-    [invoices, selectedInvoiceId],
-  )
-  const selectedClient = useMemo(
-    () => clients.find((client) => String(client.id) === String(selectedInvoice?.client)) || null,
-    [clients, selectedInvoice],
-  )
-  const recipientError = selectedInvoice && !String(selectedClient?.email || selectedInvoice.client_email || '').trim()
-    ? 'This client does not have an email address.'
-    : ''
+  const open = useLoad(() => (invoiceId ? fetchInvoicePreview(invoiceId).then((invoice) => [invoice].filter(can.pay)) : fetchOpenInvoices()))
+  const clients = useLoad(fetchAllClients)
+  // Without the client list the server still checks each address.
+  const noEmail = useMemo(() => new Set((clients.data || []).filter((client) => !String(client.email || '').trim()).map((client) => client.id)), [clients.data])
+  const invoices = useMemo(() => open.data || [], [open.data])
+  const ready = invoices.filter((invoice) => !noEmail.has(invoice.client))
+  const chosen = ready.filter((invoice) => (picked ? picked.has(invoice.id) : invoiceId || isOverdue(invoice)))
+  const first = chosen[0]
+  const firstId = first?.id
 
   useEffect(() => {
+    if (!firstId) return undefined
     let active = true
-    Promise.all([
-      fetchClients({ page_size: 1000 }).catch(() => ({ items: [] })),
-      invoiceId
-        ? fetchInvoice(invoiceId).then((invoice) => ({ items: [invoice] }))
-        : fetchInvoices({ page_size: 200 }),
-    ])
-      .then(([clientResponse, invoiceResponse]) => {
-        if (!active) return
-        const eligible = (invoiceResponse.items || []).filter(isEligible)
-        setClients(clientResponse.items || [])
-        setInvoices(eligible)
-        const nextId = invoiceId && eligible.some((invoice) => String(invoice.id) === String(invoiceId))
-          ? String(invoiceId)
-          : String(eligible[0]?.id || '')
-        setSelectedInvoiceId(nextId)
-      })
-      .catch((errorValue) => {
-        if (active) setError(errorValue.message || 'Unable to load eligible invoices.')
-      })
-      .finally(() => {
-        if (active) setLoading(false)
-      })
+    fetchInvoiceReminderMessage(firstId)
+      .then((result) => { if (active) setMessage({ id: firstId, text: tidy(result?.email_message) }) })
+      .catch(() => { if (active) setMessage({ id: firstId, error: true }) })
     return () => { active = false }
-  }, [invoiceId])
-
+  }, [firstId])
+  const ruleId = mode === 'auto' && chosen.length === 1 ? firstId : null
   useEffect(() => {
-    if (loading || !selectedInvoiceId || !invoices.some((invoice) => String(invoice.id) === String(selectedInvoiceId))) return undefined
+    if (!ruleId) return undefined
     let active = true
-    Promise.resolve()
-      .then(() => {
-        if (!active) return null
-        setMessageLoading(true)
-        setMessageLoadError('')
-        setDefaultMessage('')
-        setMessage('')
-        setFieldErrors((current) => ({ ...current, message: '' }))
-        return fetchInvoiceReminderMessage(selectedInvoiceId)
-      })
-      .then((response) => {
-        if (!active || response === null) return
-        const nextMessage = typeof response?.email_message === 'string' ? response.email_message : ''
-        if (!nextMessage.trim()) throw new Error('The server returned an empty reminder message.')
-        setDefaultMessage(nextMessage)
-        setMessage(nextMessage)
-      })
-      .catch((errorValue) => {
-        if (active) setMessageLoadError(errorValue.message || 'Unable to load the default email message.')
-      })
-      .finally(() => {
-        if (active) setMessageLoading(false)
-      })
+    getInvoiceReminderPolicy(ruleId)
+      .then((result) => { if (active) setRules({ id: ruleId, ...result }) })
+      .catch(() => { if (active) setRules({ id: ruleId, error: true }) })
     return () => { active = false }
-  }, [invoices, loading, messageReloadKey, selectedInvoiceId])
+  }, [ruleId])
 
-  useEffect(() => {
-    if (mode !== 'automatic' || loading || !selectedInvoiceId) return undefined
-    let active = true
-    previewRequestRef.current += 1
-    Promise.resolve()
-      .then(() => {
-        if (!active) return null
-        setPolicyLoading(true)
-        setPolicyLoadError('')
-        setPolicyLoadedInvoiceId('')
-        setPolicyDirty(false)
-        setPreviewLoading(false)
-        setPreviewError('')
-        return getInvoiceReminderPolicy(selectedInvoiceId)
-      })
-      .then((policy) => {
-        if (!active || policy === null) return
-        setPolicyEnabled(Boolean(policy.enabled))
-        setDaysBefore(String(policy.days_before))
-        setDaysAfter(String(policy.days_after))
-        setOnDueDate(Boolean(policy.include_on_due_date))
-        setPlannedSequence(Array.isArray(policy.planned_sequence) ? policy.planned_sequence : [])
-        setPolicyLoadedInvoiceId(String(selectedInvoiceId))
-        setFieldErrors((current) => ({
-          ...current,
-          enabled: '',
-          days_before: '',
-          days_after: '',
-          include_on_due_date: '',
-        }))
-      })
-      .catch((errorValue) => {
-        if (active) setPolicyLoadError(errorValue.message || 'Unable to load automatic reminder rules.')
-      })
-      .finally(() => {
-        if (active) setPolicyLoading(false)
-      })
-    return () => { active = false }
-  }, [loading, mode, policyReloadKey, selectedInvoiceId])
+  const usual = message.id === firstId ? message.text : ''
+  const custom = edited !== null && tidy(edited) !== usual ? tidy(edited) : ''
+  const pick = (ids) => { setPicked(new Set(ids)); setError('') }
+  const toggle = (id) => { const next = new Set(chosen.map((invoice) => invoice.id)); if (!next.delete(id)) next.add(id); pick(next) }
 
-  useEffect(() => {
-    if (
-      mode !== 'automatic'
-      || policyLoading
-      || policyLoadError
-      || policyLoadedInvoiceId !== String(selectedInvoiceId)
-      || !policyDirty
-    ) return undefined
-
-    const before = Number(daysBefore)
-    const after = Number(daysAfter)
-    const valuesAreValid = String(daysBefore).trim() !== '' && String(daysAfter).trim() !== ''
-      && Number.isInteger(before) && before >= 0 && before <= 30
-      && Number.isInteger(after) && after >= 0 && after <= 30
-    const requestId = previewRequestRef.current + 1
-    previewRequestRef.current = requestId
-    const timer = window.setTimeout(() => {
-      if (!valuesAreValid) {
-        setPreviewLoading(false)
-        setPreviewError('')
-        setPlannedSequence([])
-        return
-      }
-      setPreviewLoading(true)
-      setPreviewError('')
-      previewInvoiceReminderPolicy(selectedInvoiceId, {
-        days_before: before,
-        days_after: after,
-        include_on_due_date: onDueDate,
-      })
-        .then((response) => {
-          if (previewRequestRef.current !== requestId) return
-          setPlannedSequence(Array.isArray(response.planned_sequence) ? response.planned_sequence : [])
-        })
-        .catch((errorValue) => {
-          if (previewRequestRef.current !== requestId) return
-          setPreviewError(errorValue.message || 'Unable to preview the reminder sequence.')
-        })
-        .finally(() => {
-          if (previewRequestRef.current === requestId) setPreviewLoading(false)
-        })
-    }, valuesAreValid ? 400 : 0)
-
-    return () => {
-      window.clearTimeout(timer)
+  const check = (now) => {
+    if (!chosen.length) return 'Choose at least one invoice.'
+    if (mode === 'auto') {
+      if (chosen.length > 1) return 'Automatic reminders are set for one invoice at a time.'
+      if (rules?.id !== ruleId || rules.error) return 'The rules are not loaded yet.'
+      if (![rules.days_before, rules.days_after].every((days) => String(days).trim() !== '' && Number.isInteger(Number(days)) && days >= 0 && days <= 30)) return 'Enter whole numbers from 0 to 30.'
+      return rules.enabled && !Number(rules.days_before) && !Number(rules.days_after) && !rules.include_on_due_date ? 'Choose at least one day for the reminders.' : ''
     }
-  }, [daysAfter, daysBefore, mode, onDueDate, policyDirty, policyLoadError, policyLoadedInvoiceId, policyLoading, previewRetryKey, selectedInvoiceId])
-
-  const selectInvoice = (value) => {
-    setSelectedInvoiceId(value)
-    setMessageLoading(true)
-    setMessageLoadError('')
-    setDefaultMessage('')
-    setMessage('')
-    previewRequestRef.current += 1
-    setPolicyLoadedInvoiceId('')
-    setPolicyLoadError('')
-    setPolicyDirty(false)
-    setPreviewError('')
-    setPlannedSequence([])
-    setError('')
-    setFieldErrors({})
+    if (edited !== null && !tidy(edited)) return 'Write a message, or go back to the usual one.'
+    if (tidy(edited).length > LIMIT) return `Keep the message under ${LIMIT} characters.`
+    if (mode === 'later' && !(Date.parse(`${date}T${time}:00+05:00`) > now)) return 'Choose a date and time in the future.'
+    return ''
   }
 
-  const validate = () => {
-    const nextFieldErrors = {}
-    let nextError = ''
-    if (!selectedInvoiceId) nextError = 'Select an eligible invoice.'
-    else if (mode === 'manual' && recipientError) nextError = recipientError
-    if (mode === 'manual' && !normalizeMessage(message)) nextFieldErrors.message = 'Enter an email message.'
-    else if (mode === 'manual' && normalizeMessage(message).length > 2000) nextFieldErrors.message = 'Email message cannot exceed 2000 characters.'
-    if (mode === 'manual' && when === 'later') {
-      if (!scheduleDate || !scheduleTime) nextFieldErrors.schedule = 'Select a schedule date and time.'
-      else if (!Number.isFinite(pktDateTimeValue(scheduleDate, scheduleTime)) || pktDateTimeValue(scheduleDate, scheduleTime) <= Date.now()) nextFieldErrors.schedule = 'Select a future date and time in PKT.'
-    }
-    if (mode === 'automatic') {
-      const before = Number(daysBefore)
-      const after = Number(daysAfter)
-      if (String(daysBefore).trim() === '' || !Number.isInteger(before) || before < 0 || before > 30) nextFieldErrors.days_before = 'Enter a whole number from 0 to 30.'
-      if (String(daysAfter).trim() === '' || !Number.isInteger(after) || after < 0 || after > 30) nextFieldErrors.days_after = 'Enter a whole number from 0 to 30.'
-      if (policyEnabled && before === 0 && after === 0 && !onDueDate) nextFieldErrors.automatic = 'Enable at least one reminder: before, due date, or overdue.'
-    }
-    if (!nextError && Object.values(nextFieldErrors).some(Boolean)) nextError = 'Please correct the highlighted fields.'
-    setFieldErrors(nextFieldErrors)
-    setError(nextError)
-    return !nextError && !Object.values(nextFieldErrors).some(Boolean)
-  }
-
-  const handleSubmit = async (event) => {
-    event.preventDefault()
-    if (!validate()) return
-    setSubmitting(true)
-    setError('')
+  const submit = async () => {
+    const problem = check(Number(new Date()))
+    setError(problem)
+    if (problem || sending.current) return
+    sending.current = true
+    setBusy(true)
+    let text
     try {
-      let successMessage = '1 reminder sent successfully.'
-      if (mode === 'automatic') {
-        previewRequestRef.current += 1
-        setPreviewLoading(false)
-        const savedPolicy = await saveInvoiceReminderPolicy(selectedInvoiceId, {
-          enabled: policyEnabled,
-          days_before: Number(daysBefore),
-          days_after: Number(daysAfter),
-          include_on_due_date: onDueDate,
-        })
-        setPolicyEnabled(Boolean(savedPolicy.enabled))
-        setDaysBefore(String(savedPolicy.days_before))
-        setDaysAfter(String(savedPolicy.days_after))
-        setOnDueDate(Boolean(savedPolicy.include_on_due_date))
-        setPlannedSequence(Array.isArray(savedPolicy.planned_sequence) ? savedPolicy.planned_sequence : [])
-        setPolicyDirty(false)
-        successMessage = 'Automatic reminder rules saved.'
-      } else if (when === 'later') {
-        const normalizedMessage = normalizeMessage(message)
-        await scheduleInvoiceReminder(selectedInvoiceId, {
-          channel: 'Email',
-          scheduled_date: scheduleDate,
-          scheduled_time: scheduleTime,
-          email_message: normalizedMessage === normalizeMessage(defaultMessage) ? null : normalizedMessage,
-        })
-        successMessage = 'Reminder scheduled successfully.'
+      if (mode === 'auto') {
+        await saveInvoiceReminderPolicy(firstId, { enabled: Boolean(rules.enabled), days_before: Number(rules.days_before), days_after: Number(rules.days_after), include_on_due_date: Boolean(rules.include_on_due_date) })
+        text = rules.enabled ? `Automatic reminders are on for ${nameOf(first)}.` : `Automatic reminders are off for ${nameOf(first)}.`
+      } else if (mode === 'later') {
+        const results = await Promise.allSettled(chosen.map((invoice) => scheduleInvoiceReminder(invoice.id, { channel: 'Email', scheduled_date: date, scheduled_time: time, email_message: custom || null })))
+        const failed = chosen.filter((_, index) => results[index].status === 'rejected')
+        if (failed.length) {
+          // Only the ones that failed stay ticked, so a retry does not send twice.
+          pick(failed.map((invoice) => invoice.id))
+          throw new Error(`${plural(chosen.length - failed.length, 'reminder')} scheduled. Not scheduled: ${failed.map(nameOf).join(', ')}. ${results.find((result) => result.status === 'rejected').reason.message}`)
+        }
+        text = `${plural(chosen.length, 'reminder')} scheduled for ${shortDate(date)}, ${time}.`
+      } else if (chosen.length === 1) {
+        await sendInvoiceReminder(firstId, { channel: 'Email', email_message: custom || null })
+        text = `Reminder for ${nameOf(first)} is on its way to ${first.client_name}.`
       } else {
-        const normalizedMessage = normalizeMessage(message)
-        await sendInvoiceReminder(selectedInvoiceId, {
-          channel: 'Email',
-          email_message: normalizedMessage === normalizeMessage(defaultMessage) ? null : normalizedMessage,
-        })
+        const { accepted, skipped } = await sendInvoiceReminders(chosen.map((invoice) => invoice.id), custom)
+        const why = skipped.map((item) => `${nameOf(chosen.find((invoice) => invoice.id === item.invoice_id))} (${SKIPPED[item.reason] || 'not allowed'})`).join(', ')
+        if (!accepted.length) throw new Error(`No reminder was sent: ${why}.`)
+        text = `${plural(accepted.length, 'reminder')} on the way.${why ? ` Skipped: ${why}.` : ''}`
       }
-      setSent(true)
-      onSuccess?.(successMessage)
-    } catch (errorValue) {
-      const serverFields = errorValue.fieldErrors || {}
-      setFieldErrors((current) => ({
-        ...current,
-        message: serverFields.email_message || '',
-        schedule: serverFields.scheduled_at || serverFields.scheduled_date || serverFields.scheduled_time || '',
-        enabled: serverFields.enabled || '',
-        days_before: serverFields.days_before || '',
-        days_after: serverFields.days_after || '',
-        include_on_due_date: serverFields.include_on_due_date || '',
-        automatic: serverFields.non_field_errors || '',
-      }))
-      setError(errorValue.message || 'Unable to save the reminder. Please try again.')
+      onClose()
+      onSuccess?.(text)
+    } catch (failure) {
+      setError(failure.message || 'The reminder could not be sent. Try again.')
+      setBusy(false)
     } finally {
-      setSubmitting(false)
+      sending.current = false
     }
   }
 
-  const noEligibleInvoices = !loading && !invoices.length
-  const normalizedMessage = normalizeMessage(message)
-  const normalizedDefaultMessage = normalizeMessage(defaultMessage)
-  const messageChanged = normalizedMessage !== normalizedDefaultMessage
-  const messageLength = normalizedMessage.length
-  const scheduleTimestamp = pktDateTimeValue(scheduleDate, scheduleTime)
-  const scheduleInvalid = when === 'later' && (!scheduleDate || !scheduleTime || !Number.isFinite(scheduleTimestamp))
-  const daysBeforeInvalid = String(daysBefore).trim() === '' || !Number.isInteger(Number(daysBefore)) || Number(daysBefore) < 0 || Number(daysBefore) > 30
-  const daysAfterInvalid = String(daysAfter).trim() === '' || !Number.isInteger(Number(daysAfter)) || Number(daysAfter) < 0 || Number(daysAfter) > 30
-  const policyRangeInvalid = daysBeforeInvalid || daysAfterInvalid
-  const policyActiveInvalid = policyEnabled && Number(daysBefore) === 0 && Number(daysAfter) === 0 && !onDueDate
-  const policyInvalid = policyRangeInvalid || policyActiveInvalid
-  const submitDisabled = loading || submitting || noEligibleInvoices || !selectedInvoiceId
-    || (mode === 'manual' && Boolean(recipientError))
-    || (mode === 'manual' && (messageLoading || Boolean(messageLoadError) || !normalizedMessage || messageLength > 2000 || scheduleInvalid))
-    || (mode === 'automatic' && (policyLoading || Boolean(policyLoadError) || policyLoadedInvoiceId !== String(selectedInvoiceId) || policyInvalid))
-
+  const label = mode === 'auto' ? 'Save rules' : mode === 'later' ? `Schedule ${chosen.length > 1 ? `${chosen.length} reminders` : 'reminder'}` : `Send ${chosen.length > 1 ? `${chosen.length} reminders` : 'reminder'}`
+  const many = !invoiceId && invoices.length > 0
   return (
-    <div className="action-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && !submitting && onClose?.()} role="presentation">
-      <section aria-label="Smart payment reminder" aria-modal="true" className="action-modal payment-reminder-modal" ref={dialogRef} role="dialog" tabIndex={-1}>
-        {sent ? (
-          <div className="payment-reminder-success">
-            <span className="action-modal-icon is-success"><CheckCircle2 size={24} /></span>
-            <div><h2>Reminder Updated Successfully</h2><p>The invoice activity timeline has been refreshed with this action.</p></div>
-            <button className="primary-button" onClick={onClose} type="button">Done</button>
-          </div>
-        ) : (
-          <form aria-label="Payment reminder form" className="payment-reminder-form local-action-flow" onSubmit={handleSubmit} ref={formRef}>
-            <header className="payment-reminder-heading">
-              <span><BellRing size={28} /></span>
-              <div><h1>Smart Payment Reminder</h1><p>Review the reminder and choose when it should be sent.</p></div>
-              <button aria-label="Close payment reminder" className="icon-button payment-reminder-close" disabled={submitting} onClick={onClose} type="button"><X size={19} /></button>
-            </header>
-
-            <div className="payment-reminder-body">
-            {loading ? (
-              <div aria-label="Loading reminder details" className="billing-modal-skeleton" role="status"><span /><span /><span /><span /></div>
-            ) : noEligibleInvoices ? (
-              <div className="billing-modal-empty" role="status"><CheckCircle2 size={28} /><strong>No unpaid invoices require reminders.</strong><p>Draft, paid, cancelled, and archived invoices are excluded.</p></div>
-            ) : (
-              <>
-                <div className="payment-reminder-fields payment-reminder-fields--single">
-                  <label><span>{isInvoiceLocked ? 'Invoice' : 'Client / Invoice'} *</span>
-                    {isInvoiceLocked ? <input readOnly value={`${selectedInvoice?.invoice_number || selectedInvoice?.id || ''} · ${selectedInvoice?.client_name || selectedClient?.name || ''}`} /> : (
-                      <select onChange={(event) => selectInvoice(event.target.value)} required value={selectedInvoiceId}>
-                        {invoices.map((invoice) => <option key={invoice.id} value={String(invoice.id)}>{invoice.invoice_number || `#${invoice.id}`} · {invoice.client_name || invoice.client}</option>)}
-                      </select>
-                    )}
-                  </label>
-                  <label><span>Recipient *</span><input aria-invalid={mode === 'manual' && Boolean(recipientError)} readOnly value={selectedClient?.email || selectedInvoice?.client_email || ''} placeholder="Client email address" />{mode === 'manual' && recipientError && <small className="billing-field-error">{recipientError}</small>}</label>
-                </div>
-
-                <section aria-label="Invoice summary" className="payment-reminder-summary"><h2>Invoice Summary</h2><div>
-                  <span>Total<strong>{moneyFormat(selectedInvoice?.total_amount, selectedInvoice?.currency)}</strong></span>
-                  <span>Paid<strong>{moneyFormat(selectedInvoice?.paid_amount, selectedInvoice?.currency)}</strong></span>
-                  <span>Outstanding<strong>{moneyFormat(selectedInvoice?.balance_amount, selectedInvoice?.currency)}</strong></span>
-                  <span>Due<strong>{displayDate(selectedInvoice?.due_date)}</strong></span>
-                </div><p className="payment-reminder-summary-meta">{selectedInvoice?.invoice_number} · {selectedInvoice?.client_name || selectedClient?.name} · {selectedInvoice?.status}</p></section>
-
-                <div className="billing-dialog-tabs" role="tablist">
-                  <button aria-selected={mode === 'manual'} className={mode === 'manual' ? 'is-active' : ''} onClick={() => setMode('manual')} role="tab" type="button">Manual / Scheduled</button>
-                  <button aria-selected={mode === 'automatic'} className={mode === 'automatic' ? 'is-active' : ''} onClick={() => setMode('automatic')} role="tab" type="button">Automatic Reminders</button>
-                </div>
-
-                {mode === 'manual' ? (
-                  <div role="tabpanel">
-                    <div className="reminder-choice">
-                      <label><input checked={when === 'now'} name="reminder-when" onChange={() => setWhen('now')} type="radio" /> Send Now</label>
-                      <label><input checked={when === 'later'} name="reminder-when" onChange={() => setWhen('later')} type="radio" /> Schedule Reminder</label>
-                    </div>
-                    {when === 'later' && <div className="reminder-schedule-grid">
-                      <label><span>Schedule Date *</span><input aria-invalid={Boolean(fieldErrors.schedule)} min={pktToday()} onChange={(event) => { setScheduleDate(event.target.value); setFieldErrors((current) => ({ ...current, schedule: '' })); setError('') }} required type="date" value={scheduleDate} /></label>
-                      <label><span>Time (PKT) *</span><input aria-invalid={Boolean(fieldErrors.schedule)} onChange={(event) => { setScheduleTime(event.target.value); setFieldErrors((current) => ({ ...current, schedule: '' })); setError('') }} required type="time" value={scheduleTime} /></label>
-                      {fieldErrors.schedule && <small className="billing-field-error reminder-schedule-error">{fieldErrors.schedule}</small>}
-                    </div>}
-                    <div className="payment-reminder-message">
-                      <div className="payment-reminder-message-heading">
-                        <label htmlFor="payment-reminder-email-message">Email Message *</label>
-                        <button className="payment-reminder-reset" disabled={!messageChanged || messageLoading || Boolean(messageLoadError) || submitting} onClick={() => { setMessage(defaultMessage); setFieldErrors((current) => ({ ...current, message: '' })); setError('') }} type="button">Reset to default</button>
-                      </div>
-                      <textarea
-                        aria-describedby="payment-reminder-message-help payment-reminder-message-count"
-                        aria-invalid={Boolean(fieldErrors.message)}
-                        disabled={messageLoading || Boolean(messageLoadError) || submitting}
-                        id="payment-reminder-email-message"
-                        onChange={(event) => { setMessage(event.target.value); setFieldErrors((current) => ({ ...current, message: '' })); setError('') }}
-                        placeholder={messageLoading ? 'Loading the default message...' : ''}
-                        required
-                        rows={6}
-                        value={message}
-                      />
-                      {messageLoading && <small className="payment-reminder-message-loading" role="status"><Loader2 className="spin" size={14} />Loading the default email message...</small>}
-                      {messageLoadError && <div className="billing-modal-error payment-reminder-message-error" role="alert"><AlertTriangle size={18} /><div><strong>Message unavailable</strong><p>{messageLoadError}</p></div><button className="secondary-button" onClick={() => setMessageReloadKey((value) => value + 1)} type="button">Retry</button></div>}
-                      {fieldErrors.message && <small className="billing-field-error">{fieldErrors.message}</small>}
-                      <div className="payment-reminder-message-meta">
-                        <small id="payment-reminder-message-help">The email header, invoice summary table and footer are added automatically.</small>
-                        <small className={messageLength >= 1800 ? 'is-near-limit' : ''} id="payment-reminder-message-count">{messageLength} / 2000</small>
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="automatic-reminder-panel" role="tabpanel">
-                    {policyLoading ? (
-                      <div aria-label="Loading automatic reminder rules" className="billing-modal-skeleton automatic-reminder-loading" role="status"><span /><span /></div>
-                    ) : policyLoadError ? (
-                      <div className="billing-modal-error" role="alert"><AlertTriangle size={18} /><div><strong>Rules unavailable</strong><p>{policyLoadError}</p></div><button className="secondary-button" onClick={() => setPolicyReloadKey((value) => value + 1)} type="button">Retry</button></div>
-                    ) : (
-                      <>
-                        <label className="reminder-choice"><input checked={policyEnabled} disabled={submitting} onChange={(event) => { setPolicyEnabled(event.target.checked); setFieldErrors((current) => ({ ...current, enabled: '', automatic: '' })); setError('') }} type="checkbox" /> Enable Automatic Reminders</label>
-                        {fieldErrors.enabled && <small className="billing-field-error">{fieldErrors.enabled}</small>}
-                        <div className="reminder-schedule-grid automatic-reminder-inputs">
-                          <label><span>Days Before Due Date</span><input aria-invalid={Boolean(fieldErrors.days_before) || daysBeforeInvalid} disabled={!policyEnabled || submitting} max="30" min="0" onChange={(event) => { setDaysBefore(event.target.value); setPolicyDirty(true); setFieldErrors((current) => ({ ...current, days_before: '', automatic: '' })); setError('') }} step="1" type="number" value={daysBefore} /><small>0 turns that reminder off</small>{(fieldErrors.days_before || daysBeforeInvalid) && <small className="billing-field-error">{fieldErrors.days_before || 'Enter a whole number from 0 to 30.'}</small>}</label>
-                          <label><span>Days After Due Date</span><input aria-invalid={Boolean(fieldErrors.days_after) || daysAfterInvalid} disabled={!policyEnabled || submitting} max="30" min="0" onChange={(event) => { setDaysAfter(event.target.value); setPolicyDirty(true); setFieldErrors((current) => ({ ...current, days_after: '', automatic: '' })); setError('') }} step="1" type="number" value={daysAfter} /><small>0 turns that reminder off</small>{(fieldErrors.days_after || daysAfterInvalid) && <small className="billing-field-error">{fieldErrors.days_after || 'Enter a whole number from 0 to 30.'}</small>}</label>
-                        </div>
-                        <label className="reminder-due-checkbox"><input checked={onDueDate} disabled={!policyEnabled || submitting} onChange={(event) => { setOnDueDate(event.target.checked); setPolicyDirty(true); setFieldErrors((current) => ({ ...current, include_on_due_date: '', automatic: '' })); setError('') }} type="checkbox" /> Include reminder on Due Date</label>
-                        {fieldErrors.include_on_due_date && <small className="billing-field-error">{fieldErrors.include_on_due_date}</small>}
-                        {(policyActiveInvalid || fieldErrors.automatic) && <p className="automatic-reminder-validation" role="alert">{fieldErrors.automatic || 'Enable at least one reminder: before, due date, or overdue.'}</p>}
-                        <div className="reminder-policy-preview">
-                          <div className="reminder-policy-preview-heading"><strong>Planned Sequence</strong>{previewLoading && <small role="status"><Loader2 className="spin" size={14} />Updating...</small>}</div>
-                          {!policyEnabled ? (
-                            <p>Automatic reminders are off</p>
-                          ) : previewError ? (
-                            <div className="automatic-reminder-preview-error" role="alert"><span>{previewError}</span><button className="secondary-button" onClick={() => { setPolicyDirty(true); setPreviewRetryKey((value) => value + 1) }} type="button">Retry</button></div>
-                          ) : plannedSequence.length ? (
-                            <ul className="automatic-reminder-sequence">
-                              {plannedSequence.map((item) => <li key={`${item.type}-${item.date}`}><span><strong>{reminderTypeLabels[item.type] || item.type}</strong><time dateTime={item.date}>{displaySequenceDate(item.date)}</time></span><small className={`reminder-sequence-status is-${item.status}`}>{String(item.status || '').charAt(0).toUpperCase() + String(item.status || '').slice(1)}</small></li>)}
-                            </ul>
-                          ) : (
-                            <p>No reminders planned</p>
-                          )}
-                        </div>
-                        <p className="payment-reminder-note automatic-reminder-recipient-note"><Mail size={16} />Automatic reminders are sent to the invoice client's email at the time of sending.</p>
-                        <p className="payment-reminder-note"><CalendarClock size={16} />Reminders stop when the invoice is fully paid.</p>
-                      </>
-                    )}
-                  </div>
-                )}
-              </>
-            )}
-
-            {error && <div className="action-toast" role="alert"><AlertTriangle size={16} />{error}</div>}
-            </div>
-            <footer className="payment-reminder-actions">
-              <button className="secondary-button" disabled={submitting} onClick={onClose} type="button">Close</button>
-              {!noEligibleInvoices && <button className="primary-button" disabled={submitDisabled} type="submit">
-                {submitting ? <Loader2 className="spin" size={16} /> : mode === 'automatic' ? <BellRing size={16} /> : when === 'later' ? <CalendarClock size={16} /> : <Mail size={16} />}
-                {submitting ? mode === 'automatic' ? 'Saving...' : when === 'later' ? 'Scheduling...' : 'Sending...' : mode === 'automatic' ? 'Save Reminder Rules' : when === 'later' ? 'Save Schedule' : 'Send Reminder'}
-              </button>}
-            </footer>
-          </form>
-        )}
-      </section>
-    </div>
+    <Dialog busy={busy} className="bl-remind" footer={ready.length > 0 && <button className="lw-btn is-primary" disabled={busy || !chosen.length} type="submit"><Sym className={busy ? 'lw-spin' : ''} name={busy ? 'progress_activity' : mode === 'now' ? 'send' : mode === 'later' ? 'schedule' : 'check'} size={20} />{busy ? 'Working…' : label}</button>} onClose={onClose} onSubmit={submit} title="Send payment reminder">
+      {open.error ? <EmptyState action={<button className="lw-btn is-tonal" onClick={open.reload} type="button"><Sym name="refresh" size={20} />Try again</button>} icon="cloud_off" title="Couldn’t load your invoices">Check your internet connection and try again.</EmptyState>
+        : open.loading || (clients.loading && !clients.data) ? <div aria-label="Loading invoices" className="lw-skeleton-rows" role="status">{[1, 2, 3].map((row) => <div key={row}><span><b /><b /></span></div>)}</div>
+          : !invoices.length ? <EmptyState icon="task_alt" title="No reminder needed">{invoiceId ? 'This invoice has nothing left to pay.' : 'Every issued invoice is paid.'}</EmptyState>
+            : <>
+              <div className="bl-pick">
+                {many && <header><label className="cl-check"><input checked={chosen.length > 0 && chosen.length === ready.length} onChange={(event) => pick(event.target.checked ? ready.map((invoice) => invoice.id) : [])} ref={(box) => { if (box) box.indeterminate = chosen.length > 0 && chosen.length < ready.length }} type="checkbox" /><b>{chosen.length} of {ready.length} selected</b></label><small>Unpaid & overdue</small></header>}
+                <ul>{invoices.map((invoice) => {
+                  const blocked = noEmail.has(invoice.client)
+                  return <li key={invoice.id}><label><input checked={chosen.includes(invoice)} disabled={blocked || !many} onChange={() => toggle(invoice.id)} type="checkbox" /><span><b>{joinDots(nameOf(invoice), invoice.client_name)}</b><small className={isOverdue(invoice) ? 'is-alert' : undefined}>{joinDots(dueText(invoice), blocked && 'No client email')}</small></span><b>{invoice.currency ? money(invoice.balance_amount, invoice.currency) : amountOnly(invoice.balance_amount)}</b><InvoiceChip invoice={invoice} /></label></li>
+                })}</ul>
+              </div>
+              {ready.length > 0 ? <>
+                <Segmented label="When to send" name="reminder-mode" onChange={(next) => { setMode(next); setError('') }} options={[['now', 'Now', 'send'], ['later', 'Later', 'schedule'], ['auto', 'Automatic', 'sync']]} value={mode} />
+                {mode === 'later' && <div className="cl-pair"><Field label="Date" required><input min={pakistanToday()} onChange={(event) => setDate(event.target.value)} type="date" value={date} /></Field><Field label="Time (PKT)" required><input onChange={(event) => setTime(event.target.value)} type="time" value={time} /></Field></div>}
+                {mode === 'auto' ? (chosen.length !== 1 ? <p className="cs-hint"><Sym name="info" size={18} />Choose one invoice to set its automatic reminders.</p>
+                  : rules?.id !== ruleId ? <p role="status">Loading the rules…</p> : rules.error ? <p className="is-alert" role="alert">The rules could not be loaded. Close this window and try again.</p>
+                    : <Rules invoiceId={ruleId} key={ruleId} onChange={(change) => { setRules((current) => ({ ...current, ...change })); setError('') }} rules={rules} />)
+                  : first && <div className="bl-message">
+                    <header><b>Message preview · {first.client_name}</b><button className="lw-link" disabled={!usual} onClick={() => setEdited(edited === null ? usual : null)} type="button">{edited === null ? 'Edit message' : 'Use the usual message'}</button></header>
+                    {edited === null ? <p>{message.id !== firstId ? 'Loading the message…' : message.error ? 'The preview could not be loaded. The usual message will be sent.' : usual}</p> : <label className="lx-field"><textarea aria-label="Message" maxLength={LIMIT} onChange={(event) => setEdited(event.target.value)} rows="5" value={edited} /></label>}
+                    <small>{edited !== null && chosen.length > 1 ? 'Every selected client gets this same text. ' : ''}The email also shows each client their own invoice number, amount and due date, with a link to the invoice.</small>
+                  </div>}
+              </> : <p className="cs-hint"><Sym name="info" size={18} />Add an email address to the client first. Reminders are sent by email.</p>}
+              {error && <p className="is-alert" role="alert">{error}</p>}
+            </>}
+    </Dialog>
   )
 }
 

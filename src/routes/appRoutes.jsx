@@ -1,3 +1,4 @@
+import { Navigate } from 'react-router-dom'
 import {
   BadgeDollarSign,
   Bell,
@@ -65,18 +66,19 @@ import CaseDraftSaved from '../pages/case-management/CaseDraftSaved'
 import CaseOpened from '../pages/CaseOpened'
 import Dashboard from '../pages/dashboard/Dashboard'
 import Documents from '../pages/briefcase/Documents'
-import DocumentDetails from '../pages/briefcase/DocumentDetails'
 import FolderDocuments from '../pages/briefcase/FolderDocuments'
+import RecycleBin from '../pages/briefcase/RecycleBin'
 import Drafting from '../pages/Drafting'
-import Feedback from '../pages/Feedback'
+import Feedback from '../pages/feedback/Feedback'
 import FilingChecklist from '../pages/hearing/FilingChecklist'
 import IntakeEngagement from '../pages/IntakeEngagement'
 import PartnerReports from '../pages/reports/PartnerReports'
 import OtpVerification from '../pages/OtpVerification'
 import PublicWebsite from '../pages/PublicWebsite'
-import RecordPayment from '../pages/billing/RecordPayment'
+import InvoiceDetails from '../pages/billing/InvoiceDetails'
+import BillingReports from '../pages/billing/BillingReports'
 import RunConflictCheck from '../pages/conflict-check/RunConflictCheck'
-import SettingsPage from '../pages/Settings'
+import SettingsPage from '../pages/settings/Settings'
 import SuperAdminAuditLogs from '../pages/SuperAdminAuditLogs'
 import SuperAdminAnalyticsSettings from '../pages/SuperAdminAnalyticsSettings'
 import SuperAdminBillingPayments from '../pages/SuperAdminBillingPayments'
@@ -597,7 +599,7 @@ export const appRoutes = [
   },
   {
     path: 'court-deadlines',
-    label: 'Court & Deadlines',
+    label: 'Hearings & Calendar',
     icon: Gavel,
     group: 'LEGAL WORK',
     element: <CourtDeadlines />,
@@ -666,11 +668,18 @@ export const appRoutes = [
     element: <UploadDocuments />,
   },
   {
+    path: 'documents/recycle-bin',
+    label: 'Recycle Bin',
+    icon: Files,
+    hidden: true,
+    element: <RecycleBin />,
+  },
+  {
     path: 'documents/:folderId/:fileId',
     label: 'Document Details',
     icon: FileText,
     hidden: true,
-    element: <DocumentDetails />,
+    element: <FolderDocuments />,
   },
   {
     path: 'documents/:folderId',
@@ -725,14 +734,14 @@ export const appRoutes = [
     label: 'Invoice Details',
     icon: BadgeDollarSign,
     hidden: true,
-    element: <CreateInvoice />,
+    element: <InvoiceDetails />,
   },
   {
     path: 'billing/payment',
     label: 'Record Payment',
     icon: BadgeDollarSign,
     hidden: true,
-    element: <RecordPayment />,
+    element: <Navigate replace to="/billing?payment=1" />,
   },
   {
     path: 'billing/ledger',
@@ -740,6 +749,20 @@ export const appRoutes = [
     icon: BadgeDollarSign,
     hidden: true,
     element: <ClientLedger />,
+  },
+  {
+    path: 'billing/archived',
+    label: 'Archived Invoices',
+    icon: BadgeDollarSign,
+    hidden: true,
+    element: <Billing archived />,
+  },
+  {
+    path: 'billing/reports',
+    label: 'Billing Reports',
+    icon: BadgeDollarSign,
+    hidden: true,
+    element: <BillingReports />,
   },
   {
     path: 'accounting',
@@ -869,7 +892,7 @@ export const appRoutes = [
   },
   {
     path: 'settings',
-    label: 'Profile Settings',
+    label: 'Settings',
     icon: UserRoundCog,
     group: 'SYSTEM',
     element: <SettingsPage />,
@@ -879,7 +902,7 @@ export const appRoutes = [
     label: 'Upgrade Plan',
     icon: UserRoundCog,
     hidden: true,
-    element: <UpgradePlan />,
+    element: <Navigate replace to="/settings?tab=usage&upgrade=1" />,
   },
   {
     path: 'briefcase',

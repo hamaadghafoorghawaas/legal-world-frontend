@@ -1,149 +1,220 @@
-import { ArrowLeft } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { deleteHearing, downloadHearingOrder, fetchHearing, updateHearing } from '../../services/hearingService'
-import './hearingDetails.css'
-import { formatHearingDateTime, formatHearingDay, formatHearingTime, hearingCourt, pakistanDateTimeValue } from '../../utils/pakistanTime'
-import { hearingCaseTitle } from '../../utils/hearingCaseTitle'
+import Dialog from '../../components/Dialog'
+import Sym from '../../components/Sym'
+import { downloadHearingOrder, fetchHearing, fetchHearingActivity, fetchHearings, updateHearing } from '../../services/hearingService'
+import { completeTask, createTask, fetchTasks, reopenTask } from '../../services/taskReminderService'
+import { showSuccessToast } from '../../utils/appToast'
+import { formatPakistanDateTime, hearingCourt } from '../../utils/pakistanTime'
+import { Path } from '../briefcase/BriefcaseParts'
+import { caseClient, caseDocuments, fetchCase, typeLabel } from '../case-management/caseData'
+import { Chips, DateTile, Snack } from '../case-management/CaseParts'
+import { StageChip } from '../clients/ClientOverview'
+import { joinDots, useLoad } from '../clients/clientData'
+import { EmptyState, MoreMenu, Panel, Timeline } from '../clients/ClientParts'
+import { FileIcon } from '../briefcase/BriefcaseParts'
+import { addDays, byTime, can, caseName, caseNumber, dayOf, fromToday, isHeard, isOpenTask, isResolved, longDay, parseResult, prepDay, REMINDERS, reminderDays, resultLine, shortDate, splitReminders, timeText } from './hearingData'
+import { HearingChip } from './HearingList'
+import { CauseListLink } from './OfficialCauseLists'
+import useHearingActions from './useHearingActions'
 
-const zone = 'Asia/Karachi'
-const timeFormat = new Intl.DateTimeFormat('en-GB', { timeStyle: 'short', timeZone: zone })
-const inputDate = new Intl.DateTimeFormat('sv-SE', { timeZone: zone })
-
-export default function HearingDetails() {
-  const { id } = useParams()
-  const [hearing, setHearing] = useState(null)
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    let active = true
-    fetchHearing(id).then((record) => {
-      if (active) setHearing(record)
-    }).catch((err) => {
-      if (active) setError(err.message)
-    })
-    return () => { active = false }
-  }, [id])
-
-  if (error) return <p role="alert">{error}</p>
-  if (!hearing || String(hearing.id) !== id) return <p role="status">Loading hearing…</p>
-  return <HearingRecord hearing={hearing} key={id} onSave={setHearing} />
+/** "starts in 2 h 40 min" on the day itself, else "3 weeks from today". */
+function startsIn(hearing, now) {
+  if (hearing.time_not_fixed || isResolved(hearing)) return ''
+  const minutes = Math.round((new Date(hearing.hearing_datetime) - now) / 60_000)
+  if (minutes < 0 || minutes >= 1440) return ''
+  return `starts in ${minutes >= 60 ? `${Math.floor(minutes / 60)} h ` : ''}${minutes % 60} min`
 }
 
-function HearingRecord({ hearing, onSave }) {
-  const navigate = useNavigate()
+function ReminderDialog({ hearing, onClose, onDone }) {
+  const [chosen, setChosen] = useState(() => splitReminders(hearing.reminder))
   const [busy, setBusy] = useState(false)
-  const [feedback, setFeedback] = useState(null)
-  const next = hearing.next_hearing_datetime ? new Date(hearing.next_hearing_datetime) : null
-  const rows = [
-    ['Court', hearingCourt(hearing)],
-    ['Hearing Date', formatHearingDay(hearing.hearing_datetime)],
-    ['Time', formatHearingTime(hearing)],
-    ['Purpose', hearing.purpose],
-    ['Reminder', hearing.reminder],
-    ['Preparation Notes', hearing.notes],
-  ]
-
-  async function run(action, message) {
+  const [error, setError] = useState('')
+  const save = async () => {
     setBusy(true)
-    setFeedback(null)
     try {
-      const result = await action()
-      if (message) setFeedback(typeof message === 'function' ? message(result) : { message })
-    } catch (err) {
-      setFeedback({ message: err.message, error: true })
-    } finally {
+      onDone(await updateHearing(hearing.id, { reminder: chosen.join(', ') }))
+    } catch (reason) {
+      setError(reason.message)
       setBusy(false)
     }
   }
+  return (
+    <Dialog busy={busy} footer={<button className="lw-btn is-primary" disabled={busy} type="submit">{busy ? 'Saving…' : 'Save'}</button>} onClose={onClose} onSubmit={save} title="Hearing reminders">
+      <div className="lx-field"><span>Remind me</span><Chips label="Reminders" onPick={(text) => setChosen(text ? REMINDERS.filter((item) => (item === text) !== chosen.includes(item)) : [])} options={[['', 'No reminder'], ...REMINDERS]} value={chosen.length ? chosen : ['']} /></div>
+      {error && <p className="is-alert" role="alert">{error}</p>}
+    </Dialog>
+  )
+}
 
-  function save(event) {
+function Checklist({ hearing, say }) {
+  // The tasks list has no hearing filter, so this hearing's own steps are picked out here.
+  const load = useLoad(() => fetchTasks({ task_type: 'hearing_prep' }).then((tasks) => tasks.filter((task) => String(task.hearing_id) === String(hearing.id)).sort((a, b) => a.id - b.id)))
+  const [title, setTitle] = useState('')
+  const [busy, setBusy] = useState(false)
+  const tasks = load.data || []
+  const done = tasks.filter((task) => !isOpenTask(task)).length
+  const percent = tasks.length ? Math.round((done / tasks.length) * 100) : 0
+  const run = async (work) => {
+    setBusy(true)
+    try { await work(); load.reload() } catch (error) { say(error.message, true) }
+    setBusy(false)
+  }
+  const add = (event) => {
     event.preventDefault()
-    const form = event.currentTarget
-    const fields = new FormData(form)
-    const { court_order: file, next_date: nextDate, next_time: nextTime, ...values } = Object.fromEntries(fields)
-    if (nextTime && !nextDate) {
-      setFeedback({ error: true, message: 'Choose a next hearing date before entering a time.' })
-      return
-    }
-    values.next_hearing_datetime = nextDate ? pakistanDateTimeValue(nextDate, nextTime) : null
-    let payload = values
-    if (file.size) {
-      payload = new FormData()
-      Object.entries(values).forEach(([key, value]) => payload.append(key, value ?? ''))
-      payload.append('court_order', file)
-    }
-    const hadNextHearing = hearing.next_hearing?.id
-    run(async () => {
-      const updated = await updateHearing(hearing.id, payload)
-      onSave(updated)
-      form.elements.court_order.value = ''
-      return updated
-    }, (updated) => {
-      const created = updated?.next_hearing
-      if (!values.next_hearing_datetime || !created) return { message: 'Outcome saved.' }
-      return {
-        message: `Outcome saved. This hearing is marked ${updated.status}. Next hearing ${hadNextHearing ? 'moved to' : 'scheduled for'} ${formatHearingDateTime(created)}.`,
-        link: `/court-deadlines/${created.id}/details`,
-      }
+    const text = title.trim().replace(/\s+/g, ' ')
+    if (text && !busy) run(async () => {
+      await createTask({ title: text, task_type: 'hearing_prep', hearing_id: hearing.id, case_id: hearing.case_id || null, client_id: hearing.client_id || null, due_date: prepDay(dayOf(hearing)), reminder: 'none', repeat: 'none', priority: 'Medium' })
+      setTitle('')
     })
   }
+  return (
+    <Panel detail={tasks.length ? `${done} of ${tasks.length} done` : 'What has to be ready before the hearing'} load={load} title="Preparation checklist">
+      {tasks.length > 0 && <div className="lw-usage"><p><span>Ready for hearing</span><b>{percent}%</b></p><div aria-label="Ready for hearing" aria-valuemax={100} aria-valuemin={0} aria-valuenow={percent} role="progressbar"><i style={{ width: `${percent}%` }} /></div></div>}
+      <ul className="cs-list hr-steps">{tasks.map((task) => (
+        <li className={isOpenTask(task) ? undefined : 'is-done'} key={task.id}>
+          <input aria-label={task.title} checked={!isOpenTask(task)} disabled={busy} onChange={() => run(() => (isOpenTask(task) ? completeTask(task.id) : reopenTask(task.id)))} type="checkbox" />
+          <span className="cs-main"><Link to={`/calendar/new?task=${task.id}&mode=view`}><b>{task.title}</b></Link><small className={task.is_overdue && isOpenTask(task) ? 'is-alert' : undefined}>{joinDots(!isOpenTask(task) ? 'Done' : task.is_overdue ? `Overdue · ${shortDate(task.due_date)}` : `Due ${shortDate(task.due_date)}`, task.assigned_lawyer?.name || task.lawyer)}</small></span>
+        </li>
+      ))}</ul>
+      <form className="hr-add" onSubmit={add}><Sym name="add" size={20} /><input aria-label="Add a preparation step" maxLength={280} onChange={(event) => setTitle(event.target.value)} placeholder="Add a preparation step and press Enter" value={title} />{title.trim() && <button className="lw-btn is-tonal" disabled={busy} type="submit">Add</button>}</form>
+    </Panel>
+  )
+}
+
+function HearingPage({ id }) {
+  const navigate = useNavigate()
+  const [snack, setSnack] = useState(null)
+  const [reminding, setReminding] = useState(false)
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60_000)
+    return () => clearInterval(timer)
+  }, [])
+
+  const load = useLoad(() => fetchHearing(id))
+  const hearing = load.data
+  const history = useLoad(() => fetchHearingActivity(id))
+  const matter = useLoad(() => fetchCase(hearing.case_id), Boolean(hearing?.case_id) && can.cases())
+  const others = useLoad(() => fetchHearings({ case: caseName(hearing) }).then((list) => list.filter((item) => String(item.case_id) === String(hearing.case_id) && item.id !== hearing.id)), Boolean(hearing?.case_id))
+
+  const say = useCallback((text, error, action) => setSnack({ text, error, action }), [])
+  const hideSnack = useCallback(() => setSnack(null), [])
+  const refresh = () => { load.reload(); history.reload(); if (hearing?.case_id) others.reload() }
+  const actions = useHearingActions({
+    onDone: (text, next) => { refresh(); say(text, false, next && next.id !== hearing.next_hearing?.id && { label: 'Open', run: () => navigate(`/court-deadlines/${next.id}/details`) }) },
+    onDeleted: (text) => { showSuccessToast(text); navigate('/court-deadlines', { replace: true }) },
+  })
+
+  if (!hearing) {
+    return (
+      <section aria-label="Hearing" className="lw-dash cl-page bf-page hr-page">
+        <Path steps={[['Hearings & Calendar', '/court-deadlines']]}>Hearing</Path>
+        <section className="lw-card">{load.error
+          ? <EmptyState action={<button className="lw-btn is-tonal" onClick={load.reload} type="button"><Sym name="refresh" size={20} />Try again</button>} icon="cloud_off" title="We couldn’t load this hearing">It may have been deleted, or the connection was lost.</EmptyState>
+          : <div aria-label="Loading hearing" className="lw-skeleton-rows" role="status">{[1, 2, 3, 4, 5].map((row) => <div key={row}><i /><span><b /><b /></span></div>)}</div>}</section>
+      </section>
+    )
+  }
+
+  const item = matter.data
+  const heard = isHeard(hearing)
+  const result = parseResult(hearing.outcome)
+  const next = hearing.next_hearing
+  const court = hearingCourt(hearing)
+  const day = dayOf(hearing)
+  const when = heard ? joinDots(`Heard ${fromToday(day).toLowerCase()}`, next && `${hearing.status === 'Adjourned' ? 'adjourned to' : 'next hearing'} ${longDay(next.hearing_datetime)}`)
+    : joinDots(fromToday(day), timeText(hearing) + (hearing.time_not_fixed ? '' : ' (PKT)'), startsIn(hearing, now))
+  const facts = [
+    ['Court', joinDots(court, hearing.city)], ['Bench / court room', hearing.bench], ['Judge', hearing.judge_bench_officer], ['Cause-list number', hearing.cause_list_no],
+    ['Hearing date & time', joinDots(longDay(hearing.hearing_datetime), timeText(hearing))], ['Opposing counsel', item?.opposing_counsel],
+    ...(hearing.appearing_lawyer || hearing.lawyer ? [['Appearing lawyer', hearing.appearing_lawyer?.name || hearing.lawyer]] : []),
+  ]
+  const reminders = splitReminders(hearing.reminder)
+  const earlier = (others.data || []).filter((other) => new Date(other.hearing_datetime) < new Date(hearing.hearing_datetime)).sort(byTime).reverse()
+  const files = item ? caseDocuments(item) : []
+  const download = async () => {
+    try {
+      const url = URL.createObjectURL(await downloadHearingOrder(hearing.id))
+      const link = document.createElement('a')
+      link.href = url
+      link.download = 'court-order.pdf'
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (error) { say(error.message, true) }
+  }
+  const events = [
+    ...(history.data || []).map((entry) => ({ key: entry.id, icon: /next/i.test(entry.action) ? 'event' : 'edit', title: entry.action, body: entry.reason, meta: joinDots(formatPakistanDateTime(entry.created_at), entry.actor) })),
+    { key: 'added', icon: 'add', title: 'Hearing added', meta: formatPakistanDateTime(hearing.created_at) },
+  ]
+  const recordButton = (look) => <button className={`lw-btn ${look}`} onClick={() => actions.record(hearing)} type="button"><Sym name="gavel" size={20} />Record result</button>
+  const scheduleButton = (look) => <button className={`lw-btn ${look}`} onClick={() => actions.schedule(hearing)} type="button"><Sym name="event" size={20} />{next ? 'Change next hearing' : 'Schedule next hearing'}</button>
 
   return (
-    <section className="hearing-details local-action-flow">
-      <Link className="add-case-back" to="/court-deadlines"><ArrowLeft size={14} />Back to Hearings &amp; Calendar</Link>
-      <h1>Hearing Details</h1>
-      <p>Review court appearance, preparation and outcome.</p>
-      {feedback && (
-        <div className="action-toast">
-          <span role={feedback.error ? 'alert' : 'status'}>{feedback.message}</span>
-          {feedback.link && <Link className="secondary-button" to={feedback.link}>Open next hearing</Link>}
-          <button className="secondary-button" type="button" onClick={() => setFeedback(null)}>Dismiss</button>
+    <section aria-label="Hearing" className="lw-dash cl-page bf-page hr-page">
+      <header className="cl-head">
+        <div><Path steps={[['Hearings & Calendar', '/court-deadlines']]}>Hearing</Path><h1>{caseName(hearing)}</h1><p>{joinDots(caseNumber(hearing), item && caseClient(item) && `Client: ${caseClient(item)}`, item && typeLabel(item.case_type))}</p></div>
+        <div className="cl-actions">
+          <Link className="lw-btn is-outline" to={`/court-deadlines/${hearing.id}`}><Sym name="edit" size={20} />Edit</Link>
+          {hearing.status === 'Cancelled' ? <Link className="lw-btn is-primary" to={`/court-deadlines/${hearing.id}`}><Sym name="event" size={20} />Reschedule</Link> : heard ? scheduleButton('is-primary') : recordButton('is-primary')}
+          <MoreMenu items={actions.menu(hearing, { page: true })} />
         </div>
-      )}
-      <div className="hearing-details-columns">
-        <article className="hearing-details-panel">
-          <header><div><h2>{hearingCaseTitle(hearing)}</h2><p>{hearing.case_number}</p></div>
-            <span className="hearing-details-status">{hearing.status}</span></header>
-          <dl>{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || '—'}</dd></div>)}</dl>
-          <div className="hearing-details-actions">
-            <Link className="primary-button" to={`/court-deadlines/${hearing.id}`}>Edit Hearing</Link>
-            <button className="secondary-button" disabled={busy || hearing.status === 'Completed'} type="button" onClick={() =>
-              run(async () => onSave(await updateHearing(hearing.id, { status: 'Completed' })), 'Hearing marked completed.')
-            }>Mark Completed</button>
-            <button className="secondary-button" disabled={busy} type="button" onClick={() => {
-              if (window.confirm('Delete this hearing?')) run(async () => {
-                await deleteHearing(hearing.id)
-                navigate('/court-deadlines')
-              })
-            }}>Delete</button>
-          </div>
-        </article>
-        <form className="hearing-details-panel" onSubmit={save}>
-          <h2>Hearing Follow-up</h2>
-          <fieldset disabled={busy}>
-            <label>Bench<input name="bench" maxLength={120} defaultValue={hearing.bench} /></label>
-            <label>Judge<input name="judge_bench_officer" maxLength={220} defaultValue={hearing.judge_bench_officer} /></label>
-            <label>Cause List Number<input name="cause_list_no" maxLength={120} defaultValue={hearing.cause_list_no} /></label>
-            <h3>Record Outcome &amp; Schedule Next Hearing</h3>
-            <label>Order / Outcome<textarea name="outcome" rows={3} defaultValue={hearing.outcome} /></label>
-            <label>Attach Court Order (PDF, up to 1 MB)<input name="court_order" type="file" accept=".pdf,application/pdf" /></label>
-            {hearing.has_court_order && <button className="secondary-button" type="button" onClick={() => run(async () => {
-              const url = URL.createObjectURL(await downloadHearingOrder(hearing.id))
-              const link = document.createElement('a')
-              link.href = url
-              link.download = 'court-order.pdf'
-              link.click()
-              window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-            })}>Download Court Order</button>}
-            {hearing.next_hearing && <p className="hearing-next-link">Next hearing: <Link to={`/court-deadlines/${hearing.next_hearing.id}/details`}>{formatHearingDateTime(hearing.next_hearing)}</Link> ({hearing.next_hearing.status})</p>}
-            {hearing.previous_hearing_id && <p className="hearing-next-link">Adjourned from <Link to={`/court-deadlines/${hearing.previous_hearing_id}/details`}>the previous hearing</Link>.</p>}
-            <label>Next Hearing Date<input name="next_date" type="date" defaultValue={next ? inputDate.format(next) : ''} /></label>
-            <label>Next Hearing Time (optional)<input name="next_time" type="time" defaultValue={next ? timeFormat.format(next) : ''} /></label>
-            <button className="primary-button" type="submit">{busy ? 'Working…' : 'Save Outcome'}</button>
-          </fieldset>
-        </form>
+      </header>
+
+      <div className="cl-overview lw-grid">
+        <div className="cs-column">
+          <section className="lw-card">
+            <div className="hr-hero"><DateTile value={hearing.hearing_datetime} /><div><span className="hr-when"><HearingChip hearing={hearing} /><small>{when}</small></span><h2>{hearing.purpose || 'Purpose not set'}</h2></div><CauseListLink court={court} /></div>
+            <dl className="cl-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd className={value ? undefined : 'is-blank'}>{value || 'Not added'}</dd></div>)}</dl>
+            {hearing.notes && <div className="hr-notes"><small>Preparation notes</small><p>{hearing.notes}</p></div>}
+          </section>
+
+          <Panel action={heard && <button className="lw-link" onClick={() => actions.record(hearing)} type="button"><Sym name="edit" size={18} />Edit</button>} detail={heard ? '' : 'Fill this in after the hearing. It updates the case timeline.'} title="Result & order">
+            {hearing.outcome || heard ? <>
+              <dl className="cs-tiles hr-tiles">
+                <div><dt>What happened</dt><dd>{result.type || (hearing.outcome ? 'See the note' : hearing.status)}</dd></div>
+                <div><dt>Next hearing</dt><dd>{next ? longDay(next.hearing_datetime) : 'Not set'}</dd></div>
+              </dl>
+              {result.note && <div className="hr-notes"><small>Order / short note</small><p>{result.note}</p></div>}
+              {!hearing.outcome && <p className="hr-gap">No result was written down. Choose Edit to add what happened.</p>}
+            </> : <div className="hr-about"><Sym name="gavel" size={20} /><span><b>No result yet</b><small>{hearing.status === 'Cancelled' ? 'This hearing was cancelled.' : hearing.requires_review ? 'This hearing is over. Record what happened to keep the case current.' : `After ${hearing.time_not_fixed ? 'the hearing' : timeText(hearing)}, choose Record result to log the order and the next date.`}</small></span>{hearing.status !== 'Cancelled' && recordButton('is-tonal')}</div>}
+            {hearing.has_court_order && <button className="lw-btn is-outline hr-gap" onClick={download} type="button"><Sym name="picture_as_pdf" size={20} />Download court order</button>}
+            {next && <Link className="cs-next" to={`/court-deadlines/${next.id}/details`}><DateTile value={next.hearing_datetime} /><span><small>Next hearing · {next.status}</small><b>{longDay(next.hearing_datetime)}</b></span><Sym name="chevron_right" size={20} /></Link>}
+          </Panel>
+
+          {can.tasks() && <Checklist hearing={hearing} say={say} />}
+          <Panel load={history} title="History"><Timeline items={events} /></Panel>
+        </div>
+
+        <div className="cs-column cs-aside">
+          <Panel action={!isResolved(hearing) && <button aria-label="Change reminders" className="lw-icon-btn is-tonal" onClick={() => setReminding(true)} title="Change reminders" type="button"><Sym name={reminders.length ? 'edit' : 'add'} size={20} /></button>} title="Reminders">
+            {reminders.length ? <ul className="cl-checks">{[...reminders].reverse().map((text) => {
+              const date = addDays(day, -reminderDays(text))
+              const passed = isResolved(hearing) || fromToday(date).endsWith('ago') || date < dayOf({ hearing_datetime: now })
+              return <li key={text}><Sym name="notifications" size={20} /><span><b>{text}</b><small>{shortDate(date)}{passed && ' · date passed'}</small></span></li>
+            })}</ul> : <p>No reminder is set for this hearing.</p>}
+          </Panel>
+          {hearing.case_id && can.cases() && <Panel load={matter} title="Linked case">{item && <><p className="hr-case-name"><b>{item.name}</b></p><StageChip status={item.status} /><p className="hr-gap">{joinDots(item.case_number, item.court)}</p><Link className="lw-link hr-gap" to={`/cases/view/${item.id}`}>Open case<Sym name="arrow_forward" size={18} /></Link></>}</Panel>}
+          {item && <Panel detail="From the linked case" title="Case documents">
+            {files.length ? <ul className="lw-files">{files.slice(0, 4).map((file) => <li key={`${file.briefcase_file_id || 'own'}-${file.id}`}><FileIcon name={file.description || ''} /><Link to={`/cases/view/${item.id}?tab=Documents`}><b>{file.description || 'Document'}</b></Link></li>)}</ul> : <p>No documents are linked to this case yet.</p>}
+            <Link className="lw-link hr-gap" to={`/cases/view/${item.id}?tab=Documents`}>{files.length ? 'All case documents' : 'Add documents'}<Sym name="arrow_forward" size={18} /></Link>
+          </Panel>}
+          {hearing.case_id && <Panel load={others} title="Previous hearings">
+            {earlier.length ? <ul className="hr-earlier">{earlier.slice(0, 5).map((other) => <li key={other.id}><Link to={`/court-deadlines/${other.id}/details`}><b>{longDay(other.hearing_datetime)}</b><small>{joinDots(other.purpose, resultLine(other) || (other.requires_review ? 'Needs result' : other.status))}</small></Link><Sym name="chevron_right" size={20} /></li>)}</ul> : <p>This is the first hearing recorded for the case.</p>}
+          </Panel>}
+        </div>
       </div>
+
+      {reminding && <ReminderDialog hearing={hearing} onClose={() => setReminding(false)} onDone={() => { setReminding(false); refresh(); say('Reminders saved.') }} />}
+      {actions.dialogs}
+      <Snack onClose={hideSnack} snack={snack} />
     </section>
   )
 }
+
+function HearingDetails() {
+  const { id } = useParams()
+  return <HearingPage id={id} key={id} />
+}
+
+export default HearingDetails

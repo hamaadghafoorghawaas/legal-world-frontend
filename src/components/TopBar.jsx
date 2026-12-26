@@ -1,7 +1,9 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Bell, Bot, ChevronDown, CreditCard, LogOut, Menu, MessageSquareText, Moon, Palette, Settings, ShieldCheck, SlidersHorizontal, Sun, Lock } from 'lucide-react'
+import { Bell, CreditCard, LogOut, MessageSquareText, Palette, Settings, ShieldCheck, SlidersHorizontal, Lock } from 'lucide-react'
 import GlobalSearch from './GlobalSearch'
+import Sym from './Sym'
+import { getCreateActions } from '../data/createActions'
 import { resolveFileUrl } from '../@utils/constants'
 import { NEW_CHAT_EVENT } from '../@utils/lexAiEvents'
 import { formatDate } from '../utils/datePreferences'
@@ -18,20 +20,12 @@ const formatNotificationTime = (value) => {
   return formatDate(date)
 }
 
-const getStoredTheme = () => {
-  if (typeof window === 'undefined') return 'dark'
-
-  return window.localStorage.getItem('legal-world-theme') === 'light' ? 'light' : 'dark'
-}
-
-function TopBar({ onMenuClick }) {
+function TopBar({ activeLabel, onMenuClick, showMenuButton }) {
   const navigate = useNavigate()
   const [openMenu, setOpenMenu] = useState(null)
   const [notifications, setNotifications] = useState([])
   const [unreadCount, setUnreadCount] = useState(0)
   const [notificationsLoading, setNotificationsLoading] = useState(true)
-  const [theme, setTheme] = useState(getStoredTheme)
-  const [themePanelOpen, setThemePanelOpen] = useState(false)
   const [, refreshWorkspace] = useReducer((version) => version + 1, 0)
   const actionsRef = useRef(null)
   const currentWorkspace = getCurrentWorkspace()
@@ -51,7 +45,6 @@ function TopBar({ onMenuClick }) {
     function handleEscape(event) {
       if (event.key === 'Escape') {
         setOpenMenu(null)
-        setThemePanelOpen(false)
       }
     }
 
@@ -111,11 +104,6 @@ function TopBar({ onMenuClick }) {
   }
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme
-    window.localStorage.setItem('legal-world-theme', theme)
-  }, [theme])
-
-  useEffect(() => {
     const handleWorkspaceChange = () => refreshWorkspace()
     const handleStorageChange = (event) => {
       if (['legal-world-subscription', 'user_data'].includes(event.key)) handleWorkspaceChange()
@@ -132,50 +120,70 @@ function TopBar({ onMenuClick }) {
   }, [])
 
   return (
-    <header className="topbar">
-      <div className="topbar-left">
-        <button aria-label="Open navigation menu" className="icon-button menu-button" onClick={onMenuClick} type="button">
-          <Menu size={20} />
-        </button>
-        <GlobalSearch />
+    <>
+    <header className="lw-top">
+      <div className="lw-top-title">
+        {showMenuButton
+          ? <button aria-label="Open navigation menu" className="lw-icon-btn" onClick={onMenuClick} type="button"><Sym name="menu" /></button>
+          : <img alt="" className="lw-logo" src="/legal-world-logo.jpg" />}
+        <span>{activeLabel}</span>
       </div>
+      <GlobalSearch />
 
-      <div className="topbar-actions" ref={actionsRef}>
+      <div className="lw-top-actions" ref={actionsRef}>
         {/* Navigating to the page you are already on re-renders nothing, so
             as a plain link this button did nothing whenever Ask Lex AI was
             already open. It now announces the request and the page starts a
             blank chat wherever it is reached from. */}
         <button
           aria-label="Ask Lex AI"
-          className="topbar-ai-button"
+          className="lw-btn is-tonal lw-top-lex"
           onClick={() => {
             navigate('/ask-lex-ai')
             window.dispatchEvent(new CustomEvent(NEW_CHAT_EVENT))
           }}
           type="button"
         >
-          <Bot size={17} /><span className="topbar-ai-label">Ask Lex AI</span>
+          <Sym name="auto_awesome" size={20} /><span>Ask Lex AI</span>
         </button>
-        <div className="notification-menu">
+        <div className="lw-menu lw-top-create">
+          <button
+            aria-expanded={openMenu === 'create'}
+            aria-label="Create new"
+            className="lw-icon-btn is-tonal"
+            onClick={() => setOpenMenu((current) => current === 'create' ? null : 'create')}
+            type="button"
+          >
+            <Sym name="add" />
+          </button>
+          {openMenu === 'create' && (
+            <div className="lw-pop lw-pop-menu">
+              {getCreateActions().map(({ label, to, icon }) => (
+                <Link key={to} onClick={() => setOpenMenu(null)} to={to}><Sym name={icon} size={20} />{label}</Link>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="lw-menu">
           <button
             aria-expanded={openMenu === 'notifications'}
             aria-label={openMenu === 'notifications' ? 'Close notifications' : 'Open notifications'}
-            className="icon-button"
+            className="lw-icon-btn"
             onClick={() => setOpenMenu((current) => current === 'notifications' ? null : 'notifications')}
             type="button"
           >
-            <Bell size={18} />
+            <Sym name="notifications" />
+            {unreadCount > 0 && <span className="lw-count" title={`${unreadCount} unread notifications`}>{unreadCount > 99 ? '99+' : unreadCount}</span>}
           </button>
-          {unreadCount > 0 && <span className="notification-dot" title={`${unreadCount} unread notifications`} />}
-          <div className={`topbar-popover notification-popover ${openMenu === 'notifications' ? 'is-open' : ''}`}>
-            <div className="topbar-popover-header">
+          {openMenu === 'notifications' && <div className="lw-pop lw-pop-notifications">
+            <div className="lw-pop-head">
               <strong>{unreadCount ? `${unreadCount} unread` : 'Notifications'}</strong>
-              {unreadCount > 0 && <button className="notification-mark-all" onClick={markAllRead} type="button">Mark all read</button>}
+              {unreadCount > 0 && <button className="lw-link" onClick={markAllRead} type="button">Mark all read</button>}
             </div>
-            {notificationsLoading && <p className="notification-empty">Loading notifications...</p>}
-            {!notificationsLoading && notifications.length === 0 && <p className="notification-empty">You have no notifications.</p>}
+            {notificationsLoading && <p className="lw-pop-empty">Loading notifications...</p>}
+            {!notificationsLoading && notifications.length === 0 && <p className="lw-pop-empty">You have no notifications.</p>}
             {notifications.map((notification) => (
-              <button className={`topbar-result notification-result ${notification.is_read ? '' : 'is-unread'}`} key={notification.id} onClick={() => openNotification(notification)} type="button">
+              <button className={`lw-result ${notification.is_read ? '' : 'is-unread'}`} key={notification.id} onClick={() => openNotification(notification)} type="button">
                 <Bell size={16} />
                 <div>
                   <p>{notification.title}</p>
@@ -184,78 +192,40 @@ function TopBar({ onMenuClick }) {
                 </div>
               </button>
             ))}
-          </div>
+          </div>}
         </div>
-        <div className="profile-menu">
+        <div className="lw-menu">
           <button
             aria-expanded={openMenu === 'profile'}
-            className="topbar-profile"
+            aria-label="Open account menu"
+            className="lw-avatar"
             onClick={() => setOpenMenu(openMenu === 'profile' ? null : 'profile')}
             type="button"
           >
-            <div className="user-chip">{profileImage ? <img alt="" src={profileImage} /> : currentWorkspace.initials}</div>
-            <div>
-              <strong>{currentWorkspace.userName}</strong>
-              <span>{profilePlanLabel}</span>
-            </div>
-            <ChevronDown size={15} />
+            {profileImage ? <img alt="" src={profileImage} /> : currentWorkspace.initials}
           </button>
-          <div className={`topbar-popover profile-popover ${openMenu === 'profile' ? 'is-open' : ''}`}>
-            <div className="profile-popover-head">
-              <div className="user-chip">{profileImage ? <img alt="" src={profileImage} /> : currentWorkspace.initials}</div>
+          {openMenu === 'profile' && <div className="lw-pop lw-pop-menu">
+            <div className="lw-pop-user">
+              <span className="lw-avatar">{profileImage ? <img alt="" src={profileImage} /> : currentWorkspace.initials}</span>
               <div>
-                <strong>{currentWorkspace.userName}</strong>
+                <b>{currentWorkspace.userName}</b>
                 <span>{currentWorkspace.workspaceName}</span>
-                <small>{profilePlanLabel}</small>
+                <span>{profilePlanLabel}</span>
               </div>
             </div>
             <Link onClick={() => setOpenMenu(null)} to="/settings"><Settings size={16} />Profile Settings</Link>
             <Link onClick={() => setOpenMenu(null)} to="/settings?tab=security"><ShieldCheck size={16} />Security Settings</Link>
             <Link onClick={() => setOpenMenu(null)} to="/settings?tab=preferences"><SlidersHorizontal size={16} />Preferences</Link>
             <Link onClick={() => setOpenMenu(null)} to="/settings?tab=privacy"><Lock size={16} />Privacy & account</Link>
-            <button
-              className="profile-menu-action"
-              onClick={() => {
-                setOpenMenu(null)
-                setThemePanelOpen(true)
-              }}
-              type="button"
-            >
-              <Palette size={16} />Theme Settings
-            </button>
+            <Link onClick={() => setOpenMenu(null)} to="/settings?tab=preferences#appearance"><Palette size={16} />Theme Settings</Link>
             <Link onClick={() => setOpenMenu(null)} to="/settings?tab=usage"><CreditCard size={16} />Plan and Usage</Link>
             <Link onClick={() => setOpenMenu(null)} to="/feedback"><MessageSquareText size={16} />Feedback</Link>
-            <Link className="profile-logout" onClick={() => { clearAccountSession(); setOpenMenu(null) }} to="/login"><LogOut size={16} />Sign Out</Link>
-          </div>
+            <Link className="is-danger" onClick={() => { clearAccountSession(); setOpenMenu(null) }} to="/login"><LogOut size={16} />Sign Out</Link>
+          </div>}
         </div>
       </div>
-
-      {themePanelOpen && (
-        <div className="action-modal-backdrop theme-modal-backdrop" onClick={(event) => event.target === event.currentTarget && setThemePanelOpen(false)} role="presentation">
-          <section className="action-modal theme-settings-modal" aria-label="Theme Settings" aria-modal="true" role="dialog">
-            <div className="action-modal-heading">
-              <span className="action-modal-icon"><Palette size={21} /></span>
-              <div>
-                <strong>Appearance</strong>
-              </div>
-            </div>
-            <div className="theme-option-list" role="radiogroup" aria-label="Appearance">
-              <label className={`theme-option ${theme === 'dark' ? 'is-selected' : ''}`}>
-                <input checked={theme === 'dark'} name="legal-world-theme" onChange={() => setTheme('dark')} type="radio" />
-                <span><Moon size={18} />Dark Theme</span>
-              </label>
-              <label className={`theme-option ${theme === 'light' ? 'is-selected' : ''}`}>
-                <input checked={theme === 'light'} name="legal-world-theme" onChange={() => setTheme('light')} type="radio" />
-                <span><Sun size={18} />Light Theme</span>
-              </label>
-            </div>
-            <div className="action-modal-actions">
-              <button className="secondary-button" onClick={() => setThemePanelOpen(false)} type="button">Close</button>
-            </div>
-          </section>
-        </div>
-      )}
     </header>
+    </>
   )
 }
 

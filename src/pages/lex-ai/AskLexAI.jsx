@@ -1,79 +1,15 @@
-import {
-  Archive,
-  ArrowLeft,
-  AudioLines,
-  Bot,
-  BriefcaseBusiness,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Copy,
-  AlertTriangle,
-  FileCheck2,
-  FileDown,
-  FolderPlus,
-  Info,
-  Mic,
-  Maximize2,
-  MoreHorizontal,
-  Minimize2,
-  Paperclip,
-  PencilLine,
-  Pin,
-  PinOff,
-  Plus,
-  Search,
-  Send,
-  ShieldCheck,
-  Square,
-  ThumbsDown,
-  ThumbsUp,
-  Trash2,
-  RotateCcw,
-  Volume2,
-  X,
-} from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import ReactMarkdown from 'react-markdown'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import remarkGfm from 'remark-gfm'
 import { baseUrl, isLoggedIn, socketUrl } from '../../@utils/constants'
 import { NEW_CHAT_EVENT } from '../../@utils/lexAiEvents'
-import { formatDateTime } from '../../utils/datePreferences'
-
-/**
- * The four landing cards, each with the prompt it writes into the composer.
- *
- * They were buttons that did nothing, which is the first thing a new user
- * clicks. A card now only fills the prompt box and focuses it: it never sends
- * on its own, so the lawyer still edits the question before asking it.
- */
-const modes = [
-  [
-    'Legal Research',
-    'Search statutes, case law, precedents, and regulations.',
-    Search,
-    'Research for me: ',
-  ],
-  [
-    'Drafting',
-    'Generate petitions, contracts, notices, agreements, replies, and applications.',
-    PencilLine,
-    'Draft for me: ',
-  ],
-  [
-    'Document Review',
-    'Review documents, identify risks, summarize content, and extract clauses.',
-    FileCheck2,
-    'Review this document and list the risks and key clauses: ',
-  ],
-  [
-    'Legal Strategy',
-    'Analyze facts and generate legal arguments, defenses, and litigation strategies.',
-    ShieldCheck,
-    'These are the facts of my case. Give me the arguments, defences and strategy: ',
-  ],
-]
+import Sym from '../../components/Sym'
+import { formatTokens } from '../../data/workspaceAccess'
+import { clearAIUsageCache, fetchWorkspaceAIUsage } from '../../services/aiUsageService'
+import { FileChip, LexAnswer, LexError, LexQuestion, LexWriting } from './LexAnswer'
+import { LexChatList, RenameField } from './LexChatList'
+import { DeleteChatDialog, FeedbackDialog, SaveAnswerDialog } from './LexDialogs'
+import { chatTime, exportNotes, followUpsFor, isDraftMessage, isFailedTurn, lexModes, modeLabel, readQuestion, withCaseContext } from './lexData'
+import { copyAnswer, downloadWord, printAnswer } from './lexExport'
 
 const getAuthHeaders = () => ({
   'Content-Type': 'application/json',
@@ -92,104 +28,7 @@ const audioExtensionByType = {
   'audio/webm': 'webm',
 }
 
-const composerMaxHeight = 120
-
-const dislikeReasons = [
-  ['incorrect_legal_information', 'Incorrect legal information'],
-  ['incorrect_or_missing_citations', 'Incorrect or missing citations'],
-  ['did_not_answer', "Didn't answer my question"],
-  ['incomplete_response', 'Incomplete response'],
-  ['outdated_information', 'Outdated information'],
-  ['other', 'Other'],
-]
-
-/**
- * What a reply was grounded on, as one line beside the response actions.
- *
- * The warning used to be a paragraph on top of the answer, and for a while
- * two of them: one written by this code and one the model had been told to
- * write. Every reply read like a disclaimer with an answer attached. The
- * backend now reports it as a status instead, so it can be shown once, in a
- * fixed place, in the same shape whether the answer was grounded or not.
- *
- * A greeting is not an answer and gets nothing: "Source: …" under "Hello" is
- * noise, and noise is what stops people reading the line that matters.
- */
-/** A turn where the model returned nothing: an error, not an answer. */
-function isFailedTurn(message) {
-  return (message?.metadata?.status || '') === 'model_unavailable'
-}
-
-/**
- * The sentence shown above an answer the database did not back, or "".
- *
- * Driven by the stored status rather than by the answer text, so an answer
- * written months ago reads the same as one written now. A QA re-test found
- * the two drifting apart: new answers carried a small tag at the bottom,
- * older ones a large block at the top.
- */
-function unverifiedNotice(message) {
-  const status = message?.metadata?.status || ''
-  if (status === 'general_knowledge') {
-    return 'Not checked against the Legal World database. Verify every section number and citation before you rely on it.'
-  }
-  if (status === 'no_verified_evidence') {
-    return 'No verified material in the Legal World database matched this question.'
-  }
-  return ''
-}
-
-function sourceIndicator(message) {
-  if (message.is_question) return null
-  const metadata = message.metadata || {}
-  const sources = Array.isArray(metadata.sources) ? metadata.sources : []
-  if (sources.length) {
-    return { tone: 'verified', label: 'Source: Legal World Knowledge Base', count: sources.length }
-  }
-  if (metadata.status === 'general_knowledge') {
-    return { tone: 'unverified', label: 'Source: AI General Knowledge · Not database-verified' }
-  }
-  if (metadata.status === 'no_verified_evidence') {
-    return { tone: 'unverified', label: 'Source: none · no verified material matched this question' }
-  }
-  // Not a gap in the corpus and not an answer: the model could not be
-  // reached. Marked differently so it is not read as "the law says nothing".
-  if (metadata.status === 'model_unavailable') {
-    return { tone: 'failed', label: 'No answer · the AI model could not be reached' }
-  }
-  return null
-}
-
-/**
- * Every version of an answer, oldest first, with the live one last.
- *
- * Regeneration keeps the answer it replaced on the message, so the lawyer can
- * see that the same question produced materially different legal advice
- * rather than silently losing the first reply.
- */
-function messageVersions(message) {
-  const previous = Array.isArray(message.metadata?.previous_versions)
-    ? message.metadata.previous_versions
-    : []
-  return [
-    ...previous.map((item) => ({ text: item.text || '', metadata: item.metadata || {} })),
-    { text: message.token || message.data || '', metadata: message.metadata || {} },
-  ]
-}
-
-function ResponseActionButton({ children, className = '', label, ...props }) {
-  return (
-    <button
-      aria-label={label}
-      className={`lex-response-action ${className}`.trim()}
-      data-tooltip={label}
-      type="button"
-      {...props}
-    >
-      {children}
-    </button>
-  )
-}
+const composerMaxHeight = 160
 
 const getSupportedAudioMimeType = () => {
   if (!window.MediaRecorder?.isTypeSupported) return ''
@@ -212,27 +51,8 @@ const normalizeList = (payload) => {
   return []
 }
 
-const formatChatTime = (value) => {
-  if (!value) return 'Just now'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return 'Just now'
-  return formatDateTime(date)
-}
-
-/**
- * dir="auto" makes the browser pick the direction from the first strong
- * character of the text, so an Urdu answer reads right-to-left with its
- * bullets and punctuation on the correct side, and an English one is
- * untouched. It is set here rather than on the page because a single chat
- * mixes both languages, often in the same thread.
- */
-function MarkdownText({ text = '' }) {
-  return (
-    <div className="lex-markdown" dir="auto">
-      <ReactMarkdown remarkPlugins={[remarkGfm]}>{String(text)}</ReactMarkdown>
-    </div>
-  )
-}
+const fileSize = (bytes) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`)
+const fileDetail = (name, bytes) => [/\.(\w+)$/.exec(name)?.[1].toUpperCase(), bytes && fileSize(bytes)].filter(Boolean).join(' · ')
 
 function AskLexAI() {
   const location = useLocation()
@@ -243,56 +63,56 @@ function AskLexAI() {
   const [attachments, setAttachments] = useState([])
   const [cases, setCases] = useState([])
   const [chatHistory, setChatHistory] = useState([])
+  const [connection, setConnection] = useState(0)
   const [copiedId, setCopiedId] = useState(null)
-  const [feedbackDetails, setFeedbackDetails] = useState('')
-  const [feedbackReasons, setFeedbackReasons] = useState([])
-  const [feedbackSaving, setFeedbackSaving] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [draftText, setDraftText] = useState('')
+  const [failure, setFailure] = useState(null)
   const [feedbackTarget, setFeedbackTarget] = useState(null)
-  const [isConversationExpanded, setIsConversationExpanded] = useState(false)
-  const [isRecording, setIsRecording] = useState(false)
+  const [isExpanded, setIsExpanded] = useState(false)
   const [isHistoryOpen, setIsHistoryOpen] = useState(false)
+  const [isRecording, setIsRecording] = useState(false)
+  const [isRenaming, setIsRenaming] = useState(false)
   const [loadingChat, setLoadingChat] = useState(false)
   const [loadingHistory, setLoadingHistory] = useState(false)
   const [messages, setMessages] = useState([])
   const [notice, setNotice] = useState('')
-  const [menuDirection, setMenuDirection] = useState('down')
-  const [openMenuId, setOpenMenuId] = useState('')
   const [prompt, setPrompt] = useState('')
-  const [renameTarget, setRenameTarget] = useState(null)
-  const [renameValue, setRenameValue] = useState('')
-  const [renameSaving, setRenameSaving] = useState(false)
   const [recordingTime, setRecordingTime] = useState(0)
+  const [saveTarget, setSaveTarget] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCaseId, setSelectedCaseId] = useState(caseIdFromRoute)
-  const [saveTarget, setSaveTarget] = useState(null)
-  const [saveFileName, setSaveFileName] = useState('')
   const [loadingCaseOptions, setLoadingCaseOptions] = useState(false)
-  const [downloadingMessageId, setDownloadingMessageId] = useState('')
-  const [savingMessageId, setSavingMessageId] = useState('')
   const [speakingMessageId, setSpeakingMessageId] = useState('')
+  const [stages, setStages] = useState([])
+  const [streaming, setStreaming] = useState(false)
   const [answerLanguage, setAnswerLanguage] = useState(
     () => window.localStorage.getItem('lex-ai:answer-language') || '',
   )
   const [tipDismissed, setTipDismissed] = useState(
     () => window.localStorage.getItem('lex-ai:tip-seen') === '1',
   )
-  const [draftText, setDraftText] = useState('')
-  const [streaming, setStreaming] = useState(false)
-  const [streamingStage, setStreamingStage] = useState('')
-  const [uploading, setUploading] = useState(false)
-  const [versionIndex, setVersionIndex] = useState({})
+  const [uploadingNames, setUploadingNames] = useState([])
+  const [usage, setUsage] = useState(null)
   const [voiceTranscribing, setVoiceTranscribing] = useState(false)
 
   const fileInputRef = useRef(null)
   const mediaRecorderRef = useRef(null)
-  const messagesEndRef = useRef(null)
+  const scrollRef = useRef(null)
   const promptRef = useRef(null)
   const timerRef = useRef(null)
   const wsRef = useRef(null)
+  // The turn Lex AI is working on, and the message still waiting for the
+  // socket to open. Either is null when there is none.
+  const turnRef = useRef(null)
+  const queuedRef = useRef(null)
   const importedBriefcaseAttachmentRef = useRef('')
+  const importedPromptRef = useRef('')
 
   const hasToken = Boolean(isLoggedIn())
+  const uploading = uploadingNames.length > 0 || voiceTranscribing
   const visibleHistory = useMemo(() => chatHistory.filter((item) => item?.id), [chatHistory])
+  const activeChat = visibleHistory.find((item) => item.id === activeChatId)
   const selectedCase = useMemo(
     () => cases.find((item) => String(item.id) === String(selectedCaseId)),
     [cases, selectedCaseId],
@@ -314,22 +134,18 @@ function AskLexAI() {
     if (!element) return
     element.style.height = 'auto'
     element.style.height = `${Math.min(element.scrollHeight, composerMaxHeight)}px`
-    window.requestAnimationFrame(() => {
-      const panel = element.closest('.lex-command-main')
-      if (panel) panel.scrollTop = panel.scrollHeight
-    })
   }
 
   // A capability card writes its opening line into the composer and puts the
   // caret at the end, so the lawyer continues the sentence rather than
   // deleting whatever was prefilled.
-  const applyStarterPrompt = (starterPrompt) => {
-    setPrompt(starterPrompt)
+  const fillPrompt = (text) => {
+    setPrompt(text)
     window.requestAnimationFrame(() => {
       const element = promptRef.current
       if (!element) return
       element.focus()
-      element.setSelectionRange(starterPrompt.length, starterPrompt.length)
+      element.setSelectionRange(text.length, text.length)
       resizePrompt(element)
     })
   }
@@ -371,15 +187,36 @@ function AskLexAI() {
     }
   }
 
+  // The socket handler outlives renders, so it reads the current search and list.
+  const refreshHistoryRef = useRef(refreshHistory)
+  useEffect(() => { refreshHistoryRef.current = refreshHistory })
+
   const createChatId = async () => {
     const data = await apiRequest('/ai/chat/get/id/', { method: 'POST', body: JSON.stringify({}) })
     return data.id
+  }
+
+  const loadUsage = () => {
+    if (!isLoggedIn()) return
+    fetchWorkspaceAIUsage().then((data) => setUsage(data?.summary || null)).catch(() => {})
+  }
+
+  // Leaving a chat drops whatever turn was running in it.
+  const resetTurn = () => {
+    turnRef.current = null
+    queuedRef.current = null
+    setStreaming(false)
+    setStages([])
+    setDraftText('')
+    setFailure(null)
+    setIsRenaming(false)
   }
 
   const openChat = async (chatId) => {
     if (!chatId) return
 
     setIsHistoryOpen(false)
+    resetTurn()
     setActiveChatId(chatId)
     setLoadingChat(true)
     setMessages([])
@@ -399,6 +236,8 @@ function AskLexAI() {
       return
     }
 
+    resetTurn()
+    setIsHistoryOpen(false)
     setPrompt('')
     setMessages([])
     setAttachments([])
@@ -418,7 +257,7 @@ function AskLexAI() {
       return
     }
 
-    setUploading(true)
+    setUploadingNames(Array.from(files, (file) => file.name))
     try {
       const uploaded = await Promise.all(Array.from(files).map(async (file) => {
         const payload = new FormData()
@@ -431,13 +270,13 @@ function AskLexAI() {
         })
         const data = await response.json().catch(() => ({}))
         if (!response.ok) throw new Error(data.detail || data.message || `Upload failed for ${file.name}`)
-        return { file: data.full_url || data.file || data.url, name: file.name, type: file.type }
+        return { file: data.full_url || data.file || data.url, name: file.name, type: file.type, size: file.size }
       }))
       setAttachments((current) => [...current, ...uploaded.filter((item) => item.file)])
     } catch (error) {
       showNotice(error.message)
     } finally {
-      setUploading(false)
+      setUploadingNames([])
       if (fileInputRef.current) fileInputRef.current.value = ''
     }
   }
@@ -460,7 +299,6 @@ function AskLexAI() {
   }
 
   const uploadAudio = async (blob) => {
-    setUploading(true)
     setVoiceTranscribing(true)
     try {
       const payload = new FormData()
@@ -478,7 +316,6 @@ function AskLexAI() {
     } catch (error) {
       showNotice(error.message)
     } finally {
-      setUploading(false)
       setVoiceTranscribing(false)
     }
   }
@@ -527,9 +364,40 @@ function AskLexAI() {
     window.clearInterval(timerRef.current)
   }
 
+  // Send now, or as soon as the socket is open. A socket that dropped is
+  // reopened, so a question is never lost to a broken connection.
+  const sendTurn = (turn, payload) => {
+    turnRef.current = turn
+    setFailure(null)
+    setStreaming(true)
+    setStages([])
+    setDraftText('')
+    const socket = wsRef.current
+    if (socket?.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify(payload))
+      return
+    }
+    queuedRef.current = payload
+    if (socket && socket.readyState !== WebSocket.CONNECTING) setConnection((current) => current + 1)
+  }
+
+  const failTurn = (detail) => {
+    const turn = turnRef.current
+    turnRef.current = null
+    queuedRef.current = null
+    setStreaming(false)
+    setStages([])
+    setDraftText('')
+    // The answer being regenerated is still the current one.
+    setMessages((current) => current.map((item) => (item.isRegenerating ? { ...item, isRegenerating: false } : item)))
+    if (turn) setFailure({ turn, detail })
+    else showNotice(detail)
+  }
+
   const sendPrompt = async ({ question = prompt, attachments: promptAttachments = attachments } = {}) => {
     const cleanPrompt = String(question || '').trim()
 
+    if (streaming) return
     if (!cleanPrompt && !promptAttachments.length) {
       showNotice('Please enter a prompt or attach a document.')
       return
@@ -553,41 +421,19 @@ function AskLexAI() {
         }).catch(() => {})
       }
 
-      setPrompt('')
-      setAttachments([])
-      setStreaming(true)
-
-      const caseFacts = selectedCase
-        ? [
-            `Case: ${selectedCase.name || selectedCase.case_title || `Case ${selectedCase.id}`}`,
-            selectedCase.case_no || selectedCase.case_number ? `Case number: ${selectedCase.case_no || selectedCase.case_number}` : '',
-            selectedCase.client_name || selectedCase.client_display_name ? `Client: ${selectedCase.client_name || selectedCase.client_display_name}` : '',
-            selectedCase.court ? `Court: ${selectedCase.court}` : '',
-            selectedCase.status ? `Status: ${selectedCase.status}` : '',
-          ].filter(Boolean).join('\n')
-        : ''
-      const questionWithContext = caseFacts
-        ? `Use the following case context when answering. Do not invent missing facts.\n${caseFacts}\n\nQuestion: ${cleanPrompt}`
-        : cleanPrompt
-
-      const payload = {
+      // A follow-up or a retry leaves whatever is being typed alone.
+      if (question === prompt) setPrompt('')
+      if (promptAttachments === attachments) setAttachments([])
+      sendTurn({ question: cleanPrompt, attachments: promptAttachments }, {
         attachments: promptAttachments.map((item) => (item.briefcase_file_id
           ? { briefcase_file_id: item.briefcase_file_id, name: item.name, type: item.type }
           : { file: item.file, name: item.name, type: item.type })),
-        question: questionWithContext,
+        question: withCaseContext(cleanPrompt, selectedCase),
         sender: '',
         // '' means follow the question's own language, which is the default.
         answer_language: answerLanguage,
-      }
-
-      if (wsRef.current?.readyState === WebSocket.OPEN) {
-        wsRef.current.send(JSON.stringify(payload))
-      } else {
-        showNotice('Connecting to Lex AI. Please send again in a moment.')
-        setStreaming(false)
-      }
+      })
     } catch (error) {
-      setStreaming(false)
       showNotice(error.message)
     }
   }
@@ -597,6 +443,25 @@ function AskLexAI() {
     return sendPrompt()
   }
 
+  const retryTurn = () => {
+    const { turn } = failure
+    if (turn.regenerate) regenerateMessage(turn.regenerate)
+    else sendPrompt(turn)
+  }
+
+  const editFailedTurn = () => {
+    setAttachments(failure.turn.attachments)
+    fillPrompt(failure.turn.question)
+    setFailure(null)
+  }
+
+  // Puts the question behind an answer back into the composer.
+  const editQuestionOf = (message) => {
+    const at = messages.findIndex((item) => item.id === message.id)
+    const question = messages.slice(0, at).reverse().find((item) => item.is_question)
+    if (question) fillPrompt(readQuestion(question).text)
+  }
+
   const archiveChat = async (item) => {
     try {
       await apiRequest(`/ai/chat/${item.id}/archive/`, {
@@ -604,58 +469,26 @@ function AskLexAI() {
         method: 'POST',
       })
       showNotice(item.is_archive ? 'Chat restored.' : 'Chat archived.')
-      if (activeChatId === item.id) setActiveChatId(null)
+      if (activeChatId === item.id) {
+        resetTurn()
+        setActiveChatId(null)
+        setMessages([])
+      }
       refreshHistory()
     } catch (error) {
       showNotice(error.message)
     }
   }
 
-  // The menu drops down unless the row is close to the bottom of the window,
-  // where it would be clipped; there it opens upwards instead.
-  const MENU_HEIGHT = 190
-
-  const toggleChatMenu = (item, trigger) => {
-    const id = String(item.id)
-    if (openMenuId === id) {
-      setOpenMenuId('')
-      return
-    }
-    const spaceBelow = window.innerHeight - trigger.getBoundingClientRect().bottom
-    setMenuDirection(spaceBelow < MENU_HEIGHT ? 'up' : 'down')
-    setOpenMenuId(id)
-  }
-
-  // Every row-menu action closes the menu first. Leaving it open after Pin
-  // meant the next click landed on whichever item had moved under the cursor
-  // when the list re-sorted.
-  const runChatAction = (item, action) => {
-    setOpenMenuId('')
-    return action(item)
-  }
-
-  const openRenameChat = (item) => {
-    setRenameTarget(item)
-    setRenameValue(item.name || '')
-  }
-
-  const submitRenameChat = async (event) => {
-    event.preventDefault()
-    const name = renameValue.trim()
-    if (!renameTarget || !name) return
-    setRenameSaving(true)
+  const renameChat = async (item, name) => {
     try {
-      await apiRequest(`/ai/chat/${renameTarget.id}/`, {
-        body: JSON.stringify({ name }),
-        method: 'PUT',
-      })
-      setRenameTarget(null)
+      await apiRequest(`/ai/chat/${item.id}/`, { body: JSON.stringify({ name }), method: 'PUT' })
+      setChatHistory((current) => current.map((chat) => (chat.id === item.id ? { ...chat, name } : chat)))
       showNotice('Chat renamed.')
-      refreshHistory()
+      return true
     } catch (error) {
       showNotice(error.message)
-    } finally {
-      setRenameSaving(false)
+      return false
     }
   }
 
@@ -675,6 +508,7 @@ function AskLexAI() {
     try {
       await apiRequest(`/ai/chat/${item.id}/?is_archive=${Boolean(archiveMode)}`, { method: 'DELETE' })
       if (activeChatId === item.id) {
+        resetTurn()
         setActiveChatId(null)
         setMessages([])
       }
@@ -701,119 +535,24 @@ function AskLexAI() {
   const openDislikeFeedback = (message) => {
     if (!message.id || String(message.id).length < 8) return
     setFeedbackTarget(message)
-    setFeedbackReasons(message.feedback?.reasons || [])
-    setFeedbackDetails(message.feedback?.details || '')
   }
 
-  const toggleFeedbackReason = (reason) => {
-    setFeedbackReasons((current) => current.includes(reason) ? current.filter((item) => item !== reason) : [...current, reason])
-  }
-
-  const submitDislikeFeedback = async (event) => {
-    event.preventDefault()
-    if (!feedbackTarget || (!feedbackReasons.length && !feedbackDetails.trim())) return
-    setFeedbackSaving(true)
+  const submitDislikeFeedback = async (message, values) => {
     try {
-      const feedback = await apiRequest(`/ai/ask/chat/${feedbackTarget.id}/feedback/`, { method: 'POST', body: JSON.stringify({ reasons: feedbackReasons, details: feedbackDetails.trim() }) })
-      await reactToMessage(feedbackTarget, 'Dislike')
-      setMessages((current) => current.map((item) => item.id === feedbackTarget.id ? { ...item, feedback, react: 'Dislike' } : item))
-      setFeedbackTarget(null)
+      const feedback = await apiRequest(`/ai/ask/chat/${message.id}/feedback/`, { method: 'POST', body: JSON.stringify(values) })
+      await reactToMessage(message, 'Dislike')
+      setMessages((current) => current.map((item) => item.id === message.id ? { ...item, feedback, react: 'Dislike' } : item))
       showNotice('Thanks — your feedback will help improve Lex AI.')
+      return true
     } catch (error) {
       showNotice(error.message)
-    } finally {
-      setFeedbackSaving(false)
+      return false
     }
   }
 
-  // A draft is only finished work once it leaves the chat as a document, so the
-  // download comes from the stored answer rather than being regenerated.
-  const isDraftMessage = (message) => Boolean(
-    message?.metadata?.selected_template
-    || message?.metadata?.intent === 'legal_drafting'
-    || message?.metadata?.mode === 'draft',
-  )
-
-  const citatorFlagsFor = (message) => {
-    const sources = message?.metadata?.sources
-    if (!Array.isArray(sources)) return []
-    return sources.flatMap((source, index) => (Array.isArray(source.citator_flags) ? source.citator_flags : []).map(
-      (flag) => ({ ...flag, marker: source.marker || `S${index + 1}`, title: source.title }),
-    ))
-  }
-
-  const downloadDraftDocx = async (message) => {
-    if (!isLoggedIn()) {
-      showNotice('Please sign in to download this draft.')
-      return
-    }
-    setDownloadingMessageId(message.id)
+  const copyMessage = async (message, text, renderedElement) => {
     try {
-      const response = await fetch(`${baseUrl}/lex-copilot/draft/docx/`, {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({ message_id: message.id }),
-      })
-      if (!response.ok) {
-        const detail = await response.json().catch(() => ({}))
-        throw new Error(detail.detail || 'The draft could not be exported.')
-      }
-      const blob = await response.blob()
-      const header = response.headers.get('Content-Disposition') || ''
-      const matched = /filename="?([^";]+)"?/i.exec(header)
-      const objectUrl = window.URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = objectUrl
-      link.download = matched ? matched[1] : 'legal-draft.docx'
-      document.body.append(link)
-      link.click()
-      link.remove()
-      window.URL.revokeObjectURL(objectUrl)
-      showNotice('Draft downloaded as a Word document.')
-    } catch (error) {
-      showNotice(error.message || 'The draft could not be exported.')
-    } finally {
-      setDownloadingMessageId('')
-    }
-  }
-
-  // Copy puts the answer on the clipboard and nothing else. The source line
-  // belongs on the page, beside these buttons; prefixing it to the copied
-  // text turned every paste into a disclaimer with an answer attached.
-  const copyMessage = async (message, renderedElement) => {
-    const text = message.token || message.data || ''
-
-    const copyPlainText = async () => {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text)
-        return
-      }
-
-      const copyTarget = document.createElement('textarea')
-      copyTarget.value = text
-      copyTarget.setAttribute('readonly', '')
-      copyTarget.style.cssText = 'position:fixed;opacity:0;pointer-events:none;'
-      document.body.append(copyTarget)
-      copyTarget.select()
-      const copied = document.execCommand('copy')
-      copyTarget.remove()
-      if (!copied) throw new Error('Copy was blocked by this browser.')
-    }
-
-    try {
-      const html = renderedElement?.innerHTML
-      if (html && navigator.clipboard?.write && window.ClipboardItem) {
-        try {
-          await navigator.clipboard.write([new window.ClipboardItem({
-            'text/html': new Blob([html], { type: 'text/html' }),
-            'text/plain': new Blob([text], { type: 'text/plain' }),
-          })])
-        } catch {
-          await copyPlainText()
-        }
-      } else {
-        await copyPlainText()
-      }
+      await copyAnswer(text, renderedElement?.innerHTML)
       setCopiedId(message.id)
       showNotice('Copied')
       window.setTimeout(() => setCopiedId(null), 1500)
@@ -822,7 +561,33 @@ function AskLexAI() {
     }
   }
 
-  const readMessageAloud = (message) => {
+  /** The answer with its sources and tag; a draft stays exactly as written. */
+  const withNotes = (shown, text) => {
+    const { sources, tag } = exportNotes(shown)
+    if (isDraftMessage(shown)) return text
+    return [text, sources.length && `Sources\n${sources.join('\n')}`, tag && `Lex AI answer: ${tag}`].filter(Boolean).join('\n\n')
+  }
+
+  const exportAs = async (type, message, shown, element) => {
+    const title = chatTitle
+    try {
+      if (type === 'text') {
+        await copyAnswer(withNotes(shown, element?.innerText || shown.token))
+        showNotice('Copied as plain text')
+      } else if (type === 'pdf') {
+        printAnswer(title, element?.innerHTML || '', exportNotes(shown))
+      } else {
+        // A stored draft is exported by the server from the message itself.
+        const isStored = isDraftMessage(shown) && shown.token === (message.token || message.data)
+        await downloadWord(isStored ? { message_id: message.id } : { title, body: withNotes(shown, shown.token) })
+        showNotice('Downloaded as a Word document.')
+      }
+    } catch (error) {
+      showNotice(error.message || 'This answer could not be exported.')
+    }
+  }
+
+  const readMessageAloud = (message, text) => {
     if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
       showNotice('Read aloud is not supported in this browser.')
       return
@@ -835,7 +600,7 @@ function AskLexAI() {
     }
 
     window.speechSynthesis.cancel()
-    const spoken = message.token || message.data || ''
+    const spoken = text || ''
     const speech = new SpeechSynthesisUtterance(spoken)
     // Without this the browser reads Urdu with its default voice, which on
     // most machines is English: the letters are sounded out one at a time
@@ -867,23 +632,17 @@ function AskLexAI() {
     window.localStorage.setItem('lex-ai:tip-seen', '1')
   }
 
+
   const regenerateMessage = (message) => {
-    if (!message?.id || message.is_question) return
+    if (!message?.id || message.is_question || streaming) return
     if (!hasToken || !activeChatId) {
       showNotice('Please sign in to regenerate this response.')
       return
     }
-    if (wsRef.current?.readyState !== WebSocket.OPEN) {
-      showNotice('Connecting to Lex AI. Please try again in a moment.')
-      return
-    }
-
     // Regeneration is intentionally a distinct socket action. Re-sending the
     // question through sendPrompt would persist and render a duplicate user
     // message instead of replacing this answer.
-    setStreaming(true)
-    setStreamingStage('Regenerating response…')
-    wsRef.current.send(JSON.stringify({ regenerate_message_id: message.id }))
+    sendTurn({ regenerate: message }, { regenerate_message_id: message.id })
   }
 
   // Stop asks the worker to abandon the answer it is building. The socket is
@@ -893,28 +652,22 @@ function AskLexAI() {
     if (wsRef.current?.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify({ stop: true }))
     }
-    setStreaming(false)
-    setStreamingStage('')
+    resetTurn()
+    setMessages((current) => current.map((item) => (item.isRegenerating ? { ...item, isRegenerating: false } : item)))
     showNotice('Stopped.')
   }
 
-  const saveMessageToCase = async (message) => {
+  const openSaveAnswer = async (message, shown) => {
     setLoadingCaseOptions(true)
     try {
-      // Refresh the case list when the action is opened so the modal always
-      // offers the user's current workspace cases, including newly created ones.
-      const caseList = await apiRequest('/lexai/cases/')
-      const availableCases = normalizeList(caseList)
+      // Refresh the case list when the action is opened so the dialog always
+      // offers the current workspace cases, including newly created ones.
+      const availableCases = normalizeList(await apiRequest('/lexai/cases/'))
       setCases(availableCases)
-      const selectedStillExists = availableCases.some((item) => String(item.id) === String(selectedCaseId))
-      const targetCaseId = selectedStillExists ? selectedCaseId : ''
-      const targetCase = availableCases.find((item) => String(item.id) === String(targetCaseId))
       setSaveTarget({
-        message,
-        caseId: targetCaseId,
-        caseName: targetCase?.name || targetCase?.case_number || '',
+        shown,
+        caseId: availableCases.some((item) => String(item.id) === String(selectedCaseId)) ? selectedCaseId : '',
       })
-      setSaveFileName(`Lex AI response ${new Date().toLocaleDateString('en-PK').replaceAll('/', '-')}`)
     } catch (error) {
       showNotice(error.message || 'Unable to load your cases.')
     } finally {
@@ -922,45 +675,26 @@ function AskLexAI() {
     }
   }
 
-  const submitSaveToCase = async (event) => {
-    event.preventDefault()
-    const fileName = saveFileName.trim()
-    const toBriefcase = saveTarget?.destination === 'briefcase'
-    if (!toBriefcase && !saveTarget?.caseId) {
-      showNotice('Select an existing case first.')
-      return
-    }
-    if (!fileName) return
-
-    const { message, caseId } = saveTarget
-    setSavingMessageId(message.id)
+  const saveAnswer = async ({ caseId, destination, title }) => {
+    const content = withNotes(saveTarget.shown, saveTarget.shown.token)
+    const file = { title, file_name: title, content }
+    const [path, body, done] = {
+      note: ['/case-management/notes/', { case: caseId, note_type: 'Research', visibility: 'internal', subject: title, body: content, communication_at: new Date().toISOString() }, 'Saved as a note on the case.'],
+      case: [`/case-management/cases/${caseId}/documents/from-ai/`, file, 'Saved as a document in the case.'],
+      briefcase: ['/lexai/save-to-briefcase/', file, 'Saved to My Briefcase.'],
+    }[destination]
     try {
-      const content = message.token || message.data || ''
-      if (toBriefcase) {
-        await apiRequest('/lexai/save-to-briefcase/', {
-          method: 'POST',
-          body: JSON.stringify({ title: fileName, file_name: fileName, content }),
-        })
-      } else {
-        await apiRequest(`/case-management/cases/${caseId}/documents/from-ai/`, {
-          method: 'POST',
-          body: JSON.stringify({ title: fileName, file_name: fileName, content }),
-        })
-      }
-      setSaveTarget(null)
-      setSaveFileName('')
-      showNotice(toBriefcase
-        ? 'AI output saved to My Briefcase.'
-        : 'AI output saved as a document in the selected case.')
+      await apiRequest(path, { method: 'POST', body: JSON.stringify(body) })
+      showNotice(done)
+      return true
     } catch (error) {
       showNotice(error.message)
-    } finally {
-      setSavingMessageId('')
+      return false
     }
   }
 
   useEffect(() => {
-    refreshHistory()
+    loadUsage()
   }, [])
 
   // The header button asks for a blank chat, including when this page is
@@ -983,6 +717,18 @@ function AskLexAI() {
     startNewChat().then(() => importBriefcaseAttachment(document))
   }, [location.state, navigate, hasToken])
 
+  // A question typed on the Dashboard arrives here ready to edit; it is not sent on its own.
+  useEffect(() => {
+    const question = location.state?.lexPrompt
+    if (!question || !hasToken || importedPromptRef.current === question) return
+    importedPromptRef.current = question
+    navigate('/ask-lex-ai', { replace: true, state: null })
+    startNewChat().then(() => {
+      setPrompt(question)
+      promptRef.current?.focus()
+    })
+  }, [location.state, navigate, hasToken])
+
   useEffect(() => {
     if (!hasToken || activeChatId) return
 
@@ -997,31 +743,32 @@ function AskLexAI() {
     const socket = new WebSocket(`${socketUrl}/ws/api/ai/ask/chat/${activeChatId}/?token=${isLoggedIn()}`)
     wsRef.current = socket
 
+    socket.onopen = () => {
+      if (wsRef.current !== socket || !queuedRef.current) return
+      socket.send(JSON.stringify(queuedRef.current))
+      queuedRef.current = null
+    }
+
     socket.onmessage = (event) => {
+      if (wsRef.current !== socket) return
       const incoming = JSON.parse(event.data)
-      if (incoming.status === 'Working') {
-        setStreaming(true)
-        setStreamingStage(incoming.stage || 'Lex AI is thinking...')
+      // Frames that arrive after Stop belong to an answer nobody wants.
+      if (incoming.status === 'Working' && turnRef.current) {
+        const stage = incoming.stage || 'Lex AI is thinking…'
+        setStages((current) => (current.at(-1) === stage ? current : [...current, stage]))
         // The answer being regenerated stays on screen, marked, until the new
-        // one arrives. Blanking it left an empty bubble with live action
-        // icons for about thirty seconds, and if the regeneration failed the
-        // first answer was gone for good.
+        // one arrives, so a failed regeneration never loses the first answer.
         if (incoming.regenerate_message_id) {
           const regeneratingId = String(incoming.regenerate_message_id)
           setMessages((current) => current.map((item) => (
-            String(item.id) === regeneratingId
-              ? { ...item, isRegenerating: true }
-              : item
+            String(item.id) === regeneratingId ? { ...item, isRegenerating: true } : item
           )))
         }
       }
       // Draft frames carry no id: they are the answer being written, not a
-      // stored message. Kept in their own state so the id-keyed handler
-      // below does not append a new bubble per token, and so the verified
-      // answer can replace the draft wholesale when it arrives.
+      // stored message. The verified answer replaces the draft wholesale.
       if (incoming.status === 'Draft') {
-        setStreaming(true)
-        setDraftText((current) => current + (incoming.token || ''))
+        if (turnRef.current) setDraftText((current) => current + (incoming.token || ''))
         return
       }
       if (incoming.token && incoming.id) {
@@ -1052,46 +799,38 @@ function AskLexAI() {
         })
       }
       if (incoming.status === 'Done') {
+        turnRef.current = null
         setStreaming(false)
-        setStreamingStage('')
+        setStages([])
         setDraftText('')
-        refreshHistory()
+        refreshHistoryRef.current()
+        clearAIUsageCache()
+        loadUsage()
       }
-      if (incoming.status === 'Error') {
-        setStreaming(false)
-        setStreamingStage('')
-        setDraftText('')
-        showNotice(incoming.detail || 'Lex AI could not complete this request.')
-      }
+      if (incoming.status === 'Error') failTurn(incoming.detail || 'Lex AI could not complete this request.')
     }
-    socket.onerror = () => {
-      setStreaming(false)
-      setStreamingStage('')
-      showNotice('Lex AI connection was interrupted.')
+    // An idle socket that drops is reopened by the next question.
+    socket.onclose = () => {
+      if (wsRef.current === socket && turnRef.current) failTurn('The connection dropped before the answer was ready. Check your internet and try again.')
     }
 
-    return () => socket.close()
-  }, [activeChatId])
-
-  useEffect(() => {
-    if (!openMenuId) return undefined
-    const closeMenu = (event) => {
-      if (!event.target.closest?.('.lex-chat-menu')) setOpenMenuId('')
-    }
-    const closeOnEscape = (event) => {
-      if (event.key === 'Escape') setOpenMenuId('')
-    }
-    document.addEventListener('mousedown', closeMenu)
-    document.addEventListener('keydown', closeOnEscape)
     return () => {
-      document.removeEventListener('mousedown', closeMenu)
-      document.removeEventListener('keydown', closeOnEscape)
+      if (wsRef.current === socket) wsRef.current = null
+      socket.close()
     }
-  }, [openMenuId])
+  }, [activeChatId, connection])
+
+  // A new message or a newly opened chat goes to the end. Text that is still
+  // arriving only keeps the end in view for a reader who is already there.
+  useEffect(() => {
+    const element = scrollRef.current
+    if (element && messages.length) element.scrollTop = element.scrollHeight
+  }, [messages.length, loadingChat, failure])
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
-  }, [messages, streaming])
+    const element = scrollRef.current
+    if (element && messages.length && element.scrollHeight - element.scrollTop - element.clientHeight < 200) element.scrollTop = element.scrollHeight
+  }, [messages, stages, draftText])
 
   useEffect(() => {
     resizePrompt()
@@ -1100,547 +839,196 @@ function AskLexAI() {
   useEffect(() => () => window.speechSynthesis?.cancel(), [])
 
   useEffect(() => {
-    const timeout = window.setTimeout(() => refreshHistory(searchQuery), 350)
+    const timeout = window.setTimeout(() => refreshHistory(searchQuery), searchQuery ? 350 : 0)
     return () => window.clearTimeout(timeout)
   }, [searchQuery, archiveMode])
 
   const recordingLabel = `${Math.floor(recordingTime / 60)}:${String(recordingTime % 60).padStart(2, '0')}`
-  // Switching the list between active and archived changes which chats are
-  // listed, not which one is being read. Closing the open conversation here
-  // threw away the answer the lawyer was looking at.
-  const toggleArchiveChats = () => {
-    const nextArchiveMode = !archiveMode
-    setArchiveMode(nextArchiveMode)
-    setOpenMenuId('')
-    refreshHistory(searchQuery, nextArchiveMode)
+  const isChatView = messages.length > 0 || streaming || Boolean(failure)
+  const firstQuestion = messages.find((item) => item.is_question)
+  const chatTitle = activeChat?.name || (firstQuestion && readQuestion(firstQuestion).text.slice(0, 80)) || 'New chat'
+  const lastMessage = messages.at(-1)
+  const started = chatTime(messages[0]?.created_at)
+  const usedPercent = Math.round(Number(usage?.usage_percent) || 0)
+  const canSend = !uploading && !isRecording && Boolean(prompt.trim() || attachments.length)
+
+  const answerActions = {
+    copy: copyMessage,
+    dislike: openDislikeFeedback,
+    edit: editQuestionOf,
+    exportAs,
+    like: (message) => reactToMessage(message, 'Like'),
+    regenerate: regenerateMessage,
+    save: openSaveAnswer,
+    speak: readMessageAloud,
+  }
+
+  const listActions = {
+    archive: archiveChat,
+    askDelete: setDeleteTarget,
+    close: () => setIsHistoryOpen(false),
+    open: openChat,
+    pin: pinChat,
+    rename: renameChat,
+    search: setSearchQuery,
+    start: startNewChat,
+    // Switching the list between active and archived changes which chats are
+    // listed, not which one is being read.
+    toggleArchived: () => setArchiveMode((current) => !current),
   }
 
   return (
-    <section className={`lex-command-page lex-integrated-page${isConversationExpanded ? ' is-conversation-expanded' : ''}`} aria-label="Ask Lex AI workspace">
-      <main className="lex-command-main">
-        <div className="lex-mobile-topline">
-          <Link className="add-case-back page-header-back lex-back-link" state={{ preserveListState: true }} to="/dashboard"><ArrowLeft size={14} />Back to Dashboard</Link>
-          <button aria-expanded={isHistoryOpen} className="lex-mobile-history-toggle" onClick={() => setIsHistoryOpen(true)} type="button"><Archive size={16} />Chats</button>
-        </div>
-
-        <section className={`lex-command-hero ${messages.length ? 'has-chat' : ''}${isConversationExpanded ? ' is-conversation-expanded' : ''}`} aria-label="Ask Lex AI command center">
-          {messages.length > 0 && !loadingChat && (
-            <button
-              aria-label={isConversationExpanded ? 'Minimize conversation' : 'Maximize conversation'}
-              aria-pressed={isConversationExpanded}
-              className="lex-conversation-size-control"
-              onClick={() => setIsConversationExpanded((current) => !current)}
-              title={isConversationExpanded ? 'Minimize conversation' : 'Maximize conversation'}
-              type="button"
-            >
-              {isConversationExpanded ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
-              <span>{isConversationExpanded ? 'Minimize' : 'Maximize'}</span>
-            </button>
-          )}
-          {!messages.length && !loadingChat && (
-            <div className="lex-intro">
-              <div className="lex-brand-mark">
-                <img alt="Legal World" src="/legal-world-logo.jpg" />
-              </div>
-              <h1>Ask Lex AI</h1>
-              <p>AI Legal Research, Drafting &amp; Case Intelligence Assistant</p>
-
-              {/* Shown once. The two things a new reader cannot guess and
-                  that the audit found them getting wrong: naming the
-                  province changes the answer, and an answer without the
-                  green verified tag has not been checked against the
-                  database. */}
-              {!tipDismissed && (
-                <div className="lex-first-use-tip" role="note">
-                  <Info aria-hidden="true" size={16} />
-                  <p>
-                    Name the province and the dates in your question — rent, tenancy, family
-                    and land law differ by province. Answers tagged{' '}
-                    <strong>Database-verified</strong> are backed by stored sources; others
-                    come from general model knowledge, so check them before use.
-                  </p>
-                  <button onClick={dismissTip} type="button" aria-label="Dismiss tip">
-                    <X size={15} />
-                  </button>
-                </div>
-              )}
-
-              <div className="lex-action-grid" aria-label="Ask Lex AI actions">
-                {modes.map(([title, description, Icon, starterPrompt]) => (
-                  <button
-                    className="lex-action-card local-action-flow"
-                    key={title}
-                    onClick={() => applyStarterPrompt(starterPrompt)}
-                    type="button"
-                  >
-                    <span><Icon aria-hidden="true" size={26} /></span>
-                    <strong>{title}</strong>
-                    <small>{description}</small>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div className="lex-live-chat" aria-live="polite">
-            {loadingChat ? (
-              <div className="lex-empty-state"><Bot size={42} /><strong>Loading Chat</strong><p>Fetching your Lex AI conversation.</p></div>
-            ) : messages.length ? (
-              messages.map((message) => {
-                const responseId = String(message.id || `${message.created_at}-${message.token}`)
-                const versions = messageVersions(message)
-                const selectedVersion = Math.min(versionIndex[responseId] ?? versions.length - 1, versions.length - 1)
-                // What this bubble shows: the live answer, or an earlier one
-                // the reader stepped back to. Actions stay bound to `message`.
-                const shown = { ...message, token: versions[selectedVersion].text, data: '', metadata: versions[selectedVersion].metadata }
-                return <article className={`lex-chat-message ${message.is_question ? 'is-user' : 'is-ai'}${message.isRegenerating ? ' is-regenerating' : ''}`} key={responseId}>
-                  <span className="lex-chat-avatar">{message.is_question ? 'You' : <Bot size={18} />}</span>
-                  <div>
-                    <div className="lex-chat-meta">
-                      <strong>{message.is_question ? 'You' : 'Lex AI'}</strong>
-                      <time>{formatChatTime(message.created_at)}</time>
-                    </div>
-                    <div className="lex-chat-bubble">
-                      {/* AI-10: one treatment for every unverified answer.
-                          A QA re-test found the warning as a small tag at
-                          the bottom on new answers and a large block at the
-                          top on older ones. This is driven by the status
-                          rather than by the answer text, so old and new read
-                          the same, and it sits above the answer because that
-                          is where it changes how the answer is read. */}
-                      {!message.is_question && unverifiedNotice(shown) && (
-                        <div className="lex-unverified-banner" role="note">
-                          <AlertTriangle size={15} />
-                          <span>{unverifiedNotice(shown)}</span>
-                        </div>
-                      )}
-                      {message.is_question ? (
-                        <p className="lex-plain-text" dir="auto">{message.token || message.data}</p>
-                      ) : (
-                        <MarkdownText text={shown.token} />
-                      )}
-                      {!message.is_question && citatorFlagsFor(shown).length > 0 && (
-                        <div
-                          className={`lex-citator-notice ${shown.metadata?.citator_severity === 'negative' ? 'is-negative' : 'is-caution'}`}
-                          role="note"
-                        >
-                          <strong><AlertTriangle size={14} />Citator check</strong>
-                          <ul>
-                            {citatorFlagsFor(shown).map((flag, index) => (
-                              <li key={`${flag.marker}-${index}`}>
-                                <span className="lex-citator-marker">{flag.marker}</span>
-                                {flag.message}
-                              </li>
-                            ))}
-                          </ul>
-                          <small>Verify the standing of any flagged authority before relying on it.</small>
-                        </div>
-                      )}
-                      {!message.is_question
-                        && ['no_verified_evidence', 'general_knowledge'].includes(shown.metadata?.status)
-                        && shown.metadata?.near_misses?.length > 0 && (
-                        <div className="lex-near-misses" role="note">
-                          <strong><Info size={14} />Related records not yet usable as evidence</strong>
-                          <ul>
-                            {shown.metadata.near_misses.map((item, index) => (
-                              <li key={`${item.document_id || index}`}>
-                                {item.title}
-                                {item.citation ? ` (${item.citation})` : ''}
-                                <em> — {item.reason}</em>
-                              </li>
-                            ))}
-                          </ul>
-                          <small>This gap has been logged for the review team.</small>
-                        </div>
-                      )}
-                      {/* A source the lawyer cannot read is not a source. Each
-                          one opens the passage the answer was built on, and
-                          links out to the official text when the record has a
-                          URL. Items with neither are no longer painted the
-                          same blue as a link. */}
-                      {!message.is_question && shown.metadata?.sources?.length > 0 && (
-                        <div className="lex-answer-sources" aria-label="Legal sources used">
-                          <strong>Sources</strong>
-                          {shown.metadata.sources.map((source, index) => {
-                            const detail = source.citation || source.provision || source.case_number || source.record_type
-                            const label = `${source.marker || `S${index + 1}`} · ${source.title || 'Legal record'}${detail ? ` — ${detail}` : ''}`
-                            const excerpt = (source.text || '').trim()
-                            return (
-                              <details className="lex-source-item" key={`${source.document_id || index}-${index}`}>
-                                <summary dir="auto">{label}</summary>
-                                <div className="lex-source-body">
-                                  {excerpt
-                                    ? <blockquote dir="auto">{excerpt}</blockquote>
-                                    : <p className="lex-source-empty">The stored text for this record is not available here.</p>}
-                                  {source.source_url && (
-                                    <a href={source.source_url} rel="noreferrer" target="_blank">Open the official source</a>
-                                  )}
-                                </div>
-                              </details>
-                            )
-                          })}
-                        </div>
-                      )}
-                      {message.attachments?.length > 0 && (
-                        <div className="lex-message-files">
-                          {message.attachments.map((item, index) => <span key={`${item.briefcase_file_id || item.file}-${index}`}><Paperclip size={13} />{item.name || 'Attachment'}</span>)}
-                        </div>
-                      )}
-                    </div>
-                    {!message.is_question && versions.length > 1 && (
-                      <div className="lex-version-switch" role="group" aria-label="Answer versions">
-                        <button
-                          aria-label="Previous version"
-                          disabled={selectedVersion === 0}
-                          onClick={() => setVersionIndex((current) => ({ ...current, [responseId]: selectedVersion - 1 }))}
-                          type="button"
-                        >
-                          <ChevronLeft size={14} />
-                        </button>
-                        <span>{selectedVersion + 1} of {versions.length}</span>
-                        <button
-                          aria-label="Next version"
-                          disabled={selectedVersion === versions.length - 1}
-                          onClick={() => setVersionIndex((current) => ({ ...current, [responseId]: selectedVersion + 1 }))}
-                          type="button"
-                        >
-                          <ChevronRight size={14} />
-                        </button>
-                      </div>
-                    )}
-                    {!message.is_question && (
-                      <div className="lex-message-actions">
-                        {/* A turn that produced no answer has nothing to copy,
-                            rate, read aloud or file to a case. Offering those
-                            invites a lawyer to save an error message into a
-                            matter. Regenerate stays: it is the one action that
-                            helps, and it is what worked in QA. */}
-                        {!isFailedTurn(shown) && <>
-                        <ResponseActionButton
-                          label={copiedId === message.id ? 'Copied' : 'Copy response'}
-                          onClick={(event) => copyMessage(message, event.currentTarget.closest('.lex-chat-message')?.querySelector('.lex-markdown'))}
-                        >
-                          {copiedId === message.id ? <Check size={15} /> : <Copy size={15} />}
-                        </ResponseActionButton>
-                        <ResponseActionButton label="Good response" className={message.react === 'Like' ? 'is-active' : ''} onClick={() => reactToMessage(message, 'Like')}><ThumbsUp size={15} /></ResponseActionButton>
-                        <ResponseActionButton label={message.feedback ? 'Revise feedback' : 'Bad response'} className={message.react === 'Dislike' ? 'is-active' : ''} onClick={() => openDislikeFeedback(message)}><ThumbsDown size={15} /></ResponseActionButton>
-                        <ResponseActionButton label="Read aloud" className={speakingMessageId === message.id ? 'is-active' : ''} onClick={() => readMessageAloud(message)}><Volume2 size={15} /></ResponseActionButton>
-                        {isDraftMessage(message) && (
-                          <ResponseActionButton
-                            label={downloadingMessageId === message.id ? 'Preparing Word file' : 'Download as Word (.docx)'}
-                            disabled={downloadingMessageId === message.id}
-                            onClick={() => downloadDraftDocx(message)}
-                          >
-                            <FileDown size={15} />
-                          </ResponseActionButton>
-                        )}
-                        </>}
-                        <ResponseActionButton label="Regenerate response" disabled={streaming} onClick={() => regenerateMessage(message)}><RotateCcw size={15} /></ResponseActionButton>
-                        {!isFailedTurn(shown) && <ResponseActionButton label="Save to case" disabled={savingMessageId === message.id || loadingCaseOptions} onClick={() => saveMessageToCase(message)}>{savingMessageId === message.id ? <Square size={15} /> : <FolderPlus size={15} />}</ResponseActionButton>}
-                        {sourceIndicator(shown) && (
-                          <span className={`lex-source-tag lex-source-${sourceIndicator(shown).tone}`}>
-                            {sourceIndicator(shown).tone === 'unverified'
-                              ? <AlertTriangle size={13} />
-                              : <ShieldCheck size={13} />}
-                            {sourceIndicator(shown).label}
-                            {sourceIndicator(shown).count
-                              ? ` · ${sourceIndicator(shown).count} record${sourceIndicator(shown).count === 1 ? '' : 's'}`
-                              : ''}
-                          </span>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </article>
-              })
-            ) : (
-              hasToken ? null : <div className="lex-empty-state"><Bot size={42} /><strong>Sign In Required</strong><p>Login first so Lex AI can access your chat workspace.</p></div>
-            )}
-            {/* The answer as it is written, before the citation and statute
-                checks have run. Marked unmistakably: what is on screen here
-                may still contain a citation the checks are about to flag,
-                and it is replaced by the verified answer a moment later. */}
-            {draftText && (
-              <div className="lex-draft" role="status" aria-live="polite" aria-atomic="false">
-                <div className="lex-draft-banner">
-                  <PencilLine size={14} />
-                  <strong>Writing — not checked yet</strong>
-                  <span>Citations and section numbers are verified once this finishes.</span>
-                </div>
-                <div className="lex-draft-body" dir="auto">{draftText}</div>
-              </div>
-            )}
-            {streaming && <div className="lex-streaming-line"><AudioLines size={16} />{streamingStage || 'Lex AI is thinking...'}</div>}
-            <div ref={messagesEndRef} />
-          </div>
-
-          <form className={`lex-premium-composer ${isRecording ? 'is-recording' : ''}`} onSubmit={submitPrompt}>
-            {voiceTranscribing && <div className="lex-voice-transcribing" role="status"><AudioLines size={15} />Transcribing recording…</div>}
-            <textarea
-              aria-label="Ask Lex AI prompt"
-              dir="auto"
-              disabled={uploading || isRecording}
-              onChange={(event) => {
-                setPrompt(event.target.value)
-                resizePrompt(event.currentTarget)
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && !event.shiftKey) submitPrompt(event)
-              }}
-              placeholder={uploading ? 'Uploading...' : isRecording ? `Recording ${recordingLabel}` : 'Ask anything about law, statutes, judgments, drafting, contracts, compliance, litigation, or legal strategy...'}
-              ref={promptRef}
-              rows={1}
-              value={prompt}
-            />
-            <div className="lex-composer-tools">
-              {/* A bilingual lawyer often types the question in English and
-                  wants the answer in Urdu to read to a client. Following the
-                  question cannot express that, so it is asked for here. */}
-              <div className="lex-answer-language" role="group" aria-label="Answer language">
-                {[['', 'Auto'], ['en', 'English'], ['ur', 'اردو']].map(([value, label]) => (
-                  <button
-                    aria-pressed={answerLanguage === value}
-                    className={answerLanguage === value ? 'is-active' : ''}
-                    key={value || 'auto'}
-                    onClick={() => chooseAnswerLanguage(value)}
-                    title={value ? `Answer in ${label}` : 'Answer in the language of the question'}
-                    type="button"
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <label className="lex-attach-control">
-                <Paperclip size={18} />Attach
-                <input
-                  accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,image/*"
-                  multiple
-                  onChange={(event) => uploadFiles(event.target.files)}
-                  ref={fileInputRef}
-                  type="file"
-                />
-              </label>
-              {attachments.length > 0 && (
-                <div className="lex-composer-attachments" aria-label="Attached files">
-                  {attachments.map((file, index) => (
-                    <span className="lex-composer-attachment" key={`${file.briefcase_file_id || file.file}-${index}`}>
-                      <Paperclip size={14} />
-                      <b>{file.name || 'Attachment'}</b>
-                      <Check aria-label="Attached" className="lex-attachment-check" size={15} />
-                      <button aria-label={`Remove ${file.name || 'attachment'}`} onClick={() => setAttachments((current) => current.filter((_, itemIndex) => itemIndex !== index))} type="button"><X size={13} /></button>
-                    </span>
-                  ))}
-                </div>
-              )}
-              {isRecording ? (
-                <>
-                  <div className="lex-voice-recording" role="status">
-                    <span className="lex-voice-pulse" aria-hidden="true"><i /><i /><i /><i /></span>
-                    <AudioLines size={17} />
-                    <strong>Listening</strong>
-                    <time>{recordingLabel}</time>
-                  </div>
-                  <button aria-label="Cancel recording" className="voice-cancel" onClick={cancelRecording} title="Cancel recording" type="button"><X size={18} /></button>
-                  <button aria-label="Stop and transcribe recording" className="voice-stop" onClick={stopRecording} title="Stop and transcribe" type="button"><Square size={15} /><span>Done</span></button>
-                </>
-              ) : (
-                <button aria-label="Start voice input" className="voice-start" disabled={uploading} onClick={startRecording} title="Start voice input" type="button"><Mic size={18} /></button>
-              )}
-              {streaming ? (
-                <button aria-label="Stop generating" className="send lex-stop-button" onClick={stopGenerating} title="Stop generating" type="button"><Square size={16} /><span>Stop</span></button>
-              ) : (
-                <button aria-label="Send prompt" className="send" disabled={uploading || isRecording || (!prompt.trim() && !attachments.length)} type="submit"><Send size={18} /></button>
-              )}
-            </div>
-          </form>
-        </section>
-      </main>
-
-      {isHistoryOpen && (
-        <div
-          className="lex-sidebar-backdrop"
-          role="presentation"
-          onMouseDown={() => setIsHistoryOpen(false)}
-        />
-      )}
-      <aside className={`lex-command-sidebar ${isHistoryOpen ? 'is-open' : ''}`} aria-label="Ask Lex AI sidebar">
-        <section className="lex-case-context">
-          <div>
-            <strong>Case context</strong>
-            <span>{selectedCase ? 'Lex will use this case when answering and saving output.' : 'Optional — choose a case for context and Save to case.'}</span>
-          </div>
-          <label className="lex-sidebar-search">
-            <BriefcaseBusiness size={16} />
-            <select aria-label="Case context" onChange={(event) => setSelectedCaseId(event.target.value)} value={selectedCaseId}>
-              <option value="">No case selected</option>
-              {cases.map((item) => <option key={item.id} value={item.id}>{item.name || item.case_title || item.case_number || `Case ${item.id}`}</option>)}
-            </select>
-          </label>
-          {selectedCase && <Link className="lex-side-card" to={`/cases/${selectedCase.id}`}><BriefcaseBusiness size={18} /><span><strong>{selectedCase.name || selectedCase.case_title || `Case ${selectedCase.id}`}</strong><small>{selectedCase.case_no || selectedCase.case_number || 'Selected case'}</small></span></Link>}
-        </section>
-
-        {/* <section>
-          <h2>Get Started</h2>
-          <button className="lex-side-card" onClick={startNewChat} type="button"><MessageSquareText size={22} /><span><strong>New Chat</strong><small>Start a new legal conversation</small></span></button>
-          <label className="lex-sidebar-search">
-            <Search size={16} />
-            <input onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search chats..." value={searchQuery} />
-          </label>
-          <button className="lex-side-card" onClick={() => setArchiveMode((current) => !current)} type="button"><Archive size={21} /><span><strong>{archiveMode ? 'All Chats' : 'Archive'}</strong><small>{archiveMode ? 'Return to active chats' : 'View archived chats'}</small></span></button>
-        </section> */}
-
-        {/* <section>
-          <h2>Cases</h2>
-          <label className="lex-sidebar-search">
-            <BriefcaseBusiness size={16} />
-            <select onChange={(event) => setSelectedCaseId(event.target.value)} value={selectedCaseId}>
-              <option value="">Select case for saved AI output</option>
-              {cases.map((item) => <option key={item.id} value={item.id}>{item.name || item.case_number || `Case ${item.id}`}</option>)}
-            </select>
-          </label>
-          <Link className="lex-side-card" to="/cases/new"><FolderPlus size={22} /><span><strong>New Case</strong><small>Create a new legal matter</small></span></Link>
-          <Link className="lex-side-card" to="/cases"><BriefcaseBusiness size={22} /><span><strong>Recent Cases</strong><small>{cases.length ? `${cases.length} AI cases loaded` : 'View active matters'}</small></span></Link>
-        </section> */}
-
-        <section>
-          <button className="lex-new-chat-button" onClick={startNewChat} type="button">
-            <Plus size={16} />New chat
-          </button>
-          <div className="lex-side-heading">
-            <h2>{archiveMode ? 'Archived Chats' : 'Chats'}</h2>
-            <div className="lex-chat-list-actions">
-              <button aria-label="Close chats" className="lex-mobile-history-close" onClick={() => setIsHistoryOpen(false)} type="button"><X size={16} /></button>
-              <button aria-label={archiveMode ? 'Active chats' : 'Archived chats'} className={archiveMode ? 'is-active' : ''} onClick={toggleArchiveChats} title={'Archived chats'} type="button"><Archive size={16} /></button>
-              <button aria-label="Refresh chat list" onClick={() => refreshHistory()} title="Refresh chat list" type="button"><RotateCcw size={15} className={loadingHistory ? 'is-spinning' : ''} /></button>
-            </div>
-          </div>
-          <label className="lex-sidebar-search">
-            <Search size={16} />
-            <input onChange={(event) => setSearchQuery(event.target.value)} placeholder={archiveMode ? 'Search archived chats...' : 'Search chats...'} value={searchQuery} />
-          </label>
-          {visibleHistory.length ? (
-            <div className="lex-conversation-list">
-              {visibleHistory.map((item) => (
-                <div className={`lex-conversation-row ${activeChatId === item.id ? 'is-active' : ''}`} key={item.id}>
-                  <button className="lex-conversation" onClick={() => openChat(item.id)} type="button">
-                    {/* The title is trimmed by CSS, not by slicing the string.
-                        Cutting Urdu by character count removed its opening
-                        words, because the visual end of an RTL title is the
-                        start of the text. */}
-                    <span className="lex-conversation-title" dir="auto">
-                      <bdi>{item.name || 'Untitled Chat'}</bdi>
-                      {item.is_pinned && <Pin size={13} />}
-                    </span>
-                  </button>
-                  <div className={`lex-chat-menu ${openMenuId === String(item.id) ? 'is-open' : ''}${menuDirection === 'up' && openMenuId === String(item.id) ? ' is-up' : ''}`}>
-                    <button
-                      aria-expanded={openMenuId === String(item.id)}
-                      aria-label="Chat actions"
-                      onClick={(event) => toggleChatMenu(item, event.currentTarget)}
-                      type="button"
-                    >
-                      <MoreHorizontal size={16} />
-                    </button>
-                    <div role="menu">
-                      <button onClick={() => runChatAction(item, pinChat)} role="menuitem" type="button">{item.is_pinned ? <PinOff size={14} /> : <Pin size={14} />}{item.is_pinned ? 'Unpin' : 'Pin'}</button>
-                      <button onClick={() => runChatAction(item, openRenameChat)} role="menuitem" type="button"><PencilLine size={14} />Rename</button>
-                      <button onClick={() => runChatAction(item, archiveChat)} role="menuitem" type="button"><Archive size={14} />{item.is_archive ? 'Unarchive' : 'Archive'}</button>
-                      <button onClick={() => runChatAction(item, deleteChat)} role="menuitem" type="button"><Trash2 size={14} />Delete</button>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
+    <section aria-label="Ask Lex AI workspace" className={`lw-dash lx-page ${isExpanded ? 'is-expanded' : ''}`}>
+      <div className="lx-main">
+        <div className="lx-bar">
+          {isChatView && (isRenaming && activeChat ? (
+            <RenameField name={chatTitle} onCancel={() => setIsRenaming(false)} onSave={async (name) => { if (await renameChat(activeChat, name)) setIsRenaming(false) }} />
           ) : (
-            <div className="lex-empty-state">
-              <Bot size={42} />
-              <strong>No Conversations</strong>
-              <p>{searchQuery ? 'No chats match your search.' : 'Your legal research, drafting, and strategy conversations will appear here.'}</p>
-              <button onClick={startNewChat} type="button">Start New Chat</button>
+            <div className="lx-bar-title">
+              <h1 dir="auto">{chatTitle}</h1>
+              <small>{[modeLabel(messages.find((item) => !item.is_question)), started && `Started ${started.replace(/^(Today|Yesterday) ·/, (match, day) => day.toLowerCase())}`].filter(Boolean).join(' · ')}</small>
+            </div>
+          ))}
+          <div className="lx-bar-tools">
+            {isChatView && !isRenaming && activeChat && <>
+              <button aria-label="Rename chat" className="lw-icon-btn" onClick={() => setIsRenaming(true)} title="Rename" type="button"><Sym name="edit" size={22} /></button>
+              <button aria-label="Delete chat" className="lw-icon-btn" onClick={() => setDeleteTarget(activeChat)} title="Delete" type="button"><Sym name="delete" size={22} /></button>
+            </>}
+            {isChatView && <button aria-label={isExpanded ? 'Show chats panel' : 'Maximize conversation'} aria-pressed={isExpanded} className="lw-icon-btn lx-expand" onClick={() => setIsExpanded(!isExpanded)} title={isExpanded ? 'Show chats panel' : 'Maximize conversation'} type="button"><Sym name={isExpanded ? 'close_fullscreen' : 'open_in_full'} size={20} /></button>}
+            <button aria-expanded={isHistoryOpen} aria-label="Chats" className="lw-btn is-tonal lx-chats-toggle" onClick={() => setIsHistoryOpen(true)} type="button"><Sym name="forum" size={20} />Chats</button>
+          </div>
+        </div>
+
+        <div className="lx-scroll" ref={scrollRef}>
+          {loadingChat ? (
+            <div className="lx-empty" role="status"><i><Sym name="forum" /></i><b>Loading chat…</b></div>
+          ) : !hasToken ? (
+            <div className="lx-empty"><i><Sym name="auto_awesome" /></i><b>Sign in required</b><p>Sign in so Lex AI can open your chats.</p><Link className="lw-btn is-primary" to="/login">Sign in</Link></div>
+          ) : isChatView ? (
+            <div aria-live="polite" className="lx-thread">
+              {messages.map((message) => (message.is_question
+                ? <LexQuestion key={message.id} message={message} />
+                : <LexAnswer
+                    actions={answerActions} busy={streaming} copied={copiedId === message.id} key={message.id} message={message}
+                    saving={loadingCaseOptions} speaking={speakingMessageId === message.id}
+                  />))}
+              {streaming && (draftText || lastMessage?.is_question !== false || lastMessage.isRegenerating || stages.length > 0) && <LexWriting draft={draftText} stages={stages} />}
+              {failure && <LexError detail={failure.detail} onEdit={failure.turn.regenerate ? undefined : editFailedTurn} onRetry={retryTurn} />}
+              {!streaming && !failure && lastMessage && !lastMessage.is_question && !isFailedTurn(lastMessage) && (
+                <section className="lx-follow">
+                  <h4>Suggested follow-ups</h4>
+                  {followUpsFor(lastMessage).map((text) => <button key={text} onClick={() => sendPrompt({ question: text, attachments: [] })} type="button">{text}</button>)}
+                </section>
+              )}
+            </div>
+          ) : attachments.length || uploadingNames.length ? (
+            <div className="lx-empty"><i><Sym name="fact_check" /></i><b>Document Review</b><p>Ask about the attached file. You can get a summary, risks and key clauses.</p></div>
+          ) : (
+            <div className="lx-intro">
+              <i><Sym name="auto_awesome" size={30} /></i>
+              <h1>Ask Lex AI</h1>
+              <p>Research Pakistani law, draft documents, review files and plan strategy, in English or Urdu.</p>
+              {!tipDismissed && (
+                <div className="lx-tip" role="note">
+                  <Sym name="info" size={20} />
+                  <p>For better answers, name the province and the dates in your question. Answers tagged <b>Database-verified</b> are backed by stored sources. Others are general model knowledge, so check them before you rely on them.</p>
+                  <button aria-label="Dismiss tip" className="lw-icon-btn" onClick={dismissTip} type="button"><Sym name="close" size={20} /></button>
+                </div>
+              )}
+              <div aria-label="What Lex AI can do" className="lx-modes" role="group">
+                {lexModes.map((mode) => (
+                  <button aria-pressed={prompt.startsWith(mode.prompt.trim())} key={mode.title} onClick={() => fillPrompt(mode.prompt)} type="button">
+                    <i><Sym name={mode.icon} /></i><b>{mode.title}</b><span>{mode.detail}</span>
+                  </button>
+                ))}
+              </div>
             </div>
           )}
-        </section>
-      </aside>
-      {notice && <div className="action-toast" role="status">{notice}</div>}
-      {renameTarget && (
-        <div className="action-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && !renameSaving && setRenameTarget(null)} role="presentation">
-          <form aria-label="Rename chat" className="action-modal" onSubmit={submitRenameChat}>
-            <div className="action-modal-heading"><span className="action-modal-icon"><PencilLine size={21} /></span><div><strong>Rename chat</strong><p>Give this conversation a name you will recognise later.</p></div></div>
-            <label className="lex-feedback-details">
-              <span>Chat name</span>
-              <input autoFocus dir="auto" maxLength={180} onChange={(event) => setRenameValue(event.target.value)} placeholder="e.g. Narcotics bail research" value={renameValue} />
-            </label>
-            <div className="action-modal-actions"><button className="secondary-button" disabled={renameSaving} onClick={() => setRenameTarget(null)} type="button">Cancel</button><button className="primary-button local-action-flow" disabled={renameSaving || !renameValue.trim()} type="submit">{renameSaving ? 'Saving...' : 'Rename'}</button></div>
-          </form>
         </div>
-      )}
-      {feedbackTarget && (
-        <div className="action-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && !feedbackSaving && setFeedbackTarget(null)} role="presentation">
-          <form aria-label="Help us improve Lex AI" className="action-modal lex-feedback-modal" onSubmit={submitDislikeFeedback}>
-            <div className="action-modal-heading"><span className="action-modal-icon"><ThumbsDown size={21} /></span><div><strong>Help Us Improve Lex AI</strong><p>What went wrong with this response? Select a reason or share more details below.</p></div></div>
-            <div className="lex-feedback-reasons">
-              {dislikeReasons.map(([value, label]) => <label key={value}><input checked={feedbackReasons.includes(value)} onChange={() => toggleFeedbackReason(value)} type="checkbox" /><span>{label}</span></label>)}
+
+        <div className="lx-foot">
+          {usedPercent >= 80 && usage?.allocated_tokens > 0 && (
+            <div className="lx-limit" role="note">
+              <Sym name="data_usage" />
+              <p><b>You have used {usedPercent}% of this month’s AI tokens</b>{typeof usage.remaining_tokens === 'number' && <small>About {formatTokens(Math.max(0, usage.remaining_tokens))} tokens left.</small>}</p>
+              <Link className="lw-btn is-primary" to="/settings/upgrade"><Sym name="bolt" size={20} />Upgrade plan</Link>
             </div>
-            <label className="lex-feedback-details"><span>Additional Details <small>(optional)</small></span><textarea maxLength="4000" onChange={(event) => setFeedbackDetails(event.target.value)} placeholder="Tell us what would have made this response more useful..." value={feedbackDetails} /></label>
-            <div className="action-modal-actions">
-              {!feedbackReasons.length && !feedbackDetails.trim() && (
-                <p className="lex-feedback-hint" role="note">Choose a reason, or write what went wrong, to submit.</p>
-              )}
-              <button className="secondary-button" disabled={feedbackSaving} onClick={() => setFeedbackTarget(null)} type="button">Cancel</button>
-              <button className="primary-button local-action-flow" disabled={feedbackSaving || (!feedbackReasons.length && !feedbackDetails.trim())} type="submit">{feedbackSaving ? 'Submitting...' : feedbackTarget.feedback ? 'Update Feedback' : 'Submit Feedback'}</button>
-            </div>
-          </form>
-        </div>
-      )}
-      {saveTarget && (
-        <div className="action-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && !savingMessageId && setSaveTarget(null)} role="presentation">
-          <form aria-label="Save Lex AI response to case" className="action-modal lex-save-document-modal" onSubmit={submitSaveToCase}>
-            <div className="action-modal-heading"><span className="action-modal-icon"><FolderPlus size={21} /></span><div><strong>Save response as a document</strong><p>File it against a case, or keep it in My Briefcase.</p></div></div>
-            {/* Research is not always about a matter that has been opened. */}
-            <div className="lex-save-destination" role="radiogroup" aria-label="Where to save">
-              <label>
-                <input
-                  checked={saveTarget.destination !== 'briefcase'}
-                  name="lex-save-destination"
-                  onChange={() => setSaveTarget((current) => current ? { ...current, destination: 'case' } : current)}
-                  type="radio"
-                />
-                <span><BriefcaseBusiness size={15} />A case</span>
-              </label>
-              <label>
-                <input
-                  checked={saveTarget.destination === 'briefcase'}
-                  name="lex-save-destination"
-                  onChange={() => setSaveTarget((current) => current ? { ...current, destination: 'briefcase' } : current)}
-                  type="radio"
-                />
-                <span><Archive size={15} />My Briefcase</span>
-              </label>
-            </div>
-            {saveTarget.destination !== 'briefcase' && (
-            <label className="lex-feedback-details"><span>Existing case</span><select required onChange={(event) => {
-              const caseId = event.target.value
-              const targetCase = cases.find((item) => String(item.id) === String(caseId))
-              setSaveTarget((current) => current ? {
-                ...current,
-                caseId,
-                caseName: targetCase?.name || targetCase?.case_number || '',
-              } : current)
-            }} value={saveTarget.caseId}>
-              <option value="">{cases.length ? 'Select a case' : 'No cases available'}</option>
-              {cases.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {`${item.name || item.case_number || `Case ${item.id}`}${item.status ? ` — ${item.status}` : ''}`}
-                </option>
-              ))}
-            </select></label>
+          )}
+          <form className="lx-composer" onSubmit={submitPrompt}>
+            {(attachments.length > 0 || uploadingNames.length > 0) && (
+              <div aria-label="Attached files" className="lx-files">
+                {attachments.map((file, index) => <FileChip detail={file.briefcase_file_id ? 'My Briefcase' : fileDetail(file.name, file.size)} file={file} key={`${file.briefcase_file_id || file.file}-${index}`} onRemove={() => setAttachments((current) => current.filter((_, itemIndex) => itemIndex !== index))} />)}
+                {uploadingNames.map((name) => <FileChip detail="Uploading…" file={{ name }} key={name} />)}
+              </div>
             )}
-            <label className="lex-feedback-details"><span>Document name</span><input autoFocus maxLength={180} onChange={(event) => setSaveFileName(event.target.value)} placeholder="e.g. Constitution research notes" value={saveFileName} /></label>
-            <p className="lex-save-document-help">{saveTarget.destination === 'briefcase' ? 'The response is saved as a plain-text document in a “Lex AI Research” folder in My Briefcase.' : 'The response is saved as a plain-text document in the case’s Documents section.'}</p>
-            <div className="action-modal-actions"><button className="secondary-button" disabled={Boolean(savingMessageId) || loadingCaseOptions} onClick={() => setSaveTarget(null)} type="button">Cancel</button><button className="primary-button local-action-flow" disabled={Boolean(savingMessageId) || loadingCaseOptions || (saveTarget.destination !== 'briefcase' && !saveTarget.caseId) || !saveFileName.trim()} type="submit">{savingMessageId ? 'Saving...' : 'Save document'}</button></div>
+            {isRecording ? (
+              <div className="lx-voice" role="status"><i /><b>Listening</b><time>{recordingLabel}</time></div>
+            ) : voiceTranscribing ? (
+              <div className="lx-voice" role="status"><Sym className="lw-spin" name="progress_activity" size={20} />Transcribing your recording…</div>
+            ) : (
+              <textarea
+                aria-label="Ask Lex AI prompt"
+                dir="auto"
+                onChange={(event) => setPrompt(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
+                  event.preventDefault()
+                  if (canSend && !streaming) sendPrompt()
+                }}
+                placeholder={streaming ? 'Lex AI is writing…' : 'Ask about Pakistani law, a case, or paste a clause to review…'}
+                ref={promptRef}
+                rows={1}
+                value={prompt}
+              />
+            )}
+            <div className="lx-tools">
+              {/* A bilingual lawyer often types the question in English and
+                  wants the answer in Urdu to read to a client. */}
+              <label className="lx-select" title="Answer language"><Sym name="translate" size={20} />
+                <select aria-label="Answer language" onChange={(event) => chooseAnswerLanguage(event.target.value)} value={answerLanguage}>
+                  <option value="">Auto</option><option value="en">English</option><option value="ur">اردو</option>
+                </select>
+                <Sym name="arrow_drop_down" size={20} />
+              </label>
+              <label className={`lx-select is-case ${selectedCase ? 'is-set' : ''}`} title="Case context"><Sym name="work" size={20} />
+                <select aria-label="Case context" onChange={(event) => setSelectedCaseId(event.target.value)} value={selectedCase ? selectedCaseId : ''}>
+                  <option value="">No case</option>
+                  {cases.map((item) => <option key={item.id} value={item.id}>{item.name || item.case_title || item.case_number || `Case ${item.id}`}</option>)}
+                </select>
+                <Sym name="arrow_drop_down" size={20} />
+              </label>
+              {selectedCase && <Link aria-label="Open the selected case" className="lw-icon-btn" title="Open case" to={`/cases/${selectedCase.id}`}><Sym name="open_in_new" size={20} /></Link>}
+              <label className={`lx-attach ${uploading || isRecording ? 'is-off' : ''}`}><Sym name="attach_file" size={20} /><span>Attach</span>
+                <input
+                  accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,image/*" aria-label="Attach files" disabled={uploading || isRecording} multiple
+                  onChange={(event) => uploadFiles(event.target.files)} ref={fileInputRef} type="file"
+                />
+              </label>
+              <small className="lx-hint">{streaming ? 'Press Stop to end the answer' : 'Enter to send · Shift + Enter for a new line'}</small>
+              {isRecording ? <>
+                <button aria-label="Cancel recording" className="lw-icon-btn" onClick={cancelRecording} title="Cancel recording" type="button"><Sym name="close" size={22} /></button>
+                <button aria-label="Stop and transcribe recording" className="lx-send" onClick={stopRecording} title="Stop and transcribe" type="button"><Sym name="check" size={22} /></button>
+              </> : <>
+                <button aria-label="Start voice input" className="lw-icon-btn lx-mic" disabled={uploading || streaming} onClick={startRecording} title="Start voice input" type="button"><Sym name="mic" size={22} /></button>
+                {streaming
+                  ? <button aria-label="Stop generating" className="lx-send" onClick={stopGenerating} title="Stop generating" type="button"><Sym fill name="stop" size={22} /></button>
+                  : <button aria-label="Send prompt" className="lx-send" disabled={!canSend} type="submit"><Sym name="arrow_upward" size={22} /></button>}
+              </>}
+            </div>
           </form>
+          <p className="lx-legal">Lex AI can be wrong. Check Database-verified sources and confirm general answers against current law.</p>
         </div>
-      )}
+      </div>
+
+      <LexChatList
+        actions={listActions} activeId={activeChatId} archived={archiveMode} chats={visibleHistory} loading={loadingHistory}
+        open={isHistoryOpen} search={searchQuery} usage={usage}
+      />
+
+      {notice && <div className="action-toast" role="status">{notice}</div>}
+      {deleteTarget && <DeleteChatDialog chat={deleteTarget} onClose={() => setDeleteTarget(null)} onDelete={deleteChat} />}
+      {feedbackTarget && <FeedbackDialog message={feedbackTarget} onClose={() => setFeedbackTarget(null)} onSubmit={submitDislikeFeedback} />}
+      {saveTarget && <SaveAnswerDialog cases={cases} defaultCaseId={saveTarget.caseId} defaultTitle={`${chatTitle} – Lex AI`} onClose={() => setSaveTarget(null)} onSave={saveAnswer} />}
     </section>
   )
 }

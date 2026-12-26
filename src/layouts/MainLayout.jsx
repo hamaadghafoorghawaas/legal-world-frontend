@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { AlertTriangle, CircleHelp, CreditCard, Loader2, Lock, ShieldCheck } from 'lucide-react'
-import { Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import BottomNav from '../components/BottomNav'
 import Sidebar from '../components/Sidebar'
 import TopBar from '../components/TopBar'
 import { getLimitReachedMessage, isUsageLimitReached } from '../data/workspaceAccess'
+import ReportProblem from '../pages/feedback/ReportProblem'
 import { appRoutes } from '../routes/appRoutes'
 import { completeUserPayment } from '../services/paymentService'
 import { getDatePreferences, loadDatePreferences } from '../utils/datePreferences'
@@ -134,8 +136,6 @@ function MainLayout() {
     location.pathname === '/court-deadlines/checklist' ||
     location.pathname === '/calendar/new' ||
     location.pathname === '/billing/new' ||
-    location.pathname === '/billing/payment' ||
-    location.pathname === '/billing/ledger' ||
     location.pathname === '/accounting/expense' ||
     location.pathname === '/team/new' ||
     location.pathname === '/team/permissions' ||
@@ -149,6 +149,10 @@ function MainLayout() {
     location.pathname === '/client-portal/reset-2fa' ||
     location.pathname === '/client-portal/suspend' ||
     location.pathname === '/communications/new'
+  // Forms and the Lex AI chat keep their own controls at the bottom of the screen.
+  const showBottomNav = !isFocusForm
+    && !/^\/(super-admin|ask-lex-ai)(\/|$)/.test(location.pathname)
+    && !/\/(new|edit|upload)(\/|$)/.test(location.pathname)
   const hasAuthSession = Boolean(window.localStorage.getItem('access_token') || window.localStorage.getItem('legal-world-auth-session'))
   const paymentRequired = !isPublicEntryPage && hasAuthSession && !isPaymentCompleted
 
@@ -185,9 +189,10 @@ function MainLayout() {
       if (!message) return
       window.clearTimeout(dismissTimer)
       const isError = event.detail?.tone === 'error'
-      setActionToast({ message, isError })
+      const action = event.detail?.action
+      setActionToast({ message, isError, action })
       // Problems stay up longer so there is time to read them.
-      dismissTimer = window.setTimeout(() => setActionToast(null), isError ? 6000 : 3200)
+      dismissTimer = window.setTimeout(() => setActionToast(null), isError || action ? 6000 : 3200)
     }
 
     window.addEventListener('legal-world:toast', showToast)
@@ -325,22 +330,26 @@ function MainLayout() {
   }
 
   return (
-    <div className={`app-shell ${isFocusForm ? 'add-case-shell' : ''}`}>
+    <div className={`app-shell ${isFocusForm ? 'add-case-shell' : ''} ${showBottomNav ? 'has-bottom-nav' : ''}`}>
       <Sidebar
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
+        onOpen={() => setIsSidebarOpen(true)}
       />
       <div className="app-panel">
         {!isFocusForm && (
           <TopBar
             activeLabel={activeRoute.label}
             onMenuClick={() => setIsSidebarOpen(true)}
+            showMenuButton={!showBottomNav}
           />
         )}
         <main className="main-content" key={datePreferenceVersion} onClickCapture={handleMainClick}>
           <Outlet />
         </main>
       </div>
+      {!paymentRequired && !location.pathname.startsWith('/super-admin') && <ReportProblem key={location.pathname} label={activeRoute.label} />}
+      {showBottomNav && <BottomNav onMore={() => setIsSidebarOpen(true)} />}
       {pendingAction && (
         <div className="action-modal-backdrop" onMouseDown={(event) => {
           if (event.target === event.currentTarget) closeActionModal()
@@ -369,7 +378,7 @@ function MainLayout() {
       )}
       {actionToast && (actionToast.isError
         ? <div className="action-toast action-toast-error" role="alert"><AlertTriangle aria-hidden="true" size={16} /><span>{actionToast.message}</span></div>
-        : <div className="action-toast" role="status">{actionToast.message}</div>)}
+        : <div className="action-toast" role="status">{actionToast.message}{actionToast.action && <Link onClick={() => setActionToast(null)} to={actionToast.action.to}>{actionToast.action.label}</Link>}</div>)}
       {limitWarning && (
         <div className="action-modal-backdrop" role="presentation">
           <section className="action-modal" aria-label="Package limit reached" aria-modal="true" role="dialog">

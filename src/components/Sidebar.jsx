@@ -6,7 +6,6 @@ import {
   Bot,
   Building2,
   CreditCard,
-  Crown,
   FileClock,
   FileText,
   HardDrive,
@@ -16,13 +15,13 @@ import {
   Receipt,
   Settings,
   ShieldCheck,
-  Sparkles,
   UserRound,
   Users,
-  X,
 } from 'lucide-react'
+import Sym from './Sym'
 import { baseUrl, isLoggedIn, resolveFileUrl } from '../@utils/constants'
 import { appRoutes } from '../routes/appRoutes'
+import { formatDate } from '../utils/datePreferences'
 import { canAccessRoute, getCurrentWorkspace, getSubscriptionDetails, isFirmWorkspace, saveSubscriptionPayload, getStoredSubscriptionState, subscriptionStatusLabel } from '../data/workspaceAccess'
 
 const sidebarLabels = {
@@ -40,11 +39,11 @@ const sidebarLabels = {
   feedback: 'Feedback',
 }
 
+// Order from the Figma sidebar. Library, Conflict Check and Team are not in the
+// individual-lawyer design but stay reachable for the users who have them.
 const navOrder = [
   'dashboard',
   'ask-lex-ai',
-  // Next to Ask Lex AI: the two read the same corpus, and a lawyer who
-  // wants the statute itself rather than an answer about it looks here.
   'library',
   'clients',
   'cases',
@@ -54,9 +53,39 @@ const navOrder = [
   'calendar',
   'conflict-check',
   'team',
-  'settings',
-  'feedback',
 ]
+
+// Firm pages that used to be opened from the Dashboard's Modules panel.
+const firmNavOrder = ['reports', 'approvals', 'client-portal', 'communications', 'accounting', 'audit-trail', 'compliance']
+
+const footerNavOrder = ['settings', 'feedback']
+
+const navIcons = {
+  dashboard: 'dashboard',
+  'ask-lex-ai': 'auto_awesome',
+  library: 'menu_book',
+  clients: 'groups',
+  cases: 'work',
+  documents: 'folder',
+  billing: 'receipt_long',
+  'court-deadlines': 'calendar_month',
+  calendar: 'task_alt',
+  'conflict-check': 'verified_user',
+  team: 'group',
+  reports: 'bar_chart',
+  approvals: 'approval',
+  'client-portal': 'contacts',
+  communications: 'forum',
+  accounting: 'account_balance',
+  'audit-trail': 'history',
+  compliance: 'policy',
+  settings: 'settings',
+  feedback: 'feedback',
+}
+
+const routesFor = (paths) => paths
+  .map((path) => appRoutes.find((route) => route.path === path))
+  .filter((route) => route && canAccessRoute(route.path))
 
 const superAdminRoutes = [
   ['super-admin', 'Dashboard', LayoutDashboard],
@@ -76,15 +105,13 @@ const superAdminRoutes = [
   ['super-admin/system-settings', 'System Settings', Settings],
 ]
 
-function Sidebar({ isOpen, onClose }) {
+function Sidebar({ isOpen, onClose, onOpen }) {
   const location = useLocation()
   const [, refreshSidebar] = useReducer((version) => version + 1, 0)
   const isSuperAdminArea = location.pathname.startsWith('/super-admin')
-  const navigationRoutes = navOrder
-    .map((path) => appRoutes.find((route) => route.path === path))
-    .filter((route) => route && canAccessRoute(route.path))
-    .filter(Boolean)
-  const routes = isSuperAdminArea ? superAdminRoutes : navigationRoutes
+  const groups = isSuperAdminArea
+    ? [superAdminRoutes.map(([path, label, icon]) => ({ path, label, icon }))]
+    : [routesFor(navOrder), isFirmWorkspace() ? routesFor(firmNavOrder) : [], routesFor(footerNavOrder)]
   const currentWorkspace = getCurrentWorkspace()
   const subscriptionDetails = getSubscriptionDetails(currentWorkspace)
   const subscriptionPlan = subscriptionDetails.userType && subscriptionDetails.packageName
@@ -134,65 +161,66 @@ function Sidebar({ isOpen, onClose }) {
     }
   }, [])
 
+  const subscription = getStoredSubscriptionState()
+  const planName = subscriptionDetails.packageName ? `${subscriptionDetails.packageName} plan` : subscriptionPlan
+  const planDetail = subscription.status && subscription.status !== 'active'
+    ? subscriptionStatusLabel(subscription.status)
+    : subscription.renewalDate ? `Renews ${formatDate(subscription.renewalDate, subscription.renewalDate)}` : ''
+
   return (
     <>
-      <aside className={`sidebar ${isOpen ? 'is-open' : ''}`}>
-        <div className="brand">
-          <Link className="brand-home-link" onClick={onClose} to={isSuperAdminArea ? '/super-admin' : '/dashboard'} aria-label="Go to Legal World home">
-            <div className="brand-mark">
-              <img src="/legal-world-logo.jpg" alt="Legal World" />
-            </div>
-            <div>
-              <p className="brand-name">LEGAL WORLD</p>
-            </div>
+      <aside className={`lw-side ${isOpen ? 'is-open' : ''}`}>
+        <button aria-label="Open navigation menu" className="lw-icon-btn lw-rail-menu" onClick={onOpen} type="button"><Sym name="menu" /></button>
+        <div className="lw-brand">
+          <Link aria-label="Go to Legal World home" onClick={onClose} to={isSuperAdminArea ? '/super-admin' : '/dashboard'}>
+            <img alt="" className="lw-logo" src="/legal-world-logo.jpg" />
+            <span className="lw-side-label">LEGAL WORLD</span>
           </Link>
-          <button aria-label="Close navigation menu" className="icon-button mobile-close" onClick={onClose} type="button">
-            <X size={18} />
-          </button>
+          <button aria-label="Close navigation menu" className="lw-icon-btn lw-side-close" onClick={onClose} type="button"><Sym name="close" /></button>
         </div>
 
-        <nav className="nav-list" aria-label="Primary navigation">
-          {routes.map((route) => {
-            const path = Array.isArray(route) ? route[0] : route.path
-            const label = Array.isArray(route) ? route[1] : route.label
-            const Icon = Array.isArray(route) ? route[2] : route.icon
-
-            return (
-            <NavLink
-              className={({ isActive }) =>
-                `nav-item ${isActive ? 'is-active' : ''}`
-              }
-              end={path === 'super-admin'}
-              key={`${path}-${label}`}
-              onClick={onClose}
-              to={`/${path}`}
-            >
-              <Icon size={18} />
-              <span>{sidebarLabels[path] || label}</span>
-            </NavLink>
-            )
-          })}
+        <nav aria-label="Primary navigation" className="lw-nav">
+          {groups.filter((group) => group.length).map((group) => (
+            <div className="lw-nav-group" key={group[0].path}>
+              {group.map(({ path, label, icon: Icon }) => {
+                const text = sidebarLabels[path] || label
+                return (
+                  <NavLink
+                    className={({ isActive }) => `lw-nav-item ${isActive ? 'is-active' : ''}`}
+                    end={path === 'super-admin'}
+                    key={path}
+                    onClick={onClose}
+                    title={text}
+                    to={`/${path}`}
+                  >
+                    {navIcons[path] ? <Sym name={navIcons[path]} /> : <Icon size={22} />}
+                    <span className="lw-side-label">{text}</span>
+                  </NavLink>
+                )
+              })}
+            </div>
+          ))}
         </nav>
 
-        <div className="sidebar-card">
-          <div className="sidebar-card-title">
-            <Crown size={17} />
-            <p>{isSuperAdminArea ? 'Super Admin Workspace' : `${workspaceType} Workspace`}</p>
-            <Sparkles size={15} />
-          </div>
-          <span>{isSuperAdminArea ? 'Platform control for users, tenants, billing, usage, support, and security.' : `${subscriptionStatusLabel(getStoredSubscriptionState().status)}: ${subscriptionPlan}`}</span>
-          <Link className="sidebar-plan-button" onClick={onClose} to={isSuperAdminArea ? '/super-admin/users' : '/settings?tab=usage'}>{isSuperAdminArea ? 'Manage Users' : isFirmWorkspace() ? 'Manage Plan' : 'Upgrade Plan'}</Link>
+        <div className="lw-plan">
+          <small>{isSuperAdminArea ? 'Super Admin Workspace' : `${workspaceType} Workspace`}</small>
+          <b>{isSuperAdminArea ? 'Platform control' : planName}</b>
+          {!isSuperAdminArea && planDetail && <small>{planDetail}</small>}
+          <Link className="lw-btn is-tonal" onClick={onClose} to={isSuperAdminArea ? '/super-admin/users' : '/settings?tab=usage'}>
+            <Sym name="bolt" size={20} />{isSuperAdminArea ? 'Manage Users' : isFirmWorkspace() ? 'Manage Plan' : 'Upgrade Plan'}
+          </Link>
         </div>
 
-        <Link className="sidebar-profile" onClick={onClose} to={isSuperAdminArea ? '/super-admin' : '/settings'}>
-          <div className="sidebar-avatar">{isSuperAdminArea ? 'SA' : profileImage ? <img alt="" src={profileImage} /> : currentWorkspace.initials}</div>
-          <div>
-            <strong>{isSuperAdminArea ? 'Legal World Admin' : currentWorkspace.userName}</strong>
-            <span>{isSuperAdminArea ? 'Platform Control' : subscriptionPlan}</span>
-          </div>
+        <Link className="lw-side-user" onClick={onClose} to={isSuperAdminArea ? '/super-admin' : '/settings'}>
+          <span className="lw-avatar">{isSuperAdminArea ? 'SA' : profileImage ? <img alt="" src={profileImage} /> : currentWorkspace.initials}</span>
+          <span className="lw-side-label">
+            <b>{isSuperAdminArea ? 'Legal World Admin' : currentWorkspace.userName}</b>
+            <small>{isSuperAdminArea ? 'Platform Control' : currentWorkspace.role}</small>
+          </span>
+          <Sym className="lw-side-label" name="unfold_more" size={20} />
         </Link>
       </aside>
-      {isOpen && <button aria-label="Close navigation menu" className="sidebar-backdrop" onClick={onClose} type="button" />}
+      {isOpen && <button aria-label="Close navigation menu" className="lw-side-backdrop" onClick={onClose} type="button" />}
     </>
   )
 }

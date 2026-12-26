@@ -1,160 +1,108 @@
-import { FileText, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
+import Sym from '../../components/Sym'
 import { previewIdentityDocument, removeIdentityDocument, updateClient, uploadIdentityDocument } from '../../services/clientService'
-import { formatDateTime } from '../../utils/datePreferences'
+import { showSuccessToast } from '../../utils/appToast'
 import { CLIENT_IDENTITY_DOCUMENT_ACCEPT, CLIENT_IDENTITY_DOCUMENT_RULE, validateClientIdentityDocument } from '../../utils/clientIdentityDocuments'
+import { formatDateTime } from '../../utils/datePreferences'
+import { isArchived, isCompany } from './clientData'
+import { EmptyState, Panel, StatusChip } from './ClientParts'
 
-const methods = ['Original ID reviewed in person', 'Remote video verification', 'Electronic identity check', 'Certified copy reviewed', 'Other']
+const METHODS = ['Original ID reviewed in person', 'Remote video verification', 'Electronic identity check', 'Certified copy reviewed', 'Other']
+const formOf = (client) => ({ kyc_status: client.kyc_status || 'Pending', identity_method: client.identity_method || '', kyc_notes: client.kyc_notes || '', aml_notes: client.aml_notes || '' })
 
-export default function ClientIdentity({ client, onChange }) {
-  const [form, setForm] = useState({
-    kyc_status: client.kyc_status || 'Pending',
-    identity_method: client.identity_method || '',
-    kyc_notes: client.kyc_notes || '',
-    aml_notes: client.aml_notes || '',
-  })
+/** How the client's identity was checked. Files are added and removed on Save. */
+function ClientIdentity({ client, onChange }) {
+  const picker = useRef(null)
+  const [form, setForm] = useState(null)
+  const [added, setAdded] = useState([])
+  const [removed, setRemoved] = useState([])
   const [busy, setBusy] = useState(false)
-  const [editing, setEditing] = useState(false)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-  const [pendingFiles, setPendingFiles] = useState([])
-  const [pendingRemovals, setPendingRemovals] = useState([])
-  const [documentToRemove, setDocumentToRemove] = useState(null)
-  const fileInput = useRef(null)
-  const identityFields = client.client_type?.toLowerCase() === 'company'
-    ? [
-        ['Registration Number', client.registration_number],
-        ['NTN', client.ntn_number],
-        ['Authorized Representative', client.authorized_representative],
-      ]
-    : [['CNIC / Passport Number', [client.cnic_number].filter(Boolean).join(' / ')]]
-  const update = (event) => setForm({ ...form, [event.target.name]: event.target.value })
-  const run = async (action, message = '') => {
+  const editing = Boolean(form)
+  const values = form || formOf(client)
+  const documents = client.kyc_documents || []
+  const kept = documents.filter((item) => !removed.includes(item.id))
+  const set = (event) => setForm({ ...form, [event.target.name]: event.target.value })
+  const stop = () => { setForm(null); setAdded([]); setRemoved([]); setError('') }
+
+  const save = async (event) => {
+    event.preventDefault()
+    if (busy) return
     setBusy(true)
     setError('')
-    setNotice('')
+    // What is already saved stays saved when a later file fails, and is not sent twice.
+    let current = client
+    let files = documents
+    const waiting = [...added]
+    const leaving = [...removed]
     try {
-      await action()
-      setNotice(message)
-    } catch (err) {
-      setError(err.message)
+      current = await updateClient(client.id, form)
+      while (waiting.length) { files = [...files, await uploadIdentityDocument(client.id, waiting[0])]; waiting.shift() }
+      while (leaving.length) { await removeIdentityDocument(client.id, leaving[0]); const gone = leaving.shift(); files = files.filter((item) => item.id !== gone) }
+      stop()
+      showSuccessToast('Identity check saved.')
+    } catch (reason) {
+      setAdded(waiting)
+      setRemoved(leaving)
+      setError(reason.message || 'Could not save. Try again.')
     } finally {
       setBusy(false)
+      if (current !== client) onChange({ ...current, kyc_documents: files })
     }
   }
-  const documents = (client.kyc_documents || []).filter((document) => !pendingRemovals.includes(document.id))
-  const startEditing = () => { setError(''); setNotice(''); setEditing(true) }
-  const cancelEditing = () => {
-    setForm({ kyc_status: client.kyc_status || 'Pending', identity_method: client.identity_method || '', kyc_notes: client.kyc_notes || '', aml_notes: client.aml_notes || '' })
-    setPendingFiles([])
-    setPendingRemovals([])
-    setDocumentToRemove(null)
-    setEditing(false)
-  }
-  const saveIdentity = async () => {
-    await run(async () => {
-      let updatedClient = await updateClient(client.id, form)
-      const uploaded = []
-      for (const file of pendingFiles) uploaded.push(await uploadIdentityDocument(client.id, file))
-      for (const documentId of pendingRemovals) await removeIdentityDocument(client.id, documentId)
-      onChange({ ...updatedClient, kyc_documents: [...documents, ...uploaded] })
-      setPendingFiles([])
-      setPendingRemovals([])
-      setEditing(false)
-    }, 'Identity verification saved.')
+
+  const preview = async (item) => {
+    setError('')
+    const page = window.open('', '_blank')
+    if (!page) {
+      setError('Your browser blocked the document tab. Allow pop-ups and try again.')
+      return
+    }
+    try {
+      const url = URL.createObjectURL(await previewIdentityDocument(client.id, item.id))
+      page.location.href = url
+      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    } catch (reason) {
+      page.close()
+      setError(reason.message || 'Could not open this document.')
+    }
   }
 
+  const facts = [
+    ...(isCompany(client) ? [['Registration number', client.registration_number], ['NTN / Tax ID', client.ntn_number], ['Authorized representative', client.authorized_representative]] : [['CNIC / Passport number', [client.cnic_number, client.passport_number].filter(Boolean).join(' / ')]]),
+    ...(client.kyc_status === 'Verified' ? [['Verified by', client.kyc_verified_by_name || 'Not recorded'], ['Verified on', formatDateTime(client.kyc_verified_at, 'Not recorded')]] : []),
+  ]
+
   return (
-    <div className="client-identity local-action-flow">
-      <div className="company-overview-heading">
-        <div><h2>Client Identity</h2><p>Record how this client’s identity was checked.</p></div>
-        <div className="client-detail-badges"><span className={client.kyc_status === 'Verified' ? 'is-verified' : 'is-review'}>{client.kyc_status || 'Pending'}</span><button className="secondary-button" disabled={busy} onClick={startEditing} type="button">Edit identity</button></div>
-      </div>
-      {client.kyc_status === 'Verified' && <div className="client-detail-grid">
-        <article className="client-detail-field"><span>Verified By</span><strong>{client.kyc_verified_by_name || 'Not recorded'}</strong></article>
-        <article className="client-detail-field"><span>Verified On</span><strong>{formatDateTime(client.kyc_verified_at, 'Not recorded')}</strong></article>
-      </div>}
-      <h3>Identity Details</h3>
-      <div className="client-detail-grid">
-        {identityFields.map(([label, value]) => (
-          <article className="client-detail-field" key={label}><span>{label}</span><strong>{value || '—'}</strong></article>
-        ))}
-      </div>
-      <form id="client-identity-form" onSubmit={(event) => {
-        event.preventDefault()
-        if (!busy && editing) saveIdentity()
-      }}>
-        <fieldset disabled={busy || !editing}>
-          <legend>Identity Verification</legend>
-          <div className="client-identity-grid">
-            {['Pending', 'Verified', ...(form.kyc_status === 'Needs documents' ? ['Needs documents'] : [])].map((status) => (
-              <label className="client-identity-status" key={status}>
-                <input checked={form.kyc_status === status} name="kyc_status" onChange={update} type="radio" value={status} /> {status}
-              </label>
-            ))}
-            <label>Verification Method
-              <select name="identity_method" onChange={update} value={form.identity_method}>
-                <option value="">Select verification method</option>
-                {[...new Set([...methods, form.identity_method].filter(Boolean))].map((method) => <option key={method}>{method}</option>)}
-              </select>
-            </label>
-            <label>Verification Notes (Optional)
-              <textarea name="kyc_notes" onChange={update} placeholder="Brief details, if needed" value={form.kyc_notes} />
-            </label>
-          </div>
-          <p className="client-identity-note">Record the checks performed and any follow-up needed.</p>
-          <details>
-            <summary>Advanced KYC / AML (only when required)</summary>
-            <label>Additional checks and follow-up notes
-              <textarea name="aml_notes" onChange={update} value={form.aml_notes} />
-            </label>
-          </details>
+    <form onSubmit={save}>
+      <Panel action={<div className="cl-actions"><StatusChip status={client.kyc_status || 'Pending'} />{!editing && !isArchived(client) && <button className="lw-btn is-tonal" onClick={() => setForm(formOf(client))} type="button"><Sym name="edit" size={20} />Edit</button>}</div>} detail="How this client’s identity was checked" title="KYC & identity">
+        <dl className="cl-facts is-plain">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || '—'}</dd></div>)}</dl>
+        <fieldset className="cl-kyc" disabled={!editing || busy}>
+          <div className="lx-field"><span>Status</span><div className="lx-choices">{['Pending', 'Verified', ...(values.kyc_status === 'Needs documents' ? ['Needs documents'] : [])].map((status) => <label key={status}><input checked={values.kyc_status === status} name="kyc_status" onChange={set} type="radio" value={status} />{status}</label>)}</div></div>
+          <label className="lx-field"><span>How it was checked</span><select name="identity_method" onChange={set} value={values.identity_method}><option value="">Select a method</option>{[...new Set([...METHODS, values.identity_method].filter(Boolean))].map((method) => <option key={method}>{method}</option>)}</select></label>
+          <label className="lx-field"><span>Notes (optional)</span><textarea name="kyc_notes" onChange={set} rows={3} value={values.kyc_notes} /></label>
+          <label className="lx-field"><span>Extra KYC / AML checks (only when required)</span><textarea name="aml_notes" onChange={set} rows={3} value={values.aml_notes} /></label>
         </fieldset>
-      </form>
-      {error && <p className="company-form-error" role="alert">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
-      <section className="company-overview-section">
-        <div className="company-overview-heading">
-          <div><h3>Supporting Documents (Optional)</h3><p>{CLIENT_IDENTITY_DOCUMENT_RULE}</p></div>
-          <button className="secondary-button client-identity-upload" disabled={busy || !editing} type="button" onClick={() => fileInput.current?.click()}>
-            <Upload aria-hidden="true" size={17} /> Add Document
-          </button>
-            <input accept={CLIENT_IDENTITY_DOCUMENT_ACCEPT} disabled={busy || !editing} hidden ref={fileInput} type="file" onChange={(event) => {
-              const file = event.target.files?.[0]
-              event.target.value = ''
-              const validationError = validateClientIdentityDocument(file)
-              if (validationError) setError(validationError)
-              else if (file) setPendingFiles((current) => [...current, file])
-            }} />
-        </div>
-        {documents.length ? <div className="company-document-list">{documents.map((document) => (
-          <article key={document.id}>
-            <strong>{document.name}</strong>
-            <div className="client-identity-actions">
-              <button className="secondary-button" disabled={busy} type="button" onClick={() => {
-                const previewTab = window.open('', '_blank')
-                if (!previewTab) {
-                  setError('Your browser blocked the document tab. Please allow pop-ups and try again.')
-                  return
-                }
-                run(async () => {
-                  const blob = await previewIdentityDocument(client.id, document.id)
-                  const fileUrl = URL.createObjectURL(blob)
-                  previewTab.location.href = fileUrl
-                  window.setTimeout(() => URL.revokeObjectURL(fileUrl), 60000)
-                })
-              }}>Preview</button>
-              <button className="secondary-button" disabled={busy || !editing} type="button" onClick={() => setDocumentToRemove(document)}>Remove</button>
-            </div>
-          </article>
-        ))}</div> : <div className="client-identity-document-empty">
-          <FileText aria-hidden="true" size={24} />
-          <span>No supporting documents yet.</span>
-        </div>}
-      </section>
-      {pendingFiles.length > 0 && <p className="client-identity-note" role="status">{pendingFiles.length} document{pendingFiles.length === 1 ? '' : 's'} selected. They will be uploaded when you save.</p>}
-      {editing && <div className="client-identity-save-action"><button className="secondary-button" disabled={busy} onClick={cancelEditing} type="button">Cancel</button><button className="primary-button" disabled={busy} form="client-identity-form" type="submit">Save Identity Verification</button></div>}
-      {documentToRemove && <div className="action-modal-backdrop" role="presentation"><section aria-modal="true" className="action-modal" role="dialog"><div className="action-modal-heading"><div><strong>Remove supporting document?</strong><p>{documentToRemove.name} will be removed when you save identity verification.</p></div></div><div className="action-modal-actions"><button className="secondary-button" onClick={() => setDocumentToRemove(null)} type="button">Keep document</button><button className="danger-button" onClick={() => { setPendingRemovals((current) => [...current, documentToRemove.id]); setDocumentToRemove(null) }} type="button">Remove on Save</button></div></section></div>}
-    </div>
+
+        <div className="lw-card-head cl-subhead"><div><h3>Identity documents</h3><p>{CLIENT_IDENTITY_DOCUMENT_RULE}</p></div>{editing && <button className="lw-btn is-outline" disabled={busy} onClick={() => picker.current.click()} type="button"><Sym name="upload_file" size={20} />Add document</button>}</div>
+        <input accept={CLIENT_IDENTITY_DOCUMENT_ACCEPT} aria-label="Add an identity document" hidden onChange={(event) => {
+          const file = event.target.files?.[0]
+          event.target.value = ''
+          if (!file) return
+          const problem = validateClientIdentityDocument(file)
+          setError(problem || '')
+          if (!problem) setAdded([...added, file])
+        }} ref={picker} type="file" />
+        {kept.length + added.length ? <ul className="lw-files">
+          {kept.map((item) => <li key={item.id}><span className="lw-file-icon"><Sym name="badge" size={20} /></span><span className="cl-file-name"><b>{item.name}</b></span><button className="lw-btn is-tonal" onClick={() => preview(item)} type="button">View</button>{editing && <button aria-label={`Remove ${item.name}`} className="lw-icon-btn" disabled={busy} onClick={() => setRemoved([...removed, item.id])} type="button"><Sym name="delete" size={20} /></button>}</li>)}
+          {added.map((file, index) => <li key={`${file.name}-${index}`}><span className="lw-file-icon"><Sym name="upload_file" size={20} /></span><span className="cl-file-name"><b>{file.name}</b><small>Uploads when you save</small></span><button aria-label={`Remove ${file.name}`} className="lw-icon-btn" disabled={busy} onClick={() => setAdded(added.filter((_, other) => other !== index))} type="button"><Sym name="delete" size={20} /></button></li>)}
+        </ul> : <EmptyState icon="badge" title="No identity documents yet" />}
+        {removed.length > 0 && <p>{removed.length === 1 ? '1 document' : `${removed.length} documents`} will be removed when you save. <button className="lw-link" onClick={() => setRemoved([])} type="button">Undo</button></p>}
+        {error && <p className="is-alert" role="alert">{error}</p>}
+        {editing && <footer className="cl-pager"><button className="lw-btn is-text" disabled={busy} onClick={stop} type="button">Cancel</button><button className="lw-btn is-primary" disabled={busy} type="submit">{busy ? 'Saving…' : 'Save'}</button></footer>}
+      </Panel>
+    </form>
   )
 }
+
+export default ClientIdentity

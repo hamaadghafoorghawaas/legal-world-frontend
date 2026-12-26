@@ -22,3 +22,21 @@ export function normalizeProvince(value) {
   const key = text.toLowerCase()
   return PROVINCES.find((name) => name.toLowerCase() === key) || PROVINCE_ALIASES[key] || text
 }
+
+// Suggestions only: lawyers can also type their own.
+export const EXPERTISE = [
+  'Administrative Law', 'Admiralty and Maritime Law', 'Alternative Dispute Resolution', 'Animal Law', 'Anti-Corruption and Accountability',
+  'Antitrust and Competition Law', 'Aviation Law', 'Arbitration', 'Banking and Finance', 'Bankruptcy and Insolvency',
+  'Business and Commercial Law', 'Civil Litigation', 'Civil Rights', 'Class Actions', 'Commercial Litigation',
+  'Constitutional Law', 'Construction Law', 'Contracts', 'Consumer Protection', 'Corporate Governance', 'Corporate Law',
+  'Criminal Defense', 'Criminal Law', 'Customs and Trade Law', 'Cybercrime', 'Data Protection and Privacy', 'Defamation',
+  'Disability Law', 'Education Law', 'Employment and Labor Law', 'Elections and Political Law', 'Energy and Natural Resources',
+  'Environmental Law', 'Entertainment and Media Law', 'Estate Planning', 'Family Law', 'Financial Regulation', 'Franchising',
+  'Healthcare Law', 'Human Rights', 'Immigration and Nationality Law', 'Insurance Law', 'Intellectual Property',
+  'International Commercial Law', 'International Humanitarian Law', 'International Trade', 'Islamic Banking and Finance', 'Islamic Law',
+  'Judicial Review', 'Juvenile Justice', 'Landlord and Tenant Law', 'Legal Compliance', 'Mediation', 'Medical Negligence',
+  'Mergers and Acquisitions', 'Military Law', 'Mining Law', 'Nonprofit and Charity Law', 'Patents', 'Personal Injury',
+  'Property and Real Estate', 'Public International Law', 'Public Procurement', 'Refugee and Asylum Law', 'Securities and Capital Markets',
+  'Sports Law', 'Succession and Inheritance', 'Tax Law', 'Technology Law', 'Telecommunications Law', 'Trademarks and Copyright',
+  'Trusts and Waqf', 'White-Collar Crime', 'Workers’ Compensation',
+]

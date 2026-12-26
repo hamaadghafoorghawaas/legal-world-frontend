@@ -1,466 +1,283 @@
-import { Archive, ArrowLeft, ArrowRight, BriefcaseBusiness, CalendarDays, CheckCheck, Filter, Gavel, MessageSquareText, Plus, TrendingUp } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { baseUrl, isLoggedIn } from '../../@utils/constants'
-import ContentCard from '../../components/ContentCard'
-import PageHeader from '../../components/PageHeader'
-import { ActionMenu, Badge, Tabs, Toolbar, ViewToggle } from '../../components/UI'
-import { isFirmWorkspace } from '../../data/workspaceAccess'
+import { useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import Dialog from '../../components/Dialog'
+import Sym from '../../components/Sym'
+import { canAccessRoute, isFirmWorkspace } from '../../data/workspaceAccess'
 import { fetchHearings } from '../../services/hearingService'
-import { formatPakistanDate, pakistanDateKey, pakistanToday } from '../../utils/pakistanTime'
-import { formatDate as formatPreferredDate } from '../../utils/datePreferences'
 import { displayCaseNumber } from '../../utils/caseNumber'
-import { fetchClients } from '../../services/clientService'
+import { formatDate } from '../../utils/datePreferences'
+import { pakistanDateKey, pakistanToday } from '../../utils/pakistanTime'
+import { joinDots, plural, useLoad } from '../clients/clientData'
+import { StageChip } from '../clients/ClientOverview'
+import { Breadcrumb, EmptyState, GuideLink, MoreMenu, PillSelect, Segmented } from '../clients/ClientParts'
+import useNarrow from '../clients/useNarrow'
+import { Sparkline } from '../dashboard/DashboardCharts'
+import { activeCaseTrend, addDays, CASE_STAGES } from '../dashboard/dashboardData'
+import { CASE_TYPES, caseClient, fetchCases, fetchCaseSummary, isUpcoming, shortDay, typeLabel, updateCase } from './caseData'
+import { Chips, Confirm, Snack } from './CaseParts'
 
-const statusTone = {
-  'Under Hearing': 'warning',
-  Drafting: 'info',
-  'Awaiting Order': 'purple',
-  Filed: 'success',
-  Investigation: 'info',
-  Evidence: 'success',
-  'Bail Hearing': 'purple',
-  Active: 'success',
+const TABS = [
+  ['All', () => true],
+  ['New', (row) => row.status === 'New'],
+  ['Active', (row) => row.status !== 'Closed'],
+  ['Upcoming Hearings', (row) => Boolean(row.next)],
+  ['Closed', (row) => row.status === 'Closed'],
+]
+const COLUMNS = [['title', 'Case title'], ['client', 'Client'], ['', 'Type'], ['', 'Court'], ['', 'Case No.'], ['next', 'Next date'], ['status', 'Status']]
+const NEXT_DATES = [['', 'Any time'], ['7', 'Next 7 days'], ['30', 'Next 30 days'], ['set', 'Any upcoming hearing'], ['none', 'No upcoming hearing']]
+const PAGE_SIZES = [10, 25, 50, 100]
+const noFilters = { client: '', types: [], statuses: [], court: '', city: '', next: '', from: '', to: '' }
+
+const optionsOf = (rows, field) => [...new Set(rows.map((row) => row[field]).filter(Boolean))].sort((a, b) => a.localeCompare(b))
+const toggled = (list, value) => (list.includes(value) ? list.filter((item) => item !== value) : [...list, value])
+
+function matches(row, filters) {
+  const nextDay = row.next && pakistanDateKey(row.next)
+  return (!filters.client || row.clientId === filters.client)
+    && (!filters.types.length || filters.types.includes(row.type))
+    && (!filters.statuses.length || filters.statuses.includes(row.status))
+    && (!filters.court || row.court === filters.court)
+    && (!filters.city || row.city === filters.city)
+    && (!filters.from || row.opened >= filters.from)
+    && (!filters.to || (row.opened && row.opened <= filters.to))
+    && (!filters.next || (filters.next === 'none' ? !nextDay : nextDay && (filters.next === 'set' || nextDay <= addDays(pakistanToday(), Number(filters.next)))))
 }
 
-const getAuthHeaders = () => ({
-  'Content-Type': 'application/json',
-  Authorization: `Bearer ${isLoggedIn()}`,
-})
-
-const normalizeList = (payload) => {
-  if (Array.isArray(payload)) return payload
-  if (Array.isArray(payload?.results)) return payload.results
-  return []
-}
-
-const formatDate = (value) => formatPreferredDate(value, '--')
-
-const localDateValue = (date = new Date()) => {
-  const timezoneOffset = date.getTimezoneOffset() * 60000
-  return new Date(date.getTime() - timezoneOffset).toISOString().slice(0, 10)
-}
-
-const isClosedCase = (item) => String(item.status || '').trim().toLowerCase() === 'closed'
-const isActiveCase = (item) => !isClosedCase(item)
-
-const isUpcomingHearing = (hearing) => {
-  const status = String(hearing?.status || '').trim().toLowerCase()
-  // Compare Pakistan calendar days, so a 9 PM hearing counts on its own day.
-  const hearingDay = pakistanDateKey(hearing?.hearing_datetime)
-
-  return !['completed', 'cancelled'].includes(status)
-    && Boolean(hearingDay)
-    && hearingDay >= pakistanToday()
-}
-
-const getCaseValue = (item, key, fallback = '--') => item?.[key] || fallback
-
-const CASE_LIST_CACHE_MS = 30000
-const caseListRequests = new Map()
-const caseListCache = new Map()
-
-const loadCaseList = (query, force = false) => {
-  const queryString = query.toString()
-  const cacheKey = queryString || 'all'
-  const cached = caseListCache.get(cacheKey)
-
-  if (!force && cached && Date.now() < cached.expiresAt) {
-    return Promise.resolve(cached.data)
+function compareRows(sort) {
+  return (a, b) => {
+    const [first, second] = [a[sort.field] || '', b[sort.field] || '']
+    // Cases without a hearing ahead always stay below the dated ones.
+    if (sort.field === 'next' && (!first || !second)) return Number(!first) - Number(!second)
+    const order = sort.field === 'next' ? new Date(first) - new Date(second) : first.localeCompare(second, undefined, { numeric: true, sensitivity: 'base' })
+    return sort.up ? order : -order
   }
-  if (!force && caseListRequests.has(cacheKey)) {
-    return caseListRequests.get(cacheKey)
-  }
+}
 
-  const request = fetch(`${baseUrl}/case-management/cases/?${queryString}`, {
-    headers: getAuthHeaders(),
-  })
-    .then(async (response) => {
-      const data = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(data.detail || data.message || 'Unable to load cases.')
-      const normalized = normalizeList(data)
-      caseListCache.set(cacheKey, { data: normalized, expiresAt: Date.now() + CASE_LIST_CACHE_MS })
-      return normalized
-    })
-    .finally(() => caseListRequests.delete(cacheKey))
-
-  caseListRequests.set(cacheKey, request)
-  return request
+function FilterSheet({ rows, clients, filters, count, onChange, onClose }) {
+  const set = (field) => (event) => onChange({ ...filters, [field]: event.target.value })
+  const select = (label, field, any, options) => (
+    <label className="lx-field"><span>{label}</span><select onChange={set(field)} value={filters[field]}>{any && <option value="">{any}</option>}{options.map((option) => (Array.isArray(option) ? <option key={option[0]} value={option[0]}>{option[1]}</option> : <option key={option}>{option}</option>))}</select></label>
+  )
+  return (
+    <Dialog cancelLabel="Clear all" className="cs-sheet" footer={<button className="lw-btn is-primary" type="submit">Show {plural(count, 'case')}</button>} onCancel={() => onChange(noFilters)} onClose={onClose} onSubmit={onClose} title="Filters">
+      <div className="cs-sheet-body">
+        {select('Client', 'client', 'Any client', clients)}
+        <div className="lx-field"><span>Case Type</span><Chips label="Case type" onPick={(type) => onChange({ ...filters, types: toggled(filters.types, type) })} options={CASE_TYPES.map((type) => [type, typeLabel(type)])} value={filters.types} /></div>
+        <div className="lx-field"><span>Status</span><Chips label="Status" onPick={(status) => onChange({ ...filters, statuses: toggled(filters.statuses, status) })} options={CASE_STAGES} value={filters.statuses} /></div>
+        {select('Court / Forum', 'court', 'Any court', optionsOf(rows, 'court'))}
+        {select('City / District', 'city', 'Any city', optionsOf(rows, 'city'))}
+        {select('Next date', 'next', '', NEXT_DATES)}
+        <div className="cl-pair">
+          <label className="lx-field"><span>Opened from</span><input max={filters.to || undefined} onChange={set('from')} type="date" value={filters.from} /></label>
+          <label className="lx-field"><span>Opened until</span><input min={filters.from || undefined} onChange={set('to')} type="date" value={filters.to} /></label>
+        </div>
+      </div>
+    </Dialog>
+  )
 }
 
 function Cases() {
-  const isLawFirmWorkspace = isFirmWorkspace()
-  const [caseList, setCaseList] = useState([])
-  const [upcomingHearings, setUpcomingHearings] = useState([])
-  const [filterValues, setFilterValues] = useState({})
-  const [loading, setLoading] = useState(false)
-  const [notice, setNotice] = useState(null)
-  const noticeTimerRef = useRef(null)
-  const [pendingArchive, setPendingArchive] = useState(null)
-  const [searchValue, setSearchValue] = useState('')
-  const [viewMode, setViewMode] = useState('list')
-  const [activeCaseTab, setActiveCaseTab] = useState(0)
-  const [isArchiveView, setIsArchiveView] = useState(false)
-  // Workspace-wide counts from the server, the same numbers the Dashboard
-  // shows. They do not follow the search box, filters or the archive view.
-  const [caseSummary, setCaseSummary] = useState(null)
-  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false)
-  const [advancedFilters, setAdvancedFilters] = useState({ openedFrom: '', openedTo: '', court: '', hearing: '' })
-  const [filterClients, setFilterClients] = useState([])
-  const [sort, setSort] = useState({ field: 'next_date', direction: 'asc' })
+  const [params, setParams] = useSearchParams()
+  const archive = params.get('archived') === '1'
+  const [tab, setTab] = useState(0)
+  const [text, setText] = useState('')
+  const [filters, setFilters] = useState(noFilters)
+  const [showFilters, setShowFilters] = useState(false)
+  const [sort, setSort] = useState({ field: 'next', up: true })
+  const [view, setView] = useState('list')
+  const [page, setPage] = useState(1)
+  const [size, setSize] = useState(25)
+  const [archiving, setArchiving] = useState(null)
+  const [snack, setSnack] = useState(null)
+  const narrow = useNarrow()
+  const canSee = { hearings: canAccessRoute('court-deadlines'), tasks: canAccessRoute('calendar') }
 
-  // action: optional { label, onClick } shown as a button in the toast (Undo).
-  const showNotice = (text, action = null) => {
-    window.clearTimeout(noticeTimerRef.current)
-    setNotice({ text, action })
-    noticeTimerRef.current = window.setTimeout(() => setNotice(null), action ? 8000 : 2400)
-  }
+  const current = useLoad(() => fetchCases(false))
+  const archived = useLoad(() => fetchCases(true), archive)
+  const summary = useLoad(fetchCaseSummary)
+  const hearings = useLoad(() => fetchHearings({ from: pakistanToday() }).then((items) => items.filter(isUpcoming)), canSee.hearings)
+  const list = archive ? archived : current
 
-  const fetchCases = async (force = false) => {
-    if (!isLoggedIn()) {
-      setCaseList([])
-      return
+  const rows = useMemo(() => {
+    const nextByCase = new Map()
+    for (const hearing of hearings.data || []) {
+      const known = nextByCase.get(String(hearing.case_id))
+      if (hearing.case_id && (!known || new Date(hearing.hearing_datetime) < new Date(known))) nextByCase.set(String(hearing.case_id), hearing.hearing_datetime)
     }
-
-    setLoading(true)
-    try {
-      const query = new URLSearchParams()
-      query.set('archived', String(isArchiveView))
-      if (!isArchiveView && filterValues.Status && filterValues.Status !== 'All') query.set('status', filterValues.Status)
-      if (filterValues['Case Type']) query.set('case_type', filterValues['Case Type'])
-      if (filterValues.Court) query.set('court', filterValues.Court)
-      const searchTerm = searchValue.trim()
-      if (searchTerm) query.set('search', searchTerm)
-
-      setCaseList(await loadCaseList(query, force))
-    } catch (error) {
-      showNotice(error.message)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => {
-    fetchCases()
-  }, [filterValues, searchValue, isArchiveView])
-
-  const requestCaseSummary = () => fetch(`${baseUrl}/case-management/cases/summary/`, { headers: getAuthHeaders() })
-    .then((response) => (response.ok ? response.json() : null))
-    // Cards show a dash until the summary loads; the list still works.
-    .catch(() => null)
-
-  const fetchCaseSummary = () => {
-    if (!isLoggedIn()) return
-    requestCaseSummary().then((summary) => { if (summary) setCaseSummary(summary) })
-  }
-
-  useEffect(() => {
-    if (!isLoggedIn()) return undefined
-    let isCurrent = true
-    requestCaseSummary().then((summary) => { if (isCurrent && summary) setCaseSummary(summary) })
-    return () => { isCurrent = false }
-  }, [])
-
-  useEffect(() => {
-    if (!isLoggedIn()) return undefined
-
-    let isCurrent = true
-    fetchHearings({ from: localDateValue() })
-      .then((hearings) => {
-        if (isCurrent) setUpcomingHearings(hearings.filter(isUpcomingHearing))
-      })
-      .catch(() => {
-        if (isCurrent) setUpcomingHearings([])
-      })
-
-    return () => {
-      isCurrent = false
-    }
-  }, [])
-
-  const liveRows = useMemo(() => caseList.map((item) => ({
-    id: item.id,
-    title: getCaseValue(item, 'name'),
-    clientId: item.client != null && typeof item.client !== 'object' ? String(item.client) : item.client?.id != null ? String(item.client.id) : '',
-    // Current name from the client record; cases whose client no longer exists show the saved text.
-    client: item.client_display_name || item.client_name || item.client?.full_name || '--',
-    clientExists: Boolean(item.client_display_name),
-    clientArchived: Boolean(item.client_archived),
-    type: item.case_type || item.type || 'General',
-    court: item.court || item.forum || '--',
-    number: displayCaseNumber(item),
-    // Next date = the next future hearing of an open case; never the end date.
-    hearing: item.status === 'Closed' ? '--' : formatDate(item.next_hearing?.hearing_datetime),
-    status: item.status || 'Active',
-    lawyer: item.assigned?.name || item.assigned_name || '--',
-    raw: item,
-  })), [caseList])
-
-  const displayRows = liveRows
-
-  // The filter must come from the client table itself, not historic names
-  // embedded in case records. This prevents deleted/stale names appearing.
-  const clientOptions = useMemo(() => filterClients
-    .map((client) => ({
-      value: String(client.id),
-      label: `${client.display_name || client.name || `Client ${client.id}`}${client.is_archived || client.status === 'Archived' ? ' (archived)' : ''}`,
+    return (list.data || []).map((item) => ({
+      id: item.id, item,
+      title: item.name || 'Untitled case', client: caseClient(item), clientId: item.client ? String(item.client) : '',
+      type: item.case_type || '', court: item.court || '', city: item.city || '', status: item.status || 'New',
+      opened: String(item.start_date || item.created_at || '').slice(0, 10),
+      // The next hearing of an open case. A closed case has none, and its end date is never shown here.
+      next: item.status === 'Closed' ? '' : nextByCase.get(String(item.id)) || item.next_hearing?.hearing_datetime || '',
+      words: [item.name, caseClient(item), typeLabel(item.case_type), item.court, item.case_number, item.status, item.city, item.fir_diary, item.police_station, item.opposing_party, item.description, item.assigned_name].join(' ').toLowerCase(),
     }))
-    .sort((first, second) => first.label.localeCompare(second.label)), [filterClients])
+  }, [list.data, hearings.data])
 
-  useEffect(() => {
-    let active = true
-    fetchClients({ status: 'all', page_size: 1000 })
-      .then((response) => { if (active) setFilterClients(response.items || []) })
-      .catch(() => { if (active) setFilterClients([]) })
-    return () => { active = false }
-  }, [])
-  const caseTypeOptions = useMemo(() => [...new Set(liveRows.map((item) => item.type).filter(Boolean))].sort(), [liveRows])
-  const courtOptions = useMemo(() => [...new Set(liveRows.map((item) => item.court).filter((value) => value && value !== '--'))].sort(), [liveRows])
+  // Only clients that still exist can be chosen, under their present name.
+  const clients = useMemo(() => {
+    const names = new Map((list.data || []).filter((item) => item.client && item.client_display_name).map((item) => [String(item.client), `${item.client_display_name}${item.client_archived ? ' (archived)' : ''}`]))
+    return [...names].sort((a, b) => a[1].localeCompare(b[1]))
+  }, [list.data])
 
-  const upcomingHearingsByCaseId = useMemo(
-    () => upcomingHearings.reduce((hearingsByCase, hearing) => {
-      if (!hearing.case_id) return hearingsByCase
+  const search = text.trim().toLowerCase()
+  const inTab = archive ? () => true : TABS[tab][1]
+  const found = rows.filter((row) => (!search || row.words.includes(search)) && matches(row, filters))
+  const shown = found.filter(inTab).sort(compareRows(sort))
+  const pages = Math.max(1, Math.ceil(shown.length / size))
+  const at = Math.min(page, pages)
+  const visible = shown.slice((at - 1) * size, at * size)
 
-      const caseId = String(hearing.case_id)
-      const existing = hearingsByCase.get(caseId)
-      if (!existing || new Date(hearing.hearing_datetime) < new Date(existing.hearing_datetime)) {
-        hearingsByCase.set(caseId, hearing)
-      }
-      return hearingsByCase
-    }, new Map()),
-    [upcomingHearings],
-  )
+  const change = (next) => { setFilters(next); setPage(1) }
+  const reset = () => { change(noFilters); setText('') }
+  const active = [
+    filters.client && [`Client: ${clients.find(([id]) => id === filters.client)?.[1] || ''}`, { client: '' }],
+    ...filters.types.map((type) => [`Case Type: ${typeLabel(type)}`, { types: toggled(filters.types, type) }]),
+    ...filters.statuses.map((status) => [`Status: ${status}`, { statuses: toggled(filters.statuses, status) }]),
+    filters.court && [`Court: ${filters.court}`, { court: '' }],
+    filters.city && [`City: ${filters.city}`, { city: '' }],
+    filters.next && [`Next date: ${NEXT_DATES.find(([key]) => key === filters.next)[1]}`, { next: '' }],
+    filters.from && [`Opened from ${formatDate(filters.from)}`, { from: '' }],
+    filters.to && [`Opened until ${formatDate(filters.to)}`, { to: '' }],
+  ].filter(Boolean)
 
-  // Next date: the next future hearing of an open case. Closed cases have none,
-  // and the case's end date is never shown as a next date.
-  const nextDateFor = (item) => (item.status === 'Closed' ? '' : upcomingHearingsByCaseId.get(String(item.id))?.hearing_datetime || item.raw?.next_hearing?.hearing_datetime || '')
-
-  const filteredRows = displayRows.filter((item) => {
-    const haystack = [item.title, item.client, item.type, item.court, item.number, item.status, item.lawyer, item.raw?.city, item.raw?.fir_diary, item.raw?.police_station].join(' ').toLowerCase()
-    const searchTerm = searchValue.trim().toLowerCase()
-    const matchesSearch = !searchTerm || haystack.includes(searchTerm)
-    const matchesStatus = !filterValues.Status || filterValues.Status === 'All' || item.status === filterValues.Status
-    const matchesClient = !filterValues.Client || item.clientId === filterValues.Client
-    const matchesType = !filterValues['Case Type'] || item.type === filterValues['Case Type']
-    const matchesCourt = !filterValues.Court || item.court.includes(filterValues.Court)
-    const hasUpcomingHearing = item.status !== 'Closed' && upcomingHearingsByCaseId.has(String(item.id))
-    const openedAt = item.raw?.start_date || item.raw?.created_at || ''
-    const matchesOpenedFrom = !advancedFilters.openedFrom || (openedAt && openedAt.slice(0, 10) >= advancedFilters.openedFrom)
-    const matchesOpenedTo = !advancedFilters.openedTo || (openedAt && openedAt.slice(0, 10) <= advancedFilters.openedTo)
-    const matchesAdvancedCourt = !advancedFilters.court || item.court === advancedFilters.court
-    const matchesHearing = !advancedFilters.hearing
-      || (advancedFilters.hearing === 'upcoming' && hasUpcomingHearing)
-      || (advancedFilters.hearing === 'none' && !hasUpcomingHearing)
-    const matchesTab = isArchiveView || activeCaseTab === 0
-      || (activeCaseTab === 1 && item.status === 'New')
-      || (activeCaseTab === 2 && isActiveCase(item))
-      || (activeCaseTab === 3 && hasUpcomingHearing)
-      || (activeCaseTab === 4 && isClosedCase(item))
-    return matchesSearch && matchesStatus && matchesClient && matchesType && matchesCourt && matchesOpenedFrom && matchesOpenedTo && matchesAdvancedCourt && matchesHearing && matchesTab
-  })
-
-  const sortedRows = useMemo(() => [...filteredRows].sort((first, second) => {
-    const valueFor = (item) => {
-      if (sort.field === 'title') return item.title
-      if (sort.field === 'client') return item.client
-      if (sort.field === 'status') return item.status
-      return nextDateFor(item)
-    }
-    const firstValue = String(valueFor(first) || '')
-    const secondValue = String(valueFor(second) || '')
-    // Cases without a future hearing always stay below dated cases.
-    if (sort.field === 'next_date' && (!firstValue || !secondValue)) {
-      if (!firstValue && !secondValue) return 0
-      return firstValue ? -1 : 1
-    }
-    const comparison = firstValue.localeCompare(secondValue, undefined, { numeric: true, sensitivity: 'base' })
-    return sort.direction === 'asc' ? comparison : -comparison
-  }), [filteredRows, sort, upcomingHearingsByCaseId])
-
-  const toggleSort = (field) => setSort((current) => ({
-    field,
-    direction: current.field === field && current.direction === 'asc' ? 'desc' : 'asc',
-  }))
-  const sortHeader = (field, label) => {
-    const active = sort.field === field
-    const direction = active ? sort.direction : 'none'
-    return <button aria-label={`Sort by ${label}${active ? `, currently ${direction}` : ''}`} aria-sort={direction} className={`case-sort-button ${active ? 'is-active' : ''}`} onClick={() => toggleSort(field)} type="button">{label}<span aria-hidden="true">{active ? (sort.direction === 'asc' ? ' ↑' : ' ↓') : ' ↕'}</span></button>
+  const refresh = () => [current, summary, archive && archived].filter(Boolean).forEach((load) => load.reload())
+  // Archive and Restore are the same request with the flag turned around, so
+  // Undo is simply the other one.
+  const setArchived = async (row, value, undo = true) => {
+    await updateCase(row.id, { is_archived: value })
+    setSnack({ text: value ? `“${row.title}” archived.` : `“${row.title}” restored.`, action: undo ? { label: 'Undo', run: () => tryArchived(row, !value, false) } : null })
+    refresh()
   }
+  const tryArchived = (row, value, undo) => setArchived(row, value, undo).catch((error) => setSnack({ text: error.message, error: true }))
 
-  const summaryCount = (key) => (caseSummary ? String(caseSummary[key] ?? 0) : '—')
-  const stats = [
-    ['Total Cases', summaryCount('total'), 'All cases, including archived', 'Live', 'blue', BriefcaseBusiness],
-    ['Active Cases', summaryCount('active'), 'Open and ongoing, not archived', 'Live', 'teal', Gavel],
-    // Server count, same rule as Hearings & Calendar (hearing/upcoming.py), all dates ahead.
-    ['Upcoming Hearings', summaryCount('upcoming_hearings'), 'All scheduled, from today on', 'Live', 'purple', CalendarDays],
-    ['Archived Cases', summaryCount('archived'), 'Moved to the archive', 'Live', 'orange', Archive],
-  ]
-
-  // Archive and Restore are the same request with the flag flipped, so Undo
-  // after an archive is simply a restore.
-  const setCaseArchived = async (item, archived, { undoable = true } = {}) => {
-    if (String(item.id).startsWith('demo-')) return
-
-    setLoading(true)
-    try {
-      const response = await fetch(`${baseUrl}/case-management/cases/${item.id}/`, {
-        body: JSON.stringify({ is_archived: archived }),
-        headers: getAuthHeaders(),
-        method: 'PATCH',
-      })
-      if (!response.ok) throw new Error(archived ? 'Unable to archive case.' : 'Unable to restore case.')
-      const undo = undoable ? { label: 'Undo', onClick: () => setCaseArchived(item, !archived, { undoable: false }) } : null
-      showNotice(archived ? `Case archived. ${item.title || ''}`.trim() : 'Case restored to active cases.', undo)
-      caseListCache.clear()
-      fetchCases(true)
-      fetchCaseSummary()
-    } catch (error) {
-      showNotice(error.message)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const confirmArchive = () => {
-    const item = pendingArchive
-    setPendingArchive(null)
-    if (item) setCaseArchived(item, true)
-  }
-
-  const renderActions = (item) => (
-    <ActionMenu
-      itemRoutes={{
-        Open: `/cases/view/${item.id}`,
-        Edit: `/cases/edit/${item.id}`,
-      }}
-      items={isArchiveView ? ['Open', 'Edit', 'Restore'] : ['Open', 'Edit', 'Archive']}
-      placement="left"
-      onAction={(action) => {
-        if (action === 'Archive') setPendingArchive(item)
-        if (action === 'Restore') setCaseArchived(item, false)
-      }}
+  const menu = (row, index) => (
+    <MoreMenu
+      label={`Actions for ${row.title}`} up={index > 2 && index >= visible.length - 3}
+      items={[
+        { label: 'Open case', icon: 'open_in_new', to: `/cases/view/${row.id}` },
+        { label: 'Edit case', icon: 'edit', to: `/cases/edit/${row.id}` },
+        { label: 'Add hearing', icon: 'event', to: `/cases/view/${row.id}?tab=Hearings&add=1`, hidden: archive || row.status === 'Closed' || !canSee.hearings },
+        { label: 'Add task', icon: 'add_task', to: `/cases/view/${row.id}?tab=Tasks&add=1`, hidden: archive || row.status === 'Closed' || !canSee.tasks },
+        archive ? { label: 'Restore', icon: 'unarchive', onClick: () => tryArchived(row, false) } : { label: 'Archive', icon: 'archive', onClick: () => setArchiving(row) },
+      ]}
     />
   )
+  const nextDate = (row) => (row.next ? formatDate(pakistanDateKey(row.next)) : row.status === 'Closed' ? '—' : 'Not set')
+  const number = (row) => displayCaseNumber(row.item, 'Not filed yet')
 
-  const clearAdvancedFilters = () => setAdvancedFilters({ openedFrom: '', openedTo: '', court: '', hearing: '' })
-  const toolbarFilters = [
-    { label: 'Client', options: clientOptions },
-    { label: 'Case Type', options: caseTypeOptions },
+  const live = current.data || []
+  const month = pakistanToday().slice(0, 7)
+  const courts = new Set(live.map((item) => item.court).filter(Boolean)).size
+  const opened = live.filter((item) => String(item.start_date || item.created_at).startsWith(month)).length
+  const nextHearing = [...(hearings.data || [])].sort((a, b) => new Date(a.hearing_datetime) - new Date(b.hearing_datetime))[0]
+  const none = summary.data?.total === 0
+  const stats = [
+    ['Total Cases', 'folder', 'total', none ? 'No cases yet' : courts ? `Across ${plural(courts, 'court')}` : 'All cases, archived included'],
+    ['Active Cases', 'work', 'active', none ? 'Nothing in progress' : opened ? `${opened} opened this month` : 'Open and not archived'],
+    ['Upcoming Hearings', 'gavel', 'upcoming_hearings', nextHearing ? joinDots(`Next: ${shortDay(nextHearing.hearing_datetime)}`, nextHearing.court_forum) : 'No hearings scheduled'],
+    ['Archived Cases', 'archive', 'archived', summary.data?.archived ? 'Restore anytime' : 'Nothing archived'],
   ]
+  const addCase = <Link className="lw-btn is-primary" to="/cases/new"><Sym name="add" size={20} />Add New Case</Link>
+  const toggleArchive = () => { setParams(archive ? {} : { archived: '1' }); setPage(1) }
 
   return (
-    <section className="cases-page" aria-label="Case Management workspace">
-      <PageHeader
-        backLabel="Back to Dashboard"
-        backTo="/dashboard"
-        eyebrow="Case workspace"
-        title="Case Management"
-        description="Manage your cases, hearings, and tasks."
-        action={
-          <div className="toolbar-actions">
-            {isLawFirmWorkspace && <Link className="secondary-button" state={{ source: 'case', preserveListState: true }} to="/communications"><MessageSquareText size={17} />Notes</Link>}
-            {isLawFirmWorkspace && <Link className="secondary-button" to="/approvals"><CheckCheck size={17} />Approvals</Link>}
-            <Link className="primary-button" to="/cases/new"><Plus size={17} />Add New Case</Link>
-          </div>
-        }
-      />
+    <section aria-label="Cases" className="lw-dash cl-page cs-list-page">
+      <header className="cl-head">
+        <div><Breadcrumb parent="Dashboard" to="/dashboard">Cases</Breadcrumb><h1>{archive ? 'Archived Cases' : 'Cases'}</h1><p>{archive ? 'Hearings, tasks and documents are kept. Restore a case any time.' : 'Track every case, hearing and filing in one place.'}</p></div>
+        <div className="cl-actions">
+          <GuideLink />
+          {isFirmWorkspace() && <MoreMenu label="Team pages" items={[
+            { label: 'Notes', icon: 'sticky_note_2', to: '/communications', hidden: !canAccessRoute('communications') },
+            { label: 'Approvals', icon: 'approval', to: '/approvals', hidden: !canAccessRoute('approvals') },
+          ]} />}
+          <button className="lw-btn is-outline" onClick={toggleArchive} type="button"><Sym name={archive ? 'arrow_back' : 'archive'} size={20} />{archive ? 'Back to Cases' : 'View Archived'}</button>
+          {!archive && addCase}
+        </div>
+      </header>
 
-      <section className="cases-stat-grid" aria-label="Case summary">
-        {stats.map(([label, value, detail, , tone, Icon]) => (
-          <article className={`cases-stat cases-stat-${tone}`} key={label}>
-            <div className="cases-stat-icon"><Icon aria-hidden="true" size={25} /></div>
-            <p>{label}</p>
-            <strong>{loading ? '...' : value}</strong>
-            <small>{detail}</small>
-            <Icon aria-hidden="true" className="cases-stat-watermark" size={92} strokeWidth={1.1} />
-          </article>
-        ))}
+      <div className="lw-stats">
+        {stats.map(([label, icon, key, detail]) => (summary.loading
+          ? <div className="lw-card lw-stat lw-stat-skeleton" key={key}><i /><b /><b /></div>
+          : <article className="lw-card lw-stat cl-stat" key={key}><div className="lw-stat-label"><i><Sym name={icon} size={20} /></i>{label}</div><div className="lw-stat-value"><strong>{summary.data?.[key] ?? '—'}</strong>{key === 'active' && live.length > 0 && <Sparkline label="Open cases over the last six months" values={activeCaseTrend(live)} />}</div><small>{summary.data ? detail : 'Couldn’t load'}</small></article>))}
+      </div>
+
+      <section className="lw-card cl-list">
+        {!archive && <div className="lw-tabs cl-tabs">
+          {TABS.map(([label, test], index) => <button aria-pressed={tab === index} key={label} onClick={() => { setTab(index); setPage(1) }} type="button">{label}{list.data && <small>{rows.filter(test).length}</small>}</button>)}
+        </div>}
+        <div className="cl-toolbar">
+          <label className="cl-search"><Sym name="search" size={20} /><input aria-label="Search cases" onChange={(event) => { setText(event.target.value); setPage(1) }} placeholder="Search title, client or case no." type="search" value={text} /></label>
+          <PillSelect label="Client" onChange={(client) => change({ ...filters, client })} options={[['', 'Client'], ...clients]} value={filters.client} />
+          <PillSelect label="Case type" onChange={(type) => type !== 'many' && change({ ...filters, types: type ? [type] : [] })} options={[['', 'Case Type'], ...(filters.types.length > 1 ? [['many', `Case Type · ${filters.types.length}`]] : []), ...CASE_TYPES.map((type) => [type, typeLabel(type)])]} value={filters.types.length > 1 ? 'many' : filters.types[0] || ''} />
+          <button className="lw-btn is-outline" onClick={() => setShowFilters(true)} type="button"><Sym name="tune" size={20} />Filters{active.length > 0 && ` · ${active.length}`}</button>
+          {!narrow && <Segmented label="View" name="case-view" onChange={setView} options={[['list', 'List', 'list'], ['grid', 'Grid', 'grid_view']]} value={view} />}
+        </div>
+        {active.length > 0 && <div className="cs-active">
+          {active.map(([label, clear]) => <button aria-label={`Remove filter ${label}`} key={label} onClick={() => change({ ...filters, ...clear })} type="button">{label}<Sym name="close" size={16} /></button>)}
+          <button className="lw-link" onClick={() => change(noFilters)} type="button">Clear all</button>
+        </div>}
+
+        {list.error && !list.data ? (
+          <EmptyState action={<button className="lw-btn is-tonal" onClick={refresh} type="button"><Sym name="refresh" size={20} />Try again</button>} icon="cloud_off" title="We couldn’t load your cases">Check your internet connection and try again. Your data is safe.</EmptyState>
+        ) : !list.data ? (
+          <div aria-label="Loading cases" className="lw-skeleton-rows" role="status">{Array.from({ length: 7 }, (_, index) => <div key={index}><i /><span><b /><b /></span><span><b /></span><span><b /></span></div>)}</div>
+        ) : !rows.length ? (archive
+          ? <EmptyState icon="archive" title="Nothing archived">Cases you archive are kept here and can be restored any time.</EmptyState>
+          : <EmptyState action={addCase} icon="folder_open" title="Add your first case">Track hearings, tasks, documents and billing for every matter in one place.</EmptyState>
+        ) : !shown.length ? (
+          <EmptyState action={(search || active.length > 0) && <button className="lw-btn is-tonal" onClick={reset} type="button">Clear search and filters</button>} icon="search" title="No cases match">{search || active.length ? 'Try another word, or clear the filters.' : 'There are no cases in this tab.'}</EmptyState>
+        ) : narrow || view === 'grid' ? (
+          <ul className="cl-cards cs-cards">
+            {visible.map((row, index) => (
+              <li key={row.id}>
+                <div className="cl-card-top"><StageChip status={row.status} />{menu(row, index)}</div>
+                <Link to={`/cases/view/${row.id}`}>{row.title}</Link>
+                <small>{joinDots(number(row), typeLabel(row.type))}</small>
+                <hr />
+                <p><Sym name="person" size={18} /><span>{row.client || 'No client'}</span></p>
+                <p><Sym name="account_balance" size={18} /><span>{joinDots(row.court, row.city) || 'Court not added'}</span></p>
+                <p><Sym name="event" size={18} /><span>{row.next ? `Next hearing · ${nextDate(row)}` : 'No hearing set'}</span></p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <table className="cl-table cs-cases">
+            <thead><tr>
+              {COLUMNS.map(([field, label]) => {
+                const on = field && sort.field === field
+                return <th aria-sort={field ? (on ? (sort.up ? 'ascending' : 'descending') : 'none') : undefined} key={label}>{field ? <button onClick={() => { setSort({ field, up: on ? !sort.up : true }); setPage(1) }} type="button">{label}{on && <Sym name={sort.up ? 'arrow_upward' : 'arrow_downward'} size={16} />}</button> : label}</th>
+              })}
+              <th><span className="cl-hidden">Actions</span></th>
+            </tr></thead>
+            <tbody>{visible.map((row, index) => (
+              <tr key={row.id}>
+                <td><Link title={row.title} to={`/cases/view/${row.id}`}>{row.title}</Link></td>
+                <td title={row.client}>{row.client || '—'}</td>
+                <td>{typeLabel(row.type) || '—'}</td>
+                <td title={row.court}>{row.court || '—'}</td>
+                <td className={row.item.case_number ? undefined : 'is-muted'}>{number(row)}</td>
+                <td className={row.next ? undefined : 'is-muted'}>{nextDate(row)}</td>
+                <td><StageChip status={row.status} /></td>
+                <td>{menu(row, index)}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        )}
+
+        {shown.length > 0 && <footer className="cl-pager">
+          <label>Rows per page<PillSelect label="Rows per page" onChange={(value) => { setSize(Number(value)); setPage(1) }} options={PAGE_SIZES.map((value) => [value, String(value)])} value={size} /></label>
+          <span role="status">{(at - 1) * size + 1}–{Math.min(at * size, shown.length)} of {shown.length}</span>
+          <button aria-label="Previous page" className="lw-icon-btn" disabled={at <= 1} onClick={() => setPage(at - 1)} type="button"><Sym name="chevron_left" /></button>
+          <button aria-label="Next page" className="lw-icon-btn" disabled={at >= pages} onClick={() => setPage(at + 1)} type="button"><Sym name="chevron_right" /></button>
+        </footer>}
       </section>
 
-      <ContentCard title={isArchiveView ? 'Archived Cases' : 'Cases'} description={isArchiveView ? 'Search and manage archived cases.' : (isLoggedIn() ? 'Search and manage cases.' : 'Showing design defaults until you sign in.')} action={<button className="archive-view-button local-action-flow" onClick={() => { setIsArchiveView((current) => !current); setActiveCaseTab(0); setFilterValues({}); clearAdvancedFilters() }} type="button">{isArchiveView ? <><ArrowLeft size={16} />Back to Cases</> : <><Archive size={16} />View Archived</>}</button>}>
-        {!isArchiveView && <Tabs active={activeCaseTab} onChange={setActiveCaseTab} tabs={['All', 'New', 'Active', 'Upcoming Hearings', 'Closed']} />}
-        <Toolbar
-          filterValues={filterValues}
-          filters={toolbarFilters}
-          onFilterChange={(label, value) => setFilterValues((current) => ({ ...current, [label]: value }))}
-          onSearchChange={setSearchValue}
-          placeholder="Search case, client, court, city, FIR or police station..."
-          searchValue={searchValue}
-          actions={<><ViewToggle onChange={setViewMode} value={viewMode} /><button aria-expanded={showAdvancedFilters} className={`case-filter-toggle ${showAdvancedFilters ? 'is-active' : ''}`} onClick={() => setShowAdvancedFilters((current) => !current)} type="button"><Filter size={16} />Filters</button></>}
-        />
-        <div className="case-results-summary" aria-live="polite">
-          <span><b>{filteredRows.length}</b> {filteredRows.length === 1 ? 'case' : 'cases'} found</span>
-          {(searchValue || Object.values(filterValues).some(Boolean) || Object.values(advancedFilters).some(Boolean)) && <button onClick={() => { setSearchValue(''); setFilterValues({}); clearAdvancedFilters() }} type="button">Reset filters</button>}
-        </div>
-        {showAdvancedFilters && <div className="case-advanced-filters">
-          <label><span>Opened From</span><input onChange={(event) => setAdvancedFilters((current) => ({ ...current, openedFrom: event.target.value }))} type="date" value={advancedFilters.openedFrom} /></label>
-          <label><span>Opened To</span><input onChange={(event) => setAdvancedFilters((current) => ({ ...current, openedTo: event.target.value }))} type="date" value={advancedFilters.openedTo} /></label>
-          <label><span>Court</span><select onChange={(event) => setAdvancedFilters((current) => ({ ...current, court: event.target.value }))} value={advancedFilters.court}><option value="">All Courts</option>{courtOptions.map((court) => <option key={court}>{court}</option>)}</select></label>
-          <label><span>Next Hearing</span><select onChange={(event) => setAdvancedFilters((current) => ({ ...current, hearing: event.target.value }))} value={advancedFilters.hearing}><option value="">Any Date</option><option value="upcoming">Upcoming hearing</option><option value="none">No upcoming hearing</option></select></label>
-          <button className="secondary-button local-action-flow" onClick={clearAdvancedFilters} type="button">Clear Filters</button>
-        </div>}
-        {/* <div className="pipeline" aria-label="Case stages">
-          {['All', 'Under Hearing', 'Drafting', 'Awaiting Order', 'Filed', 'Closed'].map((stage) => <span key={stage}>{stage}</span>)}
-        </div> */}
-        {viewMode === 'list' ? (
-          <div className="data-table case-table" aria-label="Case list table">
-            <div className="data-row data-head">
-              {sortHeader('title', 'Case Title')} {sortHeader('client', 'Client')}<span>Type</span><span>Court</span><span>Case No.</span>{sortHeader('next_date', 'Next Date')}{sortHeader('status', 'Status')}<span>Action</span>
-            </div>
-            {sortedRows.map((item) => (
-              <div className="data-row case-list-row" key={item.id}>
-                <strong><Link className="list-detail-link" to={`/cases/view/${item.id}`}>{item.title}</Link></strong><span className="case-list-client">{item.client}</span><span className="case-list-type">{item.type}</span><span className="case-list-court">{item.court}</span><span className="case-list-number">{item.number}</span><span className="case-list-hearing">{formatDate(nextDateFor(item))}</span>
-                <Badge tone={statusTone[item.status] || 'neutral'}>{item.status}</Badge>{renderActions(item)}
-              </div>
-            ))}
-            {!loading && !filteredRows.length && <div className="case-list-empty"><strong>No cases found</strong><span>{searchValue.trim() ? 'Try another search or clear the search.' : 'No cases match the selected filters.'}</span>{searchValue.trim() && <button onClick={() => setSearchValue('')} type="button">Clear search</button>}</div>}
-          </div>
-        ) : (
-          <div className="case-grid-view" aria-label="Case grid">
-            {sortedRows.map((item) => (
-              <article className="case-grid-card" key={item.id}>
-                <div className="case-grid-card-head"><div><strong><Link className="list-detail-link" to={`/cases/view/${item.id}`}>{item.title}</Link></strong><span>{item.client}</span></div>{renderActions(item)}</div>
-                <div className="case-grid-card-meta">
-                  <span><b>Type</b>{item.type}</span><span><b>Court</b>{item.court}</span><span><b>Case No.</b>{item.number}</span><span><b>Next Date</b>{formatPakistanDate(nextDateFor(item))}</span>
-                  <span><b>Status</b><Badge tone={statusTone[item.status] || 'neutral'}>{item.status}</Badge></span>
-                </div>
-              </article>
-            ))}
-            {!loading && !filteredRows.length && <div className="case-list-empty"><strong>No cases found</strong><span>{searchValue.trim() ? 'Try another search or clear the search.' : 'No cases match the selected filters.'}</span>{searchValue.trim() && <button onClick={() => setSearchValue('')} type="button">Clear search</button>}</div>}
-          </div>
-        )}
-        <div className="cases-table-footer">
-          <span>Showing {filteredRows.length} of {displayRows.length} cases</span>
-          <div className="cases-pagination" aria-label="Case list pages">
-            <button aria-label="Previous page" type="button"><ArrowLeft aria-hidden="true" size={15} /></button>
-            <button className="is-active" type="button">1</button>
-            <button aria-label="Next page" type="button"><ArrowRight aria-hidden="true" size={15} /></button>
-          </div>
-        </div>
-      </ContentCard>
-      {pendingArchive && (
-        <div className="action-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setPendingArchive(null) }} role="presentation">
-          <section aria-labelledby="archive-case-title" aria-modal="true" className="action-modal" role="dialog">
-            <div className="action-modal-heading">
-              <span className="action-modal-icon is-warning"><Archive size={21} /></span>
-              <div>
-                <strong id="archive-case-title">Archive this case?</strong>
-                <p>{pendingArchive.title} will move out of your active cases. Its tasks, documents and history are kept, and you can restore it any time from View Archived.</p>
-              </div>
-            </div>
-            <div className="action-modal-actions">
-              <button autoFocus className="secondary-button" onClick={() => setPendingArchive(null)} type="button">Cancel</button>
-              <button className="primary-button" disabled={loading} onClick={confirmArchive} type="button"><Archive size={16} />Archive Case</button>
-            </div>
-          </section>
-        </div>
-      )}
-      {notice && (
-        <div className="action-toast action-toast-with-action" role="status">
-          <span>{notice.text}</span>
-          {notice.action && <button onClick={() => { setNotice(null); notice.action.onClick() }} type="button">{notice.action.label}</button>}
-        </div>
-      )}
+      {!archive && rows.length > 0 && <div className="lw-fab">{addCase}</div>}
+      {showFilters && <FilterSheet clients={clients} count={shown.length} filters={filters} onChange={change} onClose={() => setShowFilters(false)} rows={rows} />}
+      {archiving && <Confirm confirm="Archive case" onClose={() => setArchiving(null)} run={() => setArchived(archiving, true)} title="Archive this case?">{archiving.title}{archiving.item.case_number ? ` (${archiving.item.case_number})` : ''} moves to Archived Cases. Hearings and tasks stay saved and you can restore it any time.</Confirm>}
+      <Snack onClose={() => setSnack(null)} snack={snack} />
     </section>
   )
 }

@@ -1,933 +1,319 @@
-import {
-  AlertTriangle,
-  ArrowLeft,
-  ArrowRight,
-  CheckCircle2,
-  ChevronDown,
-  CircleHelp,
-  FilePlus2,
-  History,
-  Loader2,
-  Pencil,
-  Plus,
-  ReceiptText,
-  Save,
-  Scale,
-  Send,
-  Trash2,
-} from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import WatchGuide from '../../components/WatchGuide'
+import Dialog from '../../components/Dialog'
+import Sym from '../../components/Sym'
+import { createInvoice, fetchExchangeRate, fetchInvoicePreview, fetchInvoiceSettings, saveInvoiceReminderPolicy, sendInvoiceReminder, updateInvoice } from '../../services/billingService'
 import { showSuccessToast } from '../../utils/appToast'
-import { fetchClients } from '../../services/clientService'
-import { createInvoice, fetchExchangeRate, fetchInvoice, fetchInvoiceSettings, updateInvoice } from '../../services/billingService'
-import { baseUrl, isLoggedIn } from '../../@utils/constants'
-import { pakistanToday } from '../../utils/pakistanTime'
-import { formatDate, formatDateTime } from '../../utils/datePreferences'
-import { formatMoney } from '../../utils/money'
+import { invoiceDraft } from '../../utils/caseDraftStorage'
+import { formatDateTime } from '../../utils/datePreferences'
+import { formatPakistanTime, pakistanToday } from '../../utils/pakistanTime'
+import { Path } from '../briefcase/BriefcaseParts'
+import { fetchCases } from '../case-management/caseData'
+import { amountOnly, fetchAllClients, joinDots, money, plural, shortDate, useLoad } from '../clients/clientData'
+import { EmptyState, GuideLink, Segmented } from '../clients/ClientParts'
+import { addDays, CURRENCIES, daysBetween, invoiceErrors, lineTotal, nameOf, newLine, payloadOf, totalsOf, valuesOf } from './billingData'
+import { Field, InvoicePaper, Switch } from './BillingParts'
+import { generateInvoicePdf } from './invoicePdf'
 
-const sections = [
-  ['invoice-details', 'Invoice Details', FilePlus2],
-  ['invoice-services', 'Services', ReceiptText],
-  ['invoice-summary', 'Additional Charges', ReceiptText],
-  ['invoice-payment', 'Payment Instructions', Send],
-  ['invoice-preview', 'Preview', ReceiptText],
-]
-
-const hasValue = (value) => value !== null && value !== undefined && String(value).trim().length > 0
-
-const statusFromFields = (fields) => {
-  if (!fields.length) return 'Not started'
-  const filledFields = fields.filter(hasValue).length
-  if (filledFields === fields.length) return 'Completed'
-  if (filledFields > 0) return 'In progress'
-  return 'Not started'
+const STEPS = ['Invoice details', 'Services & charges', 'Additional charges', 'Payment instructions', 'Preview']
+const caseKey = (item) => item.case_no || item.name || ''
+const accountText = (account) => account?.iban_number || account?.account_number || ''
+const accountsOf = (settings) => {
+  if (settings?.bank_accounts?.length) return settings.bank_accounts
+  const { bank_name: bank, account_holder_name: holder, iban_number: iban, account_number: number } = settings || {}
+  return bank || holder || iban || number ? [settings] : []
 }
 
-const initialValues = {
-  client: '',
-  caseReference: '',
-  invoiceDate: pakistanToday(),
-  dueDate: '',
-  feeType: 'Fixed fee',
-  currency: 'PKR',
-  invoiceNumber: '',
-  items: [],
-  discountAmount: '',
-  taxRate: '0',
-  notes: '',
-  terms: '',
-  paymentMethod: 'Bank transfer',
-  accountIban: '',
-  bankAccount: null,
-  instructions: '',
-  amountPaid: '',
-  status: 'Unpaid',
-}
-
-const DRAFT_STORAGE_PREFIX = 'legal-world:invoice-draft:'
-
-function draftStorageKey(invoiceId) {
-  return `${DRAFT_STORAGE_PREFIX}${invoiceId || 'new'}`
-}
-
-function validateInvoice(values, totals) {
-  if (!values.client) return 'Choose the client to bill.'
-  if (!values.invoiceDate) return 'Enter the invoice date.'
-  if (!values.dueDate) return 'Enter the payment due date.'
-  if (values.dueDate < values.invoiceDate) return 'The due date cannot be earlier than the invoice date.'
-  if (!values.items.length) return 'Add at least one service line item.'
-  const invalidItem = values.items.find((item) => !String(item.description || '').trim() || Number(item.amount) <= 0 || Number(item.quantity || 1) <= 0)
-  if (invalidItem) return 'Each service needs a description, a quantity greater than zero, and an amount greater than zero.'
-  if (Number(values.discountAmount || 0) < 0 || Number(values.discountAmount || 0) > totals.subtotal) return 'Discount must be between zero and the invoice subtotal.'
-  if (Number(values.taxRate || 0) < 0 || Number(values.taxRate || 0) > 100) return 'Tax rate must be between 0% and 100%.'
-  if (totals.totalAmount <= 0) return 'Invoice total must be greater than zero.'
-  const received = Number(values.amountPaid || 0)
-  if (received > totals.totalAmount) return `The new total (PKR ${totals.totalAmount.toFixed(2)}) is below payments received (PKR ${received.toFixed(2)}). Correct the payments first.`
-  return ''
-}
-
-const currencies = {
-  PKR: { label: 'Pakistani Rupee', symbol: 'PKR' },
-  USD: { label: 'US Dollar', symbol: '$' },
-  GBP: { label: 'British Pound', symbol: '£' },
-  AED: { label: 'UAE Dirham', symbol: 'AED' },
-  SAR: { label: 'Saudi Riyal', symbol: 'SAR' },
-  EUR: { label: 'Euro', symbol: '€' },
-}
-
-function SectionCard({ id, index, title, status, icon: Icon, isOpen, onToggle, children }) {
-  return (
-    <section className={`case-card client-accordion add-case-ref-accordion ${isOpen ? 'is-open' : ''}`} id={id}>
-      <button aria-expanded={isOpen} className="client-accordion-head" onClick={onToggle} type="button">
-        <span className="case-card-title"><span><Icon size={18} /></span><div><h2>{index}. {title}</h2><p>{status}</p></div></span>
-        <span className="add-case-section-actions"><small className={status === 'Completed' ? 'is-complete' : status === 'In progress' ? 'is-active' : status === 'Needs attention' ? 'is-warning' : ''}>{status}</small><ChevronDown size={18} /></span>
-      </button>
-      {isOpen && <div className="client-accordion-body">{children}</div>}
-    </section>
-  )
-}
-
-// Round to 2 decimals, half up, the way the server rounds invoice amounts.
-// toPrecision first removes binary noise (1.005 * 100 = 100.49999…).
-function toTwoDecimal(value) {
-  const num = Number(value)
-  if (!Number.isFinite(num)) return 0
-  const rounded = Math.sign(num) * Math.round(Number(Math.abs(num * 100).toPrecision(15))) / 100
-  return rounded === 0 ? 0 : rounded
-}
-
-// Same steps as Invoice.calculate_totals on the server: each line, the tax
-// and the total are rounded to 2 decimals.
-function calculateInvoiceTotals(items, discountValue, taxRateValue) {
-  // Invalid inputs remain visible in the form but never produce impossible
-  // negative values in the live preview.
-  const subtotal = toTwoDecimal(items.reduce((acc, item) => {
-    const quantity = toTwoDecimal(item.quantity || 0)
-    const amount = toTwoDecimal(item.amount || 0)
-    return acc + (quantity > 0 && amount > 0 ? toTwoDecimal(quantity * amount) : 0)
-  }, 0))
-  const discountAmount = Math.min(Math.max(toTwoDecimal(discountValue), 0), subtotal)
-  const taxRate = Math.min(Math.max(toTwoDecimal(taxRateValue), 0), 100)
-  const taxAmount = Math.max(toTwoDecimal(((subtotal - discountAmount) * taxRate) / 100), 0)
-  const totalAmount = Math.max(toTwoDecimal(subtotal - discountAmount + taxAmount), 0)
-  return { subtotal, discountAmount, taxRate, taxAmount, totalAmount }
-}
-
-function moneyFormat(value, currency = 'PKR') {
-  return formatMoney(value, currencies[currency] ? currency : 'PKR')
-}
-
-function amountFormat(value, currency = 'PKR') {
-  return moneyFormat(value, currency)
-}
-
-function displayDate(value) {
-  return formatDate(value, '--')
-}
-
-function normalizePayload(values) {
-  const parsedItems = (values.items || []).map((item) => ({
-    description: item.description || 'Service',
-    quantity: toTwoDecimal(item.quantity || 1),
-    amount: toTwoDecimal(item.amount || 0),
-  }))
-  const { subtotal, discountAmount, taxRate, taxAmount, totalAmount } = calculateInvoiceTotals(parsedItems, values.discountAmount, values.taxRate)
-
+function blankInvoice(settings, client, reference) {
+  const account = accountsOf(settings).find((item) => item.is_default) || accountsOf(settings)[0]
+  const today = pakistanToday()
+  const retainer = Number(client?.opening_retainer) > 0 && !(Number(client?.outstanding_balance) > 0) ? String(Number(client.opening_retainer)) : ''
   return {
-    client: Number(values.client),
-    case_reference: values.caseReference,
-    invoice_date: values.invoiceDate,
-    due_date: values.dueDate,
-    currency: values.currency || 'PKR',
-    subtotal,
-    discount_amount: discountAmount,
-    tax_rate: taxRate,
-    tax_amount: toTwoDecimal(taxAmount),
-    total_amount: toTwoDecimal(totalAmount),
-    paid_amount: toTwoDecimal(values.amountPaid),
-    ...(values.status ? { status: values.status } : {}),
-    notes: values.notes,
-    bank_account_id: values.bankAccount ? Number(values.bankAccount) : null,
-    terms: [
-      values.paymentMethod ? `Payment method: ${values.paymentMethod}` : '',
-      values.accountIban ? `Account/IBAN: ${values.accountIban}` : '',
-      values.instructions ? `Instructions: ${values.instructions}` : '',
-      values.terms,
-    ].filter(Boolean).join('\n'),
-    items: parsedItems,
+    client: client ? String(client.id) : '', caseReference: reference, invoiceDate: today, dueDate: addDays(today, Number(settings?.payment_due_days ?? 7)), currency: settings?.currency || 'PKR',
+    items: [newLine(retainer ? { description: `${client.billing_type || 'Legal'} services`, amount: retainer } : {})],
+    discountType: 'percent', discount: '', taxRate: Number(settings?.default_tax) ? String(Number(settings.default_tax)) : '',
+    bankAccount: String(account?.id || ''), account: accountText(account), method: '', instructions: settings?.payment_note || '', otherTerms: '', notes: '', paid: 0,
   }
 }
 
-function mapInvoiceToValues(data) {
-  const items = Array.isArray(data.items) && data.items.length > 0
-    ? data.items.map((item) => ({
-      id: item.id,
-      description: item.description || '',
-      amount: item.unit_price || item.amount || '',
-      quantity: String(item.quantity || 1),
-    }))
-    : [{ id: Date.now(), description: '', amount: '', quantity: '1' }]
-
-  return {
-    client: data.client ? String(data.client) : '',
-    caseReference: data.case_reference || '',
-    invoiceDate: data.invoice_date || '',
-    dueDate: data.due_date || '',
-    feeType: 'Fixed fee',
-    currency: data.currency || 'PKR',
-    invoiceNumber: data.invoice_number || '',
-    items,
-    discountAmount: String(data.discount_amount || ''),
-    taxRate: String(data.tax_rate || '0'),
-    notes: data.notes || '',
-    terms: data.terms || '',
-    paymentMethod: 'Bank transfer',
-    accountIban: data.bank_account?.iban_number || data.bank_account?.account_number || '',
-    bankAccount: data.bank_account?.id ? String(data.bank_account.id) : '',
-    instructions: '',
-    amountPaid: String(data.paid_amount || ''),
-    status: data.status || 'Unpaid',
-  }
-}
-
-function parseTermFromText(terms = '') {
-  if (!terms) return { paymentMethod: 'Bank transfer', accountIban: '', instructions: '' }
-  const lines = String(terms || '').split('\n').map((line) => line.trim()).filter(Boolean)
-  let paymentMethod = 'Bank transfer'
-  let accountIban = ''
-  let instructions = ''
-  const remaining = []
-
-  lines.forEach((line) => {
-    if (/^payment method:/i.test(line)) {
-      paymentMethod = line.replace(/^payment method:/i, '').trim() || paymentMethod
-    } else if (/^(account(?:\/iban)?|iban):/i.test(line)) {
-      accountIban = line.replace(/^(account(?:\/iban)?|iban):/i, '').trim()
-    } else if (/^instructions:/i.test(line)) {
-      instructions = line.replace(/^instructions:/i, '').trim()
-    } else {
-      remaining.push(line)
-    }
-  })
-
-  return {
-    paymentMethod,
-    accountIban,
-    instructions,
-    terms: remaining.join('\n'),
-  }
-}
-
-function CreateInvoice() {
-  const [searchParams] = useSearchParams()
+function InvoiceForm({ id, duplicate, clientId, reference }) {
   const navigate = useNavigate()
-  const formRef = useRef(null)
-  const saveLockRef = useRef(false)
+  const isEdit = Boolean(id)
+  const autosaves = !isEdit && !duplicate
+  const [draft, setDraft] = useState(() => (autosaves ? invoiceDraft.load() : null))
+  const [edited, setEdited] = useState(null)
+  const [step, setStep] = useState(0)
+  const [reached, setReached] = useState(isEdit || duplicate ? 4 : 0)
+  const [tried, setTried] = useState({})
+  const [saveError, setSaveError] = useState('')
+  const [busy, setBusy] = useState('')
+  const [savedAt, setSavedAt] = useState(null)
+  const [leaving, setLeaving] = useState(false)
+  const [after, setAfter] = useState({ email: false, remind: false })
+  const [rate, setRate] = useState(null)
+  const done = useRef(false)
+  const card = useRef(null)
 
-  const invoiceId = searchParams.get('invoiceId')
-  const preselectedClientId = searchParams.get('clientId')
-  const readonly = searchParams.get('readonly') === '1'
-  const isEdit = Boolean(invoiceId)
+  // Without the settings the form still works, only with fewer things filled in.
+  const settings = useLoad(() => fetchInvoiceSettings().catch(() => ({})))
+  const source = useLoad(() => fetchInvoicePreview(id || duplicate), Boolean(id || duplicate))
+  const clients = useLoad(fetchAllClients)
+  const cases = useLoad(() => fetchCases(false))
 
-  const [clients, setClients] = useState([])
-  const [clientCases, setClientCases] = useState([])
-  const [flow, setFlow] = useState('idle')
-  const [openSection, setOpenSection] = useState('invoice-details')
-  const [leaveTarget, setLeaveTarget] = useState(null)
-  const [loading, setLoading] = useState(false)
-  const [loadingInvoice, setLoadingInvoice] = useState(false)
-  const [error, setError] = useState('')
-  const [clientsError, setClientsError] = useState('')
-  const [initialValuesState, setInitialValuesState] = useState(initialValues)
-  const [formData, setFormData] = useState(initialValues)
-  const [editingServiceId, setEditingServiceId] = useState(null)
-  const [bankAccounts, setBankAccounts] = useState([])
-  const [reminders, setReminders] = useState([])
-  const [draftStatus, setDraftStatus] = useState('')
-  const [editedThisVisit, setEditedThisVisit] = useState(false)
-  const [successDetail, setSuccessDetail] = useState('')
-  const [invoiceSettings, setInvoiceSettings] = useState({})
-  const [previewLogoFailed, setPreviewLogoFailed] = useState(false)
-  const [exchangeRate, setExchangeRate] = useState(null)
-  const [exchangeRateError, setExchangeRateError] = useState('')
-  const previewFirmName = invoiceSettings.chamber_name || invoiceSettings.law_firm_name || 'Legal World'
-  const previewFirmContact = [invoiceSettings.chamber_email || invoiceSettings.law_firm_email, invoiceSettings.chamber_phone || invoiceSettings.law_firm_phone].filter(Boolean).join(' · ') || 'Professional legal services'
-
-  const title = isEdit ? (readonly ? 'Invoice Details' : 'Edit Invoice') : 'Create New Invoice'
-  const paidLocked = isEdit && formData.status === 'Paid'
-  const calculatedTotals = useMemo(() => {
-    const { subtotal, discountAmount, taxAmount, totalAmount } = calculateInvoiceTotals(formData.items, formData.discountAmount, formData.taxRate)
-    return { subtotal, discountAmount, taxAmount, totalAmount }
-  }, [formData.items, formData.discountAmount, formData.taxRate])
-  const hasIncompleteService = formData.items.some((item) => !String(item.description || '').trim() || Number(item.amount) <= 0 || Number(item.quantity || 1) <= 0)
-  const invalidServiceItems = formData.items.filter((item) => !String(item.description || '').trim() || Number(item.amount) <= 0 || Number(item.quantity || 1) <= 0)
-  const discountValue = Number(formData.discountAmount || 0)
-  const taxRateValue = Number(formData.taxRate || 0)
-  const discountInvalid = !Number.isFinite(discountValue) || discountValue < 0 || discountValue > calculatedTotals.subtotal
-  const taxRateInvalid = !Number.isFinite(taxRateValue) || taxRateValue < 0 || taxRateValue > 100
-  const financialInputsValid = invalidServiceItems.length === 0 && !discountInvalid && !taxRateInvalid
-  const [lastValidTotals, setLastValidTotals] = useState({ subtotal: 0, discountAmount: 0, taxAmount: 0, totalAmount: 0 })
-  const totals = financialInputsValid ? calculatedTotals : lastValidTotals
-  const pkrEquivalent = useMemo(() => totals.totalAmount * Number(exchangeRate?.rate || 0), [exchangeRate?.rate, totals.totalAmount])
-
-  // Invalid values must remain visible for correction, but must not turn the
-  // preview into an impossible invoice. Preserve the last financially valid
-  // calculation until the lawyer fixes the field.
-  useEffect(() => {
-    if (financialInputsValid) setLastValidTotals(calculatedTotals)
-  }, [calculatedTotals, financialInputsValid])
-
-  const sectionStatuses = useMemo(() => {
-    const statuses = {
-      'invoice-details': statusFromFields([
-        formData.client,
-        formData.invoiceDate,
-        formData.dueDate,
-        formData.caseReference,
-        formData.status,
-        formData.feeType,
-        formData.currency,
-      ]),
-      'invoice-services': invalidServiceItems.length ? 'Needs attention' : statusFromFields(formData.items.flatMap((item) => [item.description, item.quantity, item.amount])),
-      'invoice-summary': discountInvalid || taxRateInvalid ? 'Needs attention' : statusFromFields([formData.taxRate, formData.discountAmount]),
-      'invoice-payment': statusFromFields([
-        formData.accountIban,
-        formData.instructions,
-      ]),
-      'invoice-reminders': reminders.length ? 'Completed' : 'Not started',
-    }
-    const previewStatuses = Object.values(statuses)
-    statuses['invoice-preview'] = previewStatuses.includes('Needs attention') ? 'Needs attention' : previewStatuses.every((status) => status === 'Completed')
-      ? 'Completed'
-      : previewStatuses.some((status) => status !== 'Not started')
-        ? 'In progress'
-        : 'Not started'
-    return statuses
-  }, [formData, reminders.length])
-
-  const hasUnsavedChanges = editedThisVisit
-
-  const saveDraftLocally = (message = 'Draft saved on this device.') => {
-    if (readonly) return
-    try {
-      localStorage.setItem(draftStorageKey(invoiceId), JSON.stringify({ savedAt: new Date().toISOString(), values: formData }))
-      setDraftStatus(message)
-    } catch {
-      setDraftStatus('Your browser could not save this draft locally.')
-    }
-  }
+  const waiting = settings.loading || ((id || duplicate) && !source.data) || (clientId && clients.loading)
+  const saved = useMemo(() => {
+    if (waiting) return null
+    if (!id && !duplicate) return blankInvoice(settings.data, clients.data?.find((client) => String(client.id) === clientId), reference)
+    const values = valuesOf(source.data)
+    if (id) return values
+    // A copy starts today and keeps the same number of days to pay.
+    const today = pakistanToday()
+    return { ...values, invoiceDate: today, dueDate: addDays(today, Math.max(0, daysBetween(values.invoiceDate, values.dueDate))), paid: 0 }
+  }, [clientId, clients.data, duplicate, id, reference, settings.data, source.data, waiting])
+  const values = edited || saved
+  const isDirty = Boolean(edited)
+  const status = isEdit ? source.data?.status : ''
+  const isDraft = !isEdit || status === 'Draft'
+  const locked = status === 'Paid'
+  const currency = values?.currency || 'PKR'
 
   useEffect(() => {
+    if (!autosaves || !edited) return undefined
+    const timer = setTimeout(() => {
+      if (done.current) return
+      try { setSavedAt(invoiceDraft.save(edited).savedAt) } catch { /* Storage is off: the form still works. */ }
+    }, 700)
+    return () => clearTimeout(timer)
+  }, [autosaves, edited])
+  useEffect(() => {
+    if (!isDirty) return undefined
+    const warn = (event) => { if (!done.current) event.preventDefault() }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [isDirty])
+  useEffect(() => {
+    if (currency === 'PKR') return undefined
     let active = true
-    const loadClients = async () => {
-      setClientsError('')
-      try {
-        const response = await fetchClients({ page_size: 1000 })
-        if (!active) return
-        setClients(response.items || [])
-      } catch (errorValue) {
-        if (!active) return
-        setClientsError(errorValue.message || 'Unable to load clients.')
-      }
-    }
-
-    loadClients()
-    return () => {
-      active = false
-    }
-  }, [])
-
-  useEffect(() => {
-    if (isEdit || !preselectedClientId || !clients.length) return
-    const client = clients.find((item) => String(item.id) === String(preselectedClientId))
-    if (!client) return
-    const suggestedAmount = Number(client.opening_retainer || 0) > 0 && Number(client.outstanding_balance || 0) <= 0
-      ? String(client.opening_retainer)
-      : ''
-    setFormData((current) => ({
-      ...current,
-      client: String(client.id),
-      feeType: client.billing_type || current.feeType,
-      items: current.items.map((item, index) => index === 0 ? {
-        ...item,
-        description: item.description || `${client.billing_type || 'Legal'} services`,
-        amount: item.amount || suggestedAmount,
-      } : item),
-      notes: current.notes || [client.address, client.city, client.phone, client.email].filter(Boolean).join(' · '),
-    }))
-  }, [clients, isEdit, preselectedClientId])
-
-  useEffect(() => {
-    if (!formData.client) {
-      setClientCases([])
-      return
-    }
-    fetch(`${baseUrl}/case-management/cases/?client=${formData.client}`, { headers: { Authorization: `Bearer ${isLoggedIn()}` } })
-      .then((response) => response.json())
-      .then((data) => setClientCases(Array.isArray(data) ? data : data.results || []))
-      .catch(() => setClientCases([]))
-  }, [formData.client])
-
-  useEffect(() => {
-    let active = true
-    if (isEdit) return
-    fetchInvoiceSettings().then((settings) => {
-      if (!active) return
-      setInvoiceSettings(settings || {})
-      const paymentDueDays = Number(settings.payment_due_days || 7)
-      const dueDate = new Date()
-      dueDate.setDate(dueDate.getDate() + paymentDueDays)
-      setFormData((current) => ({
-        ...current,
-        currency: settings.currency || 'PKR',
-        taxRate: settings.default_tax === '' || settings.default_tax === null || settings.default_tax === undefined ? '0.00' : settings.default_tax,
-        dueDate: dueDate.toISOString().slice(0, 10),
-        instructions: settings.payment_note || current.instructions,
-      }))
-    }).catch(() => {})
+    fetchExchangeRate(currency).then((result) => { if (active) setRate({ ...result, for: currency }) }).catch(() => { if (active) setRate({ for: currency }) })
     return () => { active = false }
-  }, [isEdit])
+  }, [currency])
 
-  useEffect(() => {
-    let active = true
-    fetchInvoiceSettings().then((settings) => {
-      if (!active) return
-      setInvoiceSettings(settings || {})
-      const accounts = Array.isArray(settings.bank_accounts) && settings.bank_accounts.length > 0
-        ? settings.bank_accounts
-        : (settings.bank_name || settings.account_holder_name || settings.iban_number || settings.account_number)
-          ? [{ bank_name: settings.bank_name || '', account_holder_name: settings.account_holder_name || '', iban_number: settings.iban_number || '', account_number: settings.account_number || '' }]
-          : []
-      setBankAccounts(accounts)
-      const primaryAccount = accounts.find((account) => account.is_default) || accounts[0]
-      if (!isEdit && primaryAccount) {
-        setFormData((current) => current.bankAccount ? current : {
-          ...current,
-          bankAccount: primaryAccount.id ? String(primaryAccount.id) : '',
-          accountIban: primaryAccount.iban_number || primaryAccount.account_number || '',
-        })
-      }
-    }).catch(() => {})
-    return () => { active = false }
-  }, [isEdit])
+  const title = isEdit ? 'Edit Invoice' : 'Create Invoice'
+  const home = isEdit ? `/billing/detail?invoiceId=${id}` : '/billing'
+  const steps = [['Billing & Invoices', '/billing'], ...(isEdit && source.data ? [[nameOf(source.data), home]] : [])]
+  const leave = (to, options) => { done.current = true; navigate(to, options) }
 
-  useEffect(() => {
-    setPreviewLogoFailed(false)
-  }, [invoiceSettings.chamber_logo])
-
-  useEffect(() => {
-    let active = true
-    if (formData.currency === 'PKR') {
-      setExchangeRate({ base: 'PKR', quote: 'PKR', rate: 1, date: '', source: 'PKR' })
-      setExchangeRateError('')
-      return undefined
-    }
-    setExchangeRate(null)
-    setExchangeRateError('')
-    fetchExchangeRate(formData.currency)
-      .then((rate) => { if (active) setExchangeRate(rate) })
-      .catch((errorValue) => { if (active) setExchangeRateError(errorValue.message || 'Current PKR rate is unavailable.') })
-    return () => { active = false }
-  }, [formData.currency])
-
-  useEffect(() => {
-    let active = true
-    if (!isEdit) return
-
-    const loadInvoice = async () => {
-      setLoadingInvoice(true)
-      setError('')
-      try {
-        const data = await fetchInvoice(invoiceId)
-        if (!active) return
-        const next = mapInvoiceToValues(data)
-        const parsedTerms = parseTermFromText(next.terms)
-        const serverValues = { ...next, ...parsedTerms }
-        let restoredValues = serverValues
-        try {
-          const saved = JSON.parse(localStorage.getItem(draftStorageKey(invoiceId)) || 'null')
-          if (saved?.values && saved.savedAt && Date.now() - new Date(saved.savedAt).getTime() < 14 * 24 * 60 * 60 * 1000) {
-            restoredValues = { ...serverValues, ...saved.values, items: saved.values.items?.length ? saved.values.items : serverValues.items }
-            setDraftStatus(`Restored local draft from ${formatDateTime(saved.savedAt)}.`)
-          }
-        } catch {
-          // Use server values if the local draft cannot be read.
-        }
-        setReminders(Array.isArray(data.reminders) ? data.reminders : [])
-        setFormData(restoredValues)
-        setInitialValuesState(restoredValues)
-        setEditedThisVisit(false)
-        setOpenSection('invoice-details')
-      } catch (errorValue) {
-        if (!active) return
-        setError(errorValue.message || 'Unable to load invoice details.')
-      } finally {
-        if (active) setLoadingInvoice(false)
-      }
-    }
-
-    loadInvoice()
-    return () => {
-      active = false
-    }
-  }, [invoiceId, isEdit])
-
-  useEffect(() => {
-    if (isEdit || readonly) return undefined
-    try {
-      const saved = JSON.parse(localStorage.getItem(draftStorageKey()) || 'null')
-      if (saved?.values && saved.savedAt && Date.now() - new Date(saved.savedAt).getTime() < 14 * 24 * 60 * 60 * 1000) {
-        setFormData((current) => ({ ...current, ...saved.values, items: saved.values.items?.length ? saved.values.items : current.items }))
-        setDraftStatus(`Restored local draft from ${formatDateTime(saved.savedAt)}.`)
-      }
-    } catch {
-      // A malformed browser draft should never prevent invoice creation.
-    }
-    return undefined
-  }, [isEdit, readonly])
-
-  useEffect(() => {
-    if (isEdit || readonly || !hasUnsavedChanges) return undefined
-    const timer = window.setTimeout(() => saveDraftLocally('Draft saved automatically on this device.'), 700)
-    return () => window.clearTimeout(timer)
-  }, [formData, hasUnsavedChanges, isEdit, readonly])
-
-  const markEdited = () => setEditedThisVisit(true)
-
-  const setField = (field, value) => {
-    if (paidLocked && field !== 'instructions') return
-    markEdited()
-    setFormData((current) => ({ ...current, [field]: value }))
+  if (!values) {
+    return (
+      <section aria-label={title} className="lw-dash cl-page bf-page bl-page">
+        <Path steps={[['Billing & Invoices', '/billing']]}>{title}</Path>
+        <section className="lw-card">{source.error
+          ? <EmptyState action={<button className="lw-btn is-tonal" onClick={source.reload} type="button"><Sym name="refresh" size={20} />Try again</button>} icon="cloud_off" title="We couldn’t load this invoice">Check your internet connection and try again.</EmptyState>
+          : <div aria-label="Loading invoice" className="lw-skeleton-rows" role="status">{[1, 2, 3, 4, 5].map((row) => <div key={row}><span><b /><b /></span><span><b /><b /></span></div>)}</div>}</section>
+      </section>
+    )
   }
 
-  const discardRestoredDraft = () => {
-    try {
-      localStorage.removeItem(draftStorageKey())
-    } catch {
-      // Clearing browser storage is optional; reset the visible form either way.
-    }
-    const primaryAccount = bankAccounts.find((account) => account.is_default) || bankAccounts[0]
-    setFormData({
-      ...initialValues,
-      invoiceDate: pakistanToday(),
-      bankAccount: primaryAccount?.id ? String(primaryAccount.id) : '',
-      accountIban: primaryAccount?.iban_number || primaryAccount?.account_number || '',
-    })
-    setEditedThisVisit(false)
-    setDraftStatus('')
+  const set = (next) => { setEdited((current) => ({ ...(current || saved), ...next })); setSaveError('') }
+  const setLine = (key, next) => set({ items: values.items.map((item) => (item.key === key ? { ...item, ...next } : item)) })
+  const errors = invoiceErrors(values)
+  const wrong = (index) => Object.keys(errors[index] || {}).length > 0
+  const errorOf = (field) => errors.map((group, index) => (tried[index] ? group[field] : '')).find(Boolean) || ''
+  const totals = totalsOf(values)
+  const accounts = accountsOf(settings.data)
+  const bank = accounts.find((item) => String(item.id || '') === values.bankAccount)
+    || (source.data?.bank_account && String(source.data.bank_account.id) === values.bankAccount ? source.data.bank_account : null)
+  const client = clients.data?.find((item) => String(item.id) === values.client)
+  const clientName = client?.name || (String(source.data?.client) === values.client ? source.data?.client_name : '') || ''
+  const clientOptions = (clients.data || []).map((item) => [String(item.id), joinDots(item.name, item.phone)])
+  // An archived client or case is not in the lists but stays selected on its invoice.
+  if (values.client && !clientOptions.some(([key]) => key === values.client)) clientOptions.push([values.client, clientName || 'Client'])
+  const caseOptions = (cases.data || []).filter((item) => String(item.client?.id || item.client || '') === values.client).map((item) => [caseKey(item), joinDots(item.name, item.case_no)])
+  if (values.caseReference && !caseOptions.some(([key]) => key === values.caseReference)) caseOptions.push([values.caseReference, values.caseReference])
+  const days = values.invoiceDate && values.dueDate ? daysBetween(values.invoiceDate, values.dueDate) : null
+  const pkr = currency !== 'PKR' && rate?.for === currency && rate.rate ? money(Math.round(totals.total * rate.rate), 'PKR') : ''
+  const items = values.items.filter((item) => item.description.trim() || Number(item.amount) > 0)
+  const paper = {
+    number: isEdit ? nameOf(source.data) : 'Set when you save', status: isEdit ? status : 'Draft', client: clientName, matter: values.caseReference, date: values.invoiceDate, due: values.dueDate, currency,
+    items: items.map((item) => ({ key: item.key, description: item.description, quantity: item.quantity, rate: item.amount, amount: lineTotal(item) })),
+    ...totals, paid: values.paid, balance: totals.total - values.paid, bank, instructions: values.instructions, notes: values.notes,
   }
+  const preview = <InvoicePaper emptyText="Services you add in step 2 appear here" paper={paper} settings={settings.data || {}} />
 
-  const updateItem = (id, field, value) => {
-    if (paidLocked) return
-    markEdited()
-    setFormData((current) => ({
-      ...current,
-      items: current.items.map((item) => (item.id === id ? { ...item, [field]: value } : item)),
-    }))
-  }
-
-  const addItem = () => {
-    if (paidLocked) return
-    markEdited()
-    const id = Date.now()
-    setFormData((current) => ({
-      ...current,
-      items: [...current.items, { id, description: '', amount: '', quantity: '1' }],
-    }))
-    setEditingServiceId(id)
-  }
-
-  const removeItem = (id) => {
-    if (paidLocked) return
-    markEdited()
-    setFormData((current) => ({
-      ...current,
-      items: current.items.filter((item) => item.id !== id),
-    }))
-    setEditingServiceId((current) => (current === id ? null : current))
-  }
-
-  const toggleSection = (section) => setOpenSection((current) => (current === section ? '' : section))
-  const jumpToSection = (section) => {
-    setOpenSection(section)
-    window.requestAnimationFrame(() => document.getElementById(section)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
-  }
-
-  const scrollToFirstError = () => {
-    formRef.current?.querySelector(':invalid')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-  }
-
-  const requestLeave = () => {}
-
-  const handleSubmit = (event) => {
-    event.preventDefault()
-    const validationMessage = validateInvoice(formData, totals)
-    if (validationMessage) {
-      setError(validationMessage)
-      setFlow('idle')
-      scrollToFirstError()
-      return
-    }
-    if (!formRef.current?.reportValidity()) {
-      setError('Complete all required invoice fields before saving.')
-      scrollToFirstError()
-      return
-    }
-
-    if (isEdit && !editedThisVisit) {
-      setError('')
-      setSuccessDetail('No changes to save.')
-      showSuccessToast('No invoice changes to save.')
-      navigate('/billing')
-      return
-    }
-
-    void saveInvoice().then((savedInvoice) => {
-      if (savedInvoice) {
-        showSuccessToast(`Invoice ${isEdit ? 'updated' : 'created'} successfully.`)
-        navigate('/billing')
-      }
+  const goTo = (next) => {
+    // Forward only past steps that are filled in.
+    const stop = [0, 1, 2].find((index) => index < next && wrong(index))
+    if (stop !== undefined) setTried((current) => ({ ...current, [stop]: true }))
+    const target = stop ?? next
+    setStep(target)
+    setReached((current) => Math.max(current, target))
+    setTimeout(() => {
+      const bad = stop === undefined ? null : card.current?.querySelector('[aria-invalid="true"]')
+      ;(bad || card.current?.querySelector('h2'))?.focus({ preventScroll: true })
+      window.scrollTo({ top: 0, behavior: 'smooth' })
     })
   }
 
-  const saveInvoice = async (statusOverride = '') => {
-    if (saveLockRef.current) return false
-    const validationMessage = validateInvoice(formData, totals)
-    if (validationMessage) {
-      setError(validationMessage)
-      setFlow('idle')
-      return false
+  const save = async (asDraft) => {
+    if (busy) return
+    if ([0, 1, 2].some(wrong)) {
+      goTo(4)
+      if (asDraft) setSaveError('Finish this step first. A draft needs a client, dates and at least one service.')
+      return
     }
-    saveLockRef.current = true
-    setFlow('saving')
-    setError('')
+    if (isEdit && !isDirty && (asDraft || status !== 'Draft')) { showSuccessToast('No invoice changes to save.'); leave(home); return }
+    setBusy(asDraft ? 'draft' : 'save')
+    setSaveError('')
     try {
-      const status = statusOverride || (isEdit ? '' : 'Unpaid')
-      const payload = normalizePayload({ ...formData, status })
-      let savedInvoice
-      if (isEdit && invoiceId) {
-        savedInvoice = await updateInvoice(invoiceId, payload)
-      } else {
-        savedInvoice = await createInvoice(payload)
+      const nextStatus = asDraft ? 'Draft' : isEdit ? '' : 'Unpaid'
+      const invoice = isEdit ? await updateInvoice(id, payloadOf(values, nextStatus)) : await createInvoice(payloadOf(values, nextStatus))
+      if (autosaves) invoiceDraft.clear()
+      const problems = []
+      if (!asDraft && isDraft) {
+        // The invoice exists now, so a problem here is only told.
+        if (after.remind) await saveInvoiceReminderPolicy(invoice.id, { enabled: true, days_before: 3, days_after: 0, include_on_due_date: false }).catch(() => problems.push('The automatic reminder was not set.'))
+        if (after.email) await sendInvoiceReminder(invoice.id, { channel: 'Email', email_message: null }).catch((error) => problems.push(`The email was not sent: ${error.message}`))
       }
-      try {
-        localStorage.removeItem(draftStorageKey(invoiceId))
-      } catch {
-        // The server save succeeded even if browser storage is unavailable.
-      }
-      const savedValues = { ...formData, status: savedInvoice?.status || status || formData.status }
-      setFormData(savedValues)
-      setInitialValuesState(savedValues)
-      setEditedThisVisit(false)
-      setDraftStatus('')
-      setSuccessDetail(isEdit ? 'The invoice was updated successfully.' : 'Your invoice has been created successfully.')
-      setFlow('success')
-      return savedInvoice || true
-    } catch (errorValue) {
-      setFlow('idle')
-      const message = errorValue.message || 'Unable to save invoice.'
-      if (/invoice date/i.test(message)) setOpenSection('invoice-details')
-      setError(message)
-      return false
-    } finally {
-      saveLockRef.current = false
+      showSuccessToast([asDraft ? `Draft ${nameOf(invoice)} saved.` : isDraft ? `Invoice ${nameOf(invoice)} created.` : `Invoice ${nameOf(invoice)} updated.`, ...problems].join(' '))
+      leave(`/billing/detail?invoiceId=${invoice.id}`, { replace: true })
+    } catch (error) {
+      const message = error.message || 'The invoice could not be saved. Check your connection and try again.'
+      if (/invoice date|due date/i.test(message)) setStep(0)
+      setSaveError(message)
+      setBusy('')
     }
   }
 
-  const saveAsDraft = async () => {
-    const savedInvoice = await saveInvoice('Draft')
-    if (savedInvoice?.id && !isEdit) {
-      navigate(`/billing/new?invoiceId=${savedInvoice.id}`, { replace: true })
-    }
+  const download = async () => {
+    setBusy('pdf')
+    setSaveError('')
+    try {
+      await generateInvoicePdf({
+        invoice_number: isEdit ? nameOf(source.data) : 'Draft', client_name: clientName, case_reference: values.caseReference, invoice_date: values.invoiceDate, due_date: values.dueDate, currency,
+        subtotal: totals.subtotal, discount_amount: totals.discount, tax_rate: totals.taxRate, tax_amount: totals.tax, total_amount: totals.total, paid_amount: values.paid, balance_amount: paper.balance,
+        status: paper.status, notes: values.notes, terms: payloadOf(values).terms, bank_account: bank, invoice_settings: settings.data || {},
+        items: items.map((item) => ({ description: item.description, quantity: item.quantity, unit_price: item.amount, line_total: lineTotal(item) })),
+      }, `${isEdit ? nameOf(source.data) : 'invoice-draft'}.pdf`)
+    } catch (error) { setSaveError(error.message || 'The PDF could not be made. Try again.') }
+    setBusy('')
   }
 
-  const saveAndLeave = async () => {
-    const ok = await saveInvoice()
-    if (ok) {
-      navigate(leaveTarget ?? '/billing')
-    }
-  }
+  const saveLabel = !isEdit ? 'Create Invoice' : isDraft ? 'Issue Invoice' : 'Update Invoice'
+  const state = isEdit ? ['edit', isDirty ? 'Unsaved changes' : 'No changes yet'] : savedAt ? ['check_circle', `Draft saved at ${formatPakistanTime(savedAt)}`] : ['info', !autosaves ? 'Not saved yet' : isDirty ? 'Saving the draft…' : 'Your draft saves as you type']
+  const input = (field, props = {}) => <input aria-invalid={Boolean(errorOf(field))} name={field} onChange={(event) => set({ [field]: event.target.value })} value={values[field]} {...props} />
+  const checks = [
+    ['Client', clientName || '—'], ['Matter', values.caseReference || 'No case linked'], ['Dates', `${shortDate(values.invoiceDate)} · due ${shortDate(values.dueDate)}`], ['Items', plural(items.length, 'service')],
+    ['Discount & tax', joinDots(totals.discount ? `− ${amountOnly(totals.discount)}` : 'No discount', totals.tax ? `tax ${amountOnly(totals.tax)}` : 'no tax')], ['Total', money(totals.total, currency)],
+  ]
 
-  const selectedClient = clients.find((client) => String(client.id) === String(formData.client))
-  const selectedBankAccount = bankAccounts.find((account) => String(account.id) === String(formData.bankAccount)) || {}
+  const forms = [
+    <div className="cs-fields" key="details">
+      <Field error={errorOf('client')} hint={clients.error ? 'Your clients could not be loaded. Reload the page to try again.' : clients.loading ? 'Loading your clients…' : 'Who the invoice is for'} icon="person_search" label="Client" required><select aria-invalid={Boolean(errorOf('client'))} name="client" onChange={(event) => set({ client: event.target.value, caseReference: '' })} value={values.client}><option value="">Select a client</option>{clientOptions.map(([key, text]) => <option key={key} value={key}>{text}</option>)}</select></Field>
+      <Field hint={!values.client ? 'Choose the client first' : caseOptions.length ? 'Only this client’s cases are listed' : 'This client has no open cases'} label="Case (optional)"><select disabled={!values.client} name="caseReference" onChange={(event) => set({ caseReference: event.target.value })} value={values.caseReference}><option value="">No case</option>{caseOptions.map(([key, text]) => <option key={key} value={key}>{text}</option>)}</select></Field>
+      <Field error={errorOf('invoiceDate')} label="Invoice Date" required>{input('invoiceDate', { type: 'date' })}</Field>
+      <Field error={errorOf('dueDate')} hint={days === null ? '' : days ? `${plural(days, 'day')} after invoice date` : 'Same day as the invoice'} label="Due Date" required>{input('dueDate', { type: 'date', min: values.invoiceDate })}</Field>
+      <Field hint={currency === 'PKR' ? '' : rate?.for !== currency ? 'Loading today’s rate…' : rate.rate ? `1 ${currency} = PKR ${amountOnly(rate.rate)} · State Bank rate` : 'Today’s PKR rate is not available'} label="Currency"><select name="currency" onChange={(event) => set({ currency: event.target.value })} value={currency}>{Object.entries(CURRENCIES).map(([key, text]) => <option key={key} value={key}>{key} – {text}</option>)}</select></Field>
+      <Field hint={isEdit ? 'The number cannot be changed' : 'Given automatically when you save'} icon="lock" label="Invoice number"><input disabled value={isEdit ? nameOf(source.data) : 'Automatic'} /></Field>
+    </div>,
+    <div className="bl-lines" key="services">
+      <div aria-hidden="true" className="bl-line is-head"><span>#</span><span>Description</span><span>Qty</span><span>Rate ({currency})</span><span>Amount</span><span /></div>
+      {values.items.map((item, index) => {
+        const bad = (test) => Boolean(errorOf('items')) && test
+        const cell = (field, label, props) => <label><span>{label}</span><input aria-invalid={bad(props.bad)} aria-label={`${label}, line ${index + 1}`} onChange={(event) => setLine(item.key, { [field]: event.target.value })} placeholder={props.placeholder} type={props.type} min={props.type === 'number' ? 0 : undefined} step={props.type === 'number' ? '0.01' : undefined} value={item[field]} /></label>
+        return <div className="bl-line" key={item.key}>
+          <i>{index + 1}</i>
+          {cell('description', 'Description', { bad: !item.description.trim(), placeholder: 'e.g. Court appearance' })}
+          {cell('quantity', 'Qty', { bad: !(Number(item.quantity) > 0), type: 'number' })}
+          {cell('amount', `Rate (${currency})`, { bad: !(Number(item.amount) > 0), type: 'number', placeholder: '0' })}
+          <output><span>Amount</span>{amountOnly(lineTotal(item))}</output>
+          <button aria-label={`Remove line ${index + 1}`} className="lw-icon-btn" disabled={locked} onClick={() => set({ items: values.items.filter((other) => other !== item) })} title="Remove line" type="button"><Sym name="delete" size={20} /></button>
+        </div>
+      })}
+      <button className="lw-btn is-tonal" disabled={locked} onClick={() => set({ items: [...values.items, newLine()] })} type="button"><Sym name="add" size={20} />Add line item</button>
+      <p className="bl-subtotal"><span>Subtotal · {plural(items.length, 'item')}</span><b>{money(totals.subtotal, currency)}</b></p>
+    </div>,
+    <div className="cs-fields" key="charges">
+      <div className="cl-field"><span>Discount</span><Segmented disabled={locked} label="Discount type" name="discount-type" onChange={(discountType) => set({ discountType, discount: '' })} options={[['percent', 'Percent', 'data_usage'], ['fixed', 'Fixed amount', 'payments']]} value={values.discountType} /></div>
+      <Field error={errorOf('discount')} hint={totals.discount ? `= ${money(totals.discount, currency)} off the subtotal` : 'Leave empty for no discount'} label={values.discountType === 'percent' ? 'Discount (%)' : `Discount (${currency})`}>{input('discount', { type: 'number', min: 0, step: '0.01', placeholder: '0' })}</Field>
+      <Field error={errorOf('taxRate')} hint={totals.tax ? `Sales tax on services · = ${money(totals.tax, currency)}` : 'Sales tax on services. Leave empty for none.'} label="Tax (%)">{input('taxRate', { type: 'number', min: 0, max: 100, step: '0.01', placeholder: '0' })}</Field>
+      <dl className="bl-box is-wide">
+        <div><dt>Subtotal</dt><dd>{amountOnly(totals.subtotal)}</dd></div>
+        <div><dt>Discount{values.discountType === 'percent' && totals.discount > 0 && ` (${Number(values.discount)}%)`}</dt><dd>{totals.discount ? `− ${amountOnly(totals.discount)}` : '0'}</dd></div>
+        <div><dt>Taxable amount</dt><dd>{amountOnly(totals.taxable)}</dd></div>
+        <div><dt>Tax ({totals.taxRate}%)</dt><dd>{amountOnly(totals.tax)}</dd></div>
+        <div className="is-main"><dt>Total</dt><dd>{money(totals.total, currency)}{pkr && <small>about {pkr}</small>}</dd></div>
+      </dl>
+    </div>,
+    <div className="cs-fields" key="payment">
+      <Field hint={<>Manage accounts in <Link to="/settings?tab=invoice">Settings › Invoices</Link></>} icon="account_balance" label="Bank account" wide><select disabled={locked} name="bankAccount" onChange={(event) => { const next = accounts.find((item) => String(item.id || '') === event.target.value); set({ bankAccount: event.target.value, account: accountText(next) }) }} value={values.bankAccount}>{(!accounts.length || accounts.every((item) => item.id)) && <option value="">{accounts.length ? 'No bank account' : 'No bank account saved yet'}</option>}{accounts.map((item) => <option key={item.id || 'saved'} value={String(item.id || '')}>{joinDots(item.bank_name, item.account_holder_name) || accountText(item)}</option>)}</select></Field>
+      {bank && <dl className="cl-facts is-plain is-wide">{[['Account title', bank.account_holder_name], ['Account number', bank.account_number], ['IBAN', bank.iban_number]].map(([label, text]) => <div key={label}><dt>{label}</dt><dd>{text || '—'}</dd></div>)}</dl>}
+      <Field hint="Printed on the invoice under the bank details" label="Payment instructions" wide><textarea maxLength="1000" name="instructions" onChange={(event) => set({ instructions: event.target.value })} placeholder="e.g. Please send the transfer receipt on WhatsApp" rows="3" value={values.instructions} /></Field>
+      <Field hint={`${values.notes.length}/300`} label="Note to client" wide><textarea disabled={locked} maxLength={Math.max(300, saved.notes.length)} name="notes" onChange={(event) => set({ notes: event.target.value })} placeholder="e.g. Thank you for your trust." rows="3" value={values.notes} /></Field>
+    </div>,
+  ]
+  const intro = ['Fields marked * are required.', 'Add each service as a line. Amount = Qty × Rate.', 'Optional. Discount applies before tax.', 'How your client should pay you.']
 
   return (
-    <section className="add-case-page add-case-page--clean add-case-entry-page add-case-reference-page invoice-form-page" aria-label="Create or edit invoice workspace">
-      <header className="add-case-header">
-        <div>
-          <Link className="add-case-back local-action-flow" onClick={(event) => requestLeave(event, '/billing')} to="/billing"><ArrowLeft size={14} />Back to Billing</Link>
-          <h1>{title}</h1>
-          <p>Create invoices, add service line items, and share professional billing details with clients.</p>
-        </div>
-        <div className="add-case-header-actions">
-          <WatchGuide moduleKey="CreateInvoice" />
-          {!readonly && (!isEdit || formData.status === 'Draft') && <button className="secondary-button" disabled={flow === 'saving'} onClick={saveAsDraft} type="button"><Save size={16} />Save as Draft</button>}
-        </div>
+    <section aria-label={title} className="lw-dash cl-page cl-add bf-page bl-page">
+      <header className="cl-head">
+        <div><Path steps={steps}>{title}</Path><h1>{isEdit ? `Edit ${nameOf(source.data)}` : title}</h1><p>{isEdit ? 'Changes are saved only when you choose to save them.' : `5 short steps.${autosaves ? ' Your draft saves automatically.' : ''}`}</p></div>
+        <div className="cl-actions"><GuideLink /></div>
       </header>
 
-      <nav className="add-case-progress invoice-small-progress" aria-label="Invoice progress">
-        {sections.map(([id, title], index) => {
-          const status = sectionStatuses[id]
-          return <button className={[openSection === id ? 'is-active' : '', status === 'Completed' ? 'is-complete' : ''].filter(Boolean).join(' ')} key={id} onClick={() => jumpToSection(id)} type="button">
-            <span>{status === 'Completed' ? <CheckCircle2 size={14} /> : index + 1}</span>
-            <strong>{title}</strong>
-            <small>{status}</small>
-          </button>
-        })}
-      </nav>
+      {draft && <div className="cl-banner cs-draft" role="status"><Sym name="edit_note" size={20} /><p>You have a saved draft{draft.savedAt && ` from ${formatDateTime(draft.savedAt, '')}`}.</p><button className="lw-link" onClick={() => { invoiceDraft.clear(); setDraft(null) }} type="button">Discard</button><button className="lw-btn is-tonal" onClick={() => { setEdited({ ...saved, ...draft.values }); setReached(4); setDraft(null) }} type="button">Continue draft</button></div>}
+      {locked && <div className="cl-banner is-warning" role="status"><Sym name="lock" size={20} /><p>This invoice is paid, so it is locked. Only the payment instructions can change.</p></div>}
 
-      <section className="case-create-shell">
-        {(loadingInvoice || loading) ? (
-          <div className="action-modal-backdrop" role="presentation">
-            <section className="action-modal" aria-label="Loading invoice form">
-              <div className="action-modal-heading">
-                <span className="action-modal-icon is-loading"><Loader2 size={21} /></span>
-                <div><strong>Loading invoice</strong><p>Please wait while we load invoice details.</p></div>
-                <div className="action-loading-bar"><span /></div>
-              </div>
-            </section>
-          </div>
-        ) : null}
+      <nav aria-label="Steps" className="lw-card cs-steps bf-steps bl-steps"><ol>{STEPS.map((label, index) => {
+        const isDone = index !== step && index < 4 && index <= reached && !wrong(index)
+        const word = index === step ? (index === 4 ? 'Review' : 'In progress') : isDone ? 'Done' : tried[index] && wrong(index) ? 'Needs attention' : 'Not started'
+        return <li className={`${index === step ? 'is-current' : ''} ${isDone ? 'is-done' : ''}`} key={label}><button aria-current={index === step ? 'step' : undefined} onClick={() => goTo(index)} type="button"><i>{isDone ? <Sym name="check" size={18} /> : index + 1}</i><span><b>{label}</b><small>{word}</small></span></button></li>
+      })}</ol></nav>
 
-        <form aria-label="Invoice form" className="case-create-form client-short-form" id="create-invoice-form" ref={formRef} onSubmit={handleSubmit}>
-          <div className="invoice-builder">
-            <div className="invoice-editor">
-          {paidLocked && <div className="invoice-paid-lock-banner" role="status"><CheckCircle2 size={18} /><div><strong>Paid — locked</strong><span>This invoice has been paid. Only Extra Instructions can be updated.</span></div></div>}
-          <SectionCard icon={FilePlus2} id="invoice-details" index={1} isOpen={openSection === 'invoice-details'} onToggle={() => toggleSection('invoice-details')} status={sectionStatuses['invoice-details']} title="Invoice Details">
-            <div className="form-grid case-form-grid">
-              <label><span>Client *</span>
-                <select disabled={readonly || paidLocked || loadingInvoice} onChange={(event) => setField('client', event.target.value)} required value={formData.client}>
-                  <option value="" disabled>Select client</option>
-                  {clients.map((client) => <option key={client.id} value={String(client.id)}>{client.name}</option>)}
-                </select>
-              </label>
-              <label><span>Case (optional)</span><select disabled={readonly || paidLocked || loadingInvoice} onChange={(event) => setField('caseReference', event.target.value)} value={formData.caseReference}><option value="">No case selected</option>{clientCases.map((caseItem) => <option key={caseItem.id} value={caseItem.case_no || caseItem.name}>{caseItem.name} {caseItem.case_number ? `(${caseItem.case_number})` : ''}</option>)}</select></label>
-              <label><span>Invoice Date *</span><input disabled={readonly || paidLocked || loadingInvoice} onChange={(event) => setField('invoiceDate', event.target.value)} required type="date" value={formData.invoiceDate} /></label>
-              <label><span>Due Date *</span><input disabled={readonly || paidLocked || loadingInvoice} onChange={(event) => setField('dueDate', event.target.value)} required type="date" value={formData.dueDate} /></label>
-              {/* <label><span>Status</span>
-                <select disabled={readonly || loadingInvoice} onChange={(event) => setField('status', event.target.value)} value={formData.status}>
-                  <option>Draft</option>
-                  <option>Unpaid</option>
-                  <option>Paid</option>
-                  <option>Partially Paid</option>
-                  <option>Overdue</option>
-                </select>
-              </label> */}
-              {/* <label><span>Fee Arrangement</span><input disabled={readonly || loadingInvoice} onChange={(event) => setField('feeType', event.target.value)} value={formData.feeType} /></label> */}
-              <label><span>Currency</span>
-                <select disabled={readonly || paidLocked || loadingInvoice} onChange={(event) => setField('currency', event.target.value)} value={formData.currency}>
-                  {Object.entries(currencies).map(([code, currency]) => <option key={code} value={code}>{code} - {currency.label}</option>)}
-                </select>
-              </label>
-            </div>
-          </SectionCard>
+      {saveError && <div className="cl-banner is-error bf-error" role="alert"><Sym name="error" size={20} /><p>{saveError}</p></div>}
 
-          <SectionCard icon={ReceiptText} id="invoice-services" index={2} isOpen={openSection === 'invoice-services'} onToggle={() => toggleSection('invoice-services')} status={sectionStatuses['invoice-services']} title="Services & Charges">
-            {!formData.items.length && <p className="invoice-services-empty">No services added yet</p>}
-            {formData.items.length > 0 && <div className={`invoice-services-table ${readonly || paidLocked ? 'is-readonly' : ''}`}>
-              <div className="invoice-services-table-head" role="row">
-                <span>#</span><span>Description</span><span>Qty</span><span>Rate ({formData.currency})</span><span>Amount ({formData.currency})</span>{!readonly && <span>Action</span>}
-              </div>
-              {formData.items.map((item, index) => (
-                <div className={`invoice-services-table-row ${editingServiceId === item.id ? 'is-editing' : ''}`} key={item.id} role="row">
-                  <span className="invoice-service-number">{index + 1}</span>
-                  {editingServiceId === item.id && !readonly && !paidLocked ? <label className="invoice-service-description"><span className="sr-only">Service description</span><input autoFocus disabled={loadingInvoice} id={`invoice-service-${item.id}`} onChange={(event) => updateItem(item.id, 'description', event.target.value)} placeholder="Consultation / drafting / appearance" value={item.description} /></label> : <span className="invoice-service-text">{item.description || 'Untitled service'}</span>}
-                  {editingServiceId === item.id && !readonly && !paidLocked ? <label className="invoice-service-quantity"><span className="sr-only">Quantity or hours</span><input aria-invalid={Number(item.quantity || 0) <= 0} disabled={loadingInvoice} min="0.01" onChange={(event) => updateItem(item.id, 'quantity', event.target.value)} placeholder="1" step="0.01" type="number" value={item.quantity} /></label> : <span className="invoice-service-quantity-value">{toTwoDecimal(item.quantity || 0)}</span>}
-                  {editingServiceId === item.id && !readonly && !paidLocked ? <label className="invoice-service-amount"><span className="sr-only">Rate per unit</span><input aria-invalid={Number(item.amount) <= 0} disabled={loadingInvoice} min="0.01" onChange={(event) => updateItem(item.id, 'amount', event.target.value)} placeholder="0" step="0.01" type="number" value={item.amount} />{Number(item.amount) <= 0 && <small className="invoice-inline-error">Enter a rate greater than zero.</small>}</label> : <span className="invoice-service-value">{amountFormat(Math.max(Number(item.amount) || 0, 0), formData.currency)}</span>}
-                  <strong className="invoice-service-total">{amountFormat(Math.max(toTwoDecimal(item.quantity || 0) * toTwoDecimal(item.amount || 0), 0), formData.currency)}</strong>
-                  {!readonly && !paidLocked && <div className="invoice-service-actions">
-                    <button aria-label={`Edit service ${index + 1}`} className="icon-button" disabled={loadingInvoice} onClick={() => setEditingServiceId(item.id)} type="button"><Pencil size={17} /></button>
-                    <button aria-label={`Remove service ${index + 1}`} className="icon-button invoice-service-delete" disabled={loadingInvoice} onClick={() => removeItem(item.id)} type="button"><Trash2 size={17} /></button>
-                  </div>}
-                </div>
-              ))}
-            </div>}
-            {!readonly && !paidLocked && (
-              <button className="secondary-button invoice-add-service" disabled={loadingInvoice || hasIncompleteService} onClick={addItem} type="button"><Plus size={17} /> Add Service</button>
-            )}
-          </SectionCard>
+      <div className="cl-form-grid bl-form-grid" ref={card}>
+        {step < 4 ? <>
+          <form className="lw-card cs-form" noValidate onSubmit={(event) => { event.preventDefault(); goTo(step + 1) }}>
+            <header><div><small>Step {step + 1} of 5</small><h2 tabIndex={-1}>{STEPS[step]}</h2><p>{intro[step]}</p></div></header>
+            {step === 1 && errorOf('items') && <div className="cl-banner is-error bf-error" role="alert"><Sym name="error" size={20} /><p>{errorOf('items')}</p></div>}
+            <fieldset disabled={locked && step < 3}>{forms[step]}</fieldset>
+            <button className="cl-hidden" tabIndex={-1} type="submit">Next</button>
+          </form>
+          <aside className="lw-card bl-preview"><header><h2>Live preview</h2><small>Updates as you type</small></header>{preview}</aside>
+        </> : <>
+          <section className="lw-card bl-final"><h2 className="cl-hidden" tabIndex={-1}>Preview</h2>{preview}</section>
+          <aside className="lw-side-cards bf-aside">
+            <section className="lw-card"><h2>{isDraft ? 'Ready to create' : 'Ready to save'}</h2><ul className="cl-checks bl-checks">{checks.map(([label, text]) => <li className="is-done" key={label}><Sym fill name="check_circle" size={20} /><span><small>{label}</small>{text}</span></li>)}</ul></section>
+            {isDraft && <section className="lw-card"><h2>After creating</h2>
+              <Switch checked={after.email} detail={client && !client.email ? 'This client has no email address' : 'The payment email, with a link to the invoice'} disabled={Boolean(client && !client.email)} onChange={(email) => setAfter({ ...after, email })} title="Email it to the client now" />
+              <Switch checked={after.remind} detail="By email, only while it is unpaid" disabled={Boolean(client && !client.email)} onChange={(remind) => setAfter({ ...after, remind })} title="Remind 3 days before due date" />
+            </section>}
+            <button className="lw-btn is-outline" disabled={Boolean(busy)} onClick={download} type="button"><Sym className={busy === 'pdf' ? 'lw-spin' : ''} name={busy === 'pdf' ? 'progress_activity' : 'download'} size={20} />Download PDF</button>
+          </aside>
+        </>}
+      </div>
 
-          <SectionCard icon={ReceiptText} id="invoice-summary" index={3} isOpen={openSection === 'invoice-summary'} onToggle={() => toggleSection('invoice-summary')} status={sectionStatuses['invoice-summary']} title="Additional Charges (Optional)">
-            <div className="additional-charges">
-              {/* <div className="additional-charges-heading">
-                <div><h3>Optional adjustments</h3><p>Add discounts, taxes or other charges.</p></div>
-                <span className="additional-charges-status add-case-section-actions"><small className={sectionStatuses['invoice-summary'] === 'Completed' ? 'is-complete' : sectionStatuses['invoice-summary'] === 'In progress' ? 'is-active' : ''}>{sectionStatuses['invoice-summary']}</small></span>
-              </div> */}
-              <div className="form-grid case-form-grid additional-charges-fields">
-                <label><span>Discount ({formData.currency})</span><input aria-invalid={discountInvalid} disabled={readonly || paidLocked || loadingInvoice} max={Math.max(calculatedTotals.subtotal, 0)} min="0" onChange={(event) => setField('discountAmount', event.target.value)} placeholder="0" step="0.01" type="number" value={formData.discountAmount} />{discountInvalid && <small className="invoice-inline-error">Discount must be between 0 and {moneyFormat(totals.subtotal, formData.currency)}.</small>}</label>
-                <label><span>Tax Rate (%)</span><input aria-invalid={taxRateInvalid} disabled={readonly || paidLocked || loadingInvoice} max="100" min="0" onChange={(event) => setField('taxRate', event.target.value)} placeholder="0.00" step="0.01" type="number" value={formData.taxRate} />{taxRateInvalid && <small className="invoice-inline-error">Tax rate must be between 0% and 100%.</small>}</label>
-                <label><span>Tax Amount ({formData.currency})</span><input disabled readOnly type="text" value={amountFormat(totals.taxAmount, formData.currency)} /></label>
-              </div>
-            </div>
-          </SectionCard>
-
-          <SectionCard icon={Send} id="invoice-payment" index={4} isOpen={openSection === 'invoice-payment'} onToggle={() => toggleSection('invoice-payment')} status={sectionStatuses['invoice-payment']} title="Payment Instructions">
-            <div className="form-grid case-form-grid">
-              <label><span>Bank Account</span>
-                <select disabled={readonly || paidLocked || loadingInvoice || bankAccounts.length === 0} onChange={(event) => {
-                  const account = bankAccounts.find((item) => String(item.id) === event.target.value)
-                  markEdited()
-                  setFormData((current) => ({ ...current, accountIban: account ? (account.iban_number || account.account_number || '') : '', bankAccount: event.target.value }))
-                }} value={formData.bankAccount}>
-                  <option value="">{bankAccounts.length === 0 ? 'No bank accounts configured' : 'Select bank account'}</option>
-                  {bankAccounts.map((account, index) => {
-                    const accountValue = String(account.id)
-                    const accountLabel = [account.bank_name, account.account_holder_name, account.account_number].filter(Boolean).join(' · ') || `Bank account ${index + 1}`
-                    return <option key={`${accountValue}-${index}`} value={accountValue}>{accountLabel}</option>
-                  })}
-                </select>
-              </label>
-              <label><span>Extra Instructions</span><textarea disabled={readonly || loadingInvoice} onChange={(event) => setField('instructions', event.target.value)} placeholder="Optional instructions" value={formData.instructions} /></label>
-            </div>
-          </SectionCard>
-
-          {readonly && <SectionCard icon={History} id="invoice-reminders" index={5} isOpen={openSection === 'invoice-reminders'} onToggle={() => toggleSection('invoice-reminders')} status={sectionStatuses['invoice-reminders']} title="Reminder History">
-            <div className="invoice-reminder-history">
-              {reminders.length ? <div className="invoice-reminder-table" role="table" aria-label="Invoice reminder history">
-                <div className="invoice-reminder-row invoice-reminder-head" role="row"><span>Sent on</span><span>Method</span><span>Message</span><span>Sent by</span></div>
-                {reminders.map((reminder) => <div className="invoice-reminder-row" key={reminder.id} role="row"><span>{reminder.sent_at ? formatDateTime(reminder.sent_at) : '--'}</span><span>{reminder.channel || '--'}</span><span>{reminder.message || 'Payment reminder sent.'}</span><span>{reminder.sent_by_name || '--'}</span></div>)}
-              </div> : <div className="invoice-reminder-empty"><History size={20} /><div><strong>No reminders sent yet</strong><p>Sent payment reminders for this invoice will appear here.</p></div></div>}
-            </div>
-          </SectionCard>}
-
-            </div>
-
-            <aside className="invoice-live-preview">
-              <SectionCard icon={ReceiptText} id="invoice-preview" index={readonly ? 6 : 5} isOpen onToggle={() => {}} status={sectionStatuses['invoice-preview']} title="Preview">
-                <div className="invoice-paper-preview">
-                  <header className="invoice-paper-head">
-                    <div className="invoice-paper-brand">
-                      <div className="invoice-paper-logo-tile">
-                        {invoiceSettings.chamber_logo && !previewLogoFailed
-                          ? <img alt="Issuing workspace logo" className="invoice-paper-logo" onError={() => setPreviewLogoFailed(true)} src={invoiceSettings.chamber_logo} />
-                          : <Scale aria-hidden="true" size={25} />}
-                      </div>
-                      <div>
-                        <strong>{previewFirmName}</strong>
-                        <small>{invoiceSettings.chamber_email || invoiceSettings.law_firm_email || previewFirmContact}</small>
-                        {(invoiceSettings.chamber_phone || invoiceSettings.law_firm_phone) && <small>{invoiceSettings.chamber_phone || invoiceSettings.law_firm_phone}</small>}
-                      </div>
-                    </div>
-                    <div className="invoice-paper-meta">
-                      <div className="invoice-paper-title"><b>INVOICE</b><span>{formData.status || 'Draft'}</span></div>
-                      <div className="invoice-paper-dates">
-                        {isEdit && formData.invoiceNumber && <span><em>Invoice No.</em><strong>{formData.invoiceNumber}</strong></span>}
-                        <span><em>Invoice Date</em><strong>{displayDate(formData.invoiceDate)}</strong></span>
-                        <span><em>Due Date</em><strong>{displayDate(formData.dueDate)}</strong></span>
-                      </div>
-                    </div>
-                  </header>
-                  <div className="invoice-paper-parties"><div><span>Bill to</span><strong>{selectedClient?.name || 'Client name'}</strong>{(selectedClient?.city || selectedClient?.province) && <small>{[selectedClient.city, selectedClient.province].filter(Boolean).join(', ')}</small>}<small>{selectedClient?.email || 'Client email'}</small><small>{selectedClient?.phone || 'Client phone'}</small></div><div><span>Matter</span><strong>{formData.caseReference || 'No case selected'}</strong><small>{formData.status || 'Draft'}</small></div></div>
-                  <div className="invoice-paper-lines"><div className="invoice-paper-line-head"><span>#</span><span>Description</span><span>Qty</span><span>Rate</span><span>Amount ({formData.currency})</span></div>{formData.items.map((item, index) => <div className="invoice-paper-line" key={item.id}><span>{index + 1}</span><span>{item.description || 'Untitled service'}</span><span>{toTwoDecimal(item.quantity || 0)}</span><span>{amountFormat(Math.max(toTwoDecimal(item.amount || 0), 0), formData.currency)}</span><strong>{amountFormat(Math.max(toTwoDecimal(item.quantity || 0) * toTwoDecimal(item.amount || 0), 0), formData.currency)}</strong></div>)}</div>
-                  <div className="invoice-paper-totals"><div><span>Subtotal</span><strong>{moneyFormat(totals.subtotal, formData.currency)}</strong></div><div><span>Discount</span><strong>{moneyFormat(totals.discountAmount, formData.currency)}</strong></div><div><span>Tax ({new Intl.NumberFormat('en-PK', { maximumFractionDigits: 2 }).format(toTwoDecimal(formData.taxRate))}%)</span><strong>{moneyFormat(totals.taxAmount, formData.currency)}</strong></div><div className="is-total"><span>Total Amount</span><strong>{moneyFormat(totals.totalAmount, formData.currency)}</strong>{formData.currency !== 'PKR' && <small title={exchangeRate ? `1 ${formData.currency} = ${Number(exchangeRate.rate).toFixed(4)} PKR${exchangeRate.date ? ` on ${exchangeRate.date}` : ''}` : ''}>{exchangeRate ? `PKR equivalent: ${moneyFormat(pkrEquivalent, 'PKR')}` : exchangeRateError || 'Loading current PKR rate…'}</small>}</div></div>
-                  <section className="invoice-paper-payment"><strong>Payment Instructions</strong><div><span>Account title</span><b>{selectedBankAccount.account_holder_name || '--'}</b></div><div><span>Bank name</span><b>{selectedBankAccount.bank_name || '--'}</b></div><div><span>IBAN / Account</span><b>{selectedBankAccount.iban_number || selectedBankAccount.account_number || formData.accountIban || '--'}</b></div><p>{formData.instructions || 'Please use the account details above and include your invoice number as the payment reference.'}</p></section>
-                </div>
-              </SectionCard>
-              <div className="invoice-preview-total"><span>Invoice Total</span><strong>{moneyFormat(totals.totalAmount, formData.currency)}</strong>{formData.currency !== 'PKR' && <small>{exchangeRate ? `PKR equivalent: ${moneyFormat(pkrEquivalent, 'PKR')} · ${exchangeRate.source || 'Current rate'}` : exchangeRateError || 'Loading current PKR rate…'}</small>}</div>
-            </aside>
-          </div>
-        </form>
-      </section>
-
-      <footer className="client-sticky-footer add-case-reference-footer">
-        <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/billing')} to="/billing"><ArrowLeft size={15} />Back</Link>
-        <span>
-          <Link className="secondary-button local-action-flow" onClick={(event) => requestLeave(event, '/billing')} to="/billing">Cancel</Link>
-          {!readonly && <button className="primary-button local-action-flow" disabled={flow === 'saving'} form="create-invoice-form" type="submit">{paidLocked ? <><Save size={16} />Save Instructions <ArrowRight size={16} /></> : isEdit ? <><Save size={16} />Update Invoice <ArrowRight size={16} /></> : <><Save size={16} />Create Invoice <ArrowRight size={16} /></>}</button>}
-        </span>
+      <footer className="cl-savebar">
+        <button className="lw-btn is-text" onClick={() => (isDirty ? setLeaving(true) : leave(home))} type="button">Cancel</button>
+        <span role="status"><Sym name={state[0]} size={18} />{state[1]}</span>
+        {step > 0 && <button className="lw-btn is-outline" onClick={() => goTo(step - 1)} type="button"><Sym name="arrow_back" size={20} />Back</button>}
+        {isDraft && <button className="lw-btn is-text" disabled={Boolean(busy)} onClick={() => save(true)} type="button">{busy === 'draft' ? 'Saving…' : 'Save as Draft'}</button>}
+        {isEdit && !isDraft && step < 4 && <button className="lw-btn is-text" disabled={Boolean(busy)} onClick={() => save(false)} type="button">{busy ? 'Saving…' : 'Save now'}</button>}
+        {step < 4 ? <button className="lw-btn is-primary" onClick={() => goTo(step + 1)} type="button">Next: {STEPS[step + 1]}<Sym name="arrow_forward" size={20} /></button>
+          : <button className="lw-btn is-primary" disabled={Boolean(busy)} onClick={() => save(false)} type="button"><Sym className={busy === 'save' ? 'lw-spin' : ''} name={busy === 'save' ? 'progress_activity' : 'check'} size={20} />{busy === 'save' ? 'Saving…' : saveLabel}</button>}
       </footer>
 
-      {clientsError ? <div role="status" className="action-toast"><AlertTriangle size={16} />{clientsError}</div> : null}
-      {error ? <div role="status" className="action-toast"><AlertTriangle size={16} />{error}</div> : null}
-      {draftStatus ? <div aria-live="polite" className="action-toast invoice-draft-notice" role="status"><Save size={16} /><span>{draftStatus}</span>{draftStatus.startsWith('Restored') && <button onClick={discardRestoredDraft} type="button">Discard draft</button>}</div> : null}
-
-      {flow !== 'idle' && !loading && !loadingInvoice && (
-        <div className="action-modal-backdrop" role="presentation">
-          <section className="action-modal" aria-label="Invoice action status" aria-modal="true" role="dialog">
-            {flow === 'confirm' && (
-              <>
-                <div className="action-modal-heading">
-                  <span className="action-modal-icon"><CircleHelp size={21} /></span>
-                  <div>
-                    <strong>{isEdit ? 'Update Invoice?' : 'Create Invoice?'}</strong>
-                    <p>Please confirm that invoice information is correct before saving.</p>
-                  </div>
-                </div>
-                <div className="action-modal-actions">
-                  <button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button>
-                  <button className="primary-button local-action-flow" disabled={flow === 'saving'} onClick={() => saveInvoice()} type="button">{isEdit ? 'Update Invoice' : 'Create Invoice'}</button>
-                </div>
-              </>
-            )}
-            {flow === 'saving' && (
-              <div className="action-modal-heading">
-                <span className="action-modal-icon is-loading"><Loader2 size={21} /></span>
-                <div>
-                  <strong>{isEdit ? 'Updating Invoice...' : 'Creating Invoice...'}</strong>
-                  <p>Please wait while Legal World saves the invoice.</p>
-                </div>
-                <div className="action-loading-bar"><span /></div>
-              </div>
-            )}
-            {flow === 'success' && (
-              <>
-                <div className="action-modal-heading">
-                  <span className="action-modal-icon is-success"><CheckCircle2 size={21} /></span>
-                  <div>
-                    <strong>{isEdit ? (successDetail === 'No changes to save.' ? 'No Changes' : 'Invoice Updated') : 'Invoice Created'}</strong>
-                    <p>{successDetail}</p>
-                  </div>
-                </div>
-                <div className="action-modal-actions">
-                  <button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Close</button>
-                  <Link className="secondary-button local-action-flow" to="/billing">Open Billing</Link>
-                  <button className="primary-button local-action-flow" onClick={() => { setOpenSection('invoice-details'); setFlow('idle'); setEditedThisVisit(false); setFormData(initialValuesState); }} type="button">New Invoice</button>
-                </div>
-              </>
-            )}
-            {flow === 'leave' && (
-              <>
-                <div className="action-modal-heading">
-                  <span className="action-modal-icon is-warning"><AlertTriangle size={21} /></span>
-                  <div>
-                    <strong>Unsaved Invoice Changes</strong>
-                    <p>You have unsaved invoice changes. Save before leaving?</p>
-                  </div>
-                </div>
-                <div className="action-modal-actions">
-                  <button className="secondary-button local-action-flow" onClick={() => setFlow('idle')} type="button">Continue Editing</button>
-                  <button className="secondary-button local-action-flow" onClick={() => navigate(leaveTarget ?? '/billing')} type="button">Leave Without Saving</button>
-                  <button className="primary-button local-action-flow" onClick={saveAndLeave} type="button">Save & Leave</button>
-                </div>
-              </>
-            )}
-          </section>
-        </div>
-      )}
+      {leaving && <Dialog cancelLabel="Keep editing" className="is-small" footer={<><button className={`lw-btn ${autosaves ? 'is-outline' : 'is-primary'}`} onClick={() => { if (autosaves) invoiceDraft.clear(); leave(home) }} type="button">Discard</button>{autosaves && <button className="lw-btn is-primary" type="submit">Keep draft</button>}</>} onClose={() => setLeaving(false)} onSubmit={() => { if (!autosaves) return; try { invoiceDraft.save(values); leave(home) } catch (error) { setLeaving(false); setSaveError(error.message) } }} title={isEdit ? 'Discard your changes?' : 'Leave this invoice?'}><p>{autosaves ? 'Keep the draft in this browser and finish it later, or discard it.' : 'What you typed will be lost.'}</p></Dialog>}
     </section>
   )
+}
+
+/** Each invoice gets a fresh form, so nothing of the last one is ever shown. */
+function CreateInvoice() {
+  const [params] = useSearchParams()
+  const id = params.get('invoiceId') || ''
+  const duplicate = id ? '' : params.get('duplicate') || ''
+  return <InvoiceForm clientId={params.get('clientId') || ''} duplicate={duplicate} id={id} key={`${id}|${duplicate}`} reference={params.get('caseReference') || ''} />
 }
 
 export default CreateInvoice

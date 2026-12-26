@@ -5,8 +5,9 @@ export function showErrorToast(message) {
   }))
 }
 
-export function showSuccessToast(message) {
+/** action: an optional link in the toast, { label, to }. */
+export function showSuccessToast(message, action) {
   window.dispatchEvent(new CustomEvent('legal-world:toast', {
-    detail: { message, tone: 'success' },
+    detail: { message, tone: 'success', action },
   }))
 }

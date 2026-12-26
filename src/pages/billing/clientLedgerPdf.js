@@ -30,7 +30,7 @@ export async function generateClientLedgerPdf({
   clientName,
   filterSummary,
   summaryCards,
-  invoices,
+  rows,
   footnote,
 }) {
   const jsPDF = await loadJsPdf()
@@ -40,8 +40,8 @@ export async function generateClientLedgerPdf({
   const contentX = 14
   const contentW = pageWidth - 28
   const tableBottom = pageHeight - 20
-  const headers = ['Invoice', 'Date', 'Case', 'Total', 'Paid', 'Balance', 'Status']
-  const widths = [25, 22, 28, 28, 27, 30, 22]
+  const headers = ['Date', 'Description', 'Reference', 'Debit', 'Credit', 'Balance']
+  const widths = [23, 53, 28, 26, 26, 26]
   const numberColumns = [3, 4, 5]
   let y = 16
 
@@ -107,23 +107,14 @@ export async function generateClientLedgerPdf({
   }
 
   drawTableHeader()
-  if (!invoices.length) {
+  if (!rows.length) {
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(8)
     doc.setTextColor(...colors.muted)
-    doc.text('No issued invoices match the selected filters.', contentX + 2, y + 5)
+    doc.text('No invoices or payments match the selected filters.', contentX + 2, y + 5)
     y += 12
   } else {
-    invoices.forEach((invoice) => {
-      const row = [
-        invoice.invoiceNumber,
-        invoice.date,
-        invoice.caseName,
-        invoice.total,
-        invoice.paid,
-        invoice.balance,
-        invoice.status,
-      ]
+    rows.forEach((row) => {
       doc.setFont('helvetica', 'normal')
       doc.setFontSize(6.5)
       const cells = row.map((value, index) => splitParagraph(doc, value || '—', widths[index] - 4))
