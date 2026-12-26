@@ -1,92 +1,36 @@
-import { useEffect, useState } from 'react'
-import { ArrowLeft, ArrowRight, CheckCircle2, FileText, FolderKanban, Gavel } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
-import WatchGuide from '../components/WatchGuide'
-import { baseUrl, getAuthHeaders } from '../@utils/constants'
+import Sym from '../components/Sym'
+import { canAccessRoute } from '../data/workspaceAccess'
 import { displayCaseNumber } from '../utils/caseNumber'
+import { caseClient, fetchCase, typeLabel } from './case-management/caseData'
+import { useLoad } from './clients/clientData'
+import { StageChip } from './clients/ClientOverview'
+import { Breadcrumb, EmptyState } from './clients/ClientParts'
 
-// Shown after Add Case creates a case (/cases/opened?case=<id>). It loads that
-// case from the server, so it never confirms a case that does not exist.
+/** Shown after a case is created. It loads the case, so it never confirms one that does not exist. */
 function CaseOpened() {
-  const [searchParams] = useSearchParams()
-  const caseId = searchParams.get('case')
-  const [result, setResult] = useState({ caseId: null, caseItem: null, error: '' })
-
-  useEffect(() => {
-    if (!caseId) return undefined
-    const controller = new AbortController()
-    fetch(`${baseUrl}/case-management/cases/${encodeURIComponent(caseId)}/`, { headers: getAuthHeaders(), signal: controller.signal })
-      .then(async (response) => {
-        const data = await response.json().catch(() => ({}))
-        if (!response.ok) throw new Error(response.status === 404 ? 'This case could not be found.' : (data.detail || 'Unable to load the case.'))
-        setResult({ caseId, caseItem: data, error: '' })
-      })
-      .catch((error) => {
-        if (error.name !== 'AbortError') setResult({ caseId, caseItem: null, error: error.message })
-      })
-    return () => controller.abort()
-  }, [caseId])
-
-  const loading = Boolean(caseId) && result.caseId !== caseId
-  const caseItem = result.caseId === caseId ? result.caseItem : null
-
-  if (loading) return <p>Loading case...</p>
-
-  if (!caseItem) {
-    return (
-      <section className="add-case-page case-action-page" aria-label="No case opened">
-        <header className="add-case-header">
-          <div>
-            <Link className="add-case-back" to="/cases"><ArrowLeft size={14} />Back to Cases</Link>
-            <h1>No Case Opened</h1>
-            <p>{caseId ? result.error : 'No case has been created yet. Use Add Case to create one.'}</p>
-          </div>
-          <div className="add-case-header-actions">
-            <Link className="secondary-button" to="/cases"><FolderKanban size={16} />Case List</Link>
-            <Link className="primary-button" to="/cases/new">Add Case <ArrowRight size={16} /></Link>
-          </div>
-        </header>
-      </section>
-    )
-  }
-
-  const clientName = caseItem.client_detail?.full_name || caseItem.client_name || 'Not linked'
+  const [params] = useSearchParams()
+  const id = params.get('case')
+  const load = useLoad(() => fetchCase(id), Boolean(id))
+  const item = load.data
+  const actions = item ? [
+    ['court-deadlines', `/cases/view/${id}?tab=Hearings&add=1`, 'event', 'Add hearing', 'Set the next court date'],
+    ['calendar', `/cases/view/${id}?tab=Tasks&add=1`, 'add_task', 'Add task', 'Plan the first step'],
+    ['documents', `/cases/view/${id}?tab=Documents`, 'upload_file', 'Add documents', 'Link or upload files'],
+    ['billing', `/billing/new?${new URLSearchParams({ clientId: item.client || '', caseReference: item.case_no || item.case_number || item.name })}`, 'receipt_long', 'Create invoice', 'Bill your client'],
+  ].filter(([route]) => canAccessRoute(route)) : []
 
   return (
-    <section className="add-case-page case-action-page" aria-label="Case opened confirmation">
-      <header className="add-case-header">
-        <div>
-          <Link className="add-case-back" to="/cases"><ArrowLeft size={14} />Back to Cases</Link>
-          <h1>Case Opened</h1>
-          <p>{caseItem.name} is ready for hearings, documents, billing, and tasks.</p>
-        </div>
-        <div className="add-case-header-actions">
-          <WatchGuide moduleKey="CaseOpened" />
-          <Link className="secondary-button" to="/cases"><FolderKanban size={16} />Case List</Link>
-          <Link className="primary-button" to={`/cases/view/${caseItem.id}`}>Open Case <ArrowRight size={16} /></Link>
-        </div>
-      </header>
-
-      <section className="case-action-grid">
-        <article className="case-card">
-          <div className="case-card-title"><span><CheckCircle2 size={18} /></span><div><h2>Opening Complete</h2><p>The case has been created.</p></div></div>
-          <div className="briefcase-simple-review">
-            <div><strong>Case No.</strong><span>{displayCaseNumber(caseItem)}</span></div>
-            <div><strong>Case Title</strong><span>{caseItem.name}</span></div>
-            <div><strong>Client</strong><span>{clientName}</span></div>
-            <div><strong>Status</strong><span>{caseItem.matter_status || caseItem.status}</span></div>
-          </div>
-        </article>
-
-        <article className="case-card">
-          <div className="case-card-title"><span><FileText size={18} /></span><div><h2>Next Actions</h2><p>Continue case work.</p></div></div>
-          <div className="case-action-buttons">
-            <Link className="secondary-button" to="/documents/upload">Upload Documents</Link>
-            <Link className="secondary-button" to="/calendar/new">Create Task</Link>
-            <Link className="secondary-button" to="/court-deadlines/new"><Gavel size={16} />Add Hearing</Link>
-            <Link className="primary-button" to="/billing/new">Create Invoice</Link>
-          </div>
-        </article>
+    <section aria-label="Case created" className="lw-dash cl-page">
+      <header className="cl-head"><div><Breadcrumb parent="Cases" to="/cases">Case created</Breadcrumb><h1>{item ? 'Case created' : 'Your new case'}</h1>{item && <p>{item.name} is ready for hearings, tasks, documents and billing.</p>}</div></header>
+      <section className="lw-card cs-result">
+        {!id || (load.error && !item) ? <EmptyState action={id ? <button className="lw-btn is-tonal" onClick={load.reload} type="button"><Sym name="refresh" size={20} />Try again</button> : <Link className="lw-btn is-primary" to="/cases/new"><Sym name="add" size={20} />Add New Case</Link>} icon={id ? 'cloud_off' : 'folder_open'} title={id ? 'We couldn’t load this case' : 'No case created yet'}>{id ? 'Check your internet connection and try again, or open it from Cases.' : ''}</EmptyState>
+          : !item ? <div aria-label="Loading case" className="lw-skeleton-rows" role="status">{[1, 2, 3].map((row) => <div key={row}><i /><span><b /><b /></span></div>)}</div> : <>
+            <header><span className="lw-file-icon is-good"><Sym name="check_circle" size={20} /></span><div><h2>{item.name}</h2><p>{displayCaseNumber(item, 'Not filed yet')}</p></div><StageChip status={item.status} /></header>
+            <dl className="cl-facts is-plain">{[['Client', caseClient(item)], ['Case type', typeLabel(item.case_type)], ['Court / Forum', item.court]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd className={value ? undefined : 'is-blank'}>{value || 'Not added'}</dd></div>)}</dl>
+            <ul className="cs-actions">{actions.map(([key, to, icon, label, text]) => <li key={key}><Link to={to}><span className="lw-file-icon"><Sym name={icon} size={20} /></span><span><b>{label}</b><small>{text}</small></span></Link></li>)}</ul>
+            <footer className="cl-actions"><Link className="lw-btn is-primary" to={`/cases/view/${id}`}>Open case<Sym name="arrow_forward" size={20} /></Link><Link className="lw-btn is-outline" to="/cases">Go to Cases</Link></footer>
+          </>}
       </section>
     </section>
   )

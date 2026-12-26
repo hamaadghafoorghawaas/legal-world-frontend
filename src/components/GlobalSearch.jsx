@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { CalendarClock, FileText, Folder, Loader2, Search, UserRound, X } from 'lucide-react'
+import { CalendarClock, FileText, Folder, Loader2, UserRound } from 'lucide-react'
+import Sym from './Sym'
 import { globalSearch, SEARCH_GROUPS, SEARCH_MIN_LENGTH } from '../services/searchService'
 
 const DEBOUNCE_MS = 250
@@ -143,11 +144,11 @@ function GlobalSearch() {
 
   return (
     <>
-    <button aria-expanded={mobileOpen} aria-label="Search" className="icon-button global-search-toggle" onClick={openMobileSearch} type="button">
-      <Search size={19} />
+    <button aria-expanded={mobileOpen} aria-label="Search" className="lw-icon-btn lw-search-toggle" onClick={openMobileSearch} type="button">
+      <Sym name="search" />
     </button>
-    <div className={`search-box global-search ${mobileOpen ? 'is-mobile-open' : ''}`} ref={containerRef} role="search">
-      <Search size={17} />
+    <div className={`lw-search ${mobileOpen ? 'is-mobile-open' : ''}`} ref={containerRef} role="search">
+      <Sym name="search" />
       <input
         aria-activedescendant={activeId}
         aria-autocomplete="list"
@@ -163,24 +164,25 @@ function GlobalSearch() {
         type="search"
         value={query}
       />
-      {status === 'loading' && <Loader2 className="global-search-spinner" size={16} />}
-      {mobileOpen && <button aria-label="Close search" className="global-search-close" onClick={closeMobileSearch} type="button"><X size={18} /></button>}
+      {!query && <kbd>Ctrl K</kbd>}
+      {status === 'loading' && <Loader2 className="lw-spin" size={16} />}
+      {mobileOpen && <button aria-label="Close search" className="lw-icon-btn lw-search-close" onClick={closeMobileSearch} type="button"><Sym name="close" /></button>}
       {showPanel && (
-        <div className="topbar-popover search-popover is-open" id="global-search-results" role="listbox">
-          <strong>Universal search</strong>
-          {!canSearch && <p className="notification-empty">Type at least {SEARCH_MIN_LENGTH} characters to search.</p>}
-          {canSearch && status === 'loading' && !flatResults.length && <p className="notification-empty">Searching...</p>}
-          {canSearch && status === 'error' && <p className="notification-empty">{error}</p>}
-          {canSearch && status === 'done' && !flatResults.length && <p className="notification-empty">No matches for “{term}”.</p>}
+        <div className="lw-pop lw-pop-search" id="global-search-results" role="listbox">
+          <div className="lw-pop-head"><b>Search results</b></div>
+          {!canSearch && <p className="lw-pop-empty">Type at least {SEARCH_MIN_LENGTH} characters to search.</p>}
+          {canSearch && status === 'loading' && !flatResults.length && <p className="lw-pop-empty">Searching...</p>}
+          {canSearch && status === 'error' && <p className="lw-pop-empty">{error}</p>}
+          {canSearch && status === 'done' && !flatResults.length && <p className="lw-pop-empty">No matches for “{term}”.</p>}
           {groups.map(({ key, label, items }) => {
             return (
-              <div className="global-search-group" key={key} role="group" aria-label={label}>
+              <div key={key} role="group" aria-label={label}>
                 {items.map(({ result, index }) => {
                   const Icon = typeIcons[result.type] || FileText
                   return (
                     <button
                       aria-selected={index === activeIndex}
-                      className={`topbar-result notification-result ${index === activeIndex ? 'is-active' : ''}`}
+                      className={`lw-result ${index === activeIndex ? 'is-active' : ''}`}
                       id={`global-search-${result.type}-${result.id}`}
                       key={`${result.type}-${result.id}`}
                       onClick={() => openResult(result)}

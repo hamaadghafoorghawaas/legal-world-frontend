@@ -1,55 +1,80 @@
-import { ArrowUpRight, Search } from 'lucide-react'
-import { useMemo, useState } from 'react'
-import './officialCauseLists.css'
+import { useState } from 'react'
+import Sym from '../../components/Sym'
+import { hearingCourt, pakistanToday } from '../../utils/pakistanTime'
+import { joinDots, plural } from '../clients/clientData'
+import { EmptyState, PillSelect } from '../clients/ClientParts'
+import { addDays, byTime, dayOf, dayWord, isResolved, shortDate, timeText } from './hearingData'
 
-const courts = [
-  { region: 'Federal', category: 'Superior courts', court: 'Supreme Court of Pakistan', description: 'Cause lists, judgments and case information.', url: 'https://www.supremecourt.gov.pk/' },
-  { region: 'Federal', category: 'Superior courts', court: 'Federal Shariat Court', description: 'Official court notices, cause lists and judgments.', url: 'https://www.federalshariatcourt.gov.pk/' },
-  { region: 'Islamabad Capital Territory', category: 'High courts', court: 'Islamabad High Court', description: 'Regular, supplementary, urgent, weekly and lawyer-wise lists.', url: 'https://mis.ihc.gov.pk/frmCausLst' },
-  { region: 'Punjab', category: 'High courts', court: 'Lahore High Court', description: 'Cause lists and the roster of sittings.', url: 'https://lhc.gov.pk/case_management' },
-  { region: 'Sindh', category: 'High courts', court: 'Sindh High Court', description: 'Cause lists by court seat and bench.', url: 'https://sindhhighcourt.gov.pk/' },
-  { region: 'Khyber Pakhtunkhwa', category: 'High courts', court: 'Peshawar High Court', description: 'Cause lists through the Case Flow Management Information System.', url: 'https://phccfmis.peshawarhighcourt.gov.pk/' },
-  { region: 'Balochistan', category: 'High courts', court: 'Balochistan High Court', description: 'Cause lists for the principal seat and circuit benches.', url: 'https://bhc.gov.pk/resources/cause-lists' },
-  { region: 'Azad Jammu & Kashmir', category: 'High courts', court: 'AJK High Court', description: 'Court notices, lists and judgments.', url: 'https://ajkhighcourt.gok.pk/' },
-  { region: 'Gilgit-Baltistan', category: 'High courts', court: 'Chief Court Gilgit-Baltistan', description: 'Court information and published notices.', url: 'https://gbcc.gov.pk/' },
-  { region: 'Punjab', category: 'District judiciary', court: 'Punjab District Judiciary', description: 'District-wise cause lists and case search.', url: 'https://dsj.punjab.gov.pk/' },
-  { region: 'Khyber Pakhtunkhwa', category: 'District judiciary', court: 'KP District Judiciary', description: 'District court cause lists through the judicial portal.', url: 'https://cfmisdcportal.peshawarhighcourt.gov.pk/' },
-  { region: 'Sindh', category: 'District judiciary', court: 'Sindh District Judiciary', description: 'District court information and judicial services.', url: 'https://sindhhighcourt.gov.pk/' },
-  { region: 'Balochistan', category: 'District judiciary', court: 'Balochistan District Judiciary', description: 'District court notices and links through the High Court.', url: 'https://bhc.gov.pk/' },
-  { region: 'Islamabad Capital Territory', category: 'District judiciary', court: 'Islamabad District Courts', description: 'District court services and published notices.', url: 'https://districtcourtsislamabad.gov.pk/' },
-]
+const LEVELS = ['Apex & federal courts', 'Provincial High Courts', 'AJK & Gilgit-Baltistan', 'District judiciaries']
+const [APEX, HIGH, NORTH, DISTRICT] = LEVELS
+const COURTS = [
+  [APEX, 'Supreme Court of Pakistan', 'Islamabad', 'Federal', 'https://www.supremecourt.gov.pk/'],
+  [APEX, 'Federal Shariat Court', 'Islamabad', 'Federal', 'https://www.federalshariatcourt.gov.pk/'],
+  [HIGH, 'Islamabad High Court', 'Islamabad', 'Islamabad Capital Territory', 'https://mis.ihc.gov.pk/frmCausLst'],
+  [HIGH, 'Lahore High Court', 'Lahore', 'Punjab', 'https://lhc.gov.pk/case_management'],
+  [HIGH, 'Sindh High Court', 'Karachi', 'Sindh', 'https://sindhhighcourt.gov.pk/'],
+  [HIGH, 'Peshawar High Court', 'Peshawar', 'Khyber Pakhtunkhwa', 'https://phccfmis.peshawarhighcourt.gov.pk/'],
+  [HIGH, 'Balochistan High Court', 'Quetta', 'Balochistan', 'https://bhc.gov.pk/resources/cause-lists'],
+  [NORTH, 'AJK High Court', 'Muzaffarabad', 'Azad Jammu & Kashmir', 'https://ajkhighcourt.gok.pk/'],
+  [NORTH, 'Chief Court Gilgit-Baltistan', 'Gilgit', 'Gilgit-Baltistan', 'https://gbcc.gov.pk/'],
+  [DISTRICT, 'Punjab District Judiciary', 'All districts', 'Punjab', 'https://dsj.punjab.gov.pk/'],
+  [DISTRICT, 'KP District Judiciary', 'All districts', 'Khyber Pakhtunkhwa', 'https://cfmisdcportal.peshawarhighcourt.gov.pk/'],
+  [DISTRICT, 'Sindh District Judiciary', 'All districts', 'Sindh', 'https://sindhhighcourt.gov.pk/'],
+  [DISTRICT, 'Balochistan District Judiciary', 'All districts', 'Balochistan', 'https://bhc.gov.pk/'],
+  [DISTRICT, 'Islamabad District Courts', 'Islamabad', 'Islamabad Capital Territory', 'https://districtcourtsislamabad.gov.pk/'],
+].map(([level, name, city, province, url]) => ({ level, name, city, province, url }))
 
-const allCategories = ['All courts', ...new Set(courts.map((court) => court.category))]
+// "Supreme Court of Pakistan." and "supreme court of pakistan" are the same court.
+const keyOf = (name) => String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+const officialCourt = (name) => COURTS.find((court) => keyOf(court.name) === keyOf(name))
 
-// Compare court names loosely so "Supreme Court of Pakistan." and
-// "supreme court of pakistan" are the same court.
-const courtKey = (name) => String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
-
-function CourtCard({ court, featured = false }) {
-  return <article className={featured ? 'is-featured' : undefined}>
-    <small>{court.region} · {court.category}</small><h4>{court.court}</h4><p>{court.description}</p>
-    {court.isWebSearch
-      ? <a aria-label={`Search the web for the ${court.court} cause list (opens in a new tab)`} href={court.url} rel="noopener noreferrer" target="_blank">Search the web <ArrowUpRight aria-hidden="true" size={17} /></a>
-      : <a aria-label={`${court.court} official website (opens in a new tab)`} href={court.url} rel="noopener noreferrer" target="_blank">Official cause list <ArrowUpRight aria-hidden="true" size={17} /></a>}
-  </article>
+/** The court's own page, or a web search when we do not know it. */
+export function CauseListLink({ court, className = 'is-outline' }) {
+  const known = officialCourt(court)
+  const label = known ? 'Official cause list' : 'Search the web'
+  return <a aria-label={`${label}: ${court} (opens in a new tab)`} className={`lw-btn ${className}`} href={known?.url || `https://www.google.com/search?q=${encodeURIComponent(`${court} official cause list Pakistan`)}`} rel="noopener noreferrer" target="_blank">{label}<Sym name="open_in_new" size={18} /></a>
 }
 
-export default function OfficialCauseLists({ hearingCourts = [] }) {
+const CourtCard = ({ name, detail }) => <li><span className="lw-file-icon"><Sym name="account_balance" size={20} /></span><b>{name}</b><small>{detail}</small><CauseListLink court={name} /></li>
+
+function OfficialCauseLists({ hearings }) {
   const [search, setSearch] = useState('')
-  const [category, setCategory] = useState('All courts')
-  const lawyerCourts = useMemo(() => [...new Set(hearingCourts.map((court) => String(court || '').trim()).filter(Boolean))], [hearingCourts])
-  const featuredCourts = useMemo(() => lawyerCourts.map((name) => courts.find((court) => courtKey(court.court) === courtKey(name)) || { region: 'Your hearing court', category: 'Saved from hearings', court: name, description: 'No official portal is listed for this court yet. Search the web for its cause list.', isWebSearch: true, url: `https://www.google.com/search?q=${encodeURIComponent(`${name} official cause list Pakistan`)}` }), [lawyerCourts])
-  const normalizedSearch = search.trim().toLowerCase()
-  const matchesFilters = (court) => (category === 'All courts' || court.category === category) && [court.region, court.category, court.court, court.description].join(' ').toLowerCase().includes(normalizedSearch)
-  // A court already shown under "Your hearing courts" is not listed again in the directory.
-  const featuredKeys = new Set(featuredCourts.map((court) => courtKey(court.court)))
-  const visibleFeaturedCourts = featuredCourts.filter(matchesFilters)
-  const filteredCourts = courts.filter((court) => !featuredKeys.has(courtKey(court.court)) && matchesFilters(court))
-  return (
-    <div className="official-cause-lists">
-      <div className="official-cause-list-toolbar"><label className="official-cause-list-search"><Search aria-hidden="true" size={17} /><span className="sr-only">Search courts</span><input onChange={(event) => setSearch(event.target.value)} placeholder="Search court, province or judiciary" type="search" value={search} /></label><label><span className="sr-only">Court type</span><select onChange={(event) => setCategory(event.target.value)} value={category}>{allCategories.map((item) => <option key={item}>{item}</option>)}</select></label></div>
-      {visibleFeaturedCourts.length > 0 && <section><div className="official-cause-list-section-heading"><div><h3>Your hearing courts</h3><p>Shown first from your saved hearing records.</p></div><span>{visibleFeaturedCourts.length}</span></div><div className="official-cause-list-grid">{visibleFeaturedCourts.map((court) => <CourtCard court={court} featured key={court.court} />)}</div></section>}
-      <section><div className="official-cause-list-section-heading"><div><h3>Pakistan court directory</h3><p>Official portals for superior and district judiciary cause lists.</p></div><span>{filteredCourts.length} courts</span></div>{filteredCourts.length ? <div className="official-cause-list-grid">{filteredCourts.map((court) => <CourtCard court={court} key={court.court} />)}</div> : <p className="official-cause-list-empty">{visibleFeaturedCourts.length ? 'No other court matches. Your matching courts are shown above.' : 'No court matches that search. Try a province or court type.'}</p>}</section>
-    </div>
-  )
+  const [level, setLevel] = useState('')
+  const [province, setProvince] = useState('')
+  const words = search.trim().toLowerCase()
+  const matches = (court) => (!level || court.level === level) && (!province || court.province === province) && [court.name, court.city, court.province, court.level].join(' ').toLowerCase().includes(words)
+
+  const today = pakistanToday()
+  const next = new Map()
+  for (const hearing of [...hearings].sort(byTime)) {
+    const court = hearingCourt(hearing, '')
+    if (court && !next.has(court) && !isResolved(hearing) && dayOf(hearing) >= today && dayOf(hearing) <= addDays(today, 30)) next.set(court, hearing)
+  }
+  const mine = [...next].filter(([name, hearing]) => matches(officialCourt(name) || { name, city: hearing.city || '', province: '', level: '' }))
+  const found = COURTS.filter(matches)
+  const provinces = [...new Set(COURTS.map((court) => court.province))]
+
+  return <>
+    <section className="lw-card">
+      <div className="hr-heading"><h2>Find an official cause list</h2><p>Open the day’s cause list straight from each court’s official website. Legal World links to it and never edits it.</p></div>
+      <div className="cl-toolbar hr-flush">
+        <label className="cl-search"><Sym name="search" size={20} /><input aria-label="Search courts" onChange={(event) => setSearch(event.target.value)} placeholder="Search court, province or city" type="search" value={search} /></label>
+        <PillSelect label="Court type" onChange={setLevel} options={[['', 'All court types'], ...LEVELS.map((name) => [name, name])]} value={level} />
+        <PillSelect label="Province" onChange={setProvince} options={[['', 'All provinces'], ...provinces.map((name) => [name, name])]} value={province} />
+      </div>
+    </section>
+    {mine.length > 0 && <section className="lw-card">
+      <div className="hr-heading"><h2>Your hearing courts</h2><p>Courts where you have hearings in the next 30 days</p></div>
+      <ul className="hr-courts">{mine.map(([name, hearing]) => <CourtCard detail={joinDots(dayWord(dayOf(hearing)) || shortDate(hearing.hearing_datetime), timeText(hearing), hearing.bench)} key={name} name={name} />)}</ul>
+    </section>}
+    <section className="lw-card">
+      <div className="hr-heading"><h2>Pakistan court directory</h2><p>{plural(found.length, 'court')} · grouped by level</p></div>
+      {LEVELS.map((name) => ({ name, courts: found.filter((court) => court.level === name) })).filter((group) => group.courts.length).map((group) => (
+        <section className="hr-group" key={group.name}><h3>{group.name}</h3><ul className="hr-courts">{group.courts.map((court) => <CourtCard detail={joinDots(court.city, court.province !== court.city && court.province)} key={court.name} name={court.name} />)}</ul></section>
+      ))}
+      {!found.length && <EmptyState action={<button className="lw-btn is-tonal" onClick={() => { setSearch(''); setLevel(''); setProvince('') }} type="button">Clear filters</button>} icon="search" title="No court matches">Try a province, a city or another court type.</EmptyState>}
+    </section>
+  </>
 }
+
+export default OfficialCauseLists

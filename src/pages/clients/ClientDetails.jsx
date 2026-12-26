@@ -1,268 +1,139 @@
-import { ArrowLeft, FilePlus2, Pencil, Plus, Upload, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import ClientIdentity from './ClientIdentity'
-import ClientActivity from './ClientActivity'
-import { ClientBillingTab, ClientDocumentsTab, ClientHearingsTab, ClientTasksTab, ClientWorkSummary } from './ClientWorkTabs'
-import { createCompanyContact, removeCompanyContact, updateCompanyContact, fetchClient, fetchClientCases, fetchClientOverview, fetchCompanyContacts, fetchCompanyDocuments, removeCompanyDocument, updateClient, uploadCompanyDocument } from '../../services/clientService'
-import { formatDate as formatPreferredDate } from '../../utils/datePreferences'
-import { displayCaseNumber } from '../../utils/caseNumber'
+import { useEffect, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import Sym from '../../components/Sym'
+import { canAccessRoute } from '../../data/workspaceAccess'
+import { fetchClient, fetchClientActivity, fetchClientCases, fetchClientOverview } from '../../services/clientService'
 import { displayClientNumber } from '../../utils/clientNumber'
-import { displayPhone } from '../../utils/phoneNumber'
+import { nationalDigits, displayPhone } from '../../utils/phoneNumber'
+import RecordPaymentModal from '../billing/RecordPaymentModal'
+import ArchiveDialog from './ArchiveDialog'
+import ClientActivity from './ClientActivity'
+import ClientBilling from './ClientBilling'
+import { currenciesOf, initials, isArchived, isCompany, isPayable, joinDots, loadBilling, loadCommunications, maskIdentity, money, shortDate, useLoad } from './clientData'
+import ClientIdentity from './ClientIdentity'
+import ClientLog, { LogDialog } from './ClientLog'
+import ClientOverview from './ClientOverview'
+import { Breadcrumb, EmptyState, MoreMenu, StatusChip } from './ClientParts'
+import { ClientCases, ClientDocuments, ClientSchedule } from './ClientWorkTabs'
+import { CompanyDocuments } from './CompanyParts'
 
-const formatDate = (value) => formatPreferredDate(value, '—')
+const totalOf = (invoices, currency) => invoices.filter((item) => isPayable(item) && item.currency === currency).reduce((sum, item) => sum + Number(item.balance_amount), 0)
 
-const initials = (name) => String(name || 'Client').split(' ').filter(Boolean).map((part) => part[0]).join('').slice(0, 2).toUpperCase()
+function ClientPage({ id }) {
+  const navigate = useNavigate()
+  const location = useLocation()
+  const [saved, setSaved] = useState(location.state?.savedClient || '')
+  const [tab, setTab] = useState('overview')
+  const [showIdentity, setShowIdentity] = useState(false)
+  const [dialog, setDialog] = useState(null)
+  const can = { bill: canAccessRoute('billing'), cases: canAccessRoute('cases'), log: canAccessRoute('communications') }
 
-function DetailCard({ label, children }) {
-  const isAddress = /address/i.test(label)
-  return <article className={`client-detail-field ${isAddress ? 'is-address' : ''}`}><span>{label}</span><strong>{children || '—'}</strong></article>
-}
+  const profile = useLoad(() => fetchClient(id))
+  const [edited, setEdited] = useState(null)
+  const client = edited || profile.data
+  const overview = useLoad(() => fetchClientOverview(id))
+  const cases = useLoad(() => fetchClientCases(id), can.cases)
+  const log = useLoad(() => loadCommunications(cases.data), can.log && Boolean(cases.data))
+  // The overview knows the currency of recent invoices, but billing works without it.
+  const billing = useLoad(() => loadBilling({ client: id }, overview.data), can.bill && !overview.loading)
+  const activity = useLoad(() => fetchClientActivity(id, 1))
 
-function ClientDetails() {
-  const { id } = useParams()
-  const [client, setClient] = useState(null)
-  const [error, setError] = useState('')
-  const [activeTab, setActiveTab] = useState('Overview')
-  const [contacts, setContacts] = useState([])
-  const [documents, setDocuments] = useState([])
-  const [linkedCases, setLinkedCases] = useState([])
-  const [casesLoading, setCasesLoading] = useState(false)
-  // Billing, hearings, tasks and documents, loaded once for the summary and tabs.
-  const [overviewState, setOverviewState] = useState({ id: null, data: null })
-  const overview = overviewState.id === id ? overviewState.data : null
-  const overviewLoading = overviewState.id !== id
-  const [modal, setModal] = useState(null)
-  const [form, setForm] = useState({})
-  const [saving, setSaving] = useState(false)
-  const [formError, setFormError] = useState('')
-  const fileInput = useRef(null)
-
+  // The "saved" message shows once, not again when the page is reloaded.
   useEffect(() => {
-    let active = true
-    fetchClient(id)
-      .then((data) => active && setClient(data))
-      .catch((requestError) => active && setError(requestError.message || 'Unable to load client details.'))
-    return () => { active = false }
-  }, [id])
+    if (location.state?.savedClient) navigate(location.pathname, { replace: true, state: null })
+  }, [location, navigate])
 
-  useEffect(() => {
-    let active = true
-    fetchClientOverview(id)
-      .then((data) => active && setOverviewState({ id, data }))
-      .catch(() => active && setOverviewState({ id, data: null }))
-    return () => { active = false }
-  }, [id])
+  const refresh = () => { setEdited(null); [profile, overview, billing, activity].forEach((item) => item.reload()) }
 
-  const loadCompanyResources = async () => {
-    const [contactData, documentData] = await Promise.all([fetchCompanyContacts(id), fetchCompanyDocuments(id)])
-    setContacts(Array.isArray(contactData) ? contactData : contactData.results || [])
-    setDocuments(Array.isArray(documentData) ? documentData : documentData.results || [])
+  if (!client) {
+    return (
+      <section aria-label="Client details" className="lw-dash cl-page">
+        <Breadcrumb parent="Clients" to="/clients">Client</Breadcrumb>
+        <section className="lw-card">{profile.error
+          ? <EmptyState action={<button className="lw-btn is-tonal" onClick={profile.reload} type="button"><Sym name="refresh" size={20} />Try again</button>} icon="cloud_off" title="We couldn’t load this client">Check your internet connection and try again.</EmptyState>
+          : <div aria-label="Loading client" className="lw-skeleton-rows" role="status">{[1, 2, 3, 4, 5].map((row) => <div key={row}><i /><span><b /><b /></span></div>)}</div>}</section>
+      </section>
+    )
   }
 
-  useEffect(() => {
-    if (client?.client_type?.toLowerCase() === 'company') {
-      Promise.resolve().then(loadCompanyResources).catch((requestError) => setError(requestError.message || 'Unable to load company details.'))
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client?.id, client?.client_type])
+  const company = isCompany(client)
+  const invoices = billing.data || []
+  const documents = overview.data?.documents
+  const schedule = overview.data ? overview.data.hearings.count + overview.data.tasks.count : null
+  const tabs = [
+    ['overview', 'Overview'],
+    can.cases && ['cases', 'Cases', cases.data?.length],
+    ['schedule', 'Hearings & Tasks', schedule],
+    ['documents', 'Documents', documents?.count],
+    can.bill && ['billing', 'Billing & Ledger'],
+    can.cases && can.log && ['log', 'Communication log', log.data?.length],
+    ['identity', 'KYC & Identity'],
+    ['activity', 'Activity'],
+  ].filter(Boolean)
 
-  useEffect(() => {
-    if (activeTab !== 'Cases') return undefined
-    let active = true
-    setCasesLoading(true)
-    fetchClientCases(id)
-      .then((items) => active && setLinkedCases(Array.isArray(items) ? items : []))
-      .catch((requestError) => active && setError(requestError.message || 'Unable to load linked cases.'))
-      .finally(() => active && setCasesLoading(false))
-    return () => { active = false }
-  }, [activeTab, id])
-
-  const clientType = useMemo(() => client?.client_type || 'Individual', [client])
-  if (error) return <section className="client-detail-page"><Link className="client-detail-back" to="/clients"><ArrowLeft size={20} />Back to Clients</Link><p className="client-detail-error" role="alert">{error}</p></section>
-  if (!client) return <section className="client-detail-page"><Link className="client-detail-back" to="/clients"><ArrowLeft size={20} />Back to Clients</Link><p className="client-detail-loading">Loading client profile…</p></section>
-
-  const tabs = ['Overview', 'Cases', 'Hearings', 'Tasks', 'Documents', 'Billing', 'Client Identity', 'Activity History']
-  const isCompany = clientType.toLowerCase() === 'company'
-  const identityStatus = client.kyc_status || 'Pending'
-  const representative = client.authorized_representative?.trim()
-  const representativeAlreadyListed = contacts.some(
-    (contact) => contact.full_name.trim().toLowerCase() === representative?.toLowerCase(),
-  )
-  const visibleContacts = representative && !representativeAlreadyListed
-    ? [{
-        id: 'authorized-representative',
-        full_name: representative,
-        designation: 'Authorized Representative',
-        is_primary: !contacts.some((contact) => contact.is_primary),
-      }, ...contacts]
-    : contacts
-  const openCompanyModal = (type, contact) => {
-    setFormError('')
-    setForm(type === 'company' ? {
-      registration_number: client.registration_number || '', ntn_number: client.ntn_number || '',
-      authorized_representative: client.authorized_representative || '', address: client.address || '',
-    } : contact || { full_name: '', designation: '', mobile_number: '', email: '', is_primary: contacts.length === 0 })
-    setModal(type)
-  }
-  const closeModal = () => !saving && setModal(null)
-  const updateField = (field, value) => setForm((current) => ({ ...current, [field]: value }))
-  const saveModal = async (event) => {
-    event.preventDefault()
-    setFormError('')
-    setSaving(true)
-    try {
-      if (modal === 'company') {
-        const updated = await updateClient(id, form)
-        setClient(updated)
-      } else {
-        if (modal === 'edit-contact') await updateCompanyContact(id, form.id, form)
-        else await createCompanyContact(id, form)
-        await loadCompanyResources()
-      }
-      setModal(null)
-    } catch (requestError) { setFormError(requestError.message || 'Unable to save changes.') } finally { setSaving(false) }
-  }
-  const manageContact = async (contact, remove) => {
-    if (remove && !window.confirm(`Remove ${contact.full_name}?`)) return
-    setSaving(true)
-    setFormError('')
-    try {
-      if (remove) await removeCompanyContact(id, contact.id)
-      else await updateCompanyContact(id, contact.id, { is_primary: true })
-      await loadCompanyResources()
-    } catch (err) {
-      setFormError(err.message || 'Unable to update contacts.')
-    } finally {
-      setSaving(false)
-    }
-  }
-  const handleUpload = async (event) => {
-    const file = event.target.files?.[0]
-    if (!file) return
-    setFormError('')
-    setSaving(true)
-    try { await uploadCompanyDocument(id, file); await loadCompanyResources() } catch (requestError) { setFormError(requestError.message || 'Unable to upload document.') } finally { setSaving(false); event.target.value = '' }
-  }
-  const handleRemoveDocument = async (documentId) => {
-    if (!window.confirm('Remove this company document?')) return
-    try { await removeCompanyDocument(id, documentId); await loadCompanyResources() } catch (requestError) { setError(requestError.message || 'Unable to remove document.') }
-  }
+  const digits = nationalDigits(client.whatsapp || client.phone)
+  const identity = company ? client.registration_number || client.ntn_number : client.cnic_number || client.passport_number
+  const owed = currenciesOf(invoices).map((currency) => [currency, totalOf(invoices, currency)]).filter(([, amount]) => amount)
+  const pay = (invoice, trigger) => setDialog({ type: 'payment', invoiceId: invoice?.id || '', trigger })
+  const close = () => setDialog(null)
+  const openLog = () => setDialog({ type: 'log' })
 
   return (
-    <section className="client-detail-page" aria-label="Client details">
-      <Link className="client-detail-back" to="/clients"><ArrowLeft size={20} />Back to Clients</Link>
+    <section aria-label="Client details" className="lw-dash cl-page">
+      <Breadcrumb parent="Clients" to="/clients">{client.name}</Breadcrumb>
 
-      <header className="client-detail-hero">
-        <span className="client-detail-avatar">{initials(client.name)}</span>
-        <div className="client-detail-heading">
-          <p>{displayClientNumber(client)} · {clientType.toUpperCase()} CLIENT</p>
-          <h1>{client.name || 'Client'}</h1>
-          <div className="client-detail-badges"><span className="is-status">{client.status || 'Active'}</span><span className={identityStatus.toLowerCase() === 'verified' ? 'is-verified' : 'is-review'}>KYC: {identityStatus}</span></div>
+      <header className="lw-card cl-hero">
+        <div className="cl-hero-top">
+          <span className="cl-avatar is-large">{initials(client.name)}</span>
+          <div className="cl-hero-name">
+            <h1>{client.name || 'Client'}</h1>
+            <p>{joinDots(client.client_type, displayClientNumber(client), client.created_at && `Client since ${shortDate(client.created_at)}`, client.source)}</p>
+            <div className="cl-chips"><StatusChip status={isArchived(client) ? 'Archived' : client.status || 'Active'} /><StatusChip label={`KYC ${(client.kyc_status || 'Pending').toLowerCase()}`} status={client.kyc_status || 'Pending'} /></div>
+          </div>
+          <div className="cl-actions">
+            {can.bill && <Link className="lw-btn is-tonal" to={`/billing/new?clientId=${id}`}><Sym name="receipt_long" size={20} />Create Invoice</Link>}
+            {can.cases && <Link className="lw-btn is-primary" to={`/cases/new?clientId=${id}`}><Sym name="add" size={20} />Add Case</Link>}
+            <MoreMenu items={[
+              { label: 'Edit client', icon: 'edit', to: `/clients/new?clientId=${id}` },
+              { label: 'Upload document', icon: 'upload_file', to: `/documents/upload?clientId=${id}` },
+              { label: 'Log communication', icon: 'chat', onClick: openLog, hidden: !can.log || !cases.data?.length },
+              { label: isArchived(client) ? 'Restore' : 'Archive', icon: isArchived(client) ? 'unarchive' : 'archive', onClick: () => setDialog({ type: 'archive' }) },
+            ]} />
+          </div>
         </div>
-        <div className="client-detail-actions">
-          <Link className="secondary-button" to={`/clients/new?clientId=${client.id}`}><Pencil size={19} />Edit Client</Link>
-          <Link className="primary-button local-action-flow" to={`/cases/new?clientId=${client.id}`}><Plus size={20} />Create Case</Link>
-          <Link className="secondary-button" to={`/documents/upload?clientId=${client.id}`}><FilePlus2 size={19} />Add Document</Link>
-        </div>
+        <dl className="cl-facts">
+          <div><dt>{company ? 'Office number' : 'Mobile'}</dt><dd>{displayPhone(client.phone) || '—'}</dd>{client.phone && <dd className="cl-reach"><a href={`tel:+92${nationalDigits(client.phone)}`}>Call</a>{/^3\d{9}$/.test(digits) && <a href={`https://wa.me/92${digits}`} rel="noreferrer" target="_blank">WhatsApp</a>}</dd>}</div>
+          <div><dt>Email</dt><dd>{client.email || '—'}</dd>{client.email && <dd className="cl-reach"><a href={`mailto:${client.email}`}>Write email</a></dd>}</div>
+          <div><dt>{company ? 'Registration / NTN' : 'CNIC / Passport'}</dt><dd>{company ? identity || '—' : (showIdentity ? identity : maskIdentity(identity)) || '—'}</dd>{!company && identity && <dd className="cl-reach"><button onClick={() => setShowIdentity(!showIdentity)} type="button">{showIdentity ? 'Hide' : 'Show'}</button></dd>}</div>
+          <div><dt>Address</dt><dd>{client.address || client.city || '—'}</dd></div>
+          {can.bill && <div><dt>Outstanding</dt><dd className={owed.length ? 'is-strong' : ''}>{!billing.data ? '—' : owed.length ? owed.map(([currency, amount]) => money(amount, currency)).join(' + ') : money(0)}</dd></div>}
+        </dl>
       </header>
 
-      <section className="client-detail-stats" aria-label="Client summary">
-        <DetailCard label="Linked Cases">{client.linked_cases ?? client.active_cases ?? 0}</DetailCard>
-        <DetailCard label="Client Type">{clientType}</DetailCard>
-        <DetailCard label="Last Activity">{formatDate(client.last_activity)}</DetailCard>
-        <DetailCard label="Last Updated">{formatDate(client.updated_at || client.last_updated || client.created_at)}</DetailCard>
-      </section>
+      <div className="lw-tabs cl-tabs cl-detail-tabs">{tabs.map(([key, label, count]) => <button aria-pressed={tab === key} key={key} onClick={() => setTab(key)} type="button">{label}{count != null && <small>{count}</small>}</button>)}</div>
 
-      <ClientWorkSummary onOpen={setActiveTab} overview={overview} />
+      {tab === 'overview' && <ClientOverview activity={activity} billing={billing} can={can} cases={cases} client={client} company={company} onOpen={setTab} />}
+      {tab === 'cases' && <ClientCases cases={cases} client={client} />}
+      {tab === 'schedule' && <ClientSchedule overview={overview} />}
+      {tab === 'documents' && <><ClientDocuments client={client} overview={overview} />{company && <CompanyDocuments clientId={id} />}</>}
+      {tab === 'billing' && <ClientBilling billing={billing} client={client} onPay={pay} onStatement={() => navigate(`/billing/ledger?client=${id}`)} />}
+      {tab === 'log' && <ClientLog cases={cases} client={client} log={log} onLog={openLog} />}
+      {tab === 'identity' && <ClientIdentity client={client} onChange={(next) => { setEdited(next); activity.reload() }} />}
+      {tab === 'activity' && <ClientActivity clientId={id} />}
 
-      <section className="client-detail-content">
-        <nav className="client-detail-tabs" aria-label="Client detail sections">
-          {tabs.map((tab) => <button className={activeTab === tab ? 'is-active' : ''} key={tab} onClick={() => setActiveTab(tab)} type="button">{tab}</button>)}
-        </nav>
-        {activeTab === 'Overview' ? isCompany ? <div className="company-overview">
-          <div className="client-detail-overview">
-            <section className="client-detail-section">
-              <div className="client-detail-section-heading"><div><p>Organisation record</p><h2>Company Information</h2></div><span>Company</span></div>
-              <div className="client-detail-grid">
-                <DetailCard label="Company / Firm Name">{client.name}</DetailCard>
-                <DetailCard label="Registration Number">{client.registration_number}</DetailCard>
-                <DetailCard label="NTN Number">{client.ntn_number}</DetailCard>
-                <DetailCard label="Client Source">{client.source}</DetailCard>
-                <DetailCard label="Client Since">{formatDate(client.created_at)}</DetailCard>
-                <DetailCard label="Primary Matter">{client.primary_case}</DetailCard>
-              </div>
-            </section>
-            <section className="client-detail-section">
-              <div className="client-detail-section-heading"><div><p>How to reach them</p><h2>Contact Information</h2></div></div>
-              <div className="client-detail-grid">
-                <DetailCard label="Mobile Number">{displayPhone(client.phone)}</DetailCard>
-                <DetailCard label="Email Address">{client.email}</DetailCard>
-                <DetailCard label="Address">{client.address}</DetailCard>
-              </div>
-            </section>
-          </div>
-          <section className="company-overview-section">
-            <div className="company-overview-heading"><div><h2>Company Details</h2><p>Registration and legal representative details.</p></div><button className="secondary-button" onClick={() => openCompanyModal('company')} type="button"><Pencil size={17} /> Edit Company Details</button></div>
-            <div className="company-detail-list"><DetailCard label="Registration Number">{client.registration_number}</DetailCard><DetailCard label="NTN">{client.ntn_number}</DetailCard><DetailCard label="Authorized Representative">{client.authorized_representative}</DetailCard><DetailCard label="Business Address">{client.address}</DetailCard></div>
-          </section>
-          <section className="company-overview-section">
-            <div className="company-overview-heading"><div><h2>Contact Persons</h2><p>Keep several contacts and select one primary person.</p></div><button className="primary-button" onClick={() => openCompanyModal('contact')} type="button"><Plus size={18} /> Add Contact</button></div>
-            {!modal && formError && <p className="company-form-error" role="alert">{formError}</p>}
-            {visibleContacts.length ? <div className="company-contact-list local-action-flow">
-              {visibleContacts.map((contact) => <article key={contact.id}>
-                <div>
-                  <strong>{contact.full_name} {contact.is_primary && <span>Primary Contact</span>}</strong>
-                  <p>{[contact.designation, displayPhone(contact.mobile_number), contact.email].filter(Boolean).join(' · ')}</p>
-                </div>
-                {contact.id !== 'authorized-representative' && <div className="company-contact-actions">
-                  {!contact.is_primary && <button className="secondary-button" disabled={saving} onClick={() => manageContact(contact, false)} type="button">Set Primary</button>}
-                  <button className="secondary-button" disabled={saving} onClick={() => openCompanyModal('edit-contact', contact)} type="button">Edit</button>
-                  <button className="secondary-button" disabled={saving} onClick={() => manageContact(contact, true)} type="button">Remove</button>
-                </div>}
-              </article>)}
-            </div> : <p className="company-empty">No contact persons added yet.</p>}
-          </section>
-          <section className="company-overview-section">
-            <div className="company-overview-heading"><div><h2>Company Documents</h2><p>Registration certificate, authority letter and other references.</p></div><button className="secondary-button" disabled={saving} onClick={() => fileInput.current?.click()} type="button"><Upload size={17} /> Add Document</button><input accept=".pdf,.doc,.docx,.png,.jpg,.jpeg" hidden onChange={handleUpload} ref={fileInput} type="file" /></div>
-            {formError && <p className="company-form-error" role="alert">{formError}</p>}
-            {documents.length ? <div className="company-document-list">{documents.map((document) => <article key={document.id}><div><a href={document.file_url || document.file} rel="noreferrer" target="_blank">{document.name}</a><p>Company Document · {formatDate(document.created_at)}</p></div><button className="secondary-button" onClick={() => handleRemoveDocument(document.id)} type="button">Remove</button></article>)}</div> : <p className="company-empty">No company documents yet.</p>}
-          </section>
-        </div> : <div className="client-detail-overview">
-          <section className="client-detail-section">
-            <div className="client-detail-section-heading"><div><p>{isCompany ? 'Organisation record' : 'Client record'}</p><h2>{isCompany ? 'Company Information' : 'Personal Information'}</h2></div><span>{isCompany ? 'Company' : 'Individual'}</span></div>
-            {isCompany ? <div className="client-detail-grid">
-              <DetailCard label="Company / Firm Name">{client.name}</DetailCard>
-              <DetailCard label="Registration Number">{client.registration_number}</DetailCard>
-              <DetailCard label="NTN Number">{client.ntn_number}</DetailCard>
-              <DetailCard label="Client Source">{client.source}</DetailCard>
-              <DetailCard label="Client Since">{formatDate(client.created_at)}</DetailCard>
-              <DetailCard label="Primary Matter">{client.primary_case}</DetailCard>
-            </div> : <div className="client-detail-grid">
-              <DetailCard label="Full Name">{client.name}</DetailCard>
-              <DetailCard label="CNIC Number">{client.cnic_number}</DetailCard>
-              <DetailCard label="Passport Number">{client.passport_number}</DetailCard>
-              <DetailCard label="Client Source">{client.source}</DetailCard>
-              <DetailCard label="Client Since">{formatDate(client.created_at)}</DetailCard>
-              <DetailCard label="Primary Matter">{client.primary_case}</DetailCard>
-            </div>}
-          </section>
-          <section className="client-detail-section">
-            <div className="client-detail-section-heading"><div><p>How to reach them</p><h2>Contact Information</h2></div></div>
-            <div className="client-detail-grid">
-              <DetailCard label="Mobile Number">{displayPhone(client.phone)}</DetailCard>
-              <DetailCard label="Email Address">{client.email}</DetailCard>
-              <DetailCard label="Address">{client.address}</DetailCard>
-            </div>
-          </section>
-        </div> : activeTab === 'Cases' ? <section className="client-linked-cases" aria-label="Linked cases">
-          <div className="client-linked-cases-heading"><div><p>Matters connected to this client</p><h2>Linked Cases</h2></div><Link className="primary-button local-action-flow" to={`/cases/new?clientId=${client.id}`}><Plus size={17} />Create Case</Link></div>
-          {casesLoading ? <p className="client-linked-cases-empty">Loading linked cases…</p> : linkedCases.length ? <>{[['Open', linkedCases.filter((caseItem) => !caseItem.is_archived)], ['Archived', linkedCases.filter((caseItem) => caseItem.is_archived)]].filter(([, items]) => items.length).map(([group, items]) => <div className="client-linked-cases-group" key={group}>{group === 'Archived' && <h3 className="client-linked-cases-group-title">Archived ({items.length})</h3>}<div className="client-linked-cases-list">{items.map((caseItem) => <article key={caseItem.id}><div><strong>{caseItem.name || 'Untitled case'}</strong><p>{[`Case No. ${displayCaseNumber(caseItem)}`, caseItem.case_type, caseItem.court].filter(Boolean).join(' · ') || 'Case details pending'}</p></div><div><span className={`client-case-status is-${String(caseItem.status || 'active').toLowerCase().replace(/\s+/g, '-')}`}>{caseItem.status || 'Active'}</span><small>Updated {formatDate(caseItem.updated_at || caseItem.created_at)}</small></div><Link className="secondary-button" to={`/cases/view/${caseItem.id}`}>Open Case</Link></article>)}</div></div>)}</> : <div className="client-linked-cases-empty"><h2>No linked cases yet</h2><p>Create a case for this client to see it here.</p><Link className="secondary-button local-action-flow" to={`/cases/new?clientId=${client.id}`}>Create Case</Link></div>}
-        </section> : activeTab === 'Hearings' ? <ClientHearingsTab loading={overviewLoading} overview={overview} /> : activeTab === 'Tasks' ? <ClientTasksTab loading={overviewLoading} overview={overview} /> : activeTab === 'Documents' ? <ClientDocumentsTab clientId={client.id} loading={overviewLoading} overview={overview} /> : activeTab === 'Billing' ? <ClientBillingTab clientId={client.id} loading={overviewLoading} overview={overview} /> : activeTab === 'Client Identity' ? <ClientIdentity client={client} key={client.id} onChange={setClient} /> : activeTab === 'Activity History' ? <ClientActivity clientId={client.id} key={client.id} /> : <div className="client-detail-empty"><h2>{activeTab}</h2><p>This client does not have any {activeTab.toLowerCase()} to display yet.</p></div>}
-      </section>
-      {modal && <div className="company-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && closeModal()}><form className="company-modal local-action-flow" onSubmit={saveModal}><button aria-label="Close" className="company-modal-close" onClick={closeModal} type="button"><X size={21} /></button><h2>{modal === 'company' ? 'Edit Company Details' : modal === 'edit-contact' ? 'Edit Contact Person' : 'Add Contact Person'}</h2><p>{modal === 'company' ? 'These fields are optional and can be completed after registration.' : 'Add a contact person for this company.'}</p>{formError && <div className="company-form-error" role="alert">{formError}</div>}<div className="company-form-grid">{modal === 'company' ? <><label>Registration Number<input value={form.registration_number} onChange={(event) => updateField('registration_number', event.target.value)} /></label><label>NTN<input value={form.ntn_number} onChange={(event) => updateField('ntn_number', event.target.value)} /></label><label>Authorized Representative<input value={form.authorized_representative} onChange={(event) => updateField('authorized_representative', event.target.value)} /></label><label>Business Address<input value={form.address} onChange={(event) => updateField('address', event.target.value)} /></label></> : <><label>Full Name *<input required value={form.full_name} onChange={(event) => updateField('full_name', event.target.value)} /></label><label>Designation / Role<input value={form.designation} onChange={(event) => updateField('designation', event.target.value)} /></label><label>Mobile Number<input value={form.mobile_number} onChange={(event) => updateField('mobile_number', event.target.value)} /></label><label>Email Address<input type="email" value={form.email} onChange={(event) => updateField('email', event.target.value)} /></label></>}</div>{modal !== 'company' && <label className="company-primary-toggle"><input checked={Boolean(form.is_primary)} onChange={(event) => updateField('is_primary', event.target.checked)} type="checkbox" /> Set as Primary Contact</label>}<div className="company-modal-actions"><button className="secondary-button" onClick={closeModal} type="button">Cancel</button><button className="primary-button" disabled={saving} type="submit">{saving ? 'Saving…' : modal === 'company' ? 'Save Details' : 'Save Contact'}</button></div></form></div>}
+      {dialog?.type === 'archive' && <ArchiveDialog client={client} onClose={close} onDone={() => { close(); refresh() }} />}
+      {dialog?.type === 'log' && <LogDialog cases={cases.data} onClose={close} onSaved={() => { close(); setTab('log'); log.reload() }} />}
+      {dialog?.type === 'payment' && <RecordPaymentModal invoiceId={dialog.invoiceId} onClose={close} onSuccess={() => { billing.reload(); overview.reload() }} />}
+
+      {saved && <div className="lw-snack" role="status"><span>{saved === 'created' ? `Client saved. ${client.name} is ready for cases and invoices.` : 'Client details updated.'}</span>{saved === 'created' && can.cases && <button onClick={() => navigate(`/cases/new?clientId=${id}`)} type="button">Add case</button>}<button aria-label="Dismiss" onClick={() => setSaved('')} type="button"><Sym name="close" size={20} /></button></div>}
     </section>
   )
+}
+
+/** Each client gets a fresh page, so nothing of the last one is ever shown. */
+function ClientDetails() {
+  const { id } = useParams()
+  return <ClientPage id={id} key={id} />
 }
 
 export default ClientDetails

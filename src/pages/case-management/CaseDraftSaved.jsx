@@ -1,75 +1,37 @@
 import { useState } from 'react'
-import { ArrowLeft, ArrowRight, CheckCircle2, FileText, Save, Trash2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import WatchGuide from '../../components/WatchGuide'
+import Sym from '../../components/Sym'
+import { canAccessRoute } from '../../data/workspaceAccess'
 import { clearCaseDraft, loadCaseDraft } from '../../utils/caseDraftStorage'
 import { formatDateTime } from '../../utils/datePreferences'
-
-const formatSavedAt = (value) => formatDateTime(value, '')
+import { Breadcrumb, EmptyState } from '../clients/ClientParts'
+import { typeLabel } from './caseData'
+import { Confirm } from './CaseParts'
 
 function CaseDraftSaved() {
   const [draft, setDraft] = useState(loadCaseDraft)
+  const [asking, setAsking] = useState(false)
   const values = draft?.values || {}
-
-  const discardDraft = () => {
-    clearCaseDraft()
-    setDraft(null)
-  }
-
-  if (!draft) {
-    return (
-      <section className="add-case-page case-action-page" aria-label="No case draft">
-        <header className="add-case-header">
-          <div>
-            <Link className="add-case-back" to="/cases"><ArrowLeft size={14} />Back to Cases</Link>
-            <h1>No Saved Draft</h1>
-            <p>There is no case draft saved in this browser. Start a new case and use Save Draft to keep your progress.</p>
-          </div>
-          <div className="add-case-header-actions">
-            <Link className="secondary-button" to="/cases"><FileText size={16} />Case List</Link>
-            <Link className="primary-button" to="/cases/new">Add Case <ArrowRight size={16} /></Link>
-          </div>
-        </header>
-      </section>
-    )
-  }
+  const facts = [['Case title', values.name], ['Client', values.client_name || (values.client && 'Selected')], ['Case type', typeLabel(values.case_type)], ['Court / Forum', values.court]]
 
   return (
-    <section className="add-case-page case-action-page" aria-label="Case draft saved">
-      <header className="add-case-header">
-        <div>
-          <Link className="add-case-back" to="/cases/new?draft=1"><ArrowLeft size={14} />Back to Draft</Link>
-          <h1>Draft Saved</h1>
-          <p>Your case draft is saved in this browser. The case is not created until you finish it and click Create Case.</p>
-        </div>
-        <div className="add-case-header-actions">
-          <WatchGuide moduleKey="CaseDraftSaved" />
-          <Link className="secondary-button" to="/cases"><FileText size={16} />Case List</Link>
-          <Link className="primary-button" to="/cases/new?draft=1">Continue Draft <ArrowRight size={16} /></Link>
-        </div>
+    <section aria-label="Case draft" className="lw-dash cl-page">
+      <header className="cl-head">
+        <div><Breadcrumb parent="Cases" to="/cases">Draft</Breadcrumb><h1>{draft ? 'Draft saved' : 'No saved draft'}</h1><p>{draft ? 'The draft is kept in this browser. The case is not created until you finish it.' : 'There is no case draft in this browser.'}</p></div>
       </header>
-
-      <section className="case-action-grid">
-        <article className="case-card">
-          <div className="case-card-title"><span><Save size={18} /></span><div><h2>Saved as Draft</h2><p>{draft.savedAt ? `Saved ${formatSavedAt(draft.savedAt)}` : 'Review missing items before creating the case.'}</p></div></div>
-          <div className="briefcase-simple-review">
-            <div><strong>Case Title</strong><span>{values.name || 'Not added'}</span></div>
-            <div><strong>Client</strong><span>{values.client_name || (values.client ? 'Selected' : 'Not selected')}</span></div>
-            <div><strong>Case Type</strong><span>{values.case_type || 'Not added'}</span></div>
-            <div><strong>Status</strong><span>Draft, not created yet</span></div>
-          </div>
-        </article>
-
-        <article className="case-card">
-          <div className="case-card-title"><span><CheckCircle2 size={18} /></span><div><h2>Available Actions</h2><p>Continue from here.</p></div></div>
-          <div className="case-action-buttons">
-            <Link className="secondary-button" to="/cases/new?draft=1">Edit Draft</Link>
-            <Link className="secondary-button" to="/conflict-check/run">Run Conflict Check</Link>
-            <button className="secondary-button is-danger-action" onClick={discardDraft} type="button"><Trash2 size={15} />Discard Draft</button>
-            <Link className="primary-button" to="/cases/new?draft=1">Finish &amp; Create Case <ArrowRight size={16} /></Link>
-          </div>
-        </article>
-      </section>
+      {!draft ? <section className="lw-card"><EmptyState action={<Link className="lw-btn is-primary" to="/cases/new"><Sym name="add" size={20} />Add New Case</Link>} icon="edit_note" title="Start a new case">Your details are saved as a draft while you type.</EmptyState></section> : (
+        <section className="lw-card cs-result">
+          <header><span className="lw-file-icon"><Sym name="edit_note" size={20} /></span><div><h2>{values.name || 'Untitled case'}</h2><p>{draft.savedAt ? `Saved ${formatDateTime(draft.savedAt, '')}` : 'Saved draft'}</p></div></header>
+          <dl className="cl-facts is-plain">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd className={value ? undefined : 'is-blank'}>{value || 'Not added'}</dd></div>)}</dl>
+          <footer className="cl-actions">
+            <Link className="lw-btn is-primary" to="/cases/new?draft=1">Continue draft<Sym name="arrow_forward" size={20} /></Link>
+            {canAccessRoute('conflict-check') && <Link className="lw-btn is-tonal" to="/conflict-check/run"><Sym name="policy" size={20} />Run conflict check</Link>}
+            <Link className="lw-btn is-outline" to="/cases">Go to Cases</Link>
+            <button className="lw-btn is-text" onClick={() => setAsking(true)} type="button"><Sym name="delete" size={20} />Discard draft</button>
+          </footer>
+        </section>
+      )}
+      {asking && <Confirm confirm="Discard draft" onClose={() => setAsking(false)} run={async () => { clearCaseDraft(); setDraft(null) }} title="Discard this draft?">The details you typed will be deleted from this browser. This cannot be undone.</Confirm>}
     </section>
   )
 }

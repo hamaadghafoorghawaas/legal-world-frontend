@@ -1,672 +1,227 @@
-import { Archive, ArrowLeft, ArrowRight, BadgeDollarSign, BarChart3, BellRing, CheckCheck, FilePlus2, Filter, Settings, TrendingUp, WalletCards, X } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import ContentCard from '../../components/ContentCard'
-import PageHeader from '../../components/PageHeader'
-import { ActionMenu, Badge, Tabs, Toolbar, ViewToggle } from '../../components/UI'
-import PaymentReminder from './PaymentReminder'
-import BillingReportModal from './BillingReportModal'
-import InvoiceActivityModal from './InvoiceActivityModal'
-import PaymentHistoryModal from './PaymentHistoryModal'
-import RecordPaymentModal from './RecordPaymentModal'
+import { useEffect, useRef, useState } from 'react'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
+import Dialog from '../../components/Dialog'
+import Sym from '../../components/Sym'
 import { isFirmWorkspace } from '../../data/workspaceAccess'
-import { fetchClients } from '../../services/clientService'
-import { archiveInvoice, BILLING_UPDATED_EVENT, downloadInvoice, fetchInvoicePreview, fetchInvoices, fetchInvoiceSummary, printInvoice, restoreInvoice, voidInvoice } from '../../services/billingService'
-import { formatDate, formatDateTime } from '../../utils/datePreferences'
-import { formatMoney } from '../../utils/money'
+import { BILLING_UPDATED_EVENT, downloadInvoice, fetchInvoices, fetchInvoiceSummary, fetchLiveInvoiceReport, restoreInvoice } from '../../services/billingService'
+import { pakistanToday } from '../../utils/pakistanTime'
+import { Pager } from '../briefcase/BriefcaseParts'
+import { Snack } from '../case-management/CaseParts'
+import { amountOnly, fetchAllClients, joinDots, money, plural, shortDate, useLoad } from '../clients/clientData'
+import { Breadcrumb, EmptyState, MoreMenu, PillSelect, Segmented } from '../clients/ClientParts'
+import useNarrow from '../clients/useNarrow'
+import { can, daysLate, fetchTabCounts, isOverdue, monthOptions, nameOf, TABS } from './billingData'
+import { ArchiveInvoice, DeleteDraft, Field, InvoiceChip, Stat, StatSkeleton, VoidInvoice } from './BillingParts'
+import { Receipt } from './PaymentDialogs'
+import PaymentReminderModal from './PaymentReminder'
+import RecordPaymentModal from './RecordPaymentModal'
 
-const statusTone = {
-  Draft: 'info',
-  Unpaid: 'danger',
-  'Partially Paid': 'warning',
-  Paid: 'success',
-  Overdue: 'warning',
-  Void: 'neutral',
+const COLUMNS = [['invoice_number', 'Invoice'], ['', 'Client'], ['', 'Case'], ['invoice_date', 'Date'], ['due_date', 'Due'], ['total_amount', 'Total'], ['', 'Paid'], ['balance_amount', 'Balance'], ['', 'Status']]
+const RANGE = { invoice_date_from: '', invoice_date_to: '', minimum_amount: '', maximum_amount: '' }
+const START = { search: '', status: '', client: '', month: '', ...RANGE, page: 1, page_size: 25, ordering: '-updated_at' }
+
+/** The summary, and how many payments came in this month (left out when that request fails). */
+async function loadSummary() {
+  const today = pakistanToday()
+  const [summary, month] = await Promise.all([fetchInvoiceSummary(), fetchLiveInvoiceReport({ date_from: `${today.slice(0, 8)}01`, date_to: today }).catch(() => null)])
+  return { ...summary, payments: month?.overview?.payment_count }
 }
 
-const statusTabs = ['All Invoices', 'Drafts', 'Unpaid', 'Overdue', 'Partially Paid', 'Paid']
-const INVOICE_PAGE_SIZE = 8
-const invoiceActionRoutes = {
-  Preview: '/billing',
-  Edit: '/billing',
-  'Record Payment': '/billing',
-  'Payment History': '/billing',
-  'Send Reminder': '/billing',
-  'Activity Timeline': '/billing',
-  Archive: '/billing',
-  Restore: '/billing',
-  'Download Invoice': '/billing',
-}
-const invoiceMenuItems = ['Preview', 'Payment History', 'Activity Timeline', 'Edit', 'Record Payment', 'Send Reminder', 'Download Invoice', 'Void', 'Archive']
-const archivedInvoiceMenuItems = ['Restore', 'Download Invoice']
-const defaultMonthFilters = (() => {
-  const now = new Date()
-  const months = []
-  for (let i = 0; i < 12; i++) {
-    const month = new Date(now.getFullYear(), now.getMonth() - i, 1)
-    months.push(month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }))
-  }
-  return months
-})()
-
-function parseToDateValue(value) {
-  return value ? formatDate(value, '--') : '--'
+function MoreFilters({ query, onApply, onClose }) {
+  const [draft, setDraft] = useState(() => Object.fromEntries(Object.keys(RANGE).map((key) => [key, query[key]])))
+  const wrongDates = draft.invoice_date_from && draft.invoice_date_to && draft.invoice_date_from > draft.invoice_date_to
+  const wrongAmounts = draft.minimum_amount && draft.maximum_amount && Number(draft.minimum_amount) > Number(draft.maximum_amount)
+  const input = (key, type) => <input min={type === 'number' ? 0 : undefined} onChange={(event) => setDraft({ ...draft, [key]: event.target.value })} placeholder={type === 'number' ? 'Any' : undefined} type={type} value={draft[key]} />
+  return (
+    <Dialog cancelLabel="Clear" footer={<button className="lw-btn is-primary" disabled={Boolean(wrongDates || wrongAmounts)} type="submit">Show results</button>} onCancel={() => onApply(RANGE)} onClose={onClose} onSubmit={() => onApply(draft)} title="More filters">
+      <div className="cl-pair"><Field label="Invoice date from">{input('invoice_date_from', 'date')}</Field><Field error={wrongDates ? 'Must be after the first date' : ''} label="Invoice date to">{input('invoice_date_to', 'date')}</Field></div>
+      <div className="cl-pair"><Field label="Total from">{input('minimum_amount', 'number')}</Field><Field error={wrongAmounts ? 'Must be more than the first amount' : ''} label="Total to">{input('maximum_amount', 'number')}</Field></div>
+    </Dialog>
+  )
 }
 
-function parseToDateTimeValue(value) {
-  return value ? formatDateTime(value, '--') : '--'
-}
+function InvoiceList({ archived }) {
+  const [params, setParams] = useSearchParams()
+  const [view, setView] = useState('list')
+  const [text, setText] = useState('')
+  const [query, setQuery] = useState(START)
+  const [state, setState] = useState({ loading: true, error: false, items: [], count: 0, pages: 1 })
+  const [refresh, setRefresh] = useState(0)
+  const [dialog, setDialog] = useState(() => (params.has('payment') ? { type: 'pay' } : params.get('reminderInvoiceId') ? { type: 'remind', id: params.get('reminderInvoiceId') } : null))
+  const [snack, setSnack] = useState(null)
+  const narrow = useNarrow()
+  const cards = narrow || view === 'grid'
+  const firstSearch = useRef(true)
+  const summary = useLoad(loadSummary)
+  const counts = useLoad(fetchTabCounts, !archived)
+  const clients = useLoad(fetchAllClients)
+  const { reload: reloadSummary } = summary
+  const { reload: reloadCounts } = counts
+  const filter = (change) => setQuery((current) => ({ ...current, page: 1, ...change }))
 
-const moneyFormat = (value) => formatMoney(value)
-
-function tabFilterValue(tab) {
-  if (tab === 'All Invoices') return ''
-  if (tab === 'Drafts') return 'Draft'
-  return tab
-}
-
-function Billing() {
-  const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
-  const linkedInvoiceId = searchParams.get('invoiceId')
-  const linkedReminderInvoiceId = searchParams.get('reminderInvoiceId')
-  const isLawFirmWorkspace = isFirmWorkspace()
-  const [viewMode, setViewMode] = useState('list')
-  const [invoices, setInvoices] = useState([])
-  const [loading, setLoading] = useState(false)
-  const [search, setSearch] = useState('')
-  const [filters, setFilters] = useState({})
-  const [tabIndex, setTabIndex] = useState(0)
-  const [page, setPage] = useState(1)
-  const [totalPages, setTotalPages] = useState(1)
-  const [totalCount, setTotalCount] = useState(0)
-  const [clients, setClients] = useState([])
-  const [stats, setStats] = useState([])
-  const [summaryLoading, setSummaryLoading] = useState(true)
-  const [preview, setPreview] = useState(null)
-  const [brandLogoFailed, setBrandLogoFailed] = useState(false)
-  const [actionLoading, setActionLoading] = useState('')
-  const [reminderInvoiceId, setReminderInvoiceId] = useState(linkedReminderInvoiceId)
-  const [isArchiveView, setIsArchiveView] = useState(false)
-  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false)
-  const [advancedFilters, setAdvancedFilters] = useState({ dateFrom: '', dateTo: '', minimumAmount: '', maximumAmount: '' })
-  const [ordering, setOrdering] = useState('-updated_at')
-  const [reportOpen, setReportOpen] = useState(false)
-  const [activityInvoice, setActivityInvoice] = useState(null)
-  const [paymentInvoiceId, setPaymentInvoiceId] = useState(null)
-  const [paymentHistoryInvoice, setPaymentHistoryInvoice] = useState(null)
-  const [dialogReturnFocus, setDialogReturnFocus] = useState(null)
-  const [notice, setNotice] = useState(null)
-  const [pendingArchiveInvoice, setPendingArchiveInvoice] = useState(null)
-  const [pendingVoidInvoice, setPendingVoidInvoice] = useState(null)
-  const [voidReason, setVoidReason] = useState('')
-  const [archiveReason, setArchiveReason] = useState('')
-  const [archiveError, setArchiveError] = useState('')
-  const showNotice = (message) => setNotice({ id: Date.now(), message })
-
-  const clientFilterOptions = useMemo(() => ['All clients', ...clients.map((client) => client.name)], [clients])
-  const monthOptions = useMemo(() => ['All', ...defaultMonthFilters], [])
-
-  const activeTab = statusTabs[tabIndex] || 'All Invoices'
-  const selectedClient = filters.Client || ''
-  const selectedMonth = filters.Month || ''
-  const invalidDateRange = Boolean(advancedFilters.dateFrom && advancedFilters.dateTo && advancedFilters.dateFrom > advancedFilters.dateTo)
-  const payload = useMemo(() => ({
-    search,
-    tab: activeTab === 'All Invoices' ? '' : activeTab.toLowerCase(),
-    status: tabFilterValue(activeTab),
-    client: selectedClient && selectedClient !== 'All clients' ? clients.find((client) => client.name === selectedClient)?.id || '' : '',
-    month: selectedMonth && selectedMonth !== 'All' ? selectedMonth : '',
-    page,
-    page_size: INVOICE_PAGE_SIZE,
-    archived: isArchiveView ? 'true' : '',
-    invoice_date_from: advancedFilters.dateFrom,
-    invoice_date_to: advancedFilters.dateTo,
-    minimum_amount: advancedFilters.minimumAmount,
-    maximum_amount: advancedFilters.maximumAmount,
-    ordering,
-  }), [search, activeTab, selectedClient, clients, selectedMonth, page, isArchiveView, advancedFilters, ordering])
-
-  const loadClients = async () => {
-    try {
-      const response = await fetchClients({ page_size: 1000 })
-      setClients(response.items || [])
-    } catch {
-      // keep client filters disabled on failure
-    }
-  }
-
-  const loadSummary = async () => {
-    setSummaryLoading(true)
-    try {
-      const [summary, archivedInvoices] = await Promise.all([
-        fetchInvoiceSummary(),
-        fetchInvoices({ archived: 'true', page: 1, page_size: 1 }).catch(() => null),
-      ])
-      setStats([
-        ['Outstanding', moneyFormat(summary.total_unpaid_amount), 'Unpaid', '12%', 'blue', BadgeDollarSign],
-        ['Collected', moneyFormat(summary.monthly_revenue), 'This month', '18%', 'teal', TrendingUp],
-        ['Overdue', String(summary.invoices_needing_reminder || 0), 'Need reminder', '7%', 'orange', BellRing],
-        ['Archived unpaid', moneyFormat(summary.archived_unpaid_amount), `${summary.archived_unpaid_invoices || 0} archived balances`, '5%', 'purple', Archive],
-      ])
-    } catch {
-      // Keep values empty rather than presenting an unconfirmed PKR 0.
-    } finally {
-      setSummaryLoading(false)
-    }
-  }
-
-  const loadInvoices = async () => {
-    if (invalidDateRange) {
-      setLoading(false)
-      return
-    }
-    setLoading(true)
-    try {
-      const response = await fetchInvoices(payload)
-      setInvoices(response.items || [])
-      setTotalCount(response.count || 0)
-      setTotalPages(Math.max(1, response.total_pages || 1))
-    } catch {
-      setInvoices([])
-      setTotalCount(0)
-      setTotalPages(1)
-    } finally {
-      setLoading(false)
-    }
-  }
-
+  // A link from a notification opens its dialog once, not again on reload.
+  useEffect(() => { if (params.has('payment') || params.has('reminderInvoiceId')) setParams({}, { replace: true }) }, [params, setParams])
   useEffect(() => {
-    loadClients()
-  }, [])
-
+    if (firstSearch.current) { firstSearch.current = false; return undefined }
+    const timer = setTimeout(() => filter({ search: text.trim() }), 300)
+    return () => clearTimeout(timer)
+  }, [text])
   useEffect(() => {
-    loadSummary()
-  }, [])
-
-  useEffect(() => {
-    loadInvoices()
-  }, [payload])
-
-  useEffect(() => {
-    const refreshLinkedData = () => {
-      loadInvoices()
-      loadSummary()
-      if (preview?.id) fetchInvoicePreview(preview.id).then(setPreview).catch(() => {})
-    }
-    window.addEventListener(BILLING_UPDATED_EVENT, refreshLinkedData)
-    return () => window.removeEventListener(BILLING_UPDATED_EVENT, refreshLinkedData)
-  }, [payload, preview?.id])
-
-  useEffect(() => {
-    if (!linkedInvoiceId) return undefined
     let active = true
-
-    fetchInvoicePreview(linkedInvoiceId)
-      .then((data) => {
-        if (active) setPreview(data)
+    setState((current) => ({ ...current, loading: true, error: false }))
+    fetchInvoices({ ...query, archived: archived ? 'true' : '' })
+      .then((result) => {
+        if (!active) return
+        const pages = result.total_pages || 1
+        if (!result.items.length && query.page > pages) setQuery((current) => ({ ...current, page: pages }))
+        else setState({ loading: false, error: false, items: result.items, count: result.count || 0, pages })
       })
-      .catch(() => {
-        // The invoice list remains available when a linked preview is unavailable.
-      })
-
-    return () => {
-      active = false
-    }
-  }, [linkedInvoiceId])
-
+      .catch(() => { if (active) setState({ loading: false, error: true, items: [], count: 0, pages: 1 }) })
+    return () => { active = false }
+  }, [archived, query, refresh])
   useEffect(() => {
-    setBrandLogoFailed(false)
-  }, [preview?.id])
+    const update = () => { setRefresh((current) => current + 1); reloadSummary(); reloadCounts() }
+    window.addEventListener(BILLING_UPDATED_EVENT, update)
+    return () => window.removeEventListener(BILLING_UPDATED_EVENT, update)
+  }, [reloadCounts, reloadSummary])
 
-  const onFilterChange = (label, value) => {
-    setFilters((current) => ({ ...current, [label]: value }))
-    setPage(1)
+  const say = (message, extra) => setSnack({ text: message, action: extra?.payment && { label: 'View receipt', run: () => setDialog({ type: 'receipt', id: extra.invoice.id, payment: extra.payment.id }) } })
+  const attempt = async (work, done, problem) => {
+    try { await work(); if (done) setSnack({ text: done }) } catch (error) { setSnack({ error: true, text: error.message || problem }) }
   }
+  const openDialog = (type, invoice) => (trigger) => { trigger?.focus(); setDialog({ type, invoice, id: invoice.id }) }
+  const menu = (invoice, index) => (
+    <MoreMenu
+      label={`Actions for ${nameOf(invoice)}`} up={index > 2 && index >= state.items.length - 5}
+      items={[
+        { label: 'View invoice', icon: 'visibility', to: `/billing/detail?invoiceId=${invoice.id}` },
+        { label: invoice.status === 'Draft' ? 'Edit and issue' : invoice.status === 'Paid' ? 'Edit instructions' : 'Edit', icon: 'edit', to: `/billing/new?invoiceId=${invoice.id}`, hidden: !can.edit(invoice) },
+        { label: 'Download PDF', icon: 'download', onClick: () => attempt(() => downloadInvoice(invoice.id, `${nameOf(invoice)}.pdf`), '', 'The PDF could not be made. Try again.') },
+        { label: 'Record payment', icon: 'payments', onClick: openDialog('pay', invoice), hidden: !can.pay(invoice) },
+        { label: 'Send reminder', icon: 'notifications', onClick: openDialog('remind', invoice), hidden: !can.pay(invoice) },
+        { label: 'Duplicate', icon: 'content_copy', to: `/billing/new?duplicate=${invoice.id}` },
+        { label: 'Restore', icon: 'unarchive', onClick: () => attempt(() => restoreInvoice(invoice.id), `${nameOf(invoice)} restored.`, 'The invoice could not be restored. Try again.'), hidden: !archived },
+        { label: 'Void', icon: 'block', onClick: openDialog('void', invoice), hidden: !can.void(invoice) },
+        { label: 'Archive', icon: 'archive', onClick: openDialog('archive', invoice), hidden: archived || invoice.status === 'Draft' },
+        { label: 'Delete draft', icon: 'delete', danger: true, onClick: openDialog('delete', invoice), hidden: archived || invoice.status !== 'Draft' },
+      ]}
+    />
+  )
 
-  const onSearchChange = (value) => {
-    setSearch(value)
-    setPage(1)
-  }
-
-  const onTabChange = (index) => {
-    setTabIndex(index)
-    setPage(1)
-  }
-
-  const toggleSort = (field) => {
-    setOrdering((current) => current === field ? `-${field}` : field)
-    setPage(1)
-  }
-
-  const sortLabel = (label, field) => `${label}${ordering === field ? ' ↑' : ordering === `-${field}` ? ' ↓' : ''}`
-
-  const handleAction = async (item, invoice, triggerElement = null) => {
-    if (item === 'Void') {
-      setDialogReturnFocus(triggerElement)
-      setArchiveError('')
-      setVoidReason('')
-      setPendingVoidInvoice(invoice)
-      return
-    }
-    if (item === 'Archive') {
-      setDialogReturnFocus(triggerElement)
-      setArchiveError('')
-      setPendingArchiveInvoice(invoice)
-      return
-    }
-    if (item === 'Restore') {
-      setActionLoading(invoice.id)
-      try {
-        await restoreInvoice(invoice.id)
-        setInvoices((current) => current.filter((itemValue) => itemValue.id !== invoice.id))
-        setTotalCount((current) => Math.max(0, current - 1))
-        showNotice(`${invoice.invoice_number || 'Invoice'} restored.`)
-        await Promise.all([loadInvoices(), loadSummary()])
-      } catch (errorValue) {
-        window.alert(errorValue.message || 'Unable to restore invoice.')
-      } finally {
-        setActionLoading('')
-      }
-      return
-    }
-    if (item === 'Edit') {
-      navigate(`/billing/new?invoiceId=${invoice.id}`)
-      return
-    }
-
-    if (item === 'Record Payment') {
-      setDialogReturnFocus(triggerElement)
-      setPaymentInvoiceId(String(invoice.id))
-      return
-    }
-
-    if (item === 'Payment History') {
-      setDialogReturnFocus(triggerElement)
-      setPaymentHistoryInvoice(invoice)
-      return
-    }
-
-    if (item === 'Send Reminder') {
-      setDialogReturnFocus(triggerElement)
-      setReminderInvoiceId(String(invoice.id))
-      return
-    }
-
-    if (item === 'Activity Timeline') {
-      setDialogReturnFocus(triggerElement)
-      setActivityInvoice(invoice)
-      return
-    }
-
-    if (item === 'Download Invoice') {
-      setActionLoading(invoice.id)
-      try {
-        await downloadInvoice(invoice.id, `${invoice.invoice_number || 'invoice'}.pdf`)
-      } catch (errorValue) {
-        window.alert(errorValue.message || 'Unable to download invoice.')
-      } finally {
-        setActionLoading('')
-      }
-      return
-    }
-
-    if (item === 'Preview') {
-      setActionLoading(invoice.id)
-      try {
-        setPreview(await fetchInvoicePreview(invoice.id))
-      } catch (errorValue) {
-        window.alert(errorValue.message || 'Unable to load invoice preview.')
-      } finally {
-        setActionLoading('')
-      }
-    }
-  }
-
-  const confirmArchiveInvoice = async () => {
-    if (!pendingArchiveInvoice) return
-    const invoice = pendingArchiveInvoice
-    setActionLoading(invoice.id)
-    setArchiveError('')
-    try {
-      await archiveInvoice(invoice.id, archiveReason)
-      setInvoices((current) => current.filter((itemValue) => itemValue.id !== invoice.id))
-      setTotalCount((current) => Math.max(0, current - 1))
-      setPendingArchiveInvoice(null)
-      setArchiveReason('')
-      showNotice(`${invoice.invoice_number || 'Invoice'} archived.`)
-      await Promise.all([loadInvoices(), loadSummary()])
-    } catch (errorValue) {
-      setArchiveError(errorValue.message || 'Unable to archive invoice.')
-    } finally {
-      setActionLoading('')
-    }
-  }
-
-  const closeArchiveDialog = () => {
-    setPendingArchiveInvoice(null)
-    setArchiveReason('')
-    setArchiveError('')
-    window.requestAnimationFrame(() => dialogReturnFocus?.focus?.())
-  }
-
-  const confirmVoidInvoice = async () => {
-    if (!pendingVoidInvoice || !voidReason.trim()) return
-    setActionLoading(pendingVoidInvoice.id)
-    setArchiveError('')
-    try {
-      await voidInvoice(pendingVoidInvoice.id, voidReason.trim())
-      setPendingVoidInvoice(null)
-      showNotice(`${pendingVoidInvoice.invoice_number || 'Invoice'} voided. Its number and audit trail are retained.`)
-      await Promise.all([loadInvoices(), loadSummary()])
-    } catch (errorValue) {
-      setArchiveError(errorValue.message || 'Unable to void invoice.')
-    } finally {
-      setActionLoading('')
-    }
-  }
-
-  const isEmpty = !loading && !invoices.length
-  const clearAdvancedFilters = () => setAdvancedFilters({ dateFrom: '', dateTo: '', minimumAmount: '', maximumAmount: '' })
-  const disabledActions = (invoice) => {
-    const disabled = {}
-    if (invoice.status === 'Draft') {
-      disabled['Record Payment'] = 'Draft invoices must be issued before recording payment.'
-      disabled['Send Reminder'] = 'Draft invoices have not been issued and cannot receive reminders.'
-    } else if (invoice.status === 'Paid' || Number(invoice.balance_amount || 0) <= 0) {
-      disabled['Record Payment'] = 'This invoice is fully paid.'
-      disabled['Send Reminder'] = 'This invoice is fully paid.'
-    } else if (invoice.status === 'Cancelled' || invoice.status === 'Archived' || invoice.status === 'Void' || invoice.is_archived) {
-      disabled['Record Payment'] = 'Void or archived invoices cannot accept payments.'
-      disabled['Send Reminder'] = 'Void or archived invoices cannot receive reminders.'
-    }
-    return disabled
-  }
-  const menuItemsForInvoice = (invoice) => invoiceMenuItems.filter((item) => {
-    if ((invoice.status === 'Paid' || Number(invoice.balance_amount || 0) <= 0) && ['Record Payment', 'Send Reminder'].includes(item)) return false
-    if (item === 'Void' && ['Draft', 'Paid', 'Void'].includes(invoice.status)) return false
-    return item !== 'Payment History' || (invoice.status !== 'Draft' && Number(invoice.payment_count || 0) > 0)
-  })
+  const data = summary.data
+  const fresh = data && !data.archived_invoices && counts.data?.[0] === 0
+  const month = new Date(`${pakistanToday()}T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' })
+  const stats = data && [
+    ['Outstanding (PKR)', 'account_balance_wallet', money(data.total_unpaid_amount), fresh ? 'Nothing yet' : data.outstanding_invoices ? `Across ${plural(data.outstanding_invoices, 'unpaid invoice')}` : 'Nothing to collect'],
+    ['Collected (this month)', 'payments', money(data.monthly_revenue), fresh ? 'Nothing yet' : data.payments == null ? `In ${month}` : `${plural(data.payments, 'payment')} in ${month}`],
+    ['Overdue', 'warning', data.overdue_invoices, fresh ? 'Nothing yet' : data.overdue_invoices ? `${money(data.overdue_amount)} past due date` : 'Nothing overdue', data.overdue_invoices > 0],
+    ['Archived unpaid balance', 'archive', money(data.archived_unpaid_amount), fresh ? 'Nothing yet' : plural(data.archived_unpaid_invoices || 0, 'archived invoice')],
+  ]
+  const ranged = Object.keys(RANGE).filter((key) => query[key]).length
+  const filtered = Boolean(query.search || query.status || query.client || query.month || ranged)
+  const clear = () => { setText(''); filter({ search: '', status: '', client: '', month: '', ...RANGE }) }
+  const sortBy = (field) => filter({ ordering: query.ordering === field ? `-${field}` : field })
+  const create = <Link className="lw-btn is-primary" to="/billing/new"><Sym name="add" size={20} />Create Invoice</Link>
+  const close = () => setDialog(null)
+  const due = (invoice) => (invoice.status === 'Paid' ? `Paid · was due ${shortDate(invoice.due_date)}` : isOverdue(invoice) ? `Overdue · ${plural(daysLate(invoice), 'day')}` : `Due ${shortDate(invoice.due_date)}`)
 
   return (
-    <section className="billing-page" aria-label="Billing and Invoices workspace">
-      <PageHeader
-        backLabel="Back to Dashboard"
-        backTo="/dashboard"
-        eyebrow="Billing & Invoices"
-        title="Billing & Invoices"
-        description="Create invoices, record payments, send reminders, and view client ledgers."
-        action={
-          <div className="toolbar-actions">
-            {/* <Link className="secondary-button" to="/accounting"><ReceiptText size={17} />Expenses</Link> */}
-            {isLawFirmWorkspace && <Link className="secondary-button" to="/approvals"><CheckCheck size={17} />Approvals</Link>}
-            <button className="secondary-button local-action-flow" onClick={(event) => { setDialogReturnFocus(event.currentTarget); setPaymentInvoiceId('') }} type="button"><WalletCards size={17} />Record Payment</button>
-            <button className="secondary-button local-action-flow" onClick={(event) => { setDialogReturnFocus(event.currentTarget); setReminderInvoiceId('') }} type="button"><BellRing size={17} />Reminder</button>
-            <button className="secondary-button local-action-flow" onClick={(event) => { setDialogReturnFocus(event.currentTarget); setReportOpen(true) }} type="button"><BarChart3 size={17} />Reports</button>
-            <Link className="secondary-button local-action-flow" state={{ returnLabel: 'Back to Billing', returnTo: '/billing' }} to="/settings?tab=invoice"><Settings size={17} />Invoice Settings</Link>
-            <Link className="primary-button local-action-flow" to="/billing/new"><FilePlus2 size={17} />Create Invoice</Link>
-          </div>
-        }
-      />
+    <section aria-label={archived ? 'Archived invoices' : 'Billing and invoices'} className="lw-dash cl-page bf-page bl-page">
+      <header className="cl-head">
+        {archived
+          ? <div><Breadcrumb parent="Billing & Invoices" to="/billing">Archived</Breadcrumb><h1>Archived invoices</h1><p>Invoices you archived. Restore one to bill or collect against it again.</p></div>
+          : <div><Breadcrumb parent="Dashboard" to="/dashboard">Billing & Invoices</Breadcrumb><h1>Billing & Invoices</h1><p>Create invoices, record payments and see who owes what.</p></div>}
+        <div className="cl-actions">{archived ? <Link className="lw-btn is-outline" to="/billing"><Sym name="arrow_back" size={20} />Back to invoices</Link> : <>
+          <Link aria-label="Invoice settings" className="lw-icon-btn" state={{ returnLabel: 'Back to Billing', returnTo: '/billing' }} title="Invoice settings" to="/settings?tab=invoice"><Sym name="settings" /></Link>
+          {isFirmWorkspace() && <Link className="lw-btn is-outline" to="/approvals"><Sym name="approval" size={20} />Approvals</Link>}
+          <button className="lw-btn is-outline" onClick={() => setDialog({ type: 'pay' })} type="button"><Sym name="payments" size={20} />Record Payment</button>{create}
+        </>}</div>
+      </header>
 
-      <section className="cases-stat-grid" aria-label="Billing summary">
-        {(summaryLoading ? [['Loading billing', '', '', '', 'blue', BadgeDollarSign], ['Loading billing', '', '', '', 'teal', TrendingUp], ['Loading billing', '', '', '', 'orange', BellRing], ['Loading billing', '', '', '', 'purple', Archive]] : stats).map(([label, value, detail, , tone, Icon], index) => (
-          <article className={`cases-stat cases-stat-${tone}`} key={`${label}-${index}`}>
-            <div className="cases-stat-icon"><Icon aria-hidden="true" size={25} /></div>
-            {summaryLoading ? <><p className="loading-skeleton loading-skeleton-label" /><strong className="loading-skeleton loading-skeleton-value" /><small className="loading-skeleton loading-skeleton-detail" /></> : <><p>{label}</p><strong>{value}</strong><small>{detail}</small></>}
-            <Icon aria-hidden="true" className="cases-stat-watermark" size={92} strokeWidth={1.1} />
-          </article>
-        ))}
+      {archived ? <p className="bl-note"><Sym name="archive" size={20} /><span>{data ? joinDots(plural(data.archived_invoices || 0, 'archived invoice'), `${money(data.archived_unpaid_amount)} unpaid`) : 'Archived invoices'}. Archived invoices don’t count in totals or reminders.</span></p>
+        : <div className="lw-stats">{summary.loading ? [1, 2, 3, 4].map((key) => <StatSkeleton key={key} />)
+          : (stats || [['Outstanding (PKR)', 'account_balance_wallet'], ['Collected (this month)', 'payments'], ['Overdue', 'warning'], ['Archived unpaid balance', 'archive']].map((item) => [...item, '—', 'Couldn’t load'])).map(([label, icon, value, detail, alert]) => <Stat alert={alert} detail={detail} icon={icon} key={label} label={label} value={value} />)}</div>}
+
+      <section className="lw-card cl-list">
+        {!archived && <div className="lw-tabs cl-tabs">{TABS.map(([status, label], index) => <button aria-pressed={query.status === status} key={label} onClick={() => filter({ status })} type="button">{label}{counts.data && <small>{counts.data[index]}</small>}</button>)}</div>}
+        <div className="cl-toolbar">
+          <label className="cl-search"><Sym name="search" size={20} /><input aria-label="Search invoices" onChange={(event) => setText(event.target.value)} placeholder="Search invoice no., client…" type="search" value={text} /></label>
+          <PillSelect label="Client" onChange={(client) => filter({ client })} options={[['', 'Client'], ...(clients.data || []).map((client) => [String(client.id), client.name])]} value={query.client} />
+          <PillSelect label="Month" onChange={(value) => filter({ month: value })} options={[['', 'Month'], ...monthOptions()]} value={query.month} />
+          <button aria-label={ranged ? `More filters, ${ranged} set` : 'More filters'} className={`lw-icon-btn ${ranged ? 'is-set' : 'is-tonal'}`} onClick={() => setDialog({ type: 'filters' })} title="More filters" type="button"><Sym name="tune" size={20} /></button>
+          <div className="bf-right">
+            {!archived && <>
+              <button className="lw-btn is-tonal" onClick={() => setDialog({ type: 'remind' })} type="button"><Sym name="notifications" size={20} />Reminder</button>
+              <Link className="lw-btn is-tonal" to="/billing/reports"><Sym name="bar_chart" size={20} />Reports</Link>
+              <Link className="lw-btn is-text" to="/billing/archived">View Archived</Link>
+            </>}
+            {!narrow && <Segmented label="View" name="invoice-view" onChange={setView} options={[['list', 'List', 'list'], ['grid', 'Grid', 'grid_view']]} value={view} />}
+          </div>
+        </div>
+
+        {state.error ? (
+          <EmptyState action={<button className="lw-btn is-tonal" onClick={() => { setRefresh(refresh + 1); summary.reload(); if (!archived) counts.reload() }} type="button"><Sym name="refresh" size={20} />Try again</button>} icon="cloud_off" title="We couldn’t load your invoices">Check your internet connection and try again. Nothing was lost.</EmptyState>
+        ) : state.loading && !state.items.length ? (
+          <div aria-label="Loading invoices" className="lw-skeleton-rows" role="status">{Array.from({ length: 7 }, (_, index) => <div key={index}>{[1, 2, 3, 4].map((cell) => <span key={cell}><b /></span>)}</div>)}</div>
+        ) : !state.items.length ? (filtered
+          ? <EmptyState action={<button className="lw-btn is-tonal" onClick={clear} type="button">Clear filters</button>} icon="search" title="No invoices match">Try another word, or clear the filters.</EmptyState>
+          : archived ? <EmptyState icon="archive" title="No archived invoices">Invoices you archive appear here.</EmptyState>
+            : <EmptyState action={create} icon="receipt_long" title="No invoices yet">Create your first invoice and we’ll track payments and reminders for you.</EmptyState>
+        ) : cards ? (
+          <ul aria-busy={state.loading} className="cl-cards bl-cards">{state.items.map((invoice, index) => (
+            <li key={invoice.id}>
+              <div className="cl-card-top"><Link to={`/billing/detail?invoiceId=${invoice.id}`}>{nameOf(invoice)}</Link>{menu(invoice, index)}</div>
+              <b>{invoice.client_name || '—'}</b><small>{invoice.case_reference || 'No case linked'}</small>
+              <dl><div><dt>Total</dt><dd>{amountOnly(invoice.total_amount)}</dd></div><div><dt>Balance</dt><dd>{amountOnly(invoice.balance_amount)}</dd></div></dl>
+              <footer><small className={isOverdue(invoice) ? 'is-alert' : undefined}><Sym name="calendar_month" size={16} />{due(invoice)}</small><InvoiceChip invoice={invoice} /></footer>
+            </li>
+          ))}</ul>
+        ) : (
+          <table aria-busy={state.loading} className="cl-table bl-table">
+            <thead><tr>
+              {COLUMNS.map(([field, label]) => {
+                const direction = field && query.ordering === field ? 'ascending' : field && query.ordering === `-${field}` ? 'descending' : 'none'
+                return <th aria-sort={field ? direction : undefined} key={label}>{field ? <button onClick={() => sortBy(field)} type="button">{label}{direction !== 'none' && <Sym name={direction === 'ascending' ? 'arrow_upward' : 'arrow_downward'} size={16} />}</button> : label}</th>
+              })}
+              <th><span className="cl-hidden">Actions</span></th>
+            </tr></thead>
+            <tbody>{state.items.map((invoice, index) => (
+              <tr key={invoice.id}>
+                <td><Link to={`/billing/detail?invoiceId=${invoice.id}`}>{nameOf(invoice)}</Link></td>
+                <td title={invoice.client_name}>{invoice.client_name || '—'}</td>
+                <td className="is-muted" title={invoice.case_reference || undefined}>{invoice.case_reference || '—'}</td>
+                <td>{shortDate(invoice.invoice_date)}</td>
+                <td className={isOverdue(invoice) ? 'is-alert' : undefined}>{shortDate(invoice.due_date)}</td>
+                <td>{amountOnly(invoice.total_amount)}</td>
+                <td>{amountOnly(invoice.paid_amount)}</td>
+                <td>{amountOnly(invoice.balance_amount)}</td>
+                <td><InvoiceChip invoice={invoice} /></td>
+                <td>{menu(invoice, index)}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        )}
+        {state.count > 0 && <Pager at={query.page} count={state.count} onPage={(page) => setQuery({ ...query, page })} onSize={(size) => filter({ page_size: size })} pages={state.pages} size={query.page_size} />}
       </section>
 
-      <ContentCard
-        title={isArchiveView ? 'Archived Invoices' : 'Invoices'}
-        description={isArchiveView ? 'Search and manage archived invoices.' : 'Search and manage invoices.'}
-        action={(
-          <button
-            className="archive-view-button local-action-flow"
-            onClick={() => {
-              setIsArchiveView((current) => !current)
-              setPage(1)
-              setTabIndex(0)
-              setFilters({})
-              clearAdvancedFilters()
-            }}
-            type="button"
-          >
-            {isArchiveView ? <><ArrowLeft size={16} />Back to Invoices</> : <><Archive size={16} />View Archived</>}
-          </button>
-        )}
-      >
-        {!isArchiveView && <Tabs active={tabIndex} onChange={onTabChange} tabs={statusTabs} />}
-        <Toolbar
-          placeholder="Search invoice, client, case, amount..."
-          searchValue={search}
-          onSearchChange={onSearchChange}
-          filters={[
-            { label: 'Client', options: clientFilterOptions },
-            { label: 'Month', options: monthOptions },
-          ]}
-          filterValues={filters}
-          onFilterChange={onFilterChange}
-          actions={<><ViewToggle onChange={setViewMode} value={viewMode} /><button aria-expanded={showAdvancedFilters} className={`case-filter-toggle ${showAdvancedFilters ? 'is-active' : ''}`} onClick={() => setShowAdvancedFilters((current) => !current)} type="button"><Filter size={16} />Filters</button></>}
-        />
-        {showAdvancedFilters && <div className="case-advanced-filters invoice-advanced-filters">
-          <label><span>Invoice Date From</span><input aria-invalid={invalidDateRange} onChange={(event) => setAdvancedFilters((current) => ({ ...current, dateFrom: event.target.value }))} type="date" value={advancedFilters.dateFrom} /></label>
-          <label><span>Invoice Date To</span><input aria-invalid={invalidDateRange} onChange={(event) => setAdvancedFilters((current) => ({ ...current, dateTo: event.target.value }))} type="date" value={advancedFilters.dateTo} /></label>
-          <label><span>Minimum Amount ({'PKR'})</span><input min="0" onChange={(event) => setAdvancedFilters((current) => ({ ...current, minimumAmount: event.target.value }))} placeholder="Any" type="number" value={advancedFilters.minimumAmount} /></label>
-          <label><span>Maximum Amount ({'PKR'})</span><input min="0" onChange={(event) => setAdvancedFilters((current) => ({ ...current, maximumAmount: event.target.value }))} placeholder="Any" type="number" value={advancedFilters.maximumAmount} /></label>
-          <button className="secondary-button local-action-flow" onClick={clearAdvancedFilters} type="button">Clear Filters</button>
-          {invalidDateRange && <p className="invoice-filter-error" role="alert">Start date must be before end date.</p>}
-        </div>}
-        {viewMode === 'list' ? (
-          <div className="data-table invoice-table" aria-label="Invoice list table">
-            <div className="data-row data-head">
-              <span><button className="invoice-sort-button" onClick={() => toggleSort('invoice_number')} type="button">{sortLabel('Invoice', 'invoice_number')}</button></span><span>Client</span><span>Case</span><span><button className="invoice-sort-button" onClick={() => toggleSort('invoice_date')} type="button">{sortLabel('Date', 'invoice_date')}</button></span><span><button className="invoice-sort-button" onClick={() => toggleSort('due_date')} type="button">{sortLabel('Due', 'due_date')}</button></span><span><button className="invoice-sort-button" onClick={() => toggleSort('total_amount')} type="button">{sortLabel('Total', 'total_amount')}</button></span><span>Paid</span><span><button className="invoice-sort-button" onClick={() => toggleSort('balance_amount')} type="button">{sortLabel('Balance', 'balance_amount')}</button></span><span>Status</span><span>Action</span>
-            </div>
-            {isEmpty ? (
-              <div className="data-row data-empty-row">
-                <span /><strong>{isArchiveView ? 'No archived invoices' : 'No invoices found'}</strong><span>{isArchiveView ? 'Archived invoices will appear here.' : 'Try adjusting search or filters.'}</span><span /><span /><span /><span /><span /><span /><span />
-              </div>
-            ) : invoices.map((invoice) => (
-              <div className="data-row" key={invoice.id}>
-                <strong data-label="Invoice"><button aria-label={`Preview ${invoice.invoice_number || 'invoice'}`} className="invoice-number-link local-action-flow" onClick={() => handleAction('Preview', invoice)} type="button">{invoice.invoice_number || '--'}</button></strong>
-                <span data-label="Client">{invoice.client_name || invoice.client || '--'}</span>
-                <span data-label="Case">{invoice.case_reference || '--'}</span>
-                <span data-label="Invoice date">{parseToDateValue(invoice.invoice_date)}</span>
-                <span data-label="Due date">{parseToDateValue(invoice.due_date)}</span>
-                <span data-label="Total">{moneyFormat(invoice.total_amount)}</span>
-                <span data-label="Paid">{moneyFormat(invoice.paid_amount)}</span>
-                <span data-label="Balance">{moneyFormat(invoice.balance_amount)}</span>
-                <span data-label="Status"><Badge tone={statusTone[invoice.status] || 'neutral'}>{invoice.status || 'Draft'}</Badge></span>
-                <span className="invoice-table-actions" data-label="Actions"><ActionMenu
-                  disabledItems={disabledActions(invoice)}
-                  itemRoutes={invoiceActionRoutes}
-                  items={isArchiveView ? archivedInvoiceMenuItems : menuItemsForInvoice(invoice)}
-                  onAction={(action, trigger) => handleAction(action, invoice, trigger)}
-                /></span>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="module-grid-view" aria-label="Invoice grid">
-            {isEmpty ? (
-              <div className="data-row data-empty-row">
-                <span /><strong>{isArchiveView ? 'No archived invoices' : 'No invoices found'}</strong><span>{isArchiveView ? 'Archived invoices will appear here.' : 'Try adjusting search or filters.'}</span><span /><span /><span /><span />
-              </div>
-            ) : invoices.map((invoice) => (
-              <article className="module-grid-card" key={invoice.id}>
-                <div className="module-grid-card-head"><strong><button aria-label={`Preview ${invoice.invoice_number || 'invoice'}`} className="invoice-number-link local-action-flow" onClick={() => handleAction('Preview', invoice)} type="button">{invoice.invoice_number || '--'}</button></strong><ActionMenu disabledItems={disabledActions(invoice)} itemRoutes={invoiceActionRoutes} items={isArchiveView ? archivedInvoiceMenuItems : menuItemsForInvoice(invoice)} onAction={(action, trigger) => handleAction(action, invoice, trigger)} /></div>
-                <div className="module-grid-card-meta">
-                  <span><b>Client</b>{invoice.client_name || invoice.client || '--'}</span><span><b>Case</b>{invoice.case_reference || '--'}</span><span><b>Date</b>{parseToDateValue(invoice.invoice_date)}</span><span><b>Due</b>{parseToDateValue(invoice.due_date)}</span>
-                  <span><b>Total</b>{moneyFormat(invoice.total_amount)}</span><span><b>Paid</b>{moneyFormat(invoice.paid_amount)}</span><span><b>Balance</b>{moneyFormat(invoice.balance_amount)}</span><span><b>Status</b><Badge tone={statusTone[invoice.status] || 'neutral'}>{invoice.status || 'Draft'}</Badge></span>
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
-        <div className="cases-table-footer">
-          <span>Showing {(invoices.length ? ((page - 1) * INVOICE_PAGE_SIZE + 1) : 0)} to {Math.min(page * INVOICE_PAGE_SIZE, totalCount)} of {totalCount} invoices</span>
-          <div className="cases-pagination" aria-label="Invoice list pages">
-            <button
-              aria-label="Previous page"
-              disabled={page <= 1 || loading}
-              onClick={() => setPage((current) => Math.max(1, current - 1))}
-              type="button"
-            >
-              <ArrowLeft aria-hidden="true" size={15} />
-            </button>
-            {Array.from({ length: Math.min(totalPages, 5) }, (_, index) => index + 1).map((pageNumber) => (
-              <button
-                className={pageNumber === page ? 'is-active' : ''}
-                key={pageNumber}
-                onClick={() => setPage(pageNumber)}
-                type="button"
-              >
-                {pageNumber}
-              </button>
-            ))}
-            {totalPages > 5 && <span>...</span>}
-            {totalPages > 5 && (
-              <button onClick={() => setPage(totalPages)} type="button">
-                {totalPages}
-              </button>
-            )}
-            <button
-              aria-label="Next page"
-              disabled={page >= totalPages || loading}
-              onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
-              type="button"
-            >
-              <ArrowRight aria-hidden="true" size={15} />
-            </button>
-          </div>
-        </div>
-      </ContentCard>
-      {pendingArchiveInvoice && (
-        <div className="action-modal-backdrop" onMouseDown={(event) => {
-          if (event.target === event.currentTarget && !actionLoading) closeArchiveDialog()
-        }} role="presentation">
-          <section aria-label="Confirm invoice archive" aria-modal="true" className="action-modal" role="dialog">
-            <div className="action-modal-heading">
-              <span className="action-modal-icon"><Archive size={21} /></span>
-              <div>
-                <strong>Archive invoice?</strong>
-                <p>Archive {pendingArchiveInvoice.invoice_number || 'this invoice'}? It will move to Archived Invoices and can be restored later.</p>
-                {Number(pendingArchiveInvoice.balance_amount || 0) > 0 && <p><strong>{moneyFormat(pendingArchiveInvoice.balance_amount)} remains unpaid.</strong> This amount will leave active receivables and outstanding reports.</p>}
-              </div>
-            </div>
-            {Number(pendingArchiveInvoice.balance_amount || 0) > 0 && <label className="archive-reason-field"><span>Reason for archiving *</span><textarea onChange={(event) => setArchiveReason(event.target.value)} placeholder="Explain why this unpaid invoice is being archived" required value={archiveReason} /></label>}
-            {archiveError && <p className="action-modal-error" role="alert">{archiveError}</p>}
-            <div className="action-modal-actions">
-              <button className="secondary-button" disabled={Boolean(actionLoading)} onClick={closeArchiveDialog} type="button">Cancel</button>
-              <button className="primary-button" disabled={Boolean(actionLoading) || (Number(pendingArchiveInvoice.balance_amount || 0) > 0 && !archiveReason.trim())} onClick={confirmArchiveInvoice} type="button">{actionLoading ? 'Archiving...' : 'Archive'}</button>
-            </div>
-          </section>
-        </div>
-      )}
-      {pendingVoidInvoice && <div className="action-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && !actionLoading && setPendingVoidInvoice(null)} role="presentation"><section aria-label="Void invoice" aria-modal="true" className="action-modal" role="dialog"><div className="action-modal-heading"><span className="action-modal-icon"><Archive size={21} /></span><div><strong>Void invoice?</strong><p>Void {pendingVoidInvoice.invoice_number}? The invoice number remains reserved and the void is retained in reports and the audit trail.</p></div></div><label className="archive-reason-field"><span>Reason for voiding *</span><textarea autoFocus onChange={(event) => setVoidReason(event.target.value)} placeholder="Explain why this issued invoice is void" required value={voidReason} /></label>{archiveError && <p className="action-modal-error" role="alert">{archiveError}</p>}<div className="action-modal-actions"><button className="secondary-button" disabled={Boolean(actionLoading)} onClick={() => setPendingVoidInvoice(null)} type="button">Cancel</button><button className="primary-button" disabled={Boolean(actionLoading) || !voidReason.trim()} onClick={confirmVoidInvoice} type="button">{actionLoading ? 'Voiding...' : 'Void invoice'}</button></div></section></div>}
-      {actionLoading && <p className="action-toast" role="status">Working...</p>}
-      {notice && <p className="action-toast" key={notice.id} role="status">{notice.message}</p>}
-      {paymentInvoiceId !== null && <RecordPaymentModal invoiceId={paymentInvoiceId} onClose={() => setPaymentInvoiceId(null)} onSuccess={showNotice} returnFocusElement={dialogReturnFocus} />}
-      {paymentHistoryInvoice && <PaymentHistoryModal invoice={paymentHistoryInvoice} onClose={() => setPaymentHistoryInvoice(null)} onSuccess={showNotice} onViewInvoice={async (invoice) => {
-        setPaymentHistoryInvoice(null)
-        setActionLoading(invoice.id)
-        try {
-          setPreview(await fetchInvoicePreview(invoice.id))
-        } catch (errorValue) {
-          window.alert(errorValue.message || 'Unable to load invoice preview.')
-        } finally {
-          setActionLoading('')
-        }
-      }} returnFocusElement={dialogReturnFocus} />}
-      {reminderInvoiceId !== null && <PaymentReminder invoiceId={reminderInvoiceId} onClose={() => setReminderInvoiceId(null)} onSuccess={showNotice} returnFocusElement={dialogReturnFocus} />}
-      {reportOpen && <BillingReportModal onClose={() => setReportOpen(false)} onNotice={showNotice} returnFocusElement={dialogReturnFocus} />}
-      {activityInvoice && <InvoiceActivityModal invoice={activityInvoice} onClose={() => setActivityInvoice(null)} onViewInvoice={(invoice) => { setActivityInvoice(null); navigate(`/billing/detail?invoiceId=${invoice.id}&readonly=1`) }} returnFocusElement={dialogReturnFocus} />}
-      {preview && (
-        <div className="action-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setPreview(null)} role="presentation">
-          <section className="action-modal invoice-preview-modal" aria-label={`Invoice ${preview.invoice_number || ''} preview`} aria-modal="true" role="dialog">
-            <header className="invoice-preview-header">
-              <div className="invoice-preview-firm">
-                {preview.invoice_settings?.chamber_logo && !brandLogoFailed && <img alt="Issuing firm logo" className="invoice-preview-logo" onError={() => setBrandLogoFailed(true)} src={preview.invoice_settings.chamber_logo} />}
-                <div>
-                  <strong>{preview.invoice_settings?.law_firm_name || preview.invoice_settings?.chamber_name || 'Legal World'}</strong>
-                  <small>{preview.invoice_settings?.law_firm_email || 'Professional legal services'}</small>
-                </div>
-              </div>
-              <div className="invoice-preview-title">
-                <button aria-label="Close invoice preview" className="icon-button" onClick={() => setPreview(null)} type="button"><X size={18} /></button>
-                <span>INVOICE</span>
-                <strong>{preview.invoice_number || 'Draft invoice'}</strong>
-              </div>
-            </header>
-
-            <div className="invoice-preview-content">
-              <section className="invoice-preview-parties">
-                <div>
-                  <span className="invoice-preview-label">Billed to</span>
-                  <strong>{preview.client_name || 'Client not selected'}</strong>
-                  <small>{preview.case_reference ? `Matter: ${preview.case_reference}` : 'No matter linked'}</small>
-                </div>
-                <dl className="invoice-preview-dates">
-                  <div><dt>Invoice date</dt><dd>{parseToDateValue(preview.invoice_date)}</dd></div>
-                  <div><dt>Due date</dt><dd>{parseToDateValue(preview.due_date)}</dd></div>
-                  <div><dt>Status</dt><dd><Badge tone={statusTone[preview.status] || 'neutral'}>{preview.status || 'Draft'}</Badge></dd></div>
-                </dl>
-              </section>
-
-              <section className="invoice-preview-lines" aria-label="Invoice items">
-                <div className="invoice-preview-line-head"><span>Description</span><span>Qty.</span><span>Rate</span><span>Amount</span></div>
-                {preview.items?.length ? preview.items.map((item) => (
-                  <div className="invoice-preview-line" key={item.id || `${item.description}-${item.unit_price}`}>
-                    <strong>{item.description || 'Professional legal services'}</strong>
-                    <span>{item.quantity || 0}</span>
-                    <span>{moneyFormat(item.unit_price)}</span>
-                    <strong>{moneyFormat(item.line_total)}</strong>
-                  </div>
-                )) : <p className="invoice-preview-empty">No line items have been added to this invoice.</p>}
-              </section>
-
-              <section className="invoice-preview-bottom">
-                <div className="invoice-preview-notes">
-                  {preview.notes && <div><span className="invoice-preview-label">Notes</span><p>{preview.notes}</p></div>}
-                  {preview.terms && <div><span className="invoice-preview-label">Payment terms</span><p>{preview.terms}</p></div>}
-                </div>
-                <dl className="invoice-preview-totals">
-                  <div><dt>Subtotal</dt><dd>{moneyFormat(preview.subtotal)}</dd></div>
-                  {Number(preview.discount_amount || 0) > 0 && <div><dt>Discount</dt><dd>− {moneyFormat(preview.discount_amount)}</dd></div>}
-                  {Number(preview.tax_amount || 0) > 0 && <div><dt>Tax {preview.tax_rate ? `(${preview.tax_rate}%)` : ''}</dt><dd>{moneyFormat(preview.tax_amount)}</dd></div>}
-                  <div className="invoice-preview-grand-total"><dt>Total</dt><dd>{moneyFormat(preview.total_amount)}</dd></div>
-                  <div><dt>Paid</dt><dd>{moneyFormat(preview.paid_amount)}</dd></div>
-                  <div className="invoice-preview-balance"><dt>Balance due</dt><dd>{moneyFormat(preview.balance_amount)}</dd></div>
-                </dl>
-              </section>
-              <section className="invoice-preview-history" aria-label="Invoice audit trail and payment history">
-                <div>
-                  <span className="invoice-preview-label">Payment history</span>
-                  {preview.payments?.length ? preview.payments.map((payment) => (
-                    <p key={payment.id || `${payment.payment_date}-${payment.amount}`}><strong>{moneyFormat(payment.amount)}</strong> · {payment.payment_method || 'Payment'} · {parseToDateValue(payment.payment_date)}{payment.reference_number ? ` · Ref. ${payment.reference_number}` : ''}</p>
-                  )) : <p>No payments recorded.</p>}
-                </div>
-                <div>
-                  <span className="invoice-preview-label">Audit trail</span>
-                  {(preview.audit_logs || preview.activity || preview.history)?.length ? (preview.audit_logs || preview.activity || preview.history).slice(0, 5).map((entry, index) => (
-                    <p key={entry.id || index}><strong>{entry.action || entry.event || 'Invoice updated'}</strong>{entry.created_at || entry.timestamp ? ` · ${parseToDateTimeValue(entry.created_at || entry.timestamp)}` : ''}{entry.actor_name || entry.user_name ? ` · ${entry.actor_name || entry.user_name}` : ''}</p>
-                  )) : <p>Invoice creation, edits, reminders, and payments are retained in the audit trail.</p>}
-                </div>
-              </section>
-            </div>
-            <footer className="action-modal-actions invoice-preview-actions">
-              <button className="secondary-button" onClick={() => setPreview(null)} type="button">Close</button>
-              <button className="secondary-button" onClick={async () => { try { await printInvoice(preview.id) } catch (errorValue) { showNotice(errorValue.message || 'Unable to print invoice.') } }} type="button">Print</button>
-              <button className="primary-button" onClick={() => { setPreview(null); navigate(`/billing/new?invoiceId=${preview.id}`) }} type="button">{preview.status === 'Paid' ? 'Edit instructions' : 'Edit Invoice'}</button>
-            </footer>
-          </section>
-        </div>
-      )}
-
+      {!archived && state.items.length > 0 && <div className="lw-fab">{create}</div>}
+      {dialog?.type === 'filters' && <MoreFilters onApply={(change) => { filter(change); close() }} onClose={close} query={query} />}
+      {dialog?.type === 'pay' && <RecordPaymentModal invoiceId={dialog.id} onClose={close} onSuccess={say} />}
+      {dialog?.type === 'remind' && <PaymentReminderModal invoiceId={dialog.id} onClose={close} onSuccess={say} />}
+      {dialog?.type === 'receipt' && <Receipt invoiceId={dialog.id} onClose={close} paymentId={dialog.payment} />}
+      {dialog?.type === 'archive' && <ArchiveInvoice invoice={dialog.invoice} onClose={close} onDone={say} />}
+      {dialog?.type === 'void' && <VoidInvoice invoice={dialog.invoice} onClose={close} onDone={say} />}
+      {dialog?.type === 'delete' && <DeleteDraft invoice={dialog.invoice} onClose={close} onDone={say} />}
+      <Snack onClose={() => setSnack(null)} snack={snack} />
     </section>
   )
+}
+
+/** Notifications link to /billing?invoiceId=…, which is now the invoice's own page. */
+function Billing({ archived = false }) {
+  const [params] = useSearchParams()
+  const id = params.get('invoiceId')
+  return id ? <Navigate replace to={`/billing/detail?invoiceId=${id}`} /> : <InvoiceList archived={archived} key={String(archived)} />
 }
 
 export default Billing

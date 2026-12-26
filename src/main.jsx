@@ -4,11 +4,12 @@ import { BrowserRouter } from 'react-router-dom'
 import App from './App.jsx'
 import { installAuthSessionInterceptor } from './utils/authSession'
 import { installDismissibleToasts } from './utils/dismissibleToasts'
+import { startTheme } from './utils/theme'
 import './styles/global.css'
 import './styles/mobile-menu.css'
+import './styles/new-design.css'
 
-const savedTheme = window.localStorage.getItem('legal-world-theme')
-document.documentElement.dataset.theme = savedTheme === 'light' ? 'light' : 'dark'
+startTheme()
 installAuthSessionInterceptor()
 installDismissibleToasts()
 

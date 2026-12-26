@@ -1,6 +1,7 @@
 import { baseUrl, baseUrlNoApi, getAuthHeaders, resolveFileUrl } from '../../@utils/constants'
 import { formatDate as formatPreferredDate } from '../../utils/datePreferences'
 import { formatMoney } from '../../utils/money'
+import { readTerms } from './invoiceTerms'
 
 let jspdfLoader = null
 
@@ -319,6 +320,7 @@ export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pd
   invoice.items.forEach((item, index) => {
     const rowTop = y - 4
     const descriptionLines = splitParagraph(doc, item.description || `Item ${index + 1}`, 105)
+    if (item.unit_price && Number(item.quantity) !== 1) descriptionLines.push(`${Number(item.quantity)} × ${formatMoney(item.unit_price, invoice.currency)}`)
     const rowHeight = Math.max(12, descriptionLines.length * 5 + 3)
     const rowCenter = rowTop + (rowHeight / 2)
     const descriptionStart = rowCenter - ((descriptionLines.length - 1) * 2.5)
@@ -415,7 +417,7 @@ export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pd
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(10)
   doc.setTextColor(...colors.dim)
-  const noteText = [invoice.notes, invoice.settings.payment_note].filter(Boolean).join('\n\n') || 'No notes provided.'
+  const noteText = [invoice.notes, readTerms(invoice.terms).instructions || invoice.settings.payment_note].filter(Boolean).join('\n\n') || 'No notes provided.'
   const noteLines = splitParagraph(doc, noteText, contentW)
   // Keep the payment and signature blocks anchored to the notes we actually
   // render. Previously the notes were visually capped at five lines but their

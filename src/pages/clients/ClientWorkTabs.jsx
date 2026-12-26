@@ -1,122 +1,62 @@
-import { CalendarDays, CheckCircle2, FileText, Plus, Receipt } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { formatHearingDateTime, formatHearingDay, formatHearingTime, hearingCourt } from '../../utils/pakistanTime'
-import { formatDate } from '../../utils/datePreferences'
+import Sym from '../../components/Sym'
+import { displayCaseNumber } from '../../utils/caseNumber'
+import { formatHearingDateTime, formatHearingDay } from '../../utils/pakistanTime'
+import { isOpenCase, joinDots, shortDate } from './clientData'
+import { StageChip } from './ClientOverview'
+import { EmptyState, Panel, StatusChip } from './ClientParts'
 
-const money = (value, currency = 'PKR') => {
-  const amount = Number(value || 0)
-  return `${currency} ${amount.toLocaleString('en-PK', { maximumFractionDigits: 2 })}`
-}
-
-const shortDate = (value) => (value ? formatDate(String(value).slice(0, 10), '—') : '—')
-
-function Section({ title, subtitle, action, empty, loading, children, hasItems }) {
+export function ClientCases({ cases, client }) {
+  const items = cases.data || []
+  const open = items.filter(isOpenCase).length
+  const archived = items.filter((item) => item.is_archived).length
+  const add = <Link className="lw-btn is-primary" to={`/cases/new?clientId=${client.id}`}><Sym name="add" size={20} />Add Case</Link>
   return (
-    <section className="client-linked-cases client-work-section">
-      <div className="client-linked-cases-heading"><div><p>{subtitle}</p><h2>{title}</h2></div>{action}</div>
-      {loading ? <p className="client-linked-cases-empty">Loading…</p> : hasItems ? <div className="client-linked-cases-list">{children}</div> : <p className="client-linked-cases-empty">{empty}</p>}
-    </section>
-  )
-}
-
-/** Summary cards: outstanding balance, next hearing, open tasks, documents. */
-export function ClientWorkSummary({ overview, onOpen }) {
-  const billing = overview?.billing
-  const nextHearing = overview?.hearings?.items?.[0]
-  const tasks = overview?.tasks
-  return (
-    <section className="client-work-summary" aria-label="Client work summary">
-      <button className={`client-work-card ${Number(billing?.overdue_invoices) ? 'is-overdue' : ''}`} onClick={() => onOpen('Billing')} type="button">
-        <Receipt size={18} /><span>Outstanding</span>
-        <strong>{overview ? money(billing.outstanding_amount) : '…'}</strong>
-        <small>{billing && Number(billing.overdue_invoices) ? `${money(billing.overdue_amount)} overdue` : 'Nothing overdue'}</small>
-      </button>
-      <button className="client-work-card" onClick={() => onOpen('Hearings')} type="button">
-        <CalendarDays size={18} /><span>Next hearing</span>
-        <strong>{nextHearing ? formatHearingDay(nextHearing.hearing_datetime) : overview ? 'None scheduled' : '…'}</strong>
-        <small>{nextHearing ? [formatHearingTime(nextHearing, ''), hearingCourt(nextHearing, '')].filter(Boolean).join(' · ') : ' '}</small>
-      </button>
-      <button className={`client-work-card ${Number(tasks?.overdue) ? 'is-overdue' : ''}`} onClick={() => onOpen('Tasks')} type="button">
-        <CheckCircle2 size={18} /><span>Open tasks</span>
-        <strong>{overview ? tasks.count : '…'}</strong>
-        <small>{tasks && Number(tasks.overdue) ? `${tasks.overdue} overdue` : 'None overdue'}</small>
-      </button>
-      <button className="client-work-card" onClick={() => onOpen('Documents')} type="button">
-        <FileText size={18} /><span>Documents</span>
-        <strong>{overview ? overview.documents.count : '…'}</strong>
-        <small>In Briefcase folders</small>
-      </button>
-    </section>
-  )
-}
-
-export function ClientHearingsTab({ overview, loading }) {
-  const items = overview?.hearings?.items || []
-  return (
-    <Section empty="No upcoming hearings for this client." hasItems={items.length > 0} loading={loading} subtitle="Upcoming court dates across this client's cases" title="Hearings">
-      {items.map((hearing) => (
-        <article key={hearing.id}>
-          <div><strong>{formatHearingDateTime(hearing)}</strong><p>{[hearing.case_title, hearing.court_forum, hearing.purpose].filter(Boolean).join(' · ')}</p></div>
-          <Link className="secondary-button" to={`/court-deadlines/${hearing.id}/details`}>Open</Link>
-        </article>
-      ))}
-    </Section>
-  )
-}
-
-export function ClientTasksTab({ overview, loading }) {
-  const items = overview?.tasks?.items || []
-  return (
-    <Section empty="No open tasks for this client." hasItems={items.length > 0} loading={loading} subtitle="Work still to do for this client" title="Open Tasks">
-      {items.map((task) => (
-        <article key={task.id}>
-          <div><strong>{task.title || 'Untitled task'}</strong><p className={task.is_overdue ? 'is-overdue' : undefined}>{[task.is_overdue ? `Overdue · ${shortDate(task.due_date)}` : `Due ${shortDate(task.due_date)}`, task.priority, task.case_name].filter(Boolean).join(' · ')}</p></div>
-          <Link className="secondary-button" to={`/calendar/new?task=${task.id}&mode=view`}>Open</Link>
-        </article>
-      ))}
-    </Section>
-  )
-}
-
-export function ClientDocumentsTab({ overview, loading, clientId }) {
-  const items = overview?.documents?.items || []
-  return (
-    <Section
-      action={<Link className="primary-button local-action-flow" to={`/documents/upload?clientId=${clientId}`}><Plus size={17} />Add Document</Link>}
-      empty="No documents in Briefcase for this client or their cases."
-      hasItems={items.length > 0}
-      loading={loading}
-      subtitle="Briefcase files for this client and their cases"
-      title="Documents"
+    <Panel
+      action={items.length > 0 && add}
+      detail={cases.data && joinDots(`${open} open`, `${items.length - open - archived} closed`, archived > 0 && `${archived} archived`)}
+      empty={!items.length && <EmptyState action={add} icon="work" title="No cases yet">Add a case for this client to see it here.</EmptyState>}
+      load={cases} title={`Cases for ${client.name}`}
     >
-      {items.map((document) => (
-        <article key={document.id}>
-          <div><strong>{document.name}</strong><p>{[document.folder_name, document.case_name, formatDate(document.created_at, '—')].filter(Boolean).join(' · ')}</p></div>
-          <Link className="secondary-button" to={`/documents/${document.folder_id}/${document.id}`}>Open</Link>
-        </article>
-      ))}
-    </Section>
+      <div className="cl-scroll"><table className="cl-table">
+        <thead><tr><th>Case title</th><th>Type</th><th>Court</th><th>Case No.</th><th>Next date</th><th>Status</th></tr></thead>
+        <tbody>{items.map((item) => (
+          <tr key={item.id}>
+            <td><Link to={`/cases/view/${item.id}`}>{item.name || 'Untitled case'}</Link></td>
+            <td data-label="Type">{item.case_type || '—'}</td>
+            <td data-label="Court">{item.court || '—'}</td>
+            <td data-label="Case No.">{displayCaseNumber(item)}</td>
+            <td data-label="Next date">{item.next_hearing ? formatHearingDay(item.next_hearing.hearing_datetime) : '—'}</td>
+            <td data-label="Status">{item.is_archived ? <StatusChip status="Archived" /> : <StageChip status={item.status} />}</td>
+          </tr>
+        ))}</tbody>
+      </table></div>
+    </Panel>
   )
 }
 
-export function ClientBillingTab({ overview, loading, clientId }) {
-  const billing = overview?.billing
-  const items = billing?.invoices || []
+const more = (list) => (list && list.count > list.items.length ? `Showing ${list.items.length} of ${list.count}` : '')
+
+export function ClientSchedule({ overview }) {
+  const { hearings, tasks } = overview.data || {}
   return (
-    <Section
-      action={<Link className="primary-button local-action-flow" to={`/billing/new?clientId=${clientId}`}><Plus size={17} />Create Invoice</Link>}
-      empty="No invoices for this client yet."
-      hasItems={items.length > 0}
-      loading={loading}
-      subtitle={billing ? `Billed ${money(billing.total_billed)} · Paid ${money(billing.total_paid)} · Outstanding ${money(billing.outstanding_amount)}` : 'Invoices and balances'}
-      title="Billing"
-    >
-      {items.map((invoice) => (
-        <article key={invoice.id}>
-          <div><strong>{invoice.invoice_number || `Invoice ${invoice.id}`} · {money(invoice.total_amount, invoice.currency)}</strong><p className={invoice.is_overdue ? 'is-overdue' : undefined}>{[invoice.is_overdue ? 'Overdue' : invoice.status, `Paid ${money(invoice.paid_amount, invoice.currency)}`, `Balance ${money(invoice.balance_amount, invoice.currency)}`, `Due ${shortDate(invoice.due_date)}`].join(' · ')}</p></div>
-          <Link className="secondary-button" to={`/billing/detail?invoiceId=${invoice.id}&readonly=1`}>Open</Link>
-        </article>
-      ))}
-    </Section>
+    <div className="cl-halves">
+      <Panel detail={more(hearings) || 'Upcoming dates in this client’s cases'} empty={!hearings?.items.length && <EmptyState icon="event" title="No upcoming hearings" />} load={overview} title="Hearings">
+        <ul className="lw-files">{hearings?.items.map((item) => <li key={item.id}><span className="lw-file-icon"><Sym name="gavel" size={20} /></span><Link to={`/court-deadlines/${item.id}/details`}><b>{item.case_title || 'Hearing'}</b><small>{joinDots(formatHearingDateTime(item), item.court_forum, item.purpose)}</small></Link></li>)}</ul>
+      </Panel>
+      <Panel detail={more(tasks) || 'Work still to do for this client'} empty={!tasks?.items.length && <EmptyState icon="task_alt" title="No open tasks" />} load={overview} title="Tasks">
+        <ul className="lw-files">{tasks?.items.map((item) => <li key={item.id}><span className="lw-file-icon"><Sym name="task" size={20} /></span><Link to={`/calendar/new?task=${item.id}&mode=view`}><b>{item.title || 'Untitled task'}</b><small className={item.is_overdue ? 'is-alert' : undefined}>{joinDots(`${item.is_overdue ? 'Overdue ·' : 'Due'} ${shortDate(item.due_date)}`, item.priority, item.case_name)}</small></Link></li>)}</ul>
+      </Panel>
+    </div>
+  )
+}
+
+export function ClientDocuments({ overview, client }) {
+  const documents = overview.data?.documents
+  const upload = <Link className="lw-btn is-primary" to={`/documents/upload?clientId=${client.id}`}><Sym name="upload_file" size={20} />Upload document</Link>
+  return (
+    <Panel action={documents?.items.length > 0 && upload} detail={more(documents) || 'Briefcase files linked to this client and their cases'} empty={!documents?.items.length && <EmptyState action={upload} icon="folder_open" title="No documents yet">Upload a file for this client to see it here.</EmptyState>} load={overview} title="Documents">
+      <ul className="lw-files">{documents?.items.map((item) => <li key={item.id}><span className="lw-file-icon"><Sym name="description" size={20} /></span><Link to={`/documents/${item.folder_id}/${item.id}`}><b>{item.name}</b><small>{joinDots(item.case_name || item.folder_name, shortDate(item.created_at))}</small></Link><Link aria-label={`View ${item.name}`} className="lw-btn is-tonal" to={`/documents/${item.folder_id}/${item.id}`}>View</Link></li>)}</ul>
+    </Panel>
   )
 }

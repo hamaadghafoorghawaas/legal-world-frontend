@@ -125,7 +125,8 @@ function formatPayload(values = {}) {
     ...(clientId ? { client: clientId } : {}),
     invoice_date: values.invoice_date || values.invoiceDate,
     due_date: values.due_date || values.dueDate,
-    case_reference: values.case_reference || values.caseReference,
+    // An empty case is sent too, so a case can be removed from an invoice.
+    case_reference: values.case_reference ?? values.caseReference,
     currency: values.currency,
     notes: values.notes || '',
     terms: values.terms || '',
@@ -358,6 +359,20 @@ export async function sendInvoiceReminder(invoiceId, payload) {
   return result
 }
 
+/** One reminder email to each invoice's client. The server answers which were accepted and why others were skipped. */
+export async function sendInvoiceReminders(invoiceIds, message = '') {
+  const results = []
+  for (let start = 0; start < invoiceIds.length; start += 100) {
+    results.push(await request('/billing-invoice/reminders/', {
+      method: 'POST',
+      body: JSON.stringify({ invoice_ids: invoiceIds.slice(start, start + 100), channel: 'Email', ...(message ? { message } : {}) }),
+    }))
+  }
+  clearBillingCache()
+  publishBillingUpdate({ type: 'reminder-sent' })
+  return { accepted: results.flatMap((result) => result.accepted || []), skipped: results.flatMap((result) => result.skipped || []) }
+}
+
 export async function fetchInvoiceReminderMessage(invoiceId) {
   return request(`/billing-invoice/invoices/${invoiceId}/reminder-message/`)
 }
@@ -433,7 +448,7 @@ export async function previewInvoiceReminderPolicy(invoiceId, payload) {
   })
 }
 
-async function fetchAllInvoices(params = {}) {
+export async function fetchAllInvoices(params = {}) {
   const first = await fetchInvoices({ ...params, page: 1, page_size: 200 })
   const pages = [first.items || []]
   for (let page = 2; page <= first.total_pages; page += 1) {
@@ -441,46 +456,6 @@ async function fetchAllInvoices(params = {}) {
     pages.push(response.items || [])
   }
   return pages.flat()
-}
-
-/**
- * Temporary report adapter because no billing-report endpoint exists.
- * Request: { date_from?, date_to?, client_id?, case_reference? }
- * Response: { generated_at, filters, invoices: InvoiceDetail[], source }
- */
-export async function getInvoiceReport(filters = {}) {
-  const query = {
-    invoice_date_from: filters.date_from,
-    invoice_date_to: filters.date_to,
-    client: filters.client_id,
-  }
-  const invoiceRows = await fetchAllInvoices(query)
-  const archivedRows = await fetchAllInvoices({ ...query, archived: 'true' })
-  const matching = filters.case_reference
-    ? invoiceRows.filter((invoice) => invoice.case_reference === filters.case_reference)
-    : invoiceRows
-  const invoices = await Promise.all(matching.map(async (invoice) => {
-    const [detail, paymentHistory] = await Promise.all([
-      fetchInvoice(invoice.id),
-      fetchInvoicePayments(invoice.id).catch(() => null),
-    ])
-    const paymentMeta = new Map((paymentHistory?.payments || []).map((payment) => [String(payment.id), payment]))
-    return {
-      ...detail,
-      payments: (detail.payments || []).map((payment) => ({ ...payment, ...(paymentMeta.get(String(payment.id)) || {}) })),
-    }
-  }))
-  const archivedUnpaid = archivedRows
-    .filter((invoice) => Number(invoice.balance_amount || 0) > 0)
-    .reduce((total, invoice) => total + Number(invoice.balance_amount || 0), 0)
-  return {
-    generated_at: new Date().toISOString(),
-    filters,
-    invoices,
-    archived_unpaid_amount: archivedUnpaid,
-    archived_unpaid_count: archivedRows.filter((invoice) => Number(invoice.balance_amount || 0) > 0).length,
-    source: 'frontend-adapter',
-  }
 }
 
 export async function fetchLiveInvoiceReport(filters = {}) {

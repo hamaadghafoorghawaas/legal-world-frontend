@@ -105,7 +105,7 @@ export async function updateTask(taskId, payload) {
 }
 
 export async function deleteTask(taskId) {
-  return request(`/task-reminder/tasks/${taskId}/`, { method: 'DELETE' }, 'delete the task')
+  return request(`/task-reminder/tasks/${taskId}/`, { method: 'DELETE', keepalive: true }, 'delete the task')
 }
 
 export async function completeTask(taskId) {
