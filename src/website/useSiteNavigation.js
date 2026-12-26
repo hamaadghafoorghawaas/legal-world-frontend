@@ -9,7 +9,7 @@ export default function useSiteNavigation() {
 
   useEffect(() => {
     const onClick = (e) => {
-      const link = e.target.closest('.lw-site a[href^="/"]')
+      const link = e.target.closest('.ws-site a[href^="/"]')
       if (!link || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
       e.preventDefault()
       const href = link.getAttribute('href')

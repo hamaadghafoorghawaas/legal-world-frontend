@@ -26,9 +26,9 @@ export default function Pricing({ theme }) {
     <>
       <PageHero badge="Secure. Trusted. Built for Legal Professionals." title="Choose the Right Plan for Your Legal Practice" text="Start with a 7-day free trial. Cancel anytime. All prices in PKR.">
         <BillingToggle yearly={yearly} setYearly={setYearly} />
-        <div className="lw-plan-groups">
+        <div className="ws-plan-groups">
           {groups.map(([id, title, text, list]) => (
-            <div className={`lw-plan-group lw-${id}`} key={id}>
+            <div className={`ws-plan-group ws-${id}`} key={id}>
               <header>
                 <strong>{title}</strong>
                 <p>{text}</p>
@@ -41,7 +41,7 @@ export default function Pricing({ theme }) {
             </div>
           ))}
         </div>
-        <ul className="lw-trust">
+        <ul className="ws-trust">
           {trust.map(([icon, title, text, href]) => (
             <li key={title}>
               <Icon name={icon} size={28} />
@@ -53,10 +53,10 @@ export default function Pricing({ theme }) {
         <LegalNote />
       </PageHero>
 
-      <section className="lw-section lw-tint">
-        <div className="lw-container">
+      <section className="ws-section ws-tint">
+        <div className="ws-container">
           <Heading title="Included in every plan">The full toolkit, whatever plan you choose.</Heading>
-          <ul className="lw-tiles">
+          <ul className="ws-tiles">
             {pricingFeatures.map((f, i) => (
               <li key={f}>
                 <Icon name={includedIcons[i] || 'check'} size={24} />
@@ -67,18 +67,18 @@ export default function Pricing({ theme }) {
         </div>
       </section>
 
-      <section className="lw-section lw-tint lw-flush" id="compare">
-        <div className="lw-container">
+      <section className="ws-section ws-tint ws-flush" id="compare">
+        <div className="ws-container">
           <Heading title="Compare plans">Users, storage and AI usage side by side.</Heading>
-          <div className="lw-compare-groups"><Chips label="Plans to compare" value={group} onChange={setGroup} items={[['individual', 'Individual'], ['firm', 'Law Firm'], ['enterprise', 'Enterprise']]} /></div>
-          <div className="lw-table-wrap">
-            <table className="lw-compare" data-group={group}>
+          <div className="ws-compare-groups"><Chips label="Plans to compare" value={group} onChange={setGroup} items={[['individual', 'Individual'], ['firm', 'Law Firm'], ['enterprise', 'Enterprise']]} /></div>
+          <div className="ws-table-wrap">
+            <table className="ws-compare" data-group={group}>
               <thead>
                 <tr>
                   <th scope="col">Feature</th>
                   {plans.map((p) => (
                     <th scope="col" key={p.name}>
-                      <span className={p.popular ? 'lw-highlight' : ''}>{p.name}</span>
+                      <span className={p.popular ? 'ws-highlight' : ''}>{p.name}</span>
                     </th>
                   ))}
                 </tr>
@@ -120,14 +120,14 @@ export default function Pricing({ theme }) {
         </div>
       </section>
 
-      <section className="lw-section">
-        <div className="lw-container lw-center">
+      <section className="ws-section">
+        <div className="ws-container ws-center">
           <Heading title="What are AI tokens?">
             Tokens measure how much Lex AI you use each month. Here is what they mean in practice.
           </Heading>
-          <div className="lw-grid lw-cols-3 lw-tokens">
+          <div className="ws-grid ws-cols-3 ws-tokens">
             {tokenCards.map(([icon, value, label, text]) => (
-              <article className="lw-card lw-outline" key={label}>
+              <article className="ws-card ws-outline" key={label}>
                 <Icon name={icon} size={24} />
                 <h2>{value}</h2>
                 <strong>{label}</strong>
@@ -135,16 +135,16 @@ export default function Pricing({ theme }) {
               </article>
             ))}
           </div>
-          <div className="lw-usage-panel">
+          <div className="ws-usage-panel">
             <Screen name="screen-usage" theme={theme} alt="Plan and usage screen" />
             <p>In the app, Settings › Plan &amp; usage shows AI tokens like a monthly allowance. Each question, draft or review uses some, and the meter resets on your billing date.</p>
           </div>
-          <p className="lw-fineprint">Estimates only. Actual usage depends on the length of your questions, files and drafts.</p>
+          <p className="ws-fineprint">Estimates only. Actual usage depends on the length of your questions, files and drafts.</p>
         </div>
       </section>
 
-      <section className="lw-section">
-        <div className="lw-container lw-faq">
+      <section className="ws-section">
+        <div className="ws-container ws-faq">
           <div>
             <h2>Pricing questions</h2>
             <TextLink href={links.faq}>All FAQs</TextLink>
@@ -153,14 +153,14 @@ export default function Pricing({ theme }) {
         </div>
       </section>
 
-      <section className="lw-section lw-cta-section">
-        <div className="lw-container">
-          <div className="lw-cta">
+      <section className="ws-section ws-cta-section">
+        <div className="ws-container">
+          <div className="ws-cta">
             <div>
               <h2>Need more users or custom AI usage?</h2>
-              <p className="lw-lead">Enterprise plans include custom users, storage and AI usage for legal departments and large firms.</p>
+              <p className="ws-lead">Enterprise plans include custom users, storage and AI usage for legal departments and large firms.</p>
             </div>
-            <div className="lw-row">
+            <div className="ws-row">
               <Button href="/website/contact" size="l">Contact Sales</Button>
               <Button href={links.whatsapp} size="l" variant="outlined">
                 <Icon name="chat" />

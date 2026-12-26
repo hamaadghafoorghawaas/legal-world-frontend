@@ -10,17 +10,18 @@ export function getTheme() {
   return THEMES.some(([key]) => key === saved) ? saved : 'dark'
 }
 
-function apply() {
+/** Put the app's saved theme on the page. */
+export function applyTheme() {
   const theme = getTheme()
   document.documentElement.dataset.theme = theme === 'system' ? (device().matches ? 'light' : 'dark') : theme
 }
 
 export function setTheme(theme) {
   window.localStorage.setItem(KEY, theme)
-  apply()
+  applyTheme()
 }
 
 export function startTheme() {
-  apply()
-  device().addEventListener('change', apply)
+  applyTheme()
+  device().addEventListener('change', applyTheme)
 }

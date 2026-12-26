@@ -10,7 +10,7 @@ const sizeOf = (name) => Object.entries(sizes).find(([prefix]) => name.startsWit
 
 export function Icon({ name, size = 20 }) {
   return (
-    <span className="lw-icon" style={{ fontSize: size }} aria-hidden="true">
+    <span className="ws-icon" style={{ fontSize: size }} aria-hidden="true">
       {name}
     </span>
   )
@@ -19,14 +19,14 @@ export function Icon({ name, size = 20 }) {
 // Product screenshot exported from Figma. Uses the light image when there is no dark export.
 export function Screen({ name, theme, alt, className = '' }) {
   const [width, height] = sizeOf(name)
-  return <img width={width} height={height} className={`lw-screen ${className}`} src={find(`${name}-${theme}`) || find(`${name}-light`)} alt={alt} loading="lazy" />
+  return <img width={width} height={height} className={`ws-screen ${className}`} src={find(`${name}-${theme}`) || find(`${name}-light`)} alt={alt} loading="lazy" />
 }
 
 export function HeroScreen({ theme }) {
   return (
     <picture>
       <source media="(max-width: 760px)" srcSet={find(`hero-mobile-${theme}`)} />
-      <img className="lw-hero-screen" src={find(`hero-${theme}`)} alt="Legal World dashboard on desktop and mobile" />
+      <img className="ws-hero-screen" src={find(`hero-${theme}`)} alt="Legal World dashboard on desktop and mobile" />
     </picture>
   )
 }
@@ -36,7 +36,7 @@ export function Button({ href, variant = 'filled', size = 'm', icon, children, .
   const Tag = href ? 'a' : 'button'
   return (
     <Tag
-      className={`lw-btn lw-btn-${variant} lw-btn-${size}`}
+      className={`ws-btn ws-btn-${variant} ws-btn-${size}`}
       {...(href ? { href, ...(external && { target: '_blank', rel: 'noreferrer' }) } : { type: 'button' })}
       {...rest}
     >
@@ -49,7 +49,7 @@ export function Button({ href, variant = 'filled', size = 'm', icon, children, .
 export function TextLink({ href, children }) {
   const external = href.startsWith('http')
   return (
-    <a className="lw-text-link" href={href} {...(external && { target: '_blank', rel: 'noreferrer' })}>
+    <a className="ws-text-link" href={href} {...(external && { target: '_blank', rel: 'noreferrer' })}>
       {children}
       <Icon name="chevron_right" />
     </a>
@@ -58,11 +58,11 @@ export function TextLink({ href, children }) {
 
 export function Logo({ size = 36 }) {
   return (
-    <a className="lw-logo" href="/" style={{ '--logo': `${size}px` }}>
-      <span className="lw-logo-mark" style={{ maskImage: `url(${emblem})`, WebkitMaskImage: `url(${emblem})` }} />
+    <a className="ws-logo" href="/" style={{ '--logo': `${size}px` }}>
+      <span className="ws-logo-mark" style={{ maskImage: `url(${emblem})`, WebkitMaskImage: `url(${emblem})` }} />
       <span>
-        <span className="lw-logo-name">LEGAL WORLD</span>
-        <span className="lw-logo-tag">AI Powered Legal Operating System</span>
+        <span className="ws-logo-name">LEGAL WORLD</span>
+        <span className="ws-logo-tag">AI Powered Legal Operating System</span>
       </span>
     </a>
   )
@@ -70,9 +70,9 @@ export function Logo({ size = 36 }) {
 
 export function Chips({ items, value, onChange, label }) {
   return (
-    <div className="lw-chips" role="tablist" aria-label={label}>
+    <div className="ws-chips" role="tablist" aria-label={label}>
       {items.map(([id, text]) => (
-        <button key={id} type="button" role="tab" aria-selected={value === id} className="lw-chip" onClick={() => onChange(id)}>
+        <button key={id} type="button" role="tab" aria-selected={value === id} className="ws-chip" onClick={() => onChange(id)}>
           {value === id && <Icon name="check" />}
           {text}
         </button>
@@ -86,7 +86,7 @@ export function Accordion({ items }) {
   return (
     <div>
       {items.map(([q, a], i) => (
-        <div className="lw-accordion" key={q}>
+        <div className="ws-accordion" key={q}>
           <button type="button" aria-expanded={open === i} onClick={() => setOpen(open === i ? -1 : i)}>
             {q}
             <Icon name={open === i ? 'expand_less' : 'expand_more'} size={24} />
@@ -100,9 +100,9 @@ export function Accordion({ items }) {
 
 export function Heading({ title, children }) {
   return (
-    <header className="lw-heading">
+    <header className="ws-heading">
       <h2>{title}</h2>
-      {children && <p className="lw-lead">{children}</p>}
+      {children && <p className="ws-lead">{children}</p>}
     </header>
   )
 }

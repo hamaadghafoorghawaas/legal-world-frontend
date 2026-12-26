@@ -10,20 +10,20 @@ export default function Solutions({ theme }) {
         <JumpChips items={solutions.map((s) => [s.id, s.tab])} />
       </PageHero>
       {solutions.map((s, i) => (
-        <section className={`lw-section ${i % 2 ? '' : 'lw-tint'}`} id={s.id} key={s.id}>
-          <div className="lw-container">
-            <div className={`lw-split ${i % 2 ? '' : 'lw-flip'}`}>
-              <div className={`lw-panel ${s.image.startsWith('phone') ? 'lw-phone' : ''}`}>
+        <section className={`ws-section ${i % 2 ? '' : 'ws-tint'}`} id={s.id} key={s.id}>
+          <div className="ws-container">
+            <div className={`ws-split ${i % 2 ? '' : 'ws-flip'}`}>
+              <div className={`ws-panel ${s.image.startsWith('phone') ? 'ws-phone' : ''}`}>
                 <Screen name={s.image} theme={theme} alt={`${s.tab} screen`} />
               </div>
-              <div className="lw-copy">
-                <span className="lw-icon-circle">
+              <div className="ws-copy">
+                <span className="ws-icon-circle">
                   <Icon name={s.icon} size={24} />
                 </span>
-                <p className="lw-eyebrow">{s.tab}</p>
+                <p className="ws-eyebrow">{s.tab}</p>
                 <h2>{s.title}</h2>
-                <p className="lw-lead">{s.text}</p>
-                <ul className="lw-checks">
+                <p className="ws-lead">{s.text}</p>
+                <ul className="ws-checks">
                   {s.points.map((p) => (
                     <li key={p}>
                       <Icon name="check" />
@@ -31,17 +31,17 @@ export default function Solutions({ theme }) {
                     </li>
                   ))}
                 </ul>
-                <div className="lw-row">
+                <div className="ws-row">
                   <Button href={s.cta[1]} size="l">{s.cta[0]}</Button>
-                  <span className="lw-muted">{s.note}</span>
+                  <span className="ws-muted">{s.note}</span>
                 </div>
               </div>
             </div>
             {s.steps && (
-              <ol className="lw-grid lw-cols-3 lw-steps">
+              <ol className="ws-grid ws-cols-3 ws-steps">
                 {s.steps.map(([title, text], n) => (
-                  <li className="lw-card lw-outline" key={title}>
-                    <span className="lw-badge">{n + 1}</span>
+                  <li className="ws-card ws-outline" key={title}>
+                    <span className="ws-badge">{n + 1}</span>
                     <strong>{title}</strong>
                     <p>{text}</p>
                   </li>

@@ -6,11 +6,11 @@ import { gallery, links, phones, productGroups } from '../content'
 
 export function PageHero({ badge, title, text, children }) {
   return (
-    <section className="lw-page-hero">
-      <div className="lw-container lw-center">
-        {badge && <span className="lw-badge lw-tonal">{badge}</span>}
+    <section className="ws-page-hero">
+      <div className="ws-container ws-center">
+        {badge && <span className="ws-badge ws-tonal">{badge}</span>}
         <h1>{title}</h1>
-        <p className="lw-lead">{text}</p>
+        <p className="ws-lead">{text}</p>
         {children}
       </div>
     </section>
@@ -20,9 +20,9 @@ export function PageHero({ badge, title, text, children }) {
 export function JumpChips({ items }) {
   const [active, setActive] = useState(() => window.location.hash.slice(1) || items[0][0])
   return (
-    <nav className="lw-chips lw-jump" aria-label="On this page">
+    <nav className="ws-chips ws-jump" aria-label="On this page">
       {items.map(([id, text]) => (
-        <a key={id} className="lw-chip" href={`#${id}`} aria-current={active === id} onClick={() => setActive(id)}>
+        <a key={id} className="ws-chip" href={`#${id}`} aria-current={active === id} onClick={() => setActive(id)}>
           {active === id && <Icon name="check" />}
           {text}
         </a>
@@ -35,34 +35,34 @@ export default function Product({ theme }) {
   return (
     <>
       <PageHero badge="Product" title="One workspace for your whole legal practice" text="16 modules across AI, cases, clients, documents, billing and security. Use what you need today and grow into the rest.">
-        <div className="lw-row lw-actions">
+        <div className="ws-row ws-actions">
           <Button href={links.signUp} size="l">Start Free Trial</Button>
           <Button href="/website/contact" size="l" variant="outlined">Book a Demo</Button>
         </div>
         <JumpChips items={productGroups.map((g) => [g.id, g.tab])} />
       </PageHero>
       <Tour theme={theme} />
-      <div className="lw-container lw-section lw-flush">
+      <div className="ws-container ws-section ws-flush">
         <Heading title="All major Legal World features">A complete legal operating system for AI-powered practice management.</Heading>
       </div>
       {productGroups.map((g, i) => (
-        <section className={`lw-section ${i % 2 ? '' : 'lw-tint'}`} id={g.id} key={g.id}>
-          <div className="lw-container">
-            <div className={`lw-split ${i % 2 ? '' : 'lw-flip'}`}>
-              <div className="lw-panel">
+        <section className={`ws-section ${i % 2 ? '' : 'ws-tint'}`} id={g.id} key={g.id}>
+          <div className="ws-container">
+            <div className={`ws-split ${i % 2 ? '' : 'ws-flip'}`}>
+              <div className="ws-panel">
                 <Screen name={g.image} theme={theme} alt={`${g.tab} screen`} />
               </div>
-              <div className="lw-copy">
-                <span className="lw-badge lw-tonal">{g.tab}</span>
+              <div className="ws-copy">
+                <span className="ws-badge ws-tonal">{g.tab}</span>
                 <h2>{g.title}</h2>
-                <p className="lw-lead">{g.text}</p>
+                <p className="ws-lead">{g.text}</p>
                 <strong>{g.modules.length} modules</strong>
               </div>
             </div>
-            <div className={`lw-grid ${g.modules.length === 4 ? 'lw-cols-4' : 'lw-cols-3'}`}>
+            <div className={`ws-grid ${g.modules.length === 4 ? 'ws-cols-4' : 'ws-cols-3'}`}>
               {g.modules.map(([icon, title, text]) => (
-                <article className={`lw-card lw-feature ${i % 2 ? 'lw-outline' : ''}`} key={title}>
-                  <span className="lw-icon-circle">
+                <article className={`ws-card ws-feature ${i % 2 ? 'ws-outline' : ''}`} key={title}>
+                  <span className="ws-icon-circle">
                     <Icon name={icon} size={24} />
                   </span>
                   <h3>{title}</h3>
@@ -74,14 +74,14 @@ export default function Product({ theme }) {
           </div>
         </section>
       ))}
-      <section className="lw-section lw-tint" id="screens">
-        <div className="lw-container">
+      <section className="ws-section ws-tint" id="screens">
+        <div className="ws-container">
           <Heading title="See every module">
             Real screens from the Legal World app. Eight modules in one workspace, on desktop and on your phone.
           </Heading>
-          <div className="lw-grid lw-cols-2">
+          <div className="ws-grid ws-cols-2">
             {gallery.map(([image, title, text]) => (
-              <figure className="lw-card lw-outline lw-shot" key={title}>
+              <figure className="ws-card ws-outline ws-shot" key={title}>
                 <Screen name={image} theme={theme} alt={`${title} screen`} />
                 <figcaption>
                   <h3>{title}</h3>
@@ -90,10 +90,10 @@ export default function Product({ theme }) {
               </figure>
             ))}
           </div>
-          <div className="lw-card lw-outline lw-mobile-app">
+          <div className="ws-card ws-outline ws-mobile-app">
             <h3>Mobile app</h3>
             <p>The same workspace on your phone, with bottom navigation, quick create and Lex AI.</p>
-            <div className="lw-phones">
+            <div className="ws-phones">
               {phones.map((p) => (
                 <Screen key={p} name={`phone-${p}`} theme={theme} alt={`Mobile ${p} screen`} />
               ))}

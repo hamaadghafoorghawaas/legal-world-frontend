@@ -11,20 +11,20 @@ const CONTACT = '/website/contact'
 
 function Cta({ title, text, children }) {
   return (
-    <div className="lw-cta">
+    <div className="ws-cta">
       <div>
         <h2>{title}</h2>
-        <p className="lw-lead">{text}</p>
+        <p className="ws-lead">{text}</p>
       </div>
-      <div className="lw-row">{children}</div>
+      <div className="ws-row">{children}</div>
     </div>
   )
 }
 
 function IconCard({ icon, title, children }) {
   return (
-    <article className="lw-card lw-outline lw-feature">
-      <span className="lw-icon-circle"><Icon name={icon} size={24} /></span>
+    <article className="ws-card ws-outline ws-feature">
+      <span className="ws-icon-circle"><Icon name={icon} size={24} /></span>
       <h3>{title}</h3>
       {children}
     </article>
@@ -46,63 +46,63 @@ export function About() {
   return (
     <>
       <PageHero badge="About us" title="Helping Pakistani lawyers work smarter and faster" text={about[0]} />
-      <section className="lw-section lw-tint">
-        <div className="lw-container lw-grid lw-cols-2 lw-top lw-about-story">
-          <article className="lw-card">
+      <section className="ws-section ws-tint">
+        <div className="ws-container ws-grid ws-cols-2 ws-top ws-about-story">
+          <article className="ws-card">
             <Icon name="flag" size={24} />
             <h3>Our mission</h3>
-            <p className="lw-muted">To help legal professionals work smarter and faster, and to contribute to the timely and effective delivery of justice.</p>
+            <p className="ws-muted">To help legal professionals work smarter and faster, and to contribute to the timely and effective delivery of justice.</p>
           </article>
-          <div className="lw-copy">
+          <div className="ws-copy">
             <h3>Our story</h3>
-            {[story, ...about.slice(1)].map((p) => <p className="lw-muted" key={p}>{p}</p>)}
+            {[story, ...about.slice(1)].map((p) => <p className="ws-muted" key={p}>{p}</p>)}
           </div>
         </div>
       </section>
-      <section className="lw-section">
-        <div className="lw-container">
-          <h2 className="lw-center lw-gap">Leadership</h2>
-          <figure className="lw-card lw-outline lw-leader">
+      <section className="ws-section">
+        <div className="ws-container">
+          <h2 className="ws-center ws-gap">Leadership</h2>
+          <figure className="ws-card ws-outline ws-leader">
             <img src={founder} alt="Co-Founder and CEO Mrs. Madiha Afzal" />
             <figcaption>
               <h3>Mrs. Madiha Afzal</h3>
               <p><strong>Co-Founder &amp; CEO</strong></p>
-              <p className="lw-muted">Leads Legal World’s mission to bring modern, secure and AI-powered tools to legal professionals across Pakistan.</p>
+              <p className="ws-muted">Leads Legal World’s mission to bring modern, secure and AI-powered tools to legal professionals across Pakistan.</p>
             </figcaption>
           </figure>
         </div>
       </section>
-      <section className="lw-section lw-tint">
-        <div className="lw-container">
-          <h2 className="lw-center lw-gap">What we stand for</h2>
-          <div className="lw-grid lw-cols-4 lw-values">
+      <section className="ws-section ws-tint">
+        <div className="ws-container">
+          <h2 className="ws-center ws-gap">What we stand for</h2>
+          <div className="ws-grid ws-cols-4 ws-values">
             {values.map(([icon, title, text]) => (
               <IconCard icon={icon} title={title} key={title}><p>{text}</p></IconCard>
             ))}
           </div>
         </div>
       </section>
-      <section className="lw-section">
-        <div className="lw-container">
-          <header className="lw-heading">
-            <p className="lw-eyebrow">Our Focus</p>
+      <section className="ws-section">
+        <div className="ws-container">
+          <header className="ws-heading">
+            <p className="ws-eyebrow">Our Focus</p>
             <h2>Modern legal practice for Pakistan</h2>
-            <p className="lw-lead">Legal World is Pakistan's AI Powered Legal Operating System designed to help lawyers and law firms modernize legal practice through AI, automation, and secure digital workflows.</p>
+            <p className="ws-lead">Legal World is Pakistan's AI Powered Legal Operating System designed to help lawyers and law firms modernize legal practice through AI, automation, and secure digital workflows.</p>
           </header>
-          <div className="lw-grid lw-cols-2">
+          <div className="ws-grid ws-cols-2">
             <IconCard icon="auto_awesome" title="AI and automation"><p>Legal World helps reduce manual work through AI research, drafting, review, and workflow support.</p></IconCard>
             <IconCard icon="verified_user" title="Secure legal operations"><p>Legal World helps lawyers and firms improve organization, secure client data, and manage modern digital legal operations.</p></IconCard>
           </div>
         </div>
       </section>
       <SiteFaq />
-      <section className="lw-section">
-        <div className="lw-container lw-stack">
-          <div className="lw-grid lw-cols-3 lw-company">
+      <section className="ws-section">
+        <div className="ws-container ws-stack">
+          <div className="ws-grid ws-cols-3 ws-company">
             <IconCard icon="business" title="Company"><p>Legal World (Pvt.) Ltd.<br />Pakistan</p></IconCard>
             <IconCard icon="chat" title="WhatsApp"><p><a href={links.whatsapp} target="_blank" rel="noreferrer">+92 301 9775260</a></p></IconCard>
             <IconCard icon="public" title="Follow us">
-              <p>{socials.map(([name, , href]) => <a className="lw-inline" key={name} href={href} target="_blank" rel="noreferrer">{name}</a>)}</p>
+              <p>{socials.map(([name, , href]) => <a className="ws-inline" key={name} href={href} target="_blank" rel="noreferrer">{name}</a>)}</p>
             </IconCard>
           </div>
           <Cta title="Work with Legal World" text="Start a free trial as an individual lawyer, or book a demo for your firm.">
@@ -117,7 +117,7 @@ export function About() {
 
 function Search({ value, onChange, label }) {
   return (
-    <label className="lw-search">
+    <label className="ws-search">
       <Icon name="search" />
       <input type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={label} aria-label={label} />
     </label>
@@ -147,17 +147,17 @@ export function Faq() {
   const groups = topics.map((t) => [...t, found.filter(([q]) => topicOf(q) === t[0])]).filter((g) => g[4].length)
   return (
     <>
-      <div className="lw-tint lw-faq-hero">
+      <div className="ws-tint ws-faq-hero">
         <PageHero badge="FAQ" title="Frequently asked questions" text="Simple answers for lawyers and law firms evaluating Legal World.">
           <Search value={query} onChange={setQuery} label="Search questions" />
         </PageHero>
       </div>
-      <section className="lw-section">
-        <div className="lw-container lw-stack">
+      <section className="ws-section">
+        <div className="ws-container ws-stack">
           {found.length ? (
-            <div className="lw-topics">
+            <div className="ws-topics">
               <nav aria-label="Topics">
-                <p className="lw-eyebrow">Topics</p>
+                <p className="ws-eyebrow">Topics</p>
                 {groups.map(([id, icon, title]) => (
                   <button type="button" key={id} onClick={() => document.getElementById(`faq-${id}`).scrollIntoView({ behavior: 'smooth' })}>
                     <Icon name={icon} size={20} />
@@ -165,7 +165,7 @@ export function Faq() {
                   </button>
                 ))}
               </nav>
-              <div className="lw-stack">
+              <div className="ws-stack">
                 {groups.map(([id, icon, title, , items]) => (
                   <section id={`faq-${id}`} key={id}>
                     <h2><Icon name={icon} size={24} />{title}</h2>
@@ -174,7 +174,7 @@ export function Faq() {
                 ))}
               </div>
             </div>
-          ) : <p className="lw-muted">No question matches your search.</p>}
+          ) : <p className="ws-muted">No question matches your search.</p>}
           <Cta title="Still have questions?" text="Message our team on WhatsApp or send us your details.">
             <Button href={links.whatsapp}>Chat on WhatsApp</Button>
             <Button href={CONTACT} variant="outlined">Contact us</Button>
@@ -187,12 +187,12 @@ export function Faq() {
 
 export function ContactUs() {
   return (
-    <section className="lw-section lw-tint lw-contact-page">
-      <div className="lw-container lw-contact">
-        <div className="lw-copy">
-          <span className="lw-badge lw-tonal">Contact · Book a Demo</span>
+    <section className="ws-section ws-tint ws-contact-page">
+      <div className="ws-container ws-contact">
+        <div className="ws-copy">
+          <span className="ws-badge ws-tonal">Contact · Book a Demo</span>
           <h1>Talk to Legal World</h1>
-          <p className="lw-lead">Send your details and our team will help you choose the right workspace for your practice.</p>
+          <p className="ws-lead">Send your details and our team will help you choose the right workspace for your practice.</p>
           <IconCard icon="person" title="Individual lawyer?">
             <p>You do not need a demo. Start your 7-day free trial now.</p>
             <Button href={links.signUp} variant="outlined">Start Free Trial</Button>
@@ -202,7 +202,7 @@ export function ContactUs() {
             <Button href={links.whatsapp} variant="outlined">Chat on WhatsApp</Button>
           </IconCard>
         </div>
-        <div className="lw-card">
+        <div className="ws-card">
           <ContactForm detailed />
         </div>
       </div>
@@ -212,11 +212,11 @@ export function ContactUs() {
 
 function ListHero({ badge, title, text, children }) {
   return (
-    <header className="lw-section lw-list-hero">
-      <div className="lw-container">
-        <span className="lw-badge lw-tonal">{badge}</span>
+    <header className="ws-section ws-list-hero">
+      <div className="ws-container">
+        <span className="ws-badge ws-tonal">{badge}</span>
         <h1>{title}</h1>
-        <p className="lw-lead">{text}</p>
+        <p className="ws-lead">{text}</p>
         {children}
       </div>
     </header>
@@ -225,9 +225,9 @@ function ListHero({ badge, title, text, children }) {
 
 function PostCard({ post }) {
   return (
-    <article className="lw-card lw-post">
-      <span className="lw-thumb"><Icon name="article" size={24} /></span>
-      <span className="lw-badge lw-tonal">{post.category}</span>
+    <article className="ws-card ws-post">
+      <span className="ws-thumb"><Icon name="article" size={24} /></span>
+      <span className="ws-badge ws-tonal">{post.category}</span>
       <h3>{post.title}</h3>
       <p>{post.description}</p>
       <small>{post.date} · {post.readTime}</small>
@@ -248,21 +248,21 @@ export function Blog({ posts }) {
         <Chips label="Filter by topic" items={categories.map((c) => [c, c])} value={category} onChange={setCategory} />
         <Search value={query} onChange={setQuery} label="Search articles..." />
       </ListHero>
-      <section className="lw-section lw-tint">
-        <div className="lw-container lw-stack">
-          <article className="lw-card lw-featured">
-            <span className="lw-thumb"><Icon name="event" size={32} /></span>
-            <div className="lw-prose">
-              <span className="lw-badge">Featured</span>
+      <section className="ws-section ws-tint">
+        <div className="ws-container ws-stack">
+          <article className="ws-card ws-featured">
+            <span className="ws-thumb"><Icon name="event" size={32} /></span>
+            <div className="ws-prose">
+              <span className="ws-badge">Featured</span>
               <h2>How AI Is Transforming Legal Practice in Pakistan</h2>
               <p>Discover how lawyers and law firms are using AI-powered legal research, drafting, document review, and automation to save time and improve client service.</p>
               <small>June 10, 2026 · 8 min read</small>
               <TextLink href={`/blog/${posts[0].slug}`}>Read Article</TextLink>
             </div>
           </article>
-          <div className="lw-grid lw-cols-3">{matching.slice(0, limit).map((post) => <PostCard post={post} key={post.slug} />)}</div>
+          <div className="ws-grid ws-cols-3">{matching.slice(0, limit).map((post) => <PostCard post={post} key={post.slug} />)}</div>
           {matching.length > limit && (
-            <div><button type="button" className="lw-btn lw-btn-outlined btn-m" onClick={() => setLimit(limit + 9)}>Load More Articles</button></div>
+            <div><button type="button" className="ws-btn ws-btn-outlined btn-m" onClick={() => setLimit(limit + 9)}>Load More Articles</button></div>
           )}
         </div>
       </section>
@@ -279,16 +279,16 @@ export function Article({ posts, slug }) {
   }
   return (
     <>
-      <article className="lw-section lw-article">
-        <div className="lw-container lw-narrow lw-prose">
-          <nav className="lw-crumbs" aria-label="Breadcrumb">
+      <article className="ws-section ws-article">
+        <div className="ws-container ws-narrow ws-prose">
+          <nav className="ws-crumbs" aria-label="Breadcrumb">
             <a href="/blog">Blog</a>
             <Icon name="chevron_right" />
             <span>{post.category}</span>
           </nav>
           <h1>{post.title}</h1>
-          <p className="lw-lead">{post.description}</p>
-          <div className="lw-author">
+          <p className="ws-lead">{post.description}</p>
+          <div className="ws-author">
             <span>LW</span>
             <div>
               <strong>Legal World team</strong>
@@ -296,7 +296,7 @@ export function Article({ posts, slug }) {
             </div>
             <button type="button" onClick={share} aria-label="Share this article"><Icon name={copied ? 'check' : 'share'} size={20} /></button>
           </div>
-          <span className="lw-thumb lw-cover"><Icon name="event" size={32} /></span>
+          <span className="ws-thumb ws-cover"><Icon name="event" size={32} /></span>
           <h2>Overview</h2>
           <p>{post.description}</p>
           {post.sections.map(([heading, body]) => (
@@ -309,16 +309,16 @@ export function Article({ posts, slug }) {
           <ul>{post.points.map((point) => <li key={point}>{point}</li>)}</ul>
           <h2>How Legal World helps</h2>
           <p>Legal World brings AI, cases, clients, documents, billing, tasks, hearings, permissions, and secure workflows into one professional legal operating system.</p>
-          <ul className="lw-chips">
-            <li className="lw-chip">{post.category}</li>
+          <ul className="ws-chips">
+            <li className="ws-chip">{post.category}</li>
           </ul>
           <Button href="/pricing">View Plans</Button>
         </div>
       </article>
-      <section className="lw-section lw-tint">
-        <div className="lw-container">
-          <h2 className="lw-gap">Related articles</h2>
-          <div className="lw-grid lw-cols-3">
+      <section className="ws-section ws-tint">
+        <div className="ws-container">
+          <h2 className="ws-gap">Related articles</h2>
+          <div className="ws-grid ws-cols-3">
             {posts.filter((p) => p.slug !== post.slug).slice(0, 3).map((p) => <PostCard post={p} key={p.slug} />)}
           </div>
           <Cta title="Track every hearing in one place" text="Start a 7-day free trial, or book a demo for your firm.">
@@ -352,14 +352,14 @@ export function Guides({ guides }) {
         <Chips label="Filter by topic" items={['All', ...guideTopics.map(([t]) => t)].map((t) => [t, t])} value={topic} onChange={setTopic} />
         <Search value={query} onChange={setQuery} label="Search watch guides..." />
       </ListHero>
-      <section className="lw-section lw-tint">
-        <div className="lw-container lw-stack">
-          <p className="lw-start"><Icon name="play_circle" size={20} />Start here: {guides.length} guides · about {minutes} minutes</p>
-          <div className="lw-grid lw-cols-3">
+      <section className="ws-section ws-tint">
+        <div className="ws-container ws-stack">
+          <p className="ws-start"><Icon name="play_circle" size={20} />Start here: {guides.length} guides · about {minutes} minutes</p>
+          <div className="ws-grid ws-cols-3">
             {shown.map((guide) => (
-              <a className="lw-card lw-guide" href={`/watch-guides/${guide.slug}`} key={guide.slug}>
-                <span className="lw-video">
-                  <span className="lw-play"><Icon name="play_arrow" size={24} /></span>
+              <a className="ws-card ws-guide" href={`/watch-guides/${guide.slug}`} key={guide.slug}>
+                <span className="ws-video">
+                  <span className="ws-play"><Icon name="play_arrow" size={24} /></span>
                   <small>{guide.duration}</small>
                 </span>
                 <h3>{guide.title}</h3>
@@ -381,13 +381,13 @@ export function Guides({ guides }) {
 export function Guide({ guides, slug }) {
   const guide = guides.find((g) => g.slug === slug) || guides[0]
   return (
-    <section className="lw-section">
-      <div className="lw-container lw-narrow lw-prose">
+    <section className="ws-section">
+      <div className="ws-container ws-narrow ws-prose">
         <TextLink href="/watch-guides">Back to Watch Guides</TextLink>
         <h1>{guide.title}</h1>
-        <p className="lw-lead">{guide.description}</p>
+        <p className="ws-lead">{guide.description}</p>
         <small>{guide.duration} · {guide.stepCount}</small>
-        <div className="lw-video lw-large">
+        <div className="ws-video ws-large">
           <Icon name="play_circle" size={64} />
           <strong>Video guide coming soon</strong>
         </div>
@@ -421,27 +421,27 @@ export function Legal({ documents, type }) {
   const sections = doc.sections || []
   return (
     <>
-      <header className="lw-section lw-tint lw-legal-head">
-        <div className="lw-container">
-          <nav className="lw-chips" aria-label="Legal pages">
+      <header className="ws-section ws-tint ws-legal-head">
+        <div className="ws-container">
+          <nav className="ws-chips" aria-label="Legal pages">
             {legalTabs.map(([id, label, href]) => (
-              <a className="lw-chip" aria-current={id === type} href={href} key={id}>{id === type && <Icon name="check" />}{label}</a>
+              <a className="ws-chip" aria-current={id === type} href={href} key={id}>{id === type && <Icon name="check" />}{label}</a>
             ))}
           </nav>
           <h1>{doc.title}</h1>
-          {doc.updated && <p className="lw-muted">Last updated: {doc.updated}</p>}
+          {doc.updated && <p className="ws-muted">Last updated: {doc.updated}</p>}
         </div>
       </header>
-      <div className={`lw-section lw-container lw-legal ${sections.length ? '' : 'lw-single'}`}>
+      <div className={`ws-section ws-container ws-legal ${sections.length ? '' : 'ws-single'}`}>
         {sections.length > 0 && (
-          <nav className="lw-toc" aria-label="On this page">
+          <nav className="ws-toc" aria-label="On this page">
             <small>On this page</small>
             {sections.map(([heading], i) => (
               <button type="button" key={heading} onClick={() => document.getElementById(`part-${i}`).scrollIntoView()}>{heading}</button>
             ))}
           </nav>
         )}
-        <article className="lw-prose">
+        <article className="ws-prose">
           <TextLink href="/">Back to Home</TextLink>
           {doc.description && <p>{doc.description}</p>}
           {(doc.paragraphs || []).map((p) => <p key={p}>{withEmail(p)}</p>)}
@@ -468,21 +468,21 @@ export function NotFound() {
     window.location.assign(`/website/faq?q=${encodeURIComponent(query.trim())}`)
   }
   return (
-    <section className="lw-section lw-tint lw-center">
-      <div className="lw-container lw-missing">
+    <section className="ws-section ws-tint ws-center">
+      <div className="ws-container ws-missing">
         <img src={emblem} alt="" />
-        <p className="lw-code">404</p>
+        <p className="ws-code">404</p>
         <h1>This page could not be found</h1>
-        <p className="lw-muted">The link may be old or mistyped. Try one of these instead.</p>
+        <p className="ws-muted">The link may be old or mistyped. Try one of these instead.</p>
         <form onSubmit={search}>
           <Search value={query} onChange={setQuery} label="Search Legal World" />
         </form>
-        <nav className="lw-chips" aria-label="Popular pages">
+        <nav className="ws-chips" aria-label="Popular pages">
           {[['Features', '/product'], ['Pricing', '/pricing'], ['Blog', '/blog'], ['FAQ', '/website/faq'], ['Contact', CONTACT]].map(([label, href]) => (
-            <a className="lw-chip" href={href} key={label}>{label}</a>
+            <a className="ws-chip" href={href} key={label}>{label}</a>
           ))}
         </nav>
-        <div className="lw-row">
+        <div className="ws-row">
           <Button href="/">Go to home</Button>
           <Button href={CONTACT} variant="outlined">Contact us</Button>
         </div>

@@ -9,6 +9,7 @@ import PricingPage from './pages/Pricing'
 import Product from './pages/Product'
 import Solutions from './pages/Solutions'
 import useSiteNavigation from './useSiteNavigation'
+import { applyTheme } from '../utils/theme'
 import './website.css'
 import './extra.css'
 
@@ -55,14 +56,17 @@ export default function Site({ page, ...data }) {
     document.documentElement.dataset.theme = theme
   }, [theme])
 
+  // Leaving the website gives the app its own theme back.
+  useEffect(() => applyTheme, [])
+
   return (
-    <div className="lw-site" id="top">
+    <div className="ws-site" id="top">
       <Header theme={theme} setTheme={chooseTheme} path={path} />
       <main>
         <Page theme={theme} {...data} slug={data.slug || path.split('/').pop()} />
       </main>
       <Footer />
-      <a className="lw-whatsapp-fab" href={links.whatsapp} target="_blank" rel="noreferrer" aria-label="Chat on WhatsApp">
+      <a className="ws-whatsapp-fab" href={links.whatsapp} target="_blank" rel="noreferrer" aria-label="Chat on WhatsApp">
         <Icon name="chat" size={24} />
         <span>Chat on WhatsApp</span>
       </a>

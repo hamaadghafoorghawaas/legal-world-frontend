@@ -10,18 +10,18 @@ const external = { target: '_blank', rel: 'noreferrer' }
 
 export function Practise() {
   return (
-    <section className="lw-section lw-tint" id="practise">
-      <div className="lw-container">
+    <section className="ws-section ws-tint" id="practise">
+      <div className="ws-container">
         <Heading title="Built for how you practise">Two clear ways to start. Pick the one that fits you.</Heading>
-        <div className="lw-grid lw-cols-2">
+        <div className="ws-grid ws-cols-2">
           {audiences.map((a) => (
-            <article className="lw-card lw-audience" key={a.title}>
-              <span className="lw-icon-circle">
+            <article className="ws-card ws-audience" key={a.title}>
+              <span className="ws-icon-circle">
                 <Icon name={a.icon} size={24} />
               </span>
               <h3>{a.title}</h3>
-              <p className="lw-lead">{a.text}</p>
-              <ul className="lw-checks">
+              <p className="ws-lead">{a.text}</p>
+              <ul className="ws-checks">
                 {a.points.map((p) => (
                   <li key={p}>
                     <Icon name="check" />
@@ -42,15 +42,15 @@ export function Practise() {
 
 export function Security({ theme }) {
   return (
-    <section className="lw-section">
-      <div className="lw-container">
+    <section className="ws-section">
+      <div className="ws-container">
         <Heading title="Your clients' data stays protected">
           Security is built in from the start, for solo lawyers and for firms.
         </Heading>
-        <div className="lw-grid lw-cols-4">
+        <div className="ws-grid ws-cols-4">
           {security.map(([icon, title, text]) => (
-            <article className="lw-card lw-outline lw-feature" key={title}>
-              <span className="lw-icon-circle">
+            <article className="ws-card ws-outline ws-feature" key={title}>
+              <span className="ws-icon-circle">
                 <Icon name={icon} size={24} />
               </span>
               <h3>{title}</h3>
@@ -58,7 +58,7 @@ export function Security({ theme }) {
             </article>
           ))}
         </div>
-        <div className="lw-grid lw-cols-2 lw-security-screens">
+        <div className="ws-grid ws-cols-2 ws-security-screens">
           <Screen name="security-roles" theme={theme} alt="Roles and permissions screen" />
           <Screen name="security-audit" theme={theme} alt="Audit log screen" />
         </div>
@@ -69,8 +69,8 @@ export function Security({ theme }) {
 
 export function BillingToggle({ yearly, setYearly }) {
   return (
-    <div className="lw-billing">
-      <div className="lw-segmented">
+    <div className="ws-billing">
+      <div className="ws-segmented">
         {[[false, 'Monthly'], [true, 'Yearly']].map(([v, text]) => (
           <button key={text} type="button" aria-pressed={yearly === v} onClick={() => setYearly(v)}>
             {yearly === v && <Icon name="check" />}
@@ -78,7 +78,7 @@ export function BillingToggle({ yearly, setYearly }) {
           </button>
         ))}
       </div>
-      <span className="lw-badge lw-tonal">Save 16.67%</span>
+      <span className="ws-badge ws-tonal">Save 16.67%</span>
       <small>Save more with yearly billing</small>
     </div>
   )
@@ -86,14 +86,14 @@ export function BillingToggle({ yearly, setYearly }) {
 
 export function PlanCard({ plan: p, yearly, included }) {
   return (
-    <article className={`lw-plan ${p.popular ? 'lw-popular' : ''}`}>
-      <div className="lw-plan-head">
+    <article className={`ws-plan ${p.popular ? 'ws-popular' : ''}`}>
+      <div className="ws-plan-head">
         <small>{p.audience}</small>
-        {p.popular && <span className="lw-badge">MOST POPULAR</span>}
+        {p.popular && <span className="ws-badge">MOST POPULAR</span>}
         <h3>{p.name}</h3>
         {p.monthly ? (
           <>
-            <p className="lw-price">
+            <p className="ws-price">
               <strong>{yearly ? p.yearly : p.monthly}</strong> / {yearly ? 'year' : 'month'}
             </p>
             <small>
@@ -102,28 +102,28 @@ export function PlanCard({ plan: p, yearly, included }) {
           </>
         ) : (
           <>
-            <p className="lw-price">
+            <p className="ws-price">
               <strong>Custom Pricing</strong>
             </p>
             <small>Tailored to your organisation</small>
           </>
         )}
       </div>
-      <div className="lw-plan-body">
-        <ul className="lw-specs">
+      <div className="ws-plan-body">
+        <ul className="ws-specs">
           {p.specs.map((s, i) => (
             <li key={s}>
               <Icon name={['person', 'cloud', 'auto_awesome'][i]} />
               {s}
             </li>
           ))}
-          <li className="lw-usage">
+          <li className="ws-usage">
             <Icon name="info" />
             {p.usage}
           </li>
         </ul>
         {included && (
-        <ul className="lw-included">
+        <ul className="ws-included">
           {planFeatures.map((f) => (
             <li key={f}>
               <Icon name="check" size={16} />
@@ -141,7 +141,7 @@ export function PlanCard({ plan: p, yearly, included }) {
 
 export function LegalNote() {
   return (
-    <p className="lw-fineprint">
+    <p className="ws-fineprint">
       Prices are in Pakistani rupees. Paid plans renew automatically each month or year until cancelled. You can cancel any time in Settings &gt; Plan &amp; usage; you keep access until the end of the period already paid. See the <a href={links.terms} {...external}>Terms of Service</a> and <a href={links.refund} {...external}>Refund Policy</a>.
     </p>
   )
@@ -151,16 +151,16 @@ export function Pricing() {
   const [yearly, setYearly] = useState(false)
   const plans = usePlans()
   return (
-    <section className="lw-section lw-tint" id="pricing">
-      <div className="lw-container lw-center">
+    <section className="ws-section ws-tint" id="pricing">
+      <div className="ws-container ws-center">
         <Heading title="Choose the Right Plan for Your Legal Practice">Start with a 7-day free trial. Cancel anytime.</Heading>
         <BillingToggle yearly={yearly} setYearly={setYearly} />
-        <div className="lw-plans">
+        <div className="ws-plans">
           {plans.map((p) => (
             <PlanCard key={p.name} plan={p} yearly={yearly} included />
           ))}
         </div>
-        <p className="lw-fineprint">
+        <p className="ws-fineprint">
           AI tokens measure how much Lex AI you use. As a rough guide, one research question uses about 500 tokens and one full draft about 3,000.
         </p>
         <LegalNote />
@@ -172,17 +172,17 @@ export function Pricing() {
 
 export function About() {
   return (
-    <section className="lw-section" id="about">
-      <div className="lw-container lw-about">
+    <section className="ws-section" id="about">
+      <div className="ws-container ws-about">
         <figure>
           <img src={founder} alt="Co-Founder and CEO Mrs. Madiha Afzal" loading="lazy" />
           <figcaption>Co- Founder &amp; CEO Mrs. Madiha Afzal</figcaption>
         </figure>
         <div>
-          <p className="lw-eyebrow">About Us</p>
+          <p className="ws-eyebrow">About Us</p>
           <h2>About Us</h2>
           {about.map((p) => (
-            <p className="lw-lead" key={p}>{p}</p>
+            <p className="ws-lead" key={p}>{p}</p>
           ))}
           <Button href={links.signUp}>Sign Up</Button>
         </div>
@@ -194,12 +194,12 @@ export function About() {
 export function Faq() {
   const faqs = useFaqs(6)
   return (
-    <section className="lw-section lw-tint" id="faq">
-      <div className="lw-container lw-faq">
+    <section className="ws-section ws-tint" id="faq">
+      <div className="ws-container ws-faq">
         <div>
-          <p className="lw-eyebrow">FAQ</p>
+          <p className="ws-eyebrow">FAQ</p>
           <h2>Frequently Asked Questions</h2>
-          <p className="lw-lead">Simple answers for lawyers and law firms evaluating Legal World.</p>
+          <p className="ws-lead">Simple answers for lawyers and law firms evaluating Legal World.</p>
           <TextLink href={links.faq}>See all FAQs</TextLink>
         </div>
         <Accordion items={faqs} />
@@ -226,9 +226,9 @@ export function ContactForm({ detailed = false }) {
     }
   }
   return (
-    <form className={`lw-form ${detailed ? 'lw-detailed' : ''}`} onSubmit={onSubmit}>
+    <form className={`ws-form ${detailed ? 'ws-detailed' : ''}`} onSubmit={onSubmit}>
       {detailed && (
-        <div className="lw-wide">
+        <div className="ws-wide">
           <h2>Book a demo for your firm</h2>
           <small>All fields are required unless marked optional.</small>
         </div>
@@ -258,19 +258,19 @@ export function ContactForm({ detailed = false }) {
         </select>
         {hint('Individual Lawyer, Law Firm or Enterprise Inquiry')}
       </label>
-      <label className="lw-wide">
+      <label className="ws-wide">
         Message
         <textarea name="message" rows="4" placeholder={detailed ? 'Tell us about your practice' : 'How can we help?'} required />
         {hint('Tell us about your practice.')}
       </label>
       {detailed && (
-        <label className="lw-wide lw-consent">
+        <label className="ws-wide ws-consent">
           <input type="checkbox" required />
           <span>I agree to the <a href="/website/terms-of-services">Terms of Services</a> and <a href="/website/privacy-policy">Privacy Policy</a></span>
         </label>
       )}
-      <div className="lw-wide">
-        <button className="lw-btn lw-btn-filled btn-m" type="submit" disabled={status.state === 'sending'}>{status.state === 'sending' ? 'Sending...' : detailed ? 'Book a Demo' : 'Submit'}</button>
+      <div className="ws-wide">
+        <button className="ws-btn ws-btn-filled btn-m" type="submit" disabled={status.state === 'sending'}>{status.state === 'sending' ? 'Sending...' : detailed ? 'Book a Demo' : 'Submit'}</button>
         {status.message && <p role="status">{status.message}</p>}
         {detailed && <p><small>Free trial is for individual lawyers. Demos are for law firms, teams and enterprise.</small></p>}
       </div>
@@ -280,12 +280,12 @@ export function ContactForm({ detailed = false }) {
 
 export function Contact() {
   return (
-    <section className="lw-section" id="contact">
-      <div className="lw-container lw-faq">
+    <section className="ws-section" id="contact">
+      <div className="ws-container ws-faq">
         <div>
-          <p className="lw-eyebrow">Contact Us</p>
+          <p className="ws-eyebrow">Contact Us</p>
           <h2>Talk to Legal World</h2>
-          <p className="lw-lead">Send your details and our team will help you choose the right workspace for your practice.</p>
+          <p className="ws-lead">Send your details and our team will help you choose the right workspace for your practice.</p>
         </div>
         <ContactForm />
       </div>
@@ -298,14 +298,14 @@ export function FinalCta({
   text = 'Individual lawyers can start free in minutes. Law firms get a guided demo and setup plan.',
 }) {
   return (
-    <section className="lw-section lw-cta-section">
-      <div className="lw-container">
-        <div className="lw-cta">
+    <section className="ws-section ws-cta-section">
+      <div className="ws-container">
+        <div className="ws-cta">
           <div>
             <h2>{title}</h2>
-            <p className="lw-lead">{text}</p>
+            <p className="ws-lead">{text}</p>
           </div>
-          <div className="lw-row">
+          <div className="ws-row">
             <Button href={links.signUp} size="l">Start Free Trial</Button>
             <Button href="/website/contact" size="l" variant="outlined">Book a Demo</Button>
           </div>
@@ -317,13 +317,13 @@ export function FinalCta({
 
 export function Footer() {
   return (
-    <footer className="lw-footer">
-      <div className="lw-container">
-        <div className="lw-footer-top">
-          <div className="lw-footer-brand">
+    <footer className="ws-footer">
+      <div className="ws-container">
+        <div className="ws-footer-top">
+          <div className="ws-footer-brand">
             <Logo size={44} />
             <p>Legal World helps lawyers and law firms manage legal work, AI research, drafting, documents, clients, billing, and secure operations in one platform.</p>
-            <ul className="lw-tags">
+            <ul className="ws-tags">
               <li>Secure</li>
               <li>AI Powered</li>
               <li>Cloud Based</li>
@@ -336,7 +336,7 @@ export function Footer() {
             </Button>
             <small>+92 301 9775260 · wa.me/923019775260</small>
           </div>
-          <div className="lw-footer-columns">
+          <div className="ws-footer-columns">
             {footerColumns.map(([title, items]) => (
               <div key={title}>
                 <h4>{title}</h4>
@@ -350,7 +350,7 @@ export function Footer() {
         <div>
           <h4>Follow Legal World</h4>
           <p>Stay connected with Legal World across social platforms.</p>
-          <div className="lw-socials">
+          <div className="ws-socials">
             {socials.map(([name, text, href]) => (
               <a key={name} href={href} {...external}>
                 <strong>{name}</strong>
@@ -359,7 +359,7 @@ export function Footer() {
             ))}
           </div>
         </div>
-        <div className="lw-footer-bottom">
+        <div className="ws-footer-bottom">
           <span>© 2026 Legal World. All Rights Reserved.</span>
           <span>Pakistan's AI Powered Legal Operating System</span>
           <a href="#top">Back to Top</a>

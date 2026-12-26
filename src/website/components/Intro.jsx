@@ -4,17 +4,17 @@ import { Button, Chips, Heading, HeroScreen, Icon, Screen, TextLink } from './ui
 
 export function Hero({ theme }) {
   return (
-    <section className="lw-hero">
-      <div className="lw-container lw-center">
-        <p className="lw-pill">
+    <section className="ws-hero">
+      <div className="ws-container ws-center">
+        <p className="ws-pill">
           <Icon name="verified_user" />
           Secure. Trusted. Built for Legal Professionals.
         </p>
         <h1>Pakistan's Most Advanced AI Powered Legal Operating System</h1>
-        <p className="lw-lead">
+        <p className="ws-lead">
           Research, draft, manage cases and track every hearing in one secure place. Made for High Courts, district courts and the way you already practise.
         </p>
-        <div className="lw-hero-actions">
+        <div className="ws-hero-actions">
           <div>
             <Button href={links.signUp} size="l">Get Started Now</Button>
             <small>For individual lawyers · 7 days free</small>
@@ -23,7 +23,7 @@ export function Hero({ theme }) {
             <Button href="#features" size="l" variant="outlined">Explore Features</Button>
           </div>
         </div>
-        <ul className="lw-module-pills">
+        <ul className="ws-module-pills">
           {heroModules.map((m) => (
             <li key={m}>{m}</li>
           ))}
@@ -36,12 +36,12 @@ export function Hero({ theme }) {
 
 export function Trust() {
   return (
-    <section className="lw-section lw-tint">
-      <div className="lw-container">
+    <section className="ws-section ws-tint">
+      <div className="ws-container">
         <Heading title="Trusted by legal professionals across Pakistan" />
-        <div className="lw-grid lw-cols-4">
+        <div className="ws-grid ws-cols-4">
           {stats.map(([value, label]) => (
-            <div className="lw-card lw-stat" key={label}>
+            <div className="ws-card ws-stat" key={label}>
               <strong>{value}</strong>
               <span>{label}</span>
             </div>
@@ -54,21 +54,21 @@ export function Trust() {
 
 export function Problems() {
   return (
-    <section className="lw-section">
-      <div className="lw-container">
+    <section className="ws-section">
+      <div className="ws-container">
         <Heading title="Less admin. Fewer missed dates. Faster drafts.">
           Three problems every Pakistani lawyer knows, and how Legal World solves them.
         </Heading>
-        <div className="lw-grid lw-cols-3 lw-top">
+        <div className="ws-grid ws-cols-3 ws-top">
           {problems.map((p) => (
-            <article className="lw-problem" key={p.title}>
-              <div className="lw-problem-before">
+            <article className="ws-problem" key={p.title}>
+              <div className="ws-problem-before">
                 <Icon name={p.icon} size={24} />
                 <h3>{p.title}</h3>
                 <p>{p.text}</p>
               </div>
-              <div className="lw-problem-after">
-                <span className="lw-with">
+              <div className="ws-problem-after">
+                <span className="ws-with">
                   <Icon name="arrow_downward" />
                   With Legal World
                 </span>
@@ -86,18 +86,18 @@ export function Problems() {
 export function Lex({ theme }) {
   const [tab, setTab] = useState('research')
   return (
-    <section className="lw-section lw-tint" id="lex">
-      <div className="lw-container lw-lex">
+    <section className="ws-section ws-tint" id="lex">
+      <div className="ws-container ws-lex">
         <div>
-          <span className="lw-badge">Ask Lex AI</span>
+          <span className="ws-badge">Ask Lex AI</span>
           <h2>Research, draft and review in minutes, not days</h2>
-          <p className="lw-lead">
+          <p className="ws-lead">
             Lex AI is your legal assistant inside Legal World. It works with your case files and gives answers with sources you can check.
           </p>
-          <ul className="lw-lex-points">
+          <ul className="ws-lex-points">
             {lexPoints.map(([icon, title, text]) => (
               <li key={title}>
-                <span className="lw-icon-circle">
+                <span className="ws-icon-circle">
                   <Icon name={icon} size={24} />
                 </span>
                 <span>
@@ -107,7 +107,7 @@ export function Lex({ theme }) {
               </li>
             ))}
           </ul>
-          <div className="lw-row">
+          <div className="ws-row">
             <Button href={links.signUp}>Try Lex AI free</Button>
             <TextLink href="#tour">How Lex AI works</TextLink>
           </div>
@@ -123,25 +123,25 @@ export function Lex({ theme }) {
 
 export function Modules({ theme }) {
   return (
-    <section className="lw-section" id="modules">
-      <div className="lw-container">
+    <section className="ws-section" id="modules">
+      <div className="ws-container">
         <Heading title="Everything your practice runs on">
           Six core modules that replace diaries, spreadsheets and scattered files.
         </Heading>
         {modules.map(([id, eyebrow, title, text]) => (
-          <div className="lw-module" key={id}>
-            <div className="lw-module-panel">
+          <div className="ws-module" key={id}>
+            <div className="ws-module-panel">
               <Screen name={`module-${id}`} theme={theme} alt={`${eyebrow} screen`} />
             </div>
-            <div className="lw-module-copy">
-              <p className="lw-eyebrow">{eyebrow}</p>
+            <div className="ws-module-copy">
+              <p className="ws-eyebrow">{eyebrow}</p>
               <h3>{title}</h3>
-              <p className="lw-lead">{text}</p>
+              <p className="ws-lead">{text}</p>
               <TextLink href="/product">Learn more</TextLink>
             </div>
           </div>
         ))}
-        <div className="lw-center">
+        <div className="ws-center">
           <Button href="#features" size="l" variant="outlined" icon="arrow_forward">See all features</Button>
         </div>
       </div>
@@ -151,16 +151,16 @@ export function Modules({ theme }) {
 
 export function Features() {
   return (
-    <section className="lw-section lw-tint" id="features">
-      <div className="lw-container">
-        <p className="lw-eyebrow lw-center">Features</p>
+    <section className="ws-section ws-tint" id="features">
+      <div className="ws-container">
+        <p className="ws-eyebrow ws-center">Features</p>
         <Heading title="Everything legal teams need in one secure place">
           Legal World brings AI, matter management, documents, clients, billing, and daily legal operations into one connected platform.
         </Heading>
-        <div className="lw-grid lw-cols-4">
+        <div className="ws-grid ws-cols-4">
           {features.map(([icon, title, text]) => (
-            <article className="lw-card lw-feature" key={title}>
-              <span className="lw-icon-circle">
+            <article className="ws-card ws-feature" key={title}>
+              <span className="ws-icon-circle">
                 <Icon name={icon} size={24} />
               </span>
               <h3>{title}</h3>
@@ -177,13 +177,13 @@ export function Tour({ theme }) {
   const [tab, setTab] = useState('cases')
   const label = tourTabs.find(([id]) => id === tab)[1]
   return (
-    <section className="lw-section" id="tour">
-      <div className="lw-container lw-center">
+    <section className="ws-section" id="tour">
+      <div className="ws-container ws-center">
         <Heading title="Take the product tour">
           Click a module to see the real Legal World screens, then jump into the live demo.
         </Heading>
         <Chips label="Module" items={tourTabs} value={tab} onChange={setTab} />
-        <Screen className="lw-tour-screen" name={`tour-${tab}`} theme={theme} alt={`${label} screen`} />
+        <Screen className="ws-tour-screen" name={`tour-${tab}`} theme={theme} alt={`${label} screen`} />
         <Button href="/website/contact" size="l">See live demo</Button>
       </div>
     </section>
