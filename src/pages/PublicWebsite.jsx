@@ -37,6 +37,7 @@ import { baseUrl } from '../@utils/constants'
 import { sendContactEmail } from '../services/publicWebsiteService'
 import { trackConversion, trackEvent } from '../utils/analytics'
 import PricingTerms from '../components/PricingTerms'
+import Site from '../website/Site'
 
 const features = [
   ['Ask Lex AI', Bot, 'Legal research, drafting, review, and matter intelligence in one assistant.'],
@@ -1488,6 +1489,9 @@ const defaultSeo = {
 
 const pageSeo = {
   home: defaultSeo,
+  product: { title: 'Product | Legal World', description: defaultSeo.description },
+  solutions: { title: 'Solutions | Legal World', description: defaultSeo.description },
+  pricing: { title: 'Pricing | Legal World', description: defaultSeo.description },
   features: {
     title: 'Legal Technology Features | Legal World',
     description: 'Explore Legal World features for AI legal research, drafting, case management, clients, documents, billing, tasks, and secure law firm workflows.',
@@ -1965,6 +1969,26 @@ function updateWebsiteSeo(page, location) {
   updateWebsiteSchemas(page, location, seo, canonicalUrl)
 }
 
+// Every public page uses the new design; the written content stays in this file.
+const posts = { posts: blogPosts }
+const guides = { guides: watchGuides }
+const legal = (type) => ({ page: 'legal', documents: legalPages, type })
+const redesigned = {
+  home: { page: 'home' }, features: { page: 'product' }, product: { page: 'product' }, askLex: { page: 'product' }, security: { page: 'product' },
+  individual: { page: 'solutions' }, firm: { page: 'solutions' }, solutions: { page: 'solutions' }, pricing: { page: 'pricing' },
+  about: { page: 'about' }, faq: { page: 'faq' }, contact: { page: 'contact' }, getStarted: { page: 'getStarted' }, notFound: { page: 'notFound' },
+  blog: { page: 'blog', ...posts }, blogArticle: { page: 'article', ...posts },
+  blogLegalAi: { page: 'article', ...posts, slug: 'legal-ai-for-pakistani-lawyers' },
+  blogWorkspace: { page: 'article', ...posts, slug: 'connected-law-firm-workspace' },
+  blogSecurity: { page: 'article', ...posts, slug: 'secure-client-data' },
+  watchGuides: { page: 'guides', ...guides }, watchGuideDetail: { page: 'guide', ...guides },
+  guideGettingStarted: { page: 'guide', ...guides, slug: 'getting-started' },
+  guideCasesClients: { page: 'guide', ...guides, slug: 'cases-and-clients' },
+  guideAskLex: { page: 'guide', ...guides, slug: 'ask-lex-ai' },
+  guideBilling: { page: 'guide', ...guides, slug: 'billing-payments' },
+  privacyPolicy: legal('privacy'), termsOfServices: legal('terms'), disclaimer: legal('disclaimer'), cookiesPolicy: legal('cookies'), refundPolicy: legal('refund'),
+}
+
 function PublicWebsite({ page = 'home' }) {
   const Page = pageMap[page] || HomePage
   const location = useLocation()
@@ -1980,6 +2004,8 @@ function PublicWebsite({ page = 'home' }) {
       document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     })
   }, [location.hash, page])
+
+  if (redesigned[page]) return <Site {...redesigned[page]} />
 
   return (
     <section className="website-page" aria-label="Legal World public website">

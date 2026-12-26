@@ -122,6 +122,8 @@ function MainLayout() {
     location.pathname === '/signup/individual' ||
     location.pathname === '/signup/law-firm' ||
     location.pathname === '/pricing' ||
+    location.pathname === '/product' ||
+    location.pathname === '/solutions' ||
     location.pathname === '/super-admin/login'
   const activeRoute =
     [...appRoutes]

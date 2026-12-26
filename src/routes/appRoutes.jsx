@@ -101,7 +101,26 @@ import TeamPermissions from '../pages/team/TeamPermissions'
 import UpgradePlan from '../pages/UpgradePlan'
 import UploadDocuments from '../pages/briefcase/UploadDocuments'
 
+// Visitors see the public pricing page; signed-in users keep the upgrade screen.
+function PricingEntry() {
+  return window.localStorage.getItem('access_token') ? <UpgradePlan /> : <PublicWebsite page="pricing" />
+}
+
 export const appRoutes = [
+  {
+    path: 'product',
+    label: 'Product',
+    icon: FileText,
+    hidden: true,
+    element: <PublicWebsite page="product" />,
+  },
+  {
+    path: 'solutions',
+    label: 'Solutions',
+    icon: FileText,
+    hidden: true,
+    element: <PublicWebsite page="solutions" />,
+  },
   {
     path: 'website',
     label: 'Legal World Website',
@@ -359,7 +378,7 @@ export const appRoutes = [
     label: 'Pricing',
     icon: BadgeDollarSign,
     hidden: true,
-    element: <UpgradePlan />,
+    element: <PricingEntry />,
   },
   {
     path: 'super-admin',

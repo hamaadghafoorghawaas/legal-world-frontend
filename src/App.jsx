@@ -30,6 +30,8 @@ function App() {
     || location.pathname === '/signup/individual'
     || location.pathname === '/signup/law-firm'
     || location.pathname === '/pricing'
+    || location.pathname === '/product'
+    || location.pathname === '/solutions'
     || location.pathname === '/super-admin/login'
     || location.pathname.startsWith('/s/')
   const hasAccessToken = Boolean(window.localStorage.getItem('access_token'))
@@ -105,7 +107,7 @@ function App() {
               element={canAccessRoute(path) ? element : <Navigate to="/dashboard" replace />}
             />
           ))}
-          <Route path="*" element={<NotFound />} />
+          <Route path="*" element={hasAccessToken ? <NotFound /> : <PublicWebsite page="notFound" />} />
         </Route>
       </Routes>
       {sessionExpiredMessage && (
