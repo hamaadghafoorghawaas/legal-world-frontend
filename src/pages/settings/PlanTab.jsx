@@ -8,7 +8,8 @@ import { fetchBriefcaseSummary } from '../../services/briefcaseService'
 import { fetchLawFirmTeamMembers } from '../../services/lawFirmService'
 import { cancelSubscription, downloadReceipt, fetchBilling, resumeSubscription } from '../../services/subscriptionBillingService'
 import { showErrorToast, showSuccessToast } from '../../utils/appToast'
-import { formatDate } from '../../utils/datePreferences'
+import { formatDate, isPastDay } from '../../utils/datePreferences'
+import { pakistanToday } from '../../utils/pakistanTime'
 import { Chip } from '../case-management/CaseParts'
 import { joinDots, plural, useLoad } from '../clients/clientData'
 import { EmptyState, Panel } from '../clients/ClientParts'
@@ -31,6 +32,13 @@ function priceOf(plan) {
   if (/custom/i.test(price)) return 'Custom'
   const amount = Number(price.replace(/[^\d.]/g, ''))
   return amount ? `PKR ${count(amount)} / ${plan.billing_cycle === 'yearly' ? 'year' : 'month'}` : price
+}
+
+/** The server counts AI tokens per calendar month, so they start again on the 1st. */
+function resetText(periodStart) {
+  const [year, month] = String(periodStart || '').split('-').map(Number)
+  if (!year || !month) return ''
+  return `Resets ${formatDate(month === 12 ? `${year + 1}-01-01` : `${year}-${String(month + 1).padStart(2, '0')}-01`)}`
 }
 
 /** A bar that turns amber from 80% and red when nothing is left. */
@@ -62,10 +70,13 @@ function ManageBilling({ billing, onClose, onChanged }) {
   const isActive = billing.subscription_status === 'active'
   const canCancel = billing.can_manage && isActive && !billing.cancelled_at
   const until = billing.renewal_date || 'the end of the paid period'
+  const isLate = isPastDay(billing.renewal_date)
+  // The server ends a cancelled plan on the renewal day itself.
+  const endsNow = isLate || (billing.renewal_date && formatDate(billing.renewal_date) === formatDate(pakistanToday()))
   if (asking) {
     return (
       <Dialog busy={busy} cancelLabel="Keep subscription" className="is-small" footer={<button className="lw-btn is-primary st-red" disabled={busy} type="submit">{busy ? 'Cancelling…' : 'Cancel subscription'}</button>} key="ask" onCancel={() => setAsking(false)} onClose={onClose} onSubmit={() => run(cancelSubscription, 'Your plan will not renew.')} title="Cancel your subscription?">
-        <p>Your plan will not renew. You keep full access until {until}, and you can resume before then.</p>{error && <p className="is-alert" role="alert">{error}</p>}
+        <p>{endsNow ? `Your paid period ${isLate ? 'ended on' : 'ends today,'} ${until}, so your access ends as soon as you cancel.` : `Your plan will not renew. You keep full access until ${until}, and you can resume before then.`}</p>{error && <p className="is-alert" role="alert">{error}</p>}
       </Dialog>
     )
   }
@@ -75,7 +86,7 @@ function ManageBilling({ billing, onClose, onChanged }) {
       <dl className="st-facts">
         <div><dt>Payment method</dt><dd>{card ? `${card.brand} ending ${card.last4}` : 'No card on file'}{card && <small>Expires {card.expiry}</small>}</dd></div>
         <div><dt>Billing email</dt><dd>{card?.billing_email || '—'}</dd></div>
-        <div><dt>{billing.cancelled_at ? 'Access until' : 'Next renewal'}</dt><dd>{(billing.cancelled_at ? billing.access_until : billing.renewal_date) || '—'}</dd></div>
+        <div><dt>{billing.cancelled_at ? 'Access until' : isLate ? 'Renewal was due' : 'Next renewal'}</dt><dd>{(billing.cancelled_at ? billing.access_until : billing.renewal_date) || '—'}</dd></div>
       </dl>
       {!billing.can_manage && isActive && <p className="st-small">Only the workspace owner can cancel or change the plan.</p>}
       <p className="st-small">Prices are in Pakistani rupees. See the <Link className="lw-link" to={billing.terms_url}>Terms of Service</Link> and <Link className="lw-link" to={billing.refund_policy_url}>Refund Policy</Link>.</p>
@@ -132,6 +143,7 @@ function PlanTab({ user, isFirm }) {
         ]),
   ]
   const summary = ai.data?.summary || {}
+  const tokensLeft = joinDots(summary.remaining_tokens_label && `${summary.remaining_tokens_label} left`, resetText(summary.period_start))
   const space = files.data || {}
   const people = Array.isArray(team.data) ? team.data.filter((member) => member?.is_active !== false).length : null
   const seats = number(plan.user_limit)
@@ -149,7 +161,7 @@ function PlanTab({ user, isFirm }) {
         <div className="st-usages">
           <Usage detail={space.storage_remaining_label} full="Storage is full. Delete files or upgrade to add more." icon="folder" limit={space.storage_limit_label} load={files} nearly={`Storage almost full · ${space.storage_remaining_label}`} percent={number(space.storage_usage_percent)} title="Storage" used={space.storage_used_label || '—'} />
           {isFirm && <Usage detail={seats !== null && people !== null ? `${plural(Math.max(0, seats - people), 'seat')} free` : ''} full="All seats in use. Upgrade to add people." icon="group" limit={seats && count(seats)} load={team} nearly={seats !== null && people !== null ? `${plural(Math.max(0, seats - people), 'seat')} free` : ''} percent={seats && people !== null ? (people / seats) * 100 : null} title="Team seats" used={people ?? '—'} />}
-          <Usage detail={summary.remaining_tokens_label && `${summary.remaining_tokens_label} left`} full="All AI tokens are used." icon="auto_awesome" limit={summary.allocated_tokens_label || plan.ai_token_limit} load={ai} nearly={summary.remaining_tokens_label && `${summary.remaining_tokens_label} left`} percent={number(summary.usage_percent)} title="AI tokens" used={number(summary.used_tokens) === null ? '—' : formatTokens(summary.used_tokens)} />
+          <Usage detail={tokensLeft} full={joinDots('All AI tokens are used', resetText(summary.period_start))} icon="auto_awesome" limit={summary.allocated_tokens_label || plan.ai_token_limit} load={ai} nearly={tokensLeft} percent={number(summary.usage_percent)} title="AI tokens" used={number(summary.used_tokens) === null ? '—' : formatTokens(summary.used_tokens)} />
           <Usage detail={joinDots(`${count(space.active_cases ?? 0)} active`, `${count(space.archived_cases ?? 0)} archived`, !caseLimit && 'no limit')} full="You reached your case limit." icon="work" limit={caseLimit && count(caseLimit)} load={files} nearly="Close to your case limit" percent={caseLimit ? ((space.cases_count || 0) / caseLimit) * 100 : null} title="Cases" used={count(space.cases_count ?? 0)} />
         </div>
       </section>

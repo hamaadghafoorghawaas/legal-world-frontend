@@ -5,7 +5,7 @@ import Sym from '../../components/Sym'
 import { visibleFeedbackModules } from '../../data/feedbackOptions'
 import { showErrorToast, showSuccessToast } from '../../utils/appToast'
 import { joinDots } from '../clients/clientData'
-import { HOME, moduleOfPath, REPLY_TIME, ticketUrl } from './feedbackData'
+import { HOME, moduleOfPath, REPLY_TIME, REPORT_EVENT, ticketUrl } from './feedbackData'
 import { FeedbackFields } from './FeedbackParts'
 import { canCapture, captureScreen } from './screenshot'
 import useFeedbackForm from './useFeedbackForm'
@@ -56,7 +56,7 @@ function ReportPanel({ label, onClose }) {
   )
 }
 
-/** The button in the corner of every screen, and Shift + ? on the keyboard. */
+/** Opened from the account menu, and with Shift + ? on the keyboard. */
 function ReportProblem({ label }) {
   const { pathname, search } = useLocation()
   const [open, setOpen] = useState(false)
@@ -69,14 +69,18 @@ function ReportProblem({ label }) {
       event.preventDefault()
       setOpen(true)
     }
+    const onAsk = () => setOpen(true)
     document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
+    window.addEventListener(REPORT_EVENT, onAsk)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      window.removeEventListener(REPORT_EVENT, onAsk)
+    }
   }, [isForm])
-  if (isForm) return null
+  if (isForm || !open) return null
   return (
     <div className="lw-dash cl-page bf-page fb-page fb-float">
-      <button className="lw-btn is-primary fb-button" onClick={() => setOpen(true)} type="button"><Sym name="bug_report" size={20} />Report a problem<span aria-hidden="true">Report a problem on this screen · Shift + ?</span></button>
-      {open && <ReportPanel label={label} onClose={() => setOpen(false)} />}
+      <ReportPanel label={label} onClose={() => setOpen(false)} />
     </div>
   )
 }

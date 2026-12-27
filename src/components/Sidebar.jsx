@@ -21,8 +21,7 @@ import {
 import Sym from './Sym'
 import { baseUrl, isLoggedIn, resolveFileUrl } from '../@utils/constants'
 import { appRoutes } from '../routes/appRoutes'
-import { formatDate } from '../utils/datePreferences'
-import { canAccessRoute, getCurrentWorkspace, getSubscriptionDetails, isFirmWorkspace, saveSubscriptionPayload, getStoredSubscriptionState, subscriptionStatusLabel } from '../data/workspaceAccess'
+import { canAccessRoute, getCurrentWorkspace, getSubscriptionDetails, isFirmWorkspace, renewalLabel, saveSubscriptionPayload, getStoredSubscriptionState, subscriptionStatusLabel } from '../data/workspaceAccess'
 
 const sidebarLabels = {
   'ask-lex-ai': 'Ask Lex AI',
@@ -165,7 +164,7 @@ function Sidebar({ isOpen, onClose, onOpen }) {
   const planName = subscriptionDetails.packageName ? `${subscriptionDetails.packageName} plan` : subscriptionPlan
   const planDetail = subscription.status && subscription.status !== 'active'
     ? subscriptionStatusLabel(subscription.status)
-    : subscription.renewalDate ? `Renews ${formatDate(subscription.renewalDate, subscription.renewalDate)}` : ''
+    : renewalLabel(subscription.renewalDate)
 
   return (
     <>

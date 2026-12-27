@@ -120,6 +120,13 @@ export function formatDate(value, fallback = '--', { timeZone, preferences = cur
   return applyFormat(date, zone, prefs.date_format)
 }
 
+/** True once a calendar day ("18 Dec 2026" or "2026-12-18") is over in Pakistan. */
+export function isPastDay(value) {
+  const date = toDate(normalizeDayLabel(value))
+  const key = (day) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(day)
+  return Boolean(date) && key(date) < key(new Date())
+}
+
 /** "5:35 PM" in the user's zone (or { timeZone }). Empty for date-only values. */
 export function formatTime(value, fallback = '', { timeZone, preferences = current } = {}) {
   const date = toDate(value)

@@ -23,8 +23,8 @@ export function EmptyState({ icon, title, children, action }) {
   return <div className={`lw-empty cl-empty ${icon === 'cloud_off' ? 'is-error' : ''}`}><span><Sym name={icon} /></span><b>{title}</b>{children && <p>{children}</p>}{action}</div>
 }
 
-/** The ⋮ menu. Items: { label, icon, to | onClick, hidden, danger }. A "danger" item is red, below a line. */
-export function MoreMenu({ label = 'More actions', items, up = false }) {
+/** The ⋮ menu, or a button with "text". Items: { label, icon, to | href | onClick, hidden, danger }. A "danger" item is red, below a line. */
+export function MoreMenu({ label = 'More actions', items, up = false, text, icon }) {
   const [open, setOpen] = useState(false)
   const root = useRef(null)
   useEffect(() => {
@@ -43,12 +43,14 @@ export function MoreMenu({ label = 'More actions', items, up = false }) {
     }
   }, [open])
   return (
-    <div className="lw-menu cl-more" ref={root}>
-      <button aria-expanded={open} aria-label={label} className="lw-icon-btn" onClick={() => setOpen(!open)} type="button"><Sym name="more_vert" size={20} /></button>
+    <div className={`lw-menu cl-more ${text ? 'is-text' : ''}`} ref={root}>
+      {text ? <button aria-expanded={open} className="lw-btn is-outline" onClick={() => setOpen(!open)} type="button"><Sym name={icon} size={20} />{text}</button>
+        : <button aria-expanded={open} aria-label={label} className="lw-icon-btn" onClick={() => setOpen(!open)} type="button"><Sym name="more_vert" size={20} /></button>}
       {open && <div className={`lw-pop lw-pop-menu ${up ? 'is-up' : ''}`}>
-        {items.filter((item) => !item.hidden).map(({ label: text, icon, to, onClick, danger }) => (to
-          ? <Link key={text} onClick={() => setOpen(false)} to={to}><Sym name={icon} size={20} />{text}</Link>
-          : <button className={danger ? 'is-danger' : undefined} key={text} onClick={(event) => { setOpen(false); onClick(root.current?.querySelector('button') || event.currentTarget) }} type="button"><Sym name={icon} size={20} />{text}</button>))}
+        {items.filter((item) => !item.hidden).map(({ label: name, icon: sign, to, href, onClick, danger }) => (to
+          ? <Link key={name} onClick={() => setOpen(false)} to={to}><Sym name={sign} size={20} />{name}</Link>
+          : href ? <a href={href} key={name} onClick={() => setOpen(false)} rel="noreferrer" target={href.startsWith('http') ? '_blank' : undefined}><Sym name={sign} size={20} />{name}</a>
+          : <button className={danger ? 'is-danger' : undefined} key={name} onClick={(event) => { setOpen(false); onClick(root.current?.querySelector('button') || event.currentTarget) }} type="button"><Sym name={sign} size={20} />{name}</button>))}
       </div>}
     </div>
   )
@@ -63,6 +65,23 @@ export function PillSelect({ label, value, options, onChange }) {
       </select>
       <Sym name="arrow_drop_down" size={20} />
     </label>
+  )
+}
+
+/** The underlined tab bar. Tabs: [key, label, count]. Arrow keys move along it. */
+export function Tabs({ label, tabs, value, onChange, className = '' }) {
+  const onKeyDown = (event) => {
+    const buttons = [...event.currentTarget.querySelectorAll('[role="tab"]')]
+    const at = buttons.indexOf(event.target)
+    const next = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: buttons.length - 1 }[event.key]
+    if (next === undefined || at < 0) return
+    event.preventDefault()
+    buttons[(next + buttons.length) % buttons.length].focus()
+  }
+  return (
+    <div aria-label={label} className={`lw-tabs cl-tabs ${className}`} onKeyDown={onKeyDown} role="tablist">
+      {tabs.map(([key, text, count]) => <button aria-selected={value === key} key={key} onClick={() => onChange(key)} role="tab" tabIndex={value === key ? 0 : -1} type="button">{text}{count != null && <small>{count}</small>}</button>)}
+    </div>
   )
 }
 

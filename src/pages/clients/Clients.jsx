@@ -8,7 +8,7 @@ import { pakistanDateKey, pakistanToday } from '../../utils/pakistanTime'
 import { displayPhone } from '../../utils/phoneNumber'
 import ArchiveDialog from './ArchiveDialog'
 import { CLIENT_SOURCES, initials, isArchived, isCompany, joinDots, plural, shortDate } from './clientData'
-import { Breadcrumb, EmptyState, GuideLink, MoreMenu, PillSelect, Segmented, StatusChip } from './ClientParts'
+import { Breadcrumb, EmptyState, GuideLink, MoreMenu, PillSelect, Segmented, StatusChip, Tabs } from './ClientParts'
 import useNarrow from './useNarrow'
 
 const TYPES = [['', 'All'], ['Individual', 'Individuals'], ['Company', 'Companies']]
@@ -126,16 +126,14 @@ function Clients() {
         <div className="cl-actions"><GuideLink /><Link className="lw-btn is-primary" to="/clients/new"><Sym name="person_add" size={20} />Add New Client</Link></div>
       </header>
 
-      <div className="lw-stats">
+      <div className="lw-stats is-grid">
         {stats.map(([label, icon, value, detail]) => (summary.loading
           ? <div className="lw-card lw-stat lw-stat-skeleton" key={label}><i /><b /><b /></div>
           : <article className="lw-card lw-stat cl-stat" key={label}><div className="lw-stat-label"><i><Sym name={icon} size={20} /></i>{label}</div><div className="lw-stat-value"><strong>{value ?? '—'}</strong></div><small>{summary.data ? detail : 'Couldn’t load'}</small></article>))}
       </div>
 
       <section className="lw-card cl-list">
-        <div className="lw-tabs cl-tabs">
-          {TYPES.map(([type, label], index) => <button aria-pressed={query.client_type === type} key={label} onClick={() => filter({ client_type: type })} type="button">{label}{counts && <small>{counts[index]}</small>}</button>)}
-        </div>
+        <Tabs label="Client type" onChange={(type) => filter({ client_type: type })} tabs={TYPES.map(([type, label], index) => [type, label, counts?.[index]])} value={query.client_type} />
         <div className="cl-toolbar">
           <label className="cl-search"><Sym name="search" size={20} /><input aria-label="Search clients" onChange={(event) => setText(event.target.value)} placeholder="Search name, email, phone or CNIC" type="search" value={text} /></label>
           <PillSelect label="Status" onChange={(status) => filter({ status })} options={STATUSES} value={query.status} />

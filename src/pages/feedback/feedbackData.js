@@ -3,6 +3,8 @@ import { fetchFeedback, submitFeedback } from '../../services/feedbackService'
 export const HOME = '/feedback'
 export const NEW = '/feedback?new=1'
 export const ticketUrl = (id) => `/feedback?ticket=${id}`
+/** Sent by the account menu to open "Report a problem" on the present screen. */
+export const REPORT_EVENT = 'legal-world:report-problem'
 export const REPLY_TIME = 'We reply within 2 working days.'
 
 /** What the customer sees for each status: [tone, icon]. */
@@ -14,6 +16,9 @@ export const CATEGORY_ICONS = { Bug: 'bug_report', 'Feature request': 'lightbulb
 export const PRIORITIES = { Critical: ['high', 'error'], High: ['high', 'keyboard_double_arrow_up'], Medium: ['medium', 'equal'], Low: ['low', 'keyboard_arrow_down'] }
 
 export const statusOf = (ticket) => ticket.customer_status?.label || ticket.status
+// Tickets sent before the categories were renamed keep their old name on the server.
+const OLD_CATEGORIES = { 'Bug Report': 'Bug', Improvement: 'Workflow improvement', 'General Feedback': 'Other' }
+export const categoryOf = (ticket) => OLD_CATEGORIES[ticket.category] || ticket.category
 export const isFinished = (ticket) => ['Resolved', 'Closed', 'Rejected'].includes(ticket.status)
 // The server refuses files once it waits for the customer or the ticket is finished.
 export const takesFiles = (ticket) => ['To do', 'New', 'Under Review', 'In Progress'].includes(ticket.status)

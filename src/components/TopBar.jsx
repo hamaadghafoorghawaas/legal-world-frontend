@@ -1,11 +1,12 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { Bell, CreditCard, LogOut, MessageSquareText, Palette, Settings, ShieldCheck, SlidersHorizontal, Lock } from 'lucide-react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Bell, Bug, CreditCard, LogOut, MessageSquareText, Palette, Settings, ShieldCheck, SlidersHorizontal, Lock } from 'lucide-react'
 import GlobalSearch from './GlobalSearch'
 import Sym from './Sym'
 import { getCreateActions } from '../data/createActions'
 import { resolveFileUrl } from '../@utils/constants'
 import { NEW_CHAT_EVENT } from '../@utils/lexAiEvents'
+import { REPORT_EVENT } from '../pages/feedback/feedbackData'
 import { formatDate } from '../utils/datePreferences'
 import { clearAccountSession, getCurrentWorkspace, getSubscriptionDetails } from '../data/workspaceAccess'
 import { fetchNotifications, markAllNotificationsRead, markNotificationRead } from '../services/notificationService'
@@ -22,6 +23,9 @@ const formatNotificationTime = (value) => {
 
 function TopBar({ activeLabel, onMenuClick, showMenuButton }) {
   const navigate = useNavigate()
+  const { pathname, search } = useLocation()
+  // Not on the feedback form, which is the same form, nor in the admin area.
+  const canReport = !pathname.startsWith('/super-admin') && !(pathname === '/feedback' && new URLSearchParams(search).has('new'))
   const [openMenu, setOpenMenu] = useState(null)
   const [notifications, setNotifications] = useState([])
   const [unreadCount, setUnreadCount] = useState(0)
@@ -220,6 +224,7 @@ function TopBar({ activeLabel, onMenuClick, showMenuButton }) {
             <Link onClick={() => setOpenMenu(null)} to="/settings?tab=preferences#appearance"><Palette size={16} />Theme Settings</Link>
             <Link onClick={() => setOpenMenu(null)} to="/settings?tab=usage"><CreditCard size={16} />Plan and Usage</Link>
             <Link onClick={() => setOpenMenu(null)} to="/feedback"><MessageSquareText size={16} />Feedback</Link>
+            {canReport && <button onClick={() => { setOpenMenu(null); window.dispatchEvent(new Event(REPORT_EVENT)) }} title="Shift + ?" type="button"><Bug size={16} />Report a problem</button>}
             <Link className="is-danger" onClick={() => { clearAccountSession(); setOpenMenu(null) }} to="/login"><LogOut size={16} />Sign Out</Link>
           </div>}
         </div>

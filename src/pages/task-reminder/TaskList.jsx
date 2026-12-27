@@ -5,7 +5,7 @@ import { isFirmWorkspace } from '../../data/workspaceAccess'
 import { pakistanToday } from '../../utils/pakistanTime'
 import { Pager } from '../briefcase/BriefcaseParts'
 import { joinDots, plural } from '../clients/clientData'
-import { EmptyState, MoreMenu, PillSelect, Segmented } from '../clients/ClientParts'
+import { EmptyState, MoreMenu, PillSelect, Segmented, Tabs } from '../clients/ClientParts'
 import useNarrow from '../clients/useNarrow'
 import { longDay } from '../hearing/hearingData'
 import TaskBoard from './TaskBoard'
@@ -108,7 +108,7 @@ export default function TaskList({ tasks, actions, tab, onTab, onOpen, picked, o
   return <>
     {active === 'all' && view === 'list' && !filtered && !isPicking && tasks.length > 0 && <TaskCharts onPriority={change(setPriority)} onStatus={change(setStatus)} tasks={tasks} />}
     <section className="lw-card cl-list">
-      <div aria-label="Task lists" className="lw-tabs cl-tabs" role="group">{tabs.map(([key, label]) => <button aria-pressed={active === key} key={key} onClick={() => { onTab(key); setPage(1); onPick(null) }} type="button">{label}<small>{tasks.filter(inTab[key]).length}</small></button>)}</div>
+      <Tabs label="Task lists" onChange={(key) => { onTab(key); setPage(1); onPick(null) }} tabs={tabs.map(([key, label]) => [key, label, tasks.filter(inTab[key]).length])} value={active} />
       <div className="cl-toolbar">
         <label className="cl-search"><Sym name="search" size={20} /><input aria-label="Search tasks" onChange={(event) => change(setSearch)(event.target.value)} placeholder="Search tasks or case no." type="search" value={search} /></label>
         <PillSelect label="Priority" onChange={change(setPriority)} options={[['', 'Priority'], ...PRIORITIES.map((name) => [name, name])]} value={priority} />

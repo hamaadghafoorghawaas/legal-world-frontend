@@ -8,7 +8,7 @@ import { displayCaseNumber } from '../../utils/caseNumber'
 import { formatDate } from '../../utils/datePreferences'
 import { loadBilling, useLoad } from '../clients/clientData'
 import { StageChip } from '../clients/ClientOverview'
-import { Breadcrumb, EmptyState, MoreMenu } from '../clients/ClientParts'
+import { Breadcrumb, EmptyState, MoreMenu, Tabs } from '../clients/ClientParts'
 import { CASE_STAGES } from '../dashboard/dashboardData'
 import { caseDocuments, fetchCase, fetchCaseHearings, fetchHistory, shortDay, stageDates, typeLabel, updateCase } from './caseData'
 import { CloseDialog, HearingDialog, ReopenDialog, TaskDialog } from './CaseDialogs'
@@ -123,7 +123,7 @@ function CasePage({ id }) {
         <StageRow entries={history.data?.items} item={item} />
       </header>
 
-      <div className="lw-tabs cl-tabs cl-detail-tabs">{tabs.map(([name, count]) => <button aria-pressed={tab === name} key={name} onClick={() => openTab(name)} type="button">{name}{count > 0 && <small>{count}</small>}</button>)}</div>
+      <Tabs className="cl-detail-tabs" label="Case sections" onChange={openTab} tabs={tabs.map(([name, count]) => [name, name, count || null])} value={tab} />
 
       {tab === 'Overview' && <CaseOverview billing={billing} can={can} hearings={hearings} history={history} item={item} onAddHearing={() => setDialog('hearing')} onOpen={openTab} />}
       {tab === 'Hearings' && <CaseHearings {...shared} hearings={hearings} onAdd={() => setDialog('hearing')} />}

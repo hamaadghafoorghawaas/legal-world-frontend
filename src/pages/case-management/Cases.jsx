@@ -9,7 +9,7 @@ import { formatDate } from '../../utils/datePreferences'
 import { pakistanDateKey, pakistanToday } from '../../utils/pakistanTime'
 import { joinDots, plural, useLoad } from '../clients/clientData'
 import { StageChip } from '../clients/ClientOverview'
-import { Breadcrumb, EmptyState, GuideLink, MoreMenu, PillSelect, Segmented } from '../clients/ClientParts'
+import { Breadcrumb, EmptyState, GuideLink, MoreMenu, PillSelect, Segmented, Tabs } from '../clients/ClientParts'
 import useNarrow from '../clients/useNarrow'
 import { Sparkline } from '../dashboard/DashboardCharts'
 import { activeCaseTrend, addDays, CASE_STAGES } from '../dashboard/dashboardData'
@@ -197,20 +197,18 @@ function Cases() {
         </div>
       </header>
 
-      <div className="lw-stats">
+      <div className="lw-stats is-grid">
         {stats.map(([label, icon, key, detail]) => (summary.loading
           ? <div className="lw-card lw-stat lw-stat-skeleton" key={key}><i /><b /><b /></div>
           : <article className="lw-card lw-stat cl-stat" key={key}><div className="lw-stat-label"><i><Sym name={icon} size={20} /></i>{label}</div><div className="lw-stat-value"><strong>{summary.data?.[key] ?? '—'}</strong>{key === 'active' && live.length > 0 && <Sparkline label="Open cases over the last six months" values={activeCaseTrend(live)} />}</div><small>{summary.data ? detail : 'Couldn’t load'}</small></article>))}
       </div>
 
       <section className="lw-card cl-list">
-        {!archive && <div className="lw-tabs cl-tabs">
-          {TABS.map(([label, test], index) => <button aria-pressed={tab === index} key={label} onClick={() => { setTab(index); setPage(1) }} type="button">{label}{list.data && <small>{rows.filter(test).length}</small>}</button>)}
-        </div>}
+        {!archive && <Tabs label="Case lists" onChange={(index) => { setTab(index); setPage(1) }} tabs={TABS.map(([label, test], index) => [index, label, list.data ? rows.filter(test).length : null])} value={tab} />}
         <div className="cl-toolbar">
           <label className="cl-search"><Sym name="search" size={20} /><input aria-label="Search cases" onChange={(event) => { setText(event.target.value); setPage(1) }} placeholder="Search title, client or case no." type="search" value={text} /></label>
           <PillSelect label="Client" onChange={(client) => change({ ...filters, client })} options={[['', 'Client'], ...clients]} value={filters.client} />
-          <PillSelect label="Case type" onChange={(type) => type !== 'many' && change({ ...filters, types: type ? [type] : [] })} options={[['', 'Case Type'], ...(filters.types.length > 1 ? [['many', `Case Type · ${filters.types.length}`]] : []), ...CASE_TYPES.map((type) => [type, typeLabel(type)])]} value={filters.types.length > 1 ? 'many' : filters.types[0] || ''} />
+          <PillSelect label="Case type" onChange={(type) => type !== 'many' && change({ ...filters, types: type ? [type] : [] })} options={[['', narrow ? 'Type' : 'Case Type'], ...(filters.types.length > 1 ? [['many', `${narrow ? 'Type' : 'Case Type'} · ${filters.types.length}`]] : []), ...CASE_TYPES.map((type) => [type, typeLabel(type)])]} value={filters.types.length > 1 ? 'many' : filters.types[0] || ''} />
           <button className="lw-btn is-outline" onClick={() => setShowFilters(true)} type="button"><Sym name="tune" size={20} />Filters{active.length > 0 && ` · ${active.length}`}</button>
           {!narrow && <Segmented label="View" name="case-view" onChange={setView} options={[['list', 'List', 'list'], ['grid', 'Grid', 'grid_view']]} value={view} />}
         </div>

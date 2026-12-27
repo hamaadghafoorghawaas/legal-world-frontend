@@ -9,12 +9,12 @@ import {
   getStoredSubscriptionState,
   getSubscriptionDetails,
   isFirmWorkspace,
+  renewalLabel,
   subscriptionStatusLabel,
 } from '../../data/workspaceAccess'
 import { completeTask, reopenTask } from '../../services/taskReminderService'
 import { showErrorToast } from '../../utils/appToast'
 import { displayCaseNumber } from '../../utils/caseNumber'
-import { formatDate } from '../../utils/datePreferences'
 import { hearingCaseTitle } from '../../utils/hearingCaseTitle'
 import { formatPakistanDate, formatPakistanDayDate, pakistanTimeValue, pakistanToday } from '../../utils/pakistanTime'
 import {
@@ -225,7 +225,7 @@ function PlanCard({ data }) {
   const subscription = getStoredSubscriptionState()
   const planLine = subscription.status && subscription.status !== 'active'
     ? subscriptionStatusLabel(subscription.status)
-    : joinDots(`${details.packageName} plan`, subscription.renewalDate && `renews ${formatDate(subscription.renewalDate, subscription.renewalDate)}`)
+    : joinDots(`${details.packageName} plan`, renewalLabel(subscription.renewalDate))
   const { storage, ai, team } = data
   const storagePercent = Math.min(Math.round(Number(storage?.storage_usage_percent) || 0), 100)
   const tokens = ai?.summary

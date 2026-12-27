@@ -173,7 +173,7 @@
 
 .lw-tabs { display: flex; gap: 24px; margin-bottom: 16px; border-bottom: 1px solid var(--lw-line); }
 .lw-dash .lw-tabs button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 2px; margin-bottom: -1px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--lw-muted); font-size: 14px; font-weight: 500; box-shadow: none; }
-.lw-dash .lw-tabs button[aria-pressed='true'] { border-bottom-color: var(--lw-primary); color: var(--lw-ink); }
+.lw-dash .lw-tabs button:is([aria-pressed='true'], [aria-selected='true']) { border-bottom-color: var(--lw-primary); color: var(--lw-ink); }
 .lw-tabs small { padding: 1px 7px; border-radius: 9px; background: var(--lw-field); }
 .lw-attention h3 { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
 :root .lw-dash .lw-attention h3 small { font-size: 13px; }
@@ -407,6 +407,7 @@
   .lw-quick > * { flex: none; }
   .lw-stats { gap: 12px; scroll-snap-type: x proximity; scroll-padding: 16px; }
   .lw-stat { flex: 0 0 220px; scroll-snap-align: start; }
+  .lw-stats.is-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; padding: 0; overflow: visible; }
   .lw-card { padding: 16px; border-radius: 20px; }
   .lw-grid, .lw-side-cards, .lw-charts { gap: 12px; }
   .lw-side-cards, .lw-charts { grid-template-columns: minmax(0, 1fr); }
@@ -937,6 +938,9 @@ section + section > .cl-group { margin-top: 24px !important; }
   .cl-avatar.is-large { width: 48px; height: 48px; font-size: 17px; }
   .cl-hero-top > .cl-actions { flex-wrap: nowrap; width: 100%; }
   .cl-hero-top > .cl-actions .lw-btn { flex: 1; padding: 0 8px; }
+  .cl-hero-top > .cl-actions:has(.cl-more.is-text) { flex-wrap: wrap; }
+  .cl-hero-top .cl-more.is-text { display: flex; flex: 1 0 100%; }
+  .cl-more.is-text .lw-pop { left: 0; width: auto; }
   .lw-dash .cl-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cl-halves, .cl-kyc { grid-template-columns: minmax(0, 1fr); }
   .cl-page .lw-card-head:has(.lw-btn) { flex-wrap: wrap; }
@@ -1429,6 +1433,13 @@ div.bf-view:not(.is-message) { display: grid; place-items: center; height: auto;
   .bf-page .cl-pager > label { flex: none; }
   .bf-page .cl-pager .cl-pill { flex: none; }
 }
+/* Small controls grow to a finger's size on phones. */
+@media (max-width: 699px) {
+  :root .lw-dash .cl-pager .cl-pill select { height: 40px; }
+  .lw-dash .cl-reach :is(a, button) { display: inline-flex; align-items: center; min-width: 40px; min-height: 40px; }
+  .lw-dash :is(.cl-filters button, .lw-link:not(:is(p, small, li) .lw-link)) { min-height: 40px; }
+  .lw-dash :is(.bf-name > .lw-icon-btn, .tk-board li header .lw-icon-btn) { width: 40px; height: 40px; }
+}
 
 /* ---------- Billing (page root: .lw-dash.cl-page.bf-page.bl-page) ---------- */
 .bl-table { table-layout: fixed; }
@@ -1615,6 +1626,9 @@ div.bf-view:not(.is-message) { display: grid; place-items: center; height: auto;
   .bl-page:not(.cl-add) > .cl-head > div:first-child { flex: 1 1 100%; }
 }
 @media (max-width: 699px) {
+  /* The header is a column here; wrapping it would push the buttons off screen. */
+  .bl-page:not(.cl-add) > .cl-head { flex-wrap: nowrap; }
+  .bl-page:not(.cl-add) > .cl-head > div:first-child { flex: none; }
   .bl-page .cl-toolbar .cl-search { flex-basis: 100%; }
   .bl-page .cl-toolbar .cl-pill select { max-width: none; }
   .bl-line { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px; align-items: end; padding-bottom: 16px; border-bottom: 1px solid var(--lw-line); }
@@ -1626,8 +1640,9 @@ div.bf-view:not(.is-message) { display: grid; place-items: center; height: auto;
   .bl-page .bf-right { flex-wrap: wrap; }
   .bl-page .cl-hero-top > .cl-actions { flex-wrap: wrap; }
   .bl-page .cl-hero-top > .cl-actions .is-primary { order: -1; flex: 1 0 100%; }
-  .lw-dash .bl-steps .is-current b { display: none; }
-  .bl-page .cl-savebar > span { display: none; }
+  .lw-dash .bl-steps button { flex-direction: column; gap: 4px; padding: 0; text-align: center; }
+  .lw-dash .bl-steps .is-current b { font-size: 12px; line-height: 16px; }
+  .bl-page .cl-savebar > span, .bl-next { display: none; }
   .bl-filters .cl-control { padding-right: 8px; padding-left: 10px; }
   .bl-filters :is(.cl-field, .cl-control, input, select) { min-width: 0; }
   :root .lw-dash .bl-filters :is(input, select) { width: 100%; font-size: 14px; }
@@ -2280,11 +2295,7 @@ div.bf-view:not(.is-message) { display: grid; place-items: center; height: auto;
 
 /* Report a problem, on every screen */
 .lw-dash.fb-float { display: contents; zoom: 1; }
-.lw-dash.fb-float .fb-button { position: fixed; z-index: 30; right: 20px; bottom: 20px; min-height: 44px; box-shadow: var(--lw-shadow); }
-.fb-button > span:last-child { position: absolute; right: 0; bottom: calc(100% + 8px); padding: 6px 10px; border-radius: 8px; background: var(--lw-ink); color: var(--lw-card); font-size: 12px; line-height: 16px; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .15s; }
-.fb-button:is(:hover, :focus-visible) > span:last-child { opacity: 1; }
-/* Pages with their own controls in that corner keep only Shift + ?. */
-.app-shell:has(.main-content :is(.cl-savebar, .lx-page)) .fb-button, html[data-capturing] .fb-float { display: none !important; }
+html[data-capturing] .fb-float { display: none !important; }
 .fb-float { font-family: var(--lw-font); }
 .lx-scrim:has(> .fb-sheet) { grid-template-rows: minmax(0, 1fr); }
 .fb-sheet .cs-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -2294,10 +2305,6 @@ div.bf-view:not(.is-message) { display: grid; place-items: center; height: auto;
 .fb-shot b { font-weight: 500; }
 .action-toast[role='status'] a { margin-left: 14px; color: inherit; font-weight: 700; text-decoration: underline; }
 
-@media (min-width: 700px) {
-  .app-shell:has(.fb-button) > .action-toast { bottom: 90px; }
-  .app-shell:has(.fb-button):not(:has(.main-content :is(.cl-savebar, .lx-page))) .main-content > .lw-dash { padding-bottom: 88px; }
-}
 /* The wrapper has no box, so the desktop zoom goes on its children instead. */
 @media (min-width: 1024px) {
   .fb-float > * { zoom: 1.25; }
@@ -2309,8 +2316,6 @@ div.bf-view:not(.is-message) { display: grid; place-items: center; height: auto;
   .fb-columns { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 699px) {
-  /* The bottom bar is there on phones; feedback is under More. */
-  .lw-dash.fb-float .fb-button { display: none; }
   .fb-form { padding: 18px 16px; }
   .fb-form .cs-fields { grid-template-columns: minmax(0, 1fr); }
   .lw-dash a.fb-ticket { padding: 16px; }

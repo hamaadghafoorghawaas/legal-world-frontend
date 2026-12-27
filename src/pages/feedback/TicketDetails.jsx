@@ -9,7 +9,7 @@ import { formatDateTime } from '../../utils/datePreferences'
 import { Path } from '../briefcase/BriefcaseParts'
 import { initials, joinDots, shortDate, useLoad } from '../clients/clientData'
 import { EmptyState } from '../clients/ClientParts'
-import { HOME, isFinished, NEW, STATUSES, statusOf, takesFiles } from './feedbackData'
+import { categoryOf, HOME, isFinished, NEW, STATUSES, statusOf, takesFiles } from './feedbackData'
 import { Attachments, FileRows, PickFiles, PriorityChip, StatusChip } from './FeedbackParts'
 import useTicketFiles from './useTicketFiles'
 
@@ -134,19 +134,19 @@ function TicketDetails({ id }) {
   const finishedAt = finished && history.findLast((item) => ['status_changed', 'closed_by_customer'].includes(item.action))?.created_at
   const thread = threadOf(ticket)
   const answered = isWaiting && !thread.at(-1).isStaff && thread.length > 1
-  const followUp = <Link className="lw-btn is-outline" state={{ subject: `Follow-up to ${ticket.ticket_number}`, category: ticket.category, module: ticket.module, screen: ticket.screen }} to={NEW}><Sym name="undo" size={20} />Send a follow-up</Link>
+  const followUp = <Link className="lw-btn is-outline" state={{ subject: `Follow-up to ${ticket.ticket_number}`, category: categoryOf(ticket), module: ticket.module, screen: ticket.screen }} to={NEW}><Sym name="undo" size={20} />Send a follow-up</Link>
   const close = async () => {
     if (busy) return
     setBusy(true)
     try { show(await closeFeedback(id)); setAsking(false); showSuccessToast(`Ticket ${ticket.ticket_number} is closed.`) } catch (error) { showErrorToast(error.message) } finally { setBusy(false) }
   }
   const facts = [
-    ['Status', <StatusChip key="status" status={status} />], ['Ticket', ticket.ticket_number], ['Category', ticket.category], ['Module', ticket.module || '—'], ['Screen', ticket.screen || '—'], ['Priority', <PriorityChip key="priority" priority={ticket.priority} />],
+    ['Status', <StatusChip key="status" status={status} />], ['Ticket', ticket.ticket_number], ['Category', categoryOf(ticket)], ['Module', ticket.module || '—'], ['Screen', ticket.screen || '—'], ['Priority', <PriorityChip key="priority" priority={ticket.priority} />],
     ['Blocking', ticket.blocking_work ? 'Yes, blocking my work' : 'No'], ['Opened', shortDate(ticket.created_at)], finishedAt ? [status === 'Not planned' ? 'Decided' : status, shortDate(finishedAt)] : ['Last update', shortDate(ticket.updated_at)],
   ]
   return (
     <section aria-label={ticket.subject} className="lw-dash cl-page bf-page fb-page">
-      <header className="cl-head"><div><Path steps={[['My Feedback', HOME]]}>{ticket.ticket_number}</Path><h1>{ticket.subject}</h1><p>{joinDots(ticket.category, ticket.module, `Opened ${shortDate(ticket.created_at)} by you`)}</p></div>
+      <header className="cl-head"><div><Path steps={[['My Feedback', HOME]]}>{ticket.ticket_number}</Path><h1>{ticket.subject}</h1><p>{joinDots(categoryOf(ticket), ticket.module, `Opened ${shortDate(ticket.created_at)} by you`)}</p></div>
         <div className="cl-actions">{finished ? followUp : <button className="lw-btn is-outline" onClick={() => setAsking(true)} type="button"><Sym name="check_circle" size={20} />Close ticket</button>}</div></header>
       <div className="fb-columns">
         <section className="lw-card fb-thread">

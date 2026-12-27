@@ -6,7 +6,7 @@ import { hearingCourt, pakistanToday } from '../../utils/pakistanTime'
 import { Pager } from '../briefcase/BriefcaseParts'
 import { Chip, DateTile } from '../case-management/CaseParts'
 import { joinDots, plural } from '../clients/clientData'
-import { EmptyState, MoreMenu, PillSelect, Segmented } from '../clients/ClientParts'
+import { EmptyState, MoreMenu, PillSelect, Segmented, Tabs } from '../clients/ClientParts'
 import useNarrow from '../clients/useNarrow'
 import HearingCharts from './HearingCharts'
 import { benchLine, byTime, caseName, caseNumber, chipOf, clashIds, dayOf, groupsBy, isHeard, lawyerOf, longDay, resultGroups, resultLine, shortDate, timeGroups, timeText, weekOf } from './hearingData'
@@ -119,7 +119,7 @@ function HearingList({ hearings, clients, toneOf, actions, tab, onTab, onAgenda,
   return <>
     {active === 'all' && !filtered && <HearingCharts hearings={hearings} onOpen={onAgenda} toneOf={toneOf} />}
     <section className="lw-card cl-list">
-      <div aria-label="Hearing lists" className="lw-tabs cl-tabs" role="group">{tabs.map(([key, label, count]) => <button aria-pressed={active === key} key={key} onClick={() => { onTab(key); setStatus(''); setPage(1) }} type="button">{label}<small>{count}</small></button>)}</div>
+      <Tabs label="Hearing lists" onChange={(key) => { onTab(key); setStatus(''); setPage(1) }} tabs={tabs} value={active} />
       <div className="cl-toolbar">
         <label className="cl-search"><Sym name="search" size={20} /><input aria-label="Search hearings" onChange={(event) => pick(setSearch)(event.target.value)} placeholder="Search case, client or case number" type="search" value={search} /></label>
         <PillSelect label="Court" onChange={pick(setCourt)} options={[['', 'All courts'], ...courts.map((name) => [name, name])]} value={court} />

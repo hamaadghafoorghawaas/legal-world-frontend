@@ -7,6 +7,7 @@ import { Stat, StatSkeleton } from '../billing/BillingParts'
 import { Snack } from '../case-management/CaseParts'
 import { joinDots, plural, useLoad } from '../clients/clientData'
 import { Breadcrumb, EmptyState, Segmented } from '../clients/ClientParts'
+import useNarrow from '../clients/useNarrow'
 import useRetry from '../clients/useRetry'
 import Agenda from './Agenda'
 import { addDays, byTime, can, chipOf, courtTones, dayOf, isResolved, loadClientNames, loadHearings, loadPreparation, timeText } from './hearingData'
@@ -49,6 +50,7 @@ function CourtDeadlines() {
   const preparation = useLoad(loadPreparation, can.tasks())
   const customCourts = useLoad(fetchCustomCourts)
   const retryIn = useRetry(load)
+  const narrow = useNarrow()
 
   const hearings = useMemo(() => load.data || [], [load.data])
   const clients = names.data || new Map()
@@ -73,7 +75,7 @@ function CourtDeadlines() {
       </header>
 
       {view !== 'courts' && <Stats load={load} preparation={preparation} />}
-      <Segmented label="Section" name="hearing-section" onChange={(next) => open(next === 'list' ? {} : { view: next })} options={VIEWS} value={view} />
+      <Segmented label="Section" name="hearing-section" onChange={(next) => open(next === 'list' ? {} : { view: next })} options={VIEWS.map(([key, text, icon]) => [key, narrow && key === 'courts' ? 'Cause lists' : text, icon])} value={view} />
 
       {view === 'courts' ? <OfficialCauseLists hearings={hearings} />
         : load.loading ? waiting

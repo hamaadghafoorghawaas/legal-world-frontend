@@ -1,3 +1,5 @@
+import { formatDate, isPastDay } from '../utils/datePreferences'
+
 export const ACCOUNT_TYPES = {
   individualBasic: 'individual_basic',
   individualPro: 'individual_pro',
@@ -763,6 +765,13 @@ export function getSubscriptionDetails(workspace = getCurrentWorkspace()) {
     },
     features: plan.featureLabels ?? [],
   }
+}
+
+/** "Renews 12 Jan 2027". The server moves the date on only when a payment is
+ *  recorded, so a date that has passed is never shown as a coming renewal. */
+export function renewalLabel(date) {
+  if (!date) return ''
+  return `${isPastDay(date) ? 'Renewal was due' : 'Renews'} ${formatDate(date, date)}`
 }
 
 export function getWorkspaceUsage() {

@@ -5,14 +5,14 @@ import { visibleFeedbackModules } from '../../data/feedbackOptions'
 import { FilterMenu, Pager, Path } from '../briefcase/BriefcaseParts'
 import { joinDots, plural, shortDate, useLoad } from '../clients/clientData'
 import { EmptyState } from '../clients/ClientParts'
-import { loadTickets, NEW, STATUSES, statusOf, ticketUrl } from './feedbackData'
+import { categoryOf, loadTickets, NEW, STATUSES, statusOf, ticketUrl } from './feedbackData'
 import { PriorityChip, StatusChip } from './FeedbackParts'
 
 function Ticket({ ticket, isNew }) {
   const isUpdated = shortDate(ticket.updated_at) !== shortDate(ticket.created_at)
   return (
     <li><Link className={`lw-card fb-ticket ${isNew ? 'is-new' : ''}`} to={ticketUrl(ticket.id)}>
-      <div><small>{joinDots(ticket.ticket_number, ticket.category)}</small><StatusChip status={statusOf(ticket)} /></div>
+      <div><small>{joinDots(ticket.ticket_number, categoryOf(ticket))}</small><StatusChip status={statusOf(ticket)} /></div>
       <b>{ticket.subject}</b>
       <div><span>{ticket.module && <small><Sym name="apps" size={16} />{ticket.module}</small>}<PriorityChip priority={ticket.priority} /><small>{joinDots(`Opened ${shortDate(ticket.created_at)}`, isUpdated && `Updated ${shortDate(ticket.updated_at)}`)}</small></span>
         <small>{ticket.attachments_count > 0 && <><Sym name="attach_file" size={16} />{plural(ticket.attachments_count, 'file')}</>}<Sym name="chevron_right" size={20} /></small></div>

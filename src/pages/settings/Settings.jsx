@@ -7,7 +7,7 @@ import { showSuccessToast } from '../../utils/appToast'
 import { validatePasswordChange } from '../../utils/settingsValidation'
 import { Path } from '../briefcase/BriefcaseParts'
 import { useLoad } from '../clients/clientData'
-import { EmptyState } from '../clients/ClientParts'
+import { EmptyState, Tabs } from '../clients/ClientParts'
 import InvoiceTab from './InvoiceTab'
 import NotificationsTab from './NotificationsTab'
 import PlanTab from './PlanTab'
@@ -77,7 +77,7 @@ function SettingsForm({ tab, start }) {
 
   // Keep the open tab in view where the bar scrolls.
   useEffect(() => {
-    const button = root.current?.querySelector('.st-tabs [aria-pressed="true"]')
+    const button = root.current?.querySelector('.st-tabs [aria-selected="true"]')
     if (button) button.parentElement.scrollLeft += button.getBoundingClientRect().left - button.parentElement.getBoundingClientRect().left - 40
   }, [tab])
 
@@ -140,14 +140,12 @@ function SettingsForm({ tab, start }) {
   const status = isDirty ? ['edit', changedText([...changed.map(([, name]) => name), ...(hasPassword ? ['Password'] : [])])] : ['cloud', 'No unsaved changes']
   return (
     <div className="st-body" ref={root}>
-      <nav aria-label="Settings sections" className="lw-card st-tabs"><div className="lw-tabs cl-tabs">
-        {TABS.map(([key, label]) => <button aria-pressed={tab === key} key={key} onClick={() => {
-          if (key === tab) return
-          const next = { to: `/settings?tab=${key}`, state: location.state }
-          if (isDirty) setTarget(next)
-          else { discard(); go(next) }
-        }} type="button">{label}</button>)}
-      </div></nav>
+      <nav className="lw-card st-tabs"><Tabs label="Settings sections" onChange={(key) => {
+        if (key === tab) return
+        const next = { to: `/settings?tab=${key}`, state: location.state }
+        if (isDirty) setTarget(next)
+        else { discard(); go(next) }
+      }} tabs={TABS} value={tab} /></nav>
       {saveError && <div className="cl-banner is-error bf-error" role="alert"><Sym name="error" size={20} /><p>{saveError}</p></div>}
 
       {View ? <div className="st-form" onKeyDown={onKeyDown}>

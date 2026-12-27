@@ -299,7 +299,7 @@ function InvoiceForm({ id, duplicate, clientId, reference }) {
         {step > 0 && <button className="lw-btn is-outline" onClick={() => goTo(step - 1)} type="button"><Sym name="arrow_back" size={20} />Back</button>}
         {isDraft && <button className="lw-btn is-text" disabled={Boolean(busy)} onClick={() => save(true)} type="button">{busy === 'draft' ? 'Saving…' : 'Save as Draft'}</button>}
         {isEdit && !isDraft && step < 4 && <button className="lw-btn is-text" disabled={Boolean(busy)} onClick={() => save(false)} type="button">{busy ? 'Saving…' : 'Save now'}</button>}
-        {step < 4 ? <button className="lw-btn is-primary" onClick={() => goTo(step + 1)} type="button">Next: {STEPS[step + 1]}<Sym name="arrow_forward" size={20} /></button>
+        {step < 4 ? <button className="lw-btn is-primary" onClick={() => goTo(step + 1)} type="button"><span>Next<span className="bl-next">: {STEPS[step + 1]}</span></span><Sym name="arrow_forward" size={20} /></button>
           : <button className="lw-btn is-primary" disabled={Boolean(busy)} onClick={() => save(false)} type="button"><Sym className={busy === 'save' ? 'lw-spin' : ''} name={busy === 'save' ? 'progress_activity' : 'check'} size={20} />{busy === 'save' ? 'Saving…' : saveLabel}</button>}
       </footer>
 

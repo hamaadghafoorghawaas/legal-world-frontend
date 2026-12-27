@@ -13,7 +13,7 @@ import { currenciesOf, initials, isArchived, isCompany, isPayable, joinDots, loa
 import ClientIdentity from './ClientIdentity'
 import ClientLog, { LogDialog } from './ClientLog'
 import ClientOverview from './ClientOverview'
-import { Breadcrumb, EmptyState, MoreMenu, StatusChip } from './ClientParts'
+import { Breadcrumb, EmptyState, MoreMenu, StatusChip, Tabs } from './ClientParts'
 import { ClientCases, ClientDocuments, ClientSchedule } from './ClientWorkTabs'
 import { CompanyDocuments } from './CompanyParts'
 
@@ -72,6 +72,7 @@ function ClientPage({ id }) {
   ].filter(Boolean)
 
   const digits = nationalDigits(client.whatsapp || client.phone)
+  const whatsapp = /^3\d{9}$/.test(digits) ? `https://wa.me/92${digits}` : ''
   const identity = company ? client.registration_number || client.ntn_number : client.cnic_number || client.passport_number
   const owed = currenciesOf(invoices).map((currency) => [currency, totalOf(invoices, currency)]).filter(([, amount]) => amount)
   const pay = (invoice, trigger) => setDialog({ type: 'payment', invoiceId: invoice?.id || '', trigger })
@@ -91,6 +92,10 @@ function ClientPage({ id }) {
             <div className="cl-chips"><StatusChip status={isArchived(client) ? 'Archived' : client.status || 'Active'} /><StatusChip label={`KYC ${(client.kyc_status || 'Pending').toLowerCase()}`} status={client.kyc_status || 'Pending'} /></div>
           </div>
           <div className="cl-actions">
+            {(whatsapp || client.email) && <MoreMenu icon="chat" text="Send message" items={[
+              { label: 'WhatsApp', icon: 'chat', href: whatsapp, hidden: !whatsapp },
+              { label: 'Email', icon: 'mail', href: `mailto:${client.email}`, hidden: !client.email },
+            ]} />}
             {can.bill && <Link className="lw-btn is-tonal" to={`/billing/new?clientId=${id}`}><Sym name="receipt_long" size={20} />Create Invoice</Link>}
             {can.cases && <Link className="lw-btn is-primary" to={`/cases/new?clientId=${id}`}><Sym name="add" size={20} />Add Case</Link>}
             <MoreMenu items={[
@@ -102,7 +107,7 @@ function ClientPage({ id }) {
           </div>
         </div>
         <dl className="cl-facts">
-          <div><dt>{company ? 'Office number' : 'Mobile'}</dt><dd>{displayPhone(client.phone) || '—'}</dd>{client.phone && <dd className="cl-reach"><a href={`tel:+92${nationalDigits(client.phone)}`}>Call</a>{/^3\d{9}$/.test(digits) && <a href={`https://wa.me/92${digits}`} rel="noreferrer" target="_blank">WhatsApp</a>}</dd>}</div>
+          <div><dt>{company ? 'Office number' : 'Mobile'}</dt><dd>{displayPhone(client.phone) || '—'}</dd>{client.phone && <dd className="cl-reach"><a href={`tel:+92${nationalDigits(client.phone)}`}>Call</a>{whatsapp && <a href={whatsapp} rel="noreferrer" target="_blank">WhatsApp</a>}</dd>}</div>
           <div><dt>Email</dt><dd>{client.email || '—'}</dd>{client.email && <dd className="cl-reach"><a href={`mailto:${client.email}`}>Write email</a></dd>}</div>
           <div><dt>{company ? 'Registration / NTN' : 'CNIC / Passport'}</dt><dd>{company ? identity || '—' : (showIdentity ? identity : maskIdentity(identity)) || '—'}</dd>{!company && identity && <dd className="cl-reach"><button onClick={() => setShowIdentity(!showIdentity)} type="button">{showIdentity ? 'Hide' : 'Show'}</button></dd>}</div>
           <div><dt>Address</dt><dd>{client.address || client.city || '—'}</dd></div>
@@ -110,7 +115,7 @@ function ClientPage({ id }) {
         </dl>
       </header>
 
-      <div className="lw-tabs cl-tabs cl-detail-tabs">{tabs.map(([key, label, count]) => <button aria-pressed={tab === key} key={key} onClick={() => setTab(key)} type="button">{label}{count != null && <small>{count}</small>}</button>)}</div>
+      <Tabs className="cl-detail-tabs" label="Client sections" onChange={setTab} tabs={tabs} value={tab} />
 
       {tab === 'overview' && <ClientOverview activity={activity} billing={billing} can={can} cases={cases} client={client} company={company} onOpen={setTab} />}
       {tab === 'cases' && <ClientCases cases={cases} client={client} />}

@@ -8,7 +8,7 @@ import { pakistanToday } from '../../utils/pakistanTime'
 import { Pager } from '../briefcase/BriefcaseParts'
 import { Snack } from '../case-management/CaseParts'
 import { amountOnly, fetchAllClients, joinDots, money, plural, shortDate, useLoad } from '../clients/clientData'
-import { Breadcrumb, EmptyState, MoreMenu, PillSelect, Segmented } from '../clients/ClientParts'
+import { Breadcrumb, EmptyState, MoreMenu, PillSelect, Segmented, Tabs } from '../clients/ClientParts'
 import useNarrow from '../clients/useNarrow'
 import { can, daysLate, fetchTabCounts, isOverdue, monthOptions, nameOf, TABS } from './billingData'
 import { ArchiveInvoice, DeleteDraft, Field, InvoiceChip, Stat, StatSkeleton, VoidInvoice } from './BillingParts'
@@ -143,7 +143,7 @@ function InvoiceList({ archived }) {
           : (stats || [['Outstanding (PKR)', 'account_balance_wallet'], ['Collected (this month)', 'payments'], ['Overdue', 'warning'], ['Archived unpaid balance', 'archive']].map((item) => [...item, '—', 'Couldn’t load'])).map(([label, icon, value, detail, alert]) => <Stat alert={alert} detail={detail} icon={icon} key={label} label={label} value={value} />)}</div>}
 
       <section className="lw-card cl-list">
-        {!archived && <div className="lw-tabs cl-tabs">{TABS.map(([status, label], index) => <button aria-pressed={query.status === status} key={label} onClick={() => filter({ status })} type="button">{label}{counts.data && <small>{counts.data[index]}</small>}</button>)}</div>}
+        {!archived && <Tabs label="Invoice status" onChange={(status) => filter({ status })} tabs={TABS.map(([status, label], index) => [status, label, counts.data?.[index]])} value={query.status} />}
         <div className="cl-toolbar">
           <label className="cl-search"><Sym name="search" size={20} /><input aria-label="Search invoices" onChange={(event) => setText(event.target.value)} placeholder="Search invoice no., client…" type="search" value={text} /></label>
           <PillSelect label="Client" onChange={(client) => filter({ client })} options={[['', 'Client'], ...(clients.data || []).map((client) => [String(client.id), client.name])]} value={query.client} />

@@ -7,7 +7,7 @@ import { Path } from '../briefcase/BriefcaseParts'
 import { fetchCases, typeLabel } from '../case-management/caseData'
 import { Snack } from '../case-management/CaseParts'
 import { amountOnly, currenciesOf, isPayable, money, plural, shortDate, useLoad } from '../clients/clientData'
-import { EmptyState, Panel } from '../clients/ClientParts'
+import { EmptyState, Panel, Tabs } from '../clients/ClientParts'
 import { BillingChart } from '../dashboard/DashboardCharts'
 import { compactNumber } from '../dashboard/dashboardData'
 import { daysBetween } from './billingData'
@@ -203,7 +203,7 @@ function BillingReports() {
         <button className="lw-btn is-text" disabled={!changed} onClick={() => setFilters({ from: '', to: '', client: '', case: '', currency: '' })} type="button"><Sym name="refresh" size={20} />Reset</button>
       </section>
 
-      <div className="lw-tabs cl-tabs cl-detail-tabs">{TABS.map(([key, label]) => <button aria-pressed={tab === key} key={key} onClick={() => setTab(key)} type="button">{label}</button>)}</div>
+      <Tabs className="cl-detail-tabs" label="Reports" onChange={setTab} tabs={TABS} value={tab} />
 
       {load.error ? <section className="lw-card"><EmptyState action={<button className="lw-btn is-tonal" onClick={reload} type="button"><Sym name="refresh" size={20} />Try again</button>} icon="cloud_off" title="We couldn’t load your reports">Check your internet connection and try again. Nothing was lost.</EmptyState></section>
         : !load.data ? <><div className="lw-stats">{[1, 2, 3, 4].map((key) => <StatSkeleton key={key} />)}</div><div aria-label="Loading reports" className="bl-charts" role="status">{[1, 2, 3, 4].map((key) => <div className="lw-card lw-skeleton-card bl-chart-skeleton" key={key}><b /><b /></div>)}</div></>
