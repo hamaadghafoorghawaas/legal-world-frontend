@@ -1,4 +1,8 @@
-const baseUrlNoApi = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
+// In local/LAN development the API normally runs on the same machine as Vite.
+// Using 127.0.0.1 here breaks clients opening the frontend through a LAN IP,
+// because their browser then tries to call its own loopback interface.
+const defaultApiHost = typeof window !== 'undefined' ? window.location.hostname : '127.0.0.1'
+const baseUrlNoApi = import.meta.env.VITE_API_BASE_URL || `http://${defaultApiHost}:8000`
 const baseUrl = `${baseUrlNoApi.replace(/\/$/, '')}/api`
 const socketUrl = import.meta.env.VITE_SOCKET_URL || baseUrlNoApi.replace(/^http/, 'ws')
 const openApiStart = `${baseUrl}/openapi`

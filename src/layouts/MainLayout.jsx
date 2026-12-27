@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, CircleHelp, CreditCard, Loader2, Lock, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, CircleHelp, Loader2, Lock, ShieldCheck } from 'lucide-react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import BottomNav from '../components/BottomNav'
 import Sidebar from '../components/Sidebar'
 import TopBar from '../components/TopBar'
-import { getLimitReachedMessage, isUsageLimitReached } from '../data/workspaceAccess'
+import { getLimitReachedMessage, getStoredSubscriptionState, isUsageLimitReached, syncAccountPayload } from '../data/workspaceAccess'
 import ReportProblem from '../pages/feedback/ReportProblem'
 import { appRoutes } from '../routes/appRoutes'
-import { completeUserPayment } from '../services/paymentService'
+import { fetchCurrentAccount } from '../services/paymentService'
 import { getDatePreferences, loadDatePreferences } from '../utils/datePreferences'
 
 const actionWords = [
@@ -103,9 +103,8 @@ function MainLayout() {
   const [isActionLoading, setIsActionLoading] = useState(false)
   const [actionToast, setActionToast] = useState(null)
   const [limitWarning, setLimitWarning] = useState(null)
-  const [isPaymentSaving, setIsPaymentSaving] = useState(false)
-  const [paymentError, setPaymentError] = useState('')
   const [isPaymentCompleted, setIsPaymentCompleted] = useState(() => window.localStorage.getItem('is_payment_completed') === 'true' || window.localStorage.getItem('payment_made') === 'true')
+  const [subscriptionState, setSubscriptionState] = useState(() => getStoredSubscriptionState())
   const location = useLocation()
   const navigate = useNavigate()
   const isPublicEntryPage =
@@ -156,7 +155,11 @@ function MainLayout() {
     && !/^\/(super-admin|ask-lex-ai)(\/|$)/.test(location.pathname)
     && !/\/(new|edit|upload)(\/|$)/.test(location.pathname)
   const hasAuthSession = Boolean(window.localStorage.getItem('access_token') || window.localStorage.getItem('legal-world-auth-session'))
-  const paymentRequired = !isPublicEntryPage && hasAuthSession && !isPaymentCompleted
+  const isSubscriptionManagementPage = location.pathname === '/settings/upgrade'
+    || location.pathname === '/settings'
+    || location.pathname.startsWith('/payment/')
+  const hasSubscriptionAccess = isPaymentCompleted || ['active', 'trial_active'].includes(subscriptionState.status)
+  const paymentRequired = !isPublicEntryPage && !isSubscriptionManagementPage && hasAuthSession && !hasSubscriptionAccess
 
   useEffect(() => {
     const scrollKey = `legal-world-scroll:${location.pathname}`
@@ -181,8 +184,31 @@ function MainLayout() {
   }, [])
 
   useEffect(() => {
-    setIsPaymentCompleted(window.localStorage.getItem('is_payment_completed') === 'true' || window.localStorage.getItem('payment_made') === 'true')
+    const refreshStoredState = () => {
+      setIsPaymentCompleted(window.localStorage.getItem('is_payment_completed') === 'true' || window.localStorage.getItem('payment_made') === 'true')
+      setSubscriptionState(getStoredSubscriptionState())
+    }
+    refreshStoredState()
+    window.addEventListener('legal-world-subscription-change', refreshStoredState)
+    return () => window.removeEventListener('legal-world-subscription-change', refreshStoredState)
   }, [location.pathname])
+
+  useEffect(() => {
+    if (!hasAuthSession || isPublicEntryPage) return undefined
+    let active = true
+    fetchCurrentAccount()
+      .then((account) => {
+        if (!active) return
+        syncAccountPayload(account)
+        setIsPaymentCompleted(window.localStorage.getItem('is_payment_completed') === 'true' || window.localStorage.getItem('payment_made') === 'true')
+        setSubscriptionState(getStoredSubscriptionState())
+      })
+      .catch(() => {
+        // The global auth interceptor owns expired sessions. A temporary API
+        // failure must not erase the last confirmed subscription state.
+      })
+    return () => { active = false }
+  }, [hasAuthSession, isPublicEntryPage])
 
   useEffect(() => {
     let dismissTimer
@@ -280,47 +306,6 @@ function MainLayout() {
     }, 700)
   }
 
-  const completePayment = async (event) => {
-    event.preventDefault()
-    const formData = new FormData(event.currentTarget)
-    setIsPaymentSaving(true)
-    setPaymentError('')
-
-    try {
-      const response = await completeUserPayment({
-        card_number: formData.get('card_number'),
-        expiry: formData.get('expiry'),
-        cvv: formData.get('cvv'),
-        billing_email: formData.get('billing_email'),
-      })
-      const completed = response.is_payment_completed === true || response.payment_made === true
-      window.localStorage.setItem('is_payment_completed', completed ? 'true' : 'false')
-      window.localStorage.setItem('payment_made', completed ? 'true' : 'false')
-      const storedSubscription = window.localStorage.getItem('legal-world-subscription')
-
-      if (storedSubscription) {
-        try {
-          const subscription = JSON.parse(storedSubscription)
-          window.localStorage.setItem('legal-world-subscription', JSON.stringify({
-            ...subscription,
-            payment_status: 'paid',
-            subscription_status: 'Active',
-          }))
-        } catch {
-          // Keep payment unlock independent from subscription metadata.
-        }
-      }
-
-      setIsPaymentCompleted(completed)
-      setActionToast('Payment completed successfully.')
-      window.setTimeout(() => setActionToast(null), 2800)
-    } catch (error) {
-      setPaymentError(error.message || 'Unable to complete payment.')
-    } finally {
-      setIsPaymentSaving(false)
-    }
-  }
-
   if (isPublicEntryPage) {
     return (
       <div className="public-entry-shell">
@@ -402,40 +387,22 @@ function MainLayout() {
         </div>
       )}
       {paymentRequired && (
-        <div className="payment-lock-backdrop" role="presentation">
+        <div className="payment-lock-backdrop lw-dash" role="presentation">
           <section className="payment-lock-modal" aria-label="Payment required" aria-modal="true" role="dialog">
             <div className="payment-lock-head">
               <span><Lock size={24} /></span>
               <div>
-                <strong>Complete Payment to Continue</strong>
-                <p>Your account is created. Please complete payment before using Legal World.</p>
+                <strong>{subscriptionState.status === 'sales_review' ? 'Your enterprise plan is under review' : subscriptionState.status === 'trial_expired' ? 'Your free trial has ended' : 'Renew your plan to continue'}</strong>
+                <p>{subscriptionState.status === 'sales_review' ? 'Contact Legal World to complete enterprise plan activation.' : 'Choose a plan and complete a one-time payment through Safepay to restore workspace access.'}</p>
               </div>
             </div>
-            <form className="payment-lock-form" onSubmit={completePayment}>
-              <label className="payment-lock-wide">
-                <span>Card Number</span>
-                <div><CreditCard size={18} /><input inputMode="numeric" name="card_number" placeholder="1234 1234 1234 1234" required /></div>
-              </label>
-              <label>
-                <span>Expiry</span>
-                <div><CreditCard size={18} /><input name="expiry" placeholder="MM / YY" required /></div>
-              </label>
-              <label>
-                <span>CVV</span>
-                <div><Lock size={18} /><input inputMode="numeric" name="cvv" placeholder="123" required /></div>
-              </label>
-              <label className="payment-lock-wide">
-                <span>Billing Email</span>
-                <div><ShieldCheck size={18} /><input name="billing_email" placeholder="billing@example.com" required type="email" /></div>
-              </label>
-              {paymentError && <p className="payment-lock-error" role="alert">{paymentError}</p>}
-              <button className="primary-button payment-lock-submit" disabled={isPaymentSaving} type="submit">
-                {isPaymentSaving ? 'Processing Payment...' : 'Pay & Unlock Account'}
-              </button>
-            </form>
+            <div className="payment-lock-actions">
+              <Link className="primary-button payment-lock-submit" to={subscriptionState.status === 'sales_review' ? '/website/contact' : '/settings/upgrade'}>{subscriptionState.status === 'sales_review' ? 'Contact sales' : 'Choose plan & pay'}</Link>
+              <Link className="secondary-button" to="/settings?tab=usage">View billing details</Link>
+            </div>
             <div className="payment-lock-note">
               <ShieldCheck size={18} />
-              <span>Payment is required before accessing dashboard, cases, Ask Lex AI, billing, documents, and all private routes.</span>
+              <span>Safepay securely handles payment details. Legal World does not automatically renew or charge your subscription.</span>
             </div>
           </section>
         </div>

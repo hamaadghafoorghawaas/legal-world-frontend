@@ -4,17 +4,33 @@ import { baseUrl, getAuthHeaders } from '../@utils/constants'
 import { loadJsPdf } from '../pages/billing/invoicePdf'
 
 async function request(path, options = {}) {
-  const response = await fetch(`${baseUrl}${path}`, { ...options, headers: getAuthHeaders() })
+  const response = await fetch(`${baseUrl}${path}`, {
+    ...options,
+    headers: { ...getAuthHeaders(), ...options.headers },
+  })
   const data = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(data.detail || 'Unable to load billing. Please try again.')
+  if (!response.ok) {
+    const error = new Error(data.detail || 'Unable to load billing. Please try again.')
+    error.code = data.code || ''
+    error.status = response.status
+    error.data = data
+    throw error
+  }
   return data
 }
 
 export const fetchBilling = () => request('/account/billing/')
 
+export const fetchSubscriptionPlans = () => request('/account/subscription-plans/')
+
 export const cancelSubscription = () => request('/account/billing/cancel/', { method: 'POST', body: JSON.stringify({ action: 'cancel' }) })
 
 export const resumeSubscription = () => request('/account/billing/cancel/', { method: 'POST', body: JSON.stringify({ action: 'resume' }) })
+
+export const requestPlanChange = (planKey, billingCycle, seats = 1) => request('/account/billing/plan-change/', {
+  method: 'POST',
+  body: JSON.stringify({ plan_key: planKey, billing_cycle: billingCycle, seats }),
+})
 
 /** Fetch one receipt and save it as a PDF. Resolves to null (nothing to update). */
 export async function downloadReceipt(paymentId) {

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import Dialog from '../../components/Dialog'
 import Sym from '../../components/Sym'
 import { PLAN_CONFIG, formatTokens, normalizePlanType } from '../../data/workspaceAccess'
@@ -12,7 +12,6 @@ import { formatDate } from '../../utils/datePreferences'
 import { Chip } from '../case-management/CaseParts'
 import { joinDots, plural, useLoad } from '../clients/clientData'
 import { EmptyState, Panel } from '../clients/ClientParts'
-import UpgradePlanDialog from './UpgradePlanDialog'
 
 const words = (value) => String(value || '').replace(/[_-]+/g, ' ').trim().replace(/\b\w/g, (letter) => letter.toUpperCase()) || '—'
 const number = (value) => (value === null || value === undefined || value === '' || !Number.isFinite(Number(value)) ? null : Number(value))
@@ -110,7 +109,6 @@ function History({ load }) {
 }
 
 function PlanTab({ user, isFirm }) {
-  const [params, setParams] = useSearchParams()
   const [managing, setManaging] = useState(false)
   const billing = useLoad(fetchBilling)
   const ai = useLoad(fetchWorkspaceAIUsage)
@@ -121,22 +119,29 @@ function PlanTab({ user, isFirm }) {
   const [tone, icon, status] = statusOf(plan, billing.data)
   const isTrial = String(plan.subscription_status).toLowerCase() === 'trial_active'
   const daysLeft = number(plan.trial_days_remaining)
+  // An expired plan has no scheduled renewal to show; a cancelled one still
+  // has access (and a real end date) until the period it was already paid for.
+  const hasScheduledBilling = !['expired', 'trial_expired'].includes(String(billing.data?.subscription_status || plan.subscription_status).toLowerCase())
   const facts = [
     ['User type', isFirm ? 'Law firm' : 'Individual lawyer'], ['Billing type', words(plan.billing_cycle)], ['Price', priceOf(plan)],
-    ...(isTrial ? [['Trial left', daysLeft === null ? '—' : plural(daysLeft, 'day')], ['Trial ends', plan.trial_end ? formatDate(plan.trial_end) : '—']]
-      : [['Payment', billing.data?.payment_method ? `Card ending ${billing.data.payment_method.last4}` : '—'], [billing.data?.cancelled_at ? 'Access until' : 'Next billing date', plan.renewal_date ? formatDate(plan.renewal_date) : '—']]),
+    ...(isTrial
+      ? [['Trial left', daysLeft === null ? '—' : plural(daysLeft, 'day')], ['Trial ends', plan.trial_end ? formatDate(plan.trial_end) : '—']]
+      : [
+          ['Payment', billing.data?.payment_method ? `Card ending ${billing.data.payment_method.last4}` : '—'],
+          ...(hasScheduledBilling ? [[billing.data?.cancelled_at ? 'Access until' : 'Next billing date', plan.renewal_date ? formatDate(plan.renewal_date) : '—']] : []),
+        ]),
   ]
   const summary = ai.data?.summary || {}
   const space = files.data || {}
   const people = Array.isArray(team.data) ? team.data.filter((member) => member?.is_active !== false).length : null
   const seats = number(plan.user_limit)
   const caseLimit = number(plan.case_limit ?? plan.active_case_limit)
-  const show = (open) => setParams((current) => { const next = new URLSearchParams(current); next.set('tab', 'usage'); if (open) next.set('upgrade', '1'); else next.delete('upgrade'); return next }, { replace: true })
+  const needsRenew = billing.data?.can_renew && ['cancelled', 'trial_expired'].includes(String(plan.subscription_status).toLowerCase())
   return (
     <>
       <section className="lw-card st-plan">
         <header><div><small>CURRENT PLAN</small><h2>{type ? `${PLAN_CONFIG[type]?.packageName || words(plan.plan_type)} plan` : 'No plan yet'}{plan.subscription_status && <Chip icon={icon} tone={tone}>{status}</Chip>}</h2></div>
-          <div className="cl-actions"><button className="lw-btn is-outline" disabled={!billing.data} onClick={() => setManaging(true)} type="button">Manage billing</button><button className="lw-btn is-primary" onClick={() => show(true)} type="button"><Sym name="bolt" size={20} />Upgrade plan</button></div></header>
+          <div className="cl-actions"><button className="lw-btn is-outline" disabled={!billing.data} onClick={() => setManaging(true)} type="button">Manage billing</button><Link className="lw-btn is-primary" to="/settings/upgrade"><Sym name="bolt" size={20} />{needsRenew ? 'Renew plan' : 'Upgrade plan'}</Link></div></header>
         <dl className="st-facts">{facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
       </section>
       <section className="lw-card">
@@ -150,7 +155,6 @@ function PlanTab({ user, isFirm }) {
       </section>
       <History load={billing} />
       {managing && billing.data && <ManageBilling billing={billing.data} onChanged={billing.reload} onClose={() => setManaging(false)} />}
-      {params.get('upgrade') && <UpgradePlanDialog currentType={type} cycle={plan.billing_cycle} isFirm={isFirm} onClose={() => show(false)} user={user} />}
     </>
   )
 }
