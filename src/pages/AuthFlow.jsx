@@ -4,7 +4,6 @@ import {
   Building2,
   CalendarDays,
   CheckCircle2,
-  CreditCard,
   Crown,
   Eye,
   EyeOff,
@@ -17,7 +16,7 @@ import {
   UserRound,
   UsersRound,
 } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { baseUrl } from '../@utils/constants'
 import { ACCOUNT_TYPES, saveSubscriptionPayload, setCurrentWorkspace } from '../data/workspaceAccess'
 import { trackEvent } from '../utils/analytics'
@@ -256,9 +255,9 @@ function mapBackendPlanToFrontend(plan) {
     workspaceType: plan.plan_key,
     name: plan.plan || plan.name,
     audience: plan.audience || (plan.plan_key?.includes('firm') ? 'Law Firm' : 'Individual Lawyer'),
-    price: plan.monthly || (plan.monthly_value ? `PKR ${plan.monthly_value.toLocaleString()} / Month` : 'Custom Pricing'),
-    monthlyPrice: plan.monthly_value,
-    yearlyPrice: plan.yearly_value || (plan.monthly_value ? plan.monthly_value * 10 : null),
+    price: plan.monthly || (plan.monthly_price_pkr ? `PKR ${Number(plan.monthly_price_pkr).toLocaleString()} / Month` : 'Custom Pricing'),
+    monthlyPrice: Number(plan.monthly_price_pkr ?? plan.monthly_value ?? 0) || null,
+    yearlyPrice: Number(plan.yearly_price_pkr ?? plan.yearly_value ?? 0) || (plan.monthly_value ? plan.monthly_value * 10 : null),
     users: features[0] || (limit.users ? `${limit.users} Users` : 'Custom Users'),
     storage: features[1] || (limit.storage ? `${limit.storage} Storage` : 'Custom Storage'),
     tokens: features[2] || (limit.ai_tokens ? `${limit.ai_tokens} AI Tokens / Month` : 'Custom AI Tokens / Month'),
@@ -337,6 +336,14 @@ function persistPendingOtp(data, target, workspaceKey) {
   }))
   window.localStorage.setItem('user_data', JSON.stringify(data))
   setCurrentWorkspace(workspaceKey)
+}
+
+function sanitizeNextPath(path) {
+  // Only allow same-site relative paths, never a protocol-relative ("//host/...")
+  // or absolute URL, since this value can come from an attacker-controlled
+  // ?next= query param and is used for a hard navigation.
+  if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//')) return ''
+  return path
 }
 
 function setWorkspaceAndEnter(workspaceKey, target = '/dashboard', shouldWriteWorkspace = true, authData = null) {
@@ -629,26 +636,6 @@ function PlanSelector({ plansLoading, plans, billingCycle, isOpen, onOpen, onSel
   )
 }
 
-function PlanSummary({ billingCycle, plan }) {
-  return (
-    <div className="auth-plan-summary">
-      <div>
-        <span>Selected Plan</span>
-        <strong>{plan.audience} - {plan.name}</strong>
-      </div>
-      <div>
-        <span>{plan.enterprise ? 'Custom Pricing' : getBillingLabel(billingCycle)}</span>
-        <strong>{getDisplayPrice(plan, billingCycle)}</strong>
-        {!plan.enterprise && billingCycle === billingCycles.yearly && <em>Save 2 months</em>}
-      </div>
-      <div>
-        <span>Limits</span>
-        <strong>{plan.users} / {plan.storage} / {plan.tokens}</strong>
-      </div>
-    </div>
-  )
-}
-
 function SignupSummarySidebar({ billingCycle, selectedWorkspace, selectedPlan, onEdit }) {
   return (
     <aside className="auth-summary-sidebar" aria-label="Signup summary">
@@ -741,30 +728,6 @@ function SigninSummaryPanel({ selectedWorkspace }) {
   )
 }
 
-function PaymentFields({ billingCycle, isOpen, onOpen, plan }) {
-  return (
-    <div className={`auth-flow-section auth-mobile-step-panel ${isOpen ? 'is-open' : 'is-collapsed'}`}>
-      <div className="auth-payment-heading">
-        <SignupStepHeader detail="Secure payment via debit / credit card" isOpen={isOpen} onToggle={onOpen} step="4" title="Payment Information" />
-        <div className="auth-mobile-step-content auth-payment-secure"><ShieldCheck size={22} /><span><strong>Secure encrypted payment</strong><small>Your payment information is safe with us.</small></span></div>
-      </div>
-      <div className="auth-mobile-step-content">
-        <PlanSummary billingCycle={billingCycle} plan={plan} />
-        <div className="auth-payment-method"><CreditCard size={18} />Debit / Credit Card</div>
-        <div className="auth-two-col">
-          <label><span>Cardholder Name</span><div className="auth-input"><CreditCard size={18} /><input placeholder="Enter cardholder name" /></div></label>
-          <label className="auth-wide"><span>Card Number</span><div className="auth-input auth-card-number"><CreditCard size={18} /><input inputMode="numeric" placeholder="1234 1234 1234 1234" /><span className="auth-card-logos"><b>VISA</b><b>MC</b><b>AMEX</b></span></div></label>
-          <label><span>Expiry Date</span><div className="auth-input"><CalendarDays size={18} /><input placeholder="MM / YY" /></div></label>
-          <label><span>CVV</span><div className="auth-input"><Lock size={18} /><input inputMode="numeric" placeholder="123" /></div></label>
-          <label><span>Billing Email</span><div className="auth-input"><Mail size={18} /><input type="email" placeholder="Enter billing email" /></div></label>
-          <label><span>Billing Phone</span><div className="auth-input"><Phone size={18} /><input placeholder="03XX XXXXXXX" /></div></label>
-          <label className="auth-wide"><span>Billing Address</span><div className="auth-input"><Building2 size={18} /><input placeholder="Enter billing address" /></div></label>
-        </div>
-      </div>
-    </div>
-  )
-}
-
 function EnterpriseFields({ isOpen, onBack, onOpen, submitted }) {
   if (submitted) {
     return (
@@ -796,6 +759,10 @@ function EnterpriseFields({ isOpen, onBack, onOpen, submitted }) {
 function AuthFlow({ mode = '/login' }) {
   const isLogin = mode === '/login'
   const isAdmin = mode === '/super-admin/login'
+  const location = useLocation()
+  const loginRedirectTarget = sanitizeNextPath(location.state?.from)
+    || sanitizeNextPath(new URLSearchParams(location.search).get('next'))
+    || '/dashboard'
   // const defaultWorkspace = mode === '/signup/law-firm' ? 'lawFirm' : 'individual'
   const defaultWorkspace = 'individual'
   const [selectedWorkspace, setSelectedWorkspace] = useState(defaultWorkspace)
@@ -896,7 +863,7 @@ function AuthFlow({ mode = '/login' }) {
     setSignupLoading(true)
     setAuthNotice('')
     const formData = new FormData(event.currentTarget)
-    const disabledSignupPayload = {
+    const payload = {
       ...createWorkspacePayload(selectedWorkspace, selectedPlan, billingCycle),
       full_name: String(formData.get('full_name') || '').trim(),
       email: normalizeEmail(formData.get('email')),
@@ -906,7 +873,6 @@ function AuthFlow({ mode = '/login' }) {
       law_firm_name: String(formData.get('law_firm_name') || '').trim(),
       designation: String(formData.get('designation') || '').trim(),
     }
-    void disabledSignupPayload
 
     trackEvent('sign_up_click', {
       account_type: selectedWorkspace === 'lawFirm' ? 'law_firm' : 'individual',
@@ -914,9 +880,24 @@ function AuthFlow({ mode = '/login' }) {
       source: 'signup_form_submit',
     })
 
-    // TEMPORARY: customer self-signup for lawyer and law firm accounts is disabled for now, so do not call the signup API.
-    setSignupLoading(false)
-    showTemporaryNotice('Signup is temporarily unavailable right now. Please contact Legal World support.')
+    try {
+      const response = await fetch(`${baseUrl}/account/signup/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const data = await response.json().catch(() => ({}))
+
+      if (!response.ok) {
+        throw new Error(getErrorMessage(data, 'Unable to create your account. Please check the form and try again.'))
+      }
+
+      const workspaceKey = getWorkspaceKeyFromAuth(data, selectedPlan.accountType)
+      setPendingOtpAndEnter(workspaceKey, '/verify-otp?next=/dashboard&flow=signup', data)
+    } catch (error) {
+      showTemporaryNotice(error.message || 'Unable to create your account. Please try again.')
+      setSignupLoading(false)
+    }
   }
   const submitSignIn = async (event, { source, target = '/dashboard', workspace = selectedWorkspace } = {}) => {
     event.preventDefault()
@@ -1040,7 +1021,7 @@ function AuthFlow({ mode = '/login' }) {
               </button>
               <div className="auth-divider"><span />or sign in with email<span /></div>
 
-              <form className="auth-register-form auth-login-form" onSubmit={(event) => submitSignIn(event, { source: 'login_form_submit' })}>
+              <form className="auth-register-form auth-login-form" onSubmit={(event) => submitSignIn(event, { source: 'login_form_submit', target: loginRedirectTarget })}>
                 <div className="auth-two-col">
                   <label><span>Email Address</span><div className="auth-input"><Mail size={18} /><input autoComplete="email" name="email" required type="email" placeholder="Enter your email address" /></div></label>
                   <label><span>Password</span><PasswordInput required placeholder="Enter your password" /></label>
@@ -1161,10 +1142,8 @@ function AuthFlow({ mode = '/login' }) {
                   </div>
                 </div>
 
-                {selectedPlan.enterprise ? (
+                {selectedPlan.enterprise && (
                   <EnterpriseFields isOpen={mobileSignupStep === 'payment'} onBack={() => setEnterpriseSubmitted(false)} onOpen={() => setMobileSignupStep('payment')} submitted={enterpriseSubmitted} />
-                ) : (
-                  <PaymentFields billingCycle={billingCycle} isOpen={mobileSignupStep === 'payment'} onOpen={() => setMobileSignupStep('payment')} plan={selectedPlan} />
                 )}
 
                 {!(selectedPlan.enterprise && enterpriseSubmitted) && (

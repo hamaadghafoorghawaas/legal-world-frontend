@@ -408,6 +408,8 @@ const publicRoutePrefixes = [
   'signup/individual',
   'signup/law-firm',
   'pricing',
+  'payment/success',
+  'payment/cancel',
   'super-admin/login',
 ]
 
@@ -493,11 +495,14 @@ function getStoredSubscriptionPayload() {
  */
 export function getStoredSubscriptionState() {
   const subscription = getStoredSubscriptionPayload()
-  if (!subscription) return { planType: '', status: '', renewalDate: '' }
+  if (!subscription) return { billingCycle: '', planType: '', status: '', renewalDate: '', paidThrough: '' }
   return {
+    billingCycle: subscription.billing_cycle || '',
     planType: normalizePlanType(subscription.plan_type || subscription.account_type),
     status: String(subscription.subscription_status || '').trim().toLowerCase().replace(/\s+/g, '_'),
     renewalDate: subscription.renewal_date || '',
+    paidThrough: subscription.paid_through || '',
+    cancelledAt: subscription.cancelled_at || '',
   }
 }
 
@@ -505,6 +510,8 @@ export function subscriptionStatusLabel(status) {
   if (status === 'trial_active') return 'Free trial'
   if (status === 'trial_expired') return 'Trial expired'
   if (status === 'sales_review') return 'Sales review'
+  if (status === 'expired') return 'Plan expired'
+  if (status === 'cancelled') return 'Plan ended'
   return 'Active plan'
 }
 
@@ -642,6 +649,7 @@ export function saveSubscriptionPayload(payload) {
   const plan = PLAN_CONFIG[planType]
   const billingCycle = payload.billing_cycle === 'yearly' ? 'yearly' : payload.billing_cycle === 'enterprise' ? 'enterprise' : 'monthly'
   const normalizedPayload = {
+    ...payload,
     account_type: payload.account_type || plan.userType,
     plan_type: planType,
     billing_cycle: billingCycle,
@@ -654,13 +662,57 @@ export function saveSubscriptionPayload(payload) {
     payment_status: payload.payment_status || (billingCycle === 'enterprise' ? 'sales_requested' : 'paid'),
     subscription_status: payload.subscription_status || (billingCycle === 'enterprise' ? 'Sales Review' : 'Active'),
     renewal_date: payload.renewal_date || '',
+    paid_through: payload.paid_through || '',
     trial_end: payload.trial_end || '',
+    trial_start: payload.trial_start || '',
+    trial_days_remaining: payload.trial_days_remaining ?? 0,
+    cancelled_at: payload.cancelled_at || '',
+    pending_plan_change: payload.pending_plan_change || null,
   }
 
   window.localStorage.setItem(SUBSCRIPTION_STORAGE_KEY, JSON.stringify(normalizedPayload))
   window.localStorage.setItem(SIGNUP_WORKSPACE_STORAGE_KEY, JSON.stringify(normalizedPayload))
   window.localStorage.setItem('legal-world-workspace', normalizeWorkspaceKey(planType))
   window.dispatchEvent(new Event('legal-world-subscription-change'))
+}
+
+/** Persist the authoritative account/subscription state returned by the API. */
+export function syncAccountPayload(payload) {
+  if (typeof window === 'undefined' || !payload) return null
+
+  const existing = getStoredJson('user_data', {}) || {}
+  const user = payload.user || payload
+  const workspace = payload.workspace || user.workspace || existing.workspace || existing.user?.workspace
+  const subscription = payload.subscription || workspace?.subscription || user.subscription
+  const paymentCompleted = payload.is_payment_completed
+    ?? payload.payment_made
+    ?? user.is_payment_completed
+    ?? user.payment_made
+
+  const merged = payload.user
+    ? { ...existing, ...payload, user: { ...(existing.user || {}), ...payload.user } }
+    : { ...existing, user: { ...(existing.user || existing), ...user } }
+
+  if (workspace) merged.workspace = workspace
+  if (subscription) merged.subscription = subscription
+  window.localStorage.setItem('user_data', JSON.stringify(merged))
+
+  if (paymentCompleted !== undefined) {
+    const value = paymentCompleted === true || paymentCompleted === 'true' ? 'true' : 'false'
+    window.localStorage.setItem('is_payment_completed', value)
+    window.localStorage.setItem('payment_made', value)
+  }
+
+  if (subscription) {
+    saveSubscriptionPayload({
+      ...subscription,
+      account_type: workspace?.account_type || subscription.account_type,
+      plan_type: subscription.plan_type || workspace?.account_type,
+      workspace_id: workspace?.workspace_id || subscription.workspace_id,
+    })
+  }
+
+  return { paymentCompleted, subscription, workspace }
 }
 
 export function clearAccountSession() {

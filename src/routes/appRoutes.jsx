@@ -100,6 +100,7 @@ import Team from '../pages/team/Team'
 import TeamPermissions from '../pages/team/TeamPermissions'
 import UpgradePlan from '../pages/UpgradePlan'
 import UploadDocuments from '../pages/briefcase/UploadDocuments'
+import SubscriptionPaymentResult from '../pages/SubscriptionPaymentResult'
 
 // Visitors see the public pricing page; signed-in users keep the upgrade screen.
 function PricingEntry() {
@@ -379,6 +380,20 @@ export const appRoutes = [
     icon: BadgeDollarSign,
     hidden: true,
     element: <PricingEntry />,
+  },
+  {
+    path: 'payment/success/:paymentId?',
+    label: 'Payment Confirmation',
+    icon: BadgeDollarSign,
+    hidden: true,
+    element: <SubscriptionPaymentResult />,
+  },
+  {
+    path: 'payment/cancel/:paymentId?',
+    label: 'Payment Cancelled',
+    icon: BadgeDollarSign,
+    hidden: true,
+    element: <SubscriptionPaymentResult cancelled />,
   },
   {
     path: 'super-admin',
@@ -921,7 +936,7 @@ export const appRoutes = [
     label: 'Upgrade Plan',
     icon: UserRoundCog,
     hidden: true,
-    element: <Navigate replace to="/settings?tab=usage&upgrade=1" />,
+    element: <UpgradePlan />,
   },
   {
     path: 'briefcase',

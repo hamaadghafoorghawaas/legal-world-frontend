@@ -4,8 +4,8 @@ import { Link } from 'react-router-dom'
 function PricingTerms() {
   return (
     <p className="pricing-terms">
-      Prices are in Pakistani rupees. Paid plans renew automatically each month or year until cancelled.
-      You can cancel any time in Settings &gt; Plan &amp; usage; you keep access until the end of the period already paid.
+      Prices are in Pakistani rupees. Paid plans renew manually; Legal World never charges a renewal automatically.
+      You can mark a plan to end in Settings &gt; Plan &amp; usage; access continues until the end of the period already paid.
       See the <Link to="/website/terms-of-services">Terms of Service</Link> and <Link to="/website/refund-policy">Refund Policy</Link>.
     </p>
   )

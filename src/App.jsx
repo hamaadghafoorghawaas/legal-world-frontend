@@ -81,7 +81,7 @@ function App() {
         ? '/super-admin/login'
         : '/login'
       setSessionExpiredMessage(event.detail?.message || 'Your session has expired. Please sign in again.')
-      navigate(loginPath, { replace: true })
+      navigate(loginPath, { replace: true, state: { from: `${window.location.pathname}${window.location.search}` } })
     }
     window.addEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired)
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired)

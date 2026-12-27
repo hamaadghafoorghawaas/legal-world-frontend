@@ -2129,6 +2129,11 @@ div.bf-view:not(.is-message) { display: grid; place-items: center; height: auto;
 .st-facts dt { color: var(--lw-muted); font-size: 13px; line-height: 18px; }
 .st-facts dd { font-weight: 500; overflow-wrap: anywhere; }
 .st-facts dd small { display: block; font-weight: 400; }
+.st-pending-change { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 14px 16px; border: 1px solid var(--lw-line); border-radius: 16px; background: var(--lw-inset); }
+.st-pending-change > svg { flex-shrink: 0; color: var(--lw-amber-text); }
+.st-pending-change > div { flex: 1 1 220px; display: grid; gap: 2px; }
+.st-pending-change strong { font-weight: 500; }
+.st-pending-change span { color: var(--lw-muted); font-size: 13px; }
 .st-usages { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 32px; }
 .st-usage { display: grid; align-content: start; gap: 8px; min-width: 0; }
 .st-usage header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -2313,3 +2318,186 @@ div.bf-view:not(.is-message) { display: grid; place-items: center; height: auto;
   .fb-form > footer > .is-primary { flex: 1; }
   .fb-drop:not(.is-panel) .lw-btn { width: 100%; }
 }
+
+/* ---------- Upgrade Plan (in-app only — /pricing keeps the public marketing look) ---------- */
+.pricing-page.is-inside-app { background: var(--lw-bg); font-family: var(--lw-font); }
+.pricing-page.is-inside-app :is(h1, h2, h3, p, strong, b, span, small, em, mark, dt, dd) { color: var(--lw-ink); font-family: inherit; }
+.pricing-page.is-inside-app .add-case-header { padding: 24px 32px 0; border: 0; background: none; }
+.pricing-page.is-inside-app .add-case-header h1 { font-size: 24px; font-weight: 500; line-height: 32px; }
+.pricing-page.is-inside-app .add-case-header p { color: var(--lw-muted); font-weight: 400; }
+.pricing-page.is-inside-app .add-case-back { color: var(--lw-muted) !important; }
+.pricing-page.is-inside-app :is(.primary-button, .secondary-button) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 1px solid transparent; border-radius: 24px;
+  font-size: 14px; font-weight: 500; box-shadow: none !important; background: transparent !important; color: var(--lw-ink) !important; transform: none !important;
+}
+.pricing-page.is-inside-app .primary-button { background: var(--lw-primary) !important; color: var(--lw-on-primary) !important; }
+.pricing-page.is-inside-app .secondary-button { border-color: var(--lw-outline) !important; }
+.pricing-page.is-inside-app :is(.primary-button, .secondary-button):hover { filter: brightness(.94); }
+.pricing-page.is-inside-app .pricing-container { padding: 8px 32px 32px; }
+.pricing-page.is-inside-app .pricing-hero h1 { font-size: 22px; font-weight: 500; }
+.pricing-page.is-inside-app .pricing-hero p { color: var(--lw-muted); }
+.pricing-page.is-inside-app .pricing-toggle { display: inline-flex; align-items: center; gap: 4px; padding: 4px; border-radius: 999px; background: var(--lw-inset); border: 1px solid var(--lw-line); }
+.pricing-page.is-inside-app .pricing-toggle button { border-radius: 999px !important; background: transparent !important; color: var(--lw-muted) !important; border: 0 !important; box-shadow: none !important; }
+.pricing-page.is-inside-app .pricing-toggle button.is-active { background: var(--lw-primary) !important; color: var(--lw-on-primary) !important; }
+.pricing-page.is-inside-app .pricing-toggle span { background: var(--lw-tint-green); color: var(--lw-green); }
+.pricing-page.is-inside-app .pricing-toggle small { color: var(--lw-muted); }
+.pricing-page.is-inside-app .pricing-group-heading { color: var(--lw-muted) !important; font-weight: 500; }
+.pricing-page.is-inside-app .pricing-plan-card { background: var(--lw-card) !important; border: 1px solid var(--lw-line) !important; box-shadow: none !important; }
+.pricing-page.is-inside-app .pricing-plan-card::before { display: none; }
+.pricing-page.is-inside-app .pricing-plan-card.is-current { box-shadow: 0 0 0 2px var(--lw-green) !important; }
+.pricing-page.is-inside-app .pricing-popular { background: var(--lw-tonal) !important; color: var(--lw-ink) !important; }
+.pricing-page.is-inside-app .pricing-popular.pricing-current { background: var(--lw-green) !important; color: #04120f !important; }
+.pricing-page.is-inside-app .pricing-plan-icon { background: var(--lw-tonal) !important; color: var(--lw-ink) !important; }
+.pricing-page.is-inside-app .pricing-plan-card > span { color: var(--lw-muted) !important; }
+.pricing-page.is-inside-app .pricing-plan-card h2 { color: var(--lw-ink) !important; }
+.pricing-page.is-inside-app .pricing-plan-card > strong { color: var(--lw-ink) !important; }
+.pricing-page.is-inside-app .pricing-plan-card > strong small { color: var(--lw-muted) !important; }
+.pricing-page.is-inside-app .pricing-plan-card em { color: var(--lw-muted) !important; }
+.pricing-page.is-inside-app .pricing-plan-card li { color: var(--lw-ink) !important; }
+.pricing-page.is-inside-app .pricing-plan-card li svg { color: var(--lw-green) !important; }
+.pricing-page.is-inside-app .pricing-plan-difference { color: var(--lw-amber-text) !important; }
+.pricing-page.is-inside-app :is(.pricing-select-button, .pricing-outline-button) {
+  border: 1px solid transparent !important; border-radius: 24px !important; min-height: 44px !important; font-weight: 500 !important;
+  background: var(--lw-primary) !important; color: var(--lw-on-primary) !important; box-shadow: none !important; transform: none !important;
+}
+.pricing-page.is-inside-app .pricing-outline-button { background: transparent !important; color: var(--lw-ink) !important; border-color: var(--lw-outline) !important; }
+.pricing-page.is-inside-app :is(.pricing-select-button, .pricing-outline-button):hover,
+.pricing-page.is-inside-app :is(.pricing-select-button, .pricing-outline-button):focus-visible { filter: brightness(.92); box-shadow: none !important; transform: none !important; border-color: transparent !important; }
+.pricing-page.is-inside-app .pricing-outline-button:hover { border-color: var(--lw-ink) !important; }
+.pricing-page.is-inside-app .pricing-select-button:disabled { opacity: .5; }
+.pricing-page.is-inside-app .pricing-terms { color: var(--lw-muted) !important; }
+
+/* Team seat card */
+.pricing-page.is-inside-app .pricing-team-card { background: var(--lw-card) !important; border: 1px solid var(--lw-line) !important; }
+.pricing-page.is-inside-app .pricing-team-tagline { color: var(--lw-muted) !important; }
+.pricing-page.is-inside-app .pricing-team-col-label { color: var(--lw-muted) !important; }
+.pricing-page.is-inside-app .pricing-seat-select-trigger { background: var(--lw-card) !important; color: var(--lw-ink) !important; border-color: var(--lw-outline) !important; }
+.pricing-page.is-inside-app .pricing-seat-select-trigger svg { color: var(--lw-muted) !important; }
+.pricing-page.is-inside-app .pricing-seat-select-trigger:hover,
+.pricing-page.is-inside-app .pricing-seat-select.is-open .pricing-seat-select-trigger { background: var(--lw-tonal) !important; border-color: var(--lw-ink) !important; box-shadow: none !important; }
+.pricing-page.is-inside-app .pricing-seat-select-trigger:hover svg,
+.pricing-page.is-inside-app .pricing-seat-select.is-open .pricing-seat-select-trigger svg { color: var(--lw-ink) !important; }
+.pricing-page.is-inside-app .pricing-seat-select-menu { background: var(--lw-pop) !important; box-shadow: var(--lw-shadow) !important; }
+.pricing-page.is-inside-app .pricing-seat-select-menu li { color: var(--lw-ink) !important; }
+.pricing-page.is-inside-app .pricing-seat-select-menu li:hover,
+.pricing-page.is-inside-app .pricing-seat-select-menu li.is-active { background: var(--lw-tonal) !important; }
+.pricing-page.is-inside-app .pricing-seat-select-option-name small { color: var(--lw-muted) !important; }
+.pricing-page.is-inside-app .pricing-seat-select-menu li.is-selected,
+.pricing-page.is-inside-app .pricing-seat-select-menu li.is-selected small { color: var(--lw-green) !important; }
+.pricing-page.is-inside-app .pricing-seat-select-menu li svg { color: var(--lw-green) !important; }
+.pricing-page.is-inside-app .pricing-team-stepper { background: var(--lw-card) !important; border-color: var(--lw-outline) !important; }
+.pricing-page.is-inside-app .pricing-team-stepper button { background: var(--lw-card) !important; color: var(--lw-muted) !important; }
+.pricing-page.is-inside-app .pricing-team-stepper button:not(:disabled):hover { background: var(--lw-tonal) !important; color: var(--lw-ink) !important; }
+.pricing-page.is-inside-app .pricing-team-stepper input { color: var(--lw-ink) !important; }
+.pricing-page.is-inside-app .pricing-team-seat-note.is-warning { color: var(--lw-red) !important; }
+.pricing-page.is-inside-app .pricing-team-price { border-color: var(--lw-line) !important; }
+.pricing-page.is-inside-app .pricing-team-total { color: var(--lw-ink) !important; }
+.pricing-page.is-inside-app .pricing-team-total small { color: var(--lw-muted) !important; }
+.pricing-page.is-inside-app .pricing-team-per-seat { color: var(--lw-green) !important; }
+.pricing-page.is-inside-app .pricing-team-strike { color: var(--lw-muted) !important; }
+.pricing-page.is-inside-app .pricing-team-savings mark { background: var(--lw-tint-green) !important; color: var(--lw-green) !important; }
+.pricing-page.is-inside-app .pricing-team-footer { border-color: var(--lw-line) !important; }
+.pricing-page.is-inside-app .pricing-team-card .pricing-select-button { background: var(--lw-primary) !important; color: var(--lw-on-primary) !important; box-shadow: none !important; }
+.pricing-page.is-inside-app .pricing-team-seat-summary { color: var(--lw-muted) !important; }
+.pricing-page.is-inside-app .pricing-team-seat-note { color: var(--lw-muted) !important; }
+.pricing-page.is-inside-app .pricing-team-capacity,
+.pricing-page.is-inside-app .pricing-plan-card .pricing-team-capacity { border-color: var(--lw-line) !important; }
+.pricing-page.is-inside-app .pricing-team-capacity-row span { color: var(--lw-muted) !important; }
+.pricing-page.is-inside-app .pricing-team-capacity-row span svg { color: var(--lw-green) !important; }
+.pricing-page.is-inside-app .pricing-team-capacity-row strong { color: var(--lw-ink) !important; }
+/* A lone Team card (law firms only see this one) shouldn't sit cramped in a
+   fixed 1-of-5 grid column leaving a wall of empty space beside it. The
+   full-width group heading keeps auto-fit from collapsing the unused
+   tracks, so span the card across the row directly and give it a
+   comfortable, centered max-width instead of stretching edge to edge. */
+.pricing-page.is-inside-app .pricing-plan-grid { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)) !important; }
+.pricing-page.is-inside-app .pricing-team-card { grid-column: 1 / -1 !important; width: 100%; max-width: 640px; margin: 0 auto; padding: 34px 32px 30px !important; }
+.pricing-page.is-inside-app .pricing-team-tagline { margin-bottom: 26px !important; }
+.pricing-page.is-inside-app .pricing-team-row { margin-bottom: 26px !important; }
+.pricing-page.is-inside-app .pricing-team-price { margin-bottom: 24px !important; padding-bottom: 24px !important; }
+.pricing-page.is-inside-app .pricing-team-card ul { margin-bottom: 28px !important; gap: 16px !important; }
+.pricing-page.is-inside-app .pricing-team-footer { padding-top: 20px !important; gap: 12px !important; }
+
+/* Pending plan change banner, trust bar, Cancel/Open-full-pricing row */
+.pricing-page.is-inside-app .pricing-pending-change { border: 1px solid var(--lw-line) !important; background: var(--lw-inset) !important; }
+.pricing-page.is-inside-app .pricing-pending-change svg { color: var(--lw-amber-text) !important; flex-shrink: 0; }
+.pricing-page.is-inside-app .pricing-pending-change strong { color: var(--lw-ink) !important; }
+.pricing-page.is-inside-app .pricing-pending-change span,
+.pricing-page.is-inside-app .pricing-pending-change small { color: var(--lw-muted) !important; }
+.pricing-page.is-inside-app .pricing-trust-bar { background: var(--lw-inset) !important; border: 1px solid var(--lw-line) !important; }
+.pricing-page.is-inside-app .pricing-trust-bar div { color: var(--lw-ink) !important; }
+.pricing-page.is-inside-app .pricing-trust-bar svg { color: var(--lw-blue) !important; }
+.pricing-page.is-inside-app .pricing-trust-bar strong { color: var(--lw-ink) !important; }
+.pricing-page.is-inside-app .pricing-trust-bar span { color: var(--lw-muted) !important; }
+.pricing-page.is-inside-app .pricing-inline-actions { gap: 12px; }
+
+/* Contact Sales / demo-coming-soon modals rendered inside this page */
+.pricing-page.is-inside-app .pricing-sales-modal { background: rgba(0, 0, 0, .6) !important; }
+.pricing-page.is-inside-app .pricing-sales-panel { background: var(--lw-card) !important; border: 1px solid var(--lw-line) !important; box-shadow: var(--lw-shadow) !important; }
+.pricing-page.is-inside-app .pricing-sales-close { color: var(--lw-muted) !important; background: var(--lw-tonal) !important; }
+.pricing-page.is-inside-app .pricing-sales-panel h3 { color: var(--lw-ink) !important; }
+.pricing-page.is-inside-app .pricing-sales-panel p { color: var(--lw-muted) !important; }
+.pricing-page.is-inside-app .pricing-sales-form label span { color: var(--lw-muted) !important; }
+.pricing-page.is-inside-app .pricing-sales-form :is(input, textarea) { background: var(--lw-field) !important; border: 1px solid var(--lw-outline) !important; color: var(--lw-ink) !important; }
+.pricing-page.is-inside-app .pricing-sales-success h3 { color: var(--lw-ink) !important; }
+.pricing-page.is-inside-app .pricing-sales-success svg { color: var(--lw-green) !important; }
+.pricing-page.is-inside-app .billing-section-loading,
+.pricing-page.is-inside-app .billing-section-error,
+.pricing-page.is-inside-app .billing-section-success { color: var(--lw-muted); }
+.pricing-page.is-inside-app .billing-section-error { color: var(--lw-red) !important; }
+.pricing-page.is-inside-app .billing-section-success { color: var(--lw-green) !important; }
+
+/* ---------- Subscription checkout dialog (Safepay confirmation) ---------- */
+.subscription-checkout-backdrop { background: rgba(0, 0, 0, .6) !important; }
+.subscription-checkout-dialog.action-modal { background: var(--lw-card) !important; border: 1px solid var(--lw-line) !important; box-shadow: var(--lw-shadow) !important; color: var(--lw-ink) !important; font-family: var(--lw-font) !important; }
+.subscription-checkout-dialog .action-modal-heading strong,
+.subscription-checkout-dialog .action-modal-heading p { color: var(--lw-ink); }
+.subscription-checkout-dialog .action-modal-heading p { color: var(--lw-muted) !important; }
+.subscription-checkout-dialog .action-modal-icon { background: var(--lw-tonal) !important; color: var(--lw-ink) !important; }
+.subscription-checkout-close { color: var(--lw-muted) !important; background: var(--lw-tonal) !important; }
+.subscription-checkout-summary { border: 1px solid var(--lw-line) !important; background: var(--lw-inset) !important; }
+.subscription-checkout-summary span { color: var(--lw-muted) !important; }
+.subscription-checkout-summary strong { color: var(--lw-ink) !important; }
+.subscription-manual-note { color: var(--lw-muted) !important; }
+.subscription-checkout-dialog .billing-section-error { color: var(--lw-red) !important; }
+.subscription-checkout-dialog .action-modal-actions :is(.primary-button, .secondary-button) {
+  border-radius: 24px !important; box-shadow: none !important; background: transparent !important; color: var(--lw-ink) !important; border: 1px solid var(--lw-outline) !important;
+}
+.subscription-checkout-dialog .action-modal-actions .primary-button { background: var(--lw-primary) !important; color: var(--lw-on-primary) !important; border-color: transparent !important; }
+
+/* ---------- Subscription payment result (post-Safepay landing page) ---------- */
+.subscription-result { background: var(--lw-bg); font-family: var(--lw-font); }
+.subscription-result-card { background: var(--lw-card) !important; border: 1px solid var(--lw-line) !important; box-shadow: var(--lw-shadow) !important; }
+.subscription-result-card h1 { color: var(--lw-ink); }
+.subscription-result-card > p { color: var(--lw-muted) !important; }
+.subscription-result-icon { background: var(--lw-tint-blue) !important; color: var(--lw-blue) !important; }
+.subscription-result.is-succeeded .subscription-result-icon { background: var(--lw-tint-green) !important; color: var(--lw-green) !important; }
+.subscription-result.is-failed .subscription-result-icon,
+.subscription-result.is-cancelled .subscription-result-icon,
+.subscription-result.is-invalid .subscription-result-icon { background: var(--lw-chip-high) !important; color: var(--lw-red) !important; }
+.subscription-result-summary { border: 1px solid var(--lw-line) !important; background: var(--lw-inset) !important; }
+.subscription-result-summary span { color: var(--lw-muted) !important; }
+.subscription-result-summary strong { color: var(--lw-ink) !important; }
+.subscription-result-actions :is(.primary-button, .secondary-button) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 1px solid var(--lw-outline); border-radius: 24px;
+  font-size: 14px; font-weight: 500; box-shadow: none !important; background: transparent !important; color: var(--lw-ink) !important;
+}
+.subscription-result-actions .primary-button { background: var(--lw-primary) !important; color: var(--lw-on-primary) !important; border-color: transparent !important; }
+
+/* ---------- Subscription-locked gate (expired-plan modal over the app shell) ---------- */
+.payment-lock-backdrop.lw-dash { background: rgba(0, 0, 0, .68) !important; }
+.payment-lock-backdrop.lw-dash .payment-lock-modal {
+  border: 1px solid var(--lw-line) !important; border-radius: 20px !important; background: var(--lw-card) !important;
+  box-shadow: var(--lw-shadow) !important; color: var(--lw-ink) !important; font-family: var(--lw-font);
+}
+.payment-lock-backdrop.lw-dash .payment-lock-head > span { background: var(--lw-tint-yellow) !important; color: var(--lw-amber-text) !important; }
+.payment-lock-backdrop.lw-dash .payment-lock-head strong { color: var(--lw-ink); }
+.payment-lock-backdrop.lw-dash .payment-lock-head p { color: var(--lw-muted) !important; }
+.payment-lock-backdrop.lw-dash .payment-lock-actions :is(.primary-button, .secondary-button) {
+  border-radius: 24px !important; box-shadow: none !important; background: transparent !important; color: var(--lw-ink) !important; border: 1px solid var(--lw-outline) !important;
+}
+.payment-lock-backdrop.lw-dash .payment-lock-actions .primary-button { background: var(--lw-primary) !important; color: var(--lw-on-primary) !important; border-color: transparent !important; }
+.payment-lock-backdrop.lw-dash .payment-lock-note {
+  border: 1px solid var(--lw-line) !important; background: var(--lw-inset) !important; color: var(--lw-muted) !important;
+}
+.payment-lock-backdrop.lw-dash .payment-lock-note svg { color: var(--lw-green) !important; }
