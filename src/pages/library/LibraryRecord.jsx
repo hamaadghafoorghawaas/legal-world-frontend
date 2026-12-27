@@ -1,6 +1,6 @@
 import { Download, Eye, FileText, Gavel, Link as LinkIcon, Scale, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import PageHeader from '../../components/PageHeader'
 import { EmptyState } from '../../components/UI'
 import {
@@ -8,6 +8,7 @@ import {
   fetchLibraryRecord,
   fetchLibraryRecordFile,
 } from '../../services/libraryService'
+import { niceFileName } from './libraryData'
 import './library.css'
 
 /**
@@ -27,6 +28,8 @@ const TYPE_ICON = { judgment: Gavel, tribunal_decision: Gavel, drafting_template
 export default function LibraryRecord() {
   const { documentId } = useParams()
   const navigate = useNavigate()
+  // Back to the same tab, filters and page the record was opened from.
+  const library = `/library${useLocation().state?.from || ''}`
   // Same shape as the search page: the loaded record remembers which id it
   // is for, so "loading" is a comparison rather than a flag that an
   // out-of-order response could leave stuck on.
@@ -134,7 +137,7 @@ export default function LibraryRecord() {
     setFileBusy(true)
     setError('')
     try {
-      await downloadLibraryRecord(documentId, `${record.title}.pdf`)
+      await downloadLibraryRecord(documentId, niceFileName(record))
     } catch (fileError) {
       setError(fileError.message)
     } finally {
@@ -152,7 +155,7 @@ export default function LibraryRecord() {
           title="This record is not in the Library"
           description={loadError || error || 'It may not be published yet. Published and verified records appear here.'}
         />
-        <button className="lib-back" onClick={() => navigate('/library')} type="button">Back to Library</button>
+        <button className="lib-back" onClick={() => navigate(library)} type="button">Back to Library</button>
       </div>
     )
   }
@@ -184,10 +187,10 @@ export default function LibraryRecord() {
     <div className={`lib-page lib-record ${structured ? 'has-rail' : ''}`}>
       <PageHeader
         backLabel="Library"
-        backTo="/library"
+        backTo={library}
         eyebrow={record.record_type_label}
         title={record.title}
-        description={[record.citation, record.jurisdiction, record.published_at?.slice(0, 4)]
+        description={[record.citation, record.jurisdiction, record.year]
           .filter(Boolean).join(' · ')}
       />
 
@@ -272,7 +275,7 @@ export default function LibraryRecord() {
           aria-label="Original document"
         >
           <div className="lib-viewer-bar">
-            <strong><Icon size={14} /> {readFromFile ? 'Full judgment' : 'Original document'}</strong>
+            <strong><Icon size={14} /> {readFromFile && record.group === 'judgments' ? 'Full judgment' : 'Original document'}</strong>
             <button onClick={closeViewer} type="button"><X size={15} />Close</button>
           </div>
           {viewer.type.startsWith('image/')
