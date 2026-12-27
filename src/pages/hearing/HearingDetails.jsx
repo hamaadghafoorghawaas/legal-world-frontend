@@ -161,14 +161,14 @@ function HearingPage({ id }) {
         </div>
       </header>
 
+      <section className="lw-card">
+        <div className="hr-hero"><DateTile value={hearing.hearing_datetime} /><div><span className="hr-when"><HearingChip hearing={hearing} /><small>{when}</small></span><h2>{hearing.purpose || 'Purpose not set'}</h2></div><span className="cl-actions"><CauseListLink court={court} />{!heard && hearing.status !== 'Cancelled' && scheduleButton('is-tonal')}</span></div>
+        <dl className="cl-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd className={value ? undefined : 'is-blank'}>{value || 'Not added'}</dd></div>)}</dl>
+        {hearing.notes && <div className="hr-notes"><small>Preparation notes</small><p>{hearing.notes}</p></div>}
+      </section>
+
       <div className="cl-overview lw-grid">
         <div className="cs-column">
-          <section className="lw-card">
-            <div className="hr-hero"><DateTile value={hearing.hearing_datetime} /><div><span className="hr-when"><HearingChip hearing={hearing} /><small>{when}</small></span><h2>{hearing.purpose || 'Purpose not set'}</h2></div><CauseListLink court={court} /></div>
-            <dl className="cl-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd className={value ? undefined : 'is-blank'}>{value || 'Not added'}</dd></div>)}</dl>
-            {hearing.notes && <div className="hr-notes"><small>Preparation notes</small><p>{hearing.notes}</p></div>}
-          </section>
-
           <Panel action={heard && <button className="lw-link" onClick={() => actions.record(hearing)} type="button"><Sym name="edit" size={18} />Edit</button>} detail={heard ? '' : 'Fill this in after the hearing. It updates the case timeline.'} title="Result & order">
             {hearing.outcome || heard ? <>
               <dl className="cs-tiles hr-tiles">

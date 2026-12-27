@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import Dialog from '../../components/Dialog'
+import DateInput from '../../components/DateInput'
 import Sym from '../../components/Sym'
 import { isFirmWorkspace } from '../../data/workspaceAccess'
 import { fetchHearings } from '../../services/hearingService'
@@ -245,7 +246,7 @@ function TaskForm({ id }) {
           <div className="cs-fields">
             <div className="lx-field"><span>Priority</span><Chips label="Priority" onPick={(priority) => set({ priority })} options={PRIORITIES} value={values.priority} /></div>
             <div className="lx-field"><span>Status</span><Chips label="Status" onPick={(next) => set({ status: next })} options={['Pending', 'In Progress', ...(saved.status === 'Completed' ? ['Completed'] : [])]} value={values.status} /></div>
-            <Field error={errorOf('date')} hint={values.date ? `${fromToday(values.date)}${isPast && checks ? ' · this has already passed' : ''}` : ''} label="Due date" required><input aria-invalid={Boolean(errorOf('date'))} name="date" onChange={input('date')} type="date" value={values.date} /></Field>
+            <Field error={errorOf('date')} hint={values.date ? `${fromToday(values.date)}${isPast && checks ? ' · this has already passed' : ''}` : ''} label="Due date" required><DateInput aria-invalid={Boolean(errorOf('date'))} name="date" onChange={input('date')} value={values.date} /></Field>
             <Field hint="Optional · Pakistan time (PKT)" label="Due time"><input name="time" onChange={input('time')} type="time" value={values.time} /></Field>
           </div>
 

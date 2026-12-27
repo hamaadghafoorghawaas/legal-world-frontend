@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import Dialog from '../../components/Dialog'
+import DateInput from '../../components/DateInput'
 import Sym from '../../components/Sym'
 import { COURT_OPTIONS } from '../../data/courtOptions'
 import { createHearing, fetchCustomCourts, fetchHearingClashes } from '../../services/hearingService'
@@ -63,7 +64,7 @@ export function CloseDialog({ item, hearings, onClose, onDone }) {
   return (
     <Dialog busy={busy} cancelLabel="Keep open" footer={<SaveButton busy={busy}>Close Case</SaveButton>} onClose={onClose} onSubmit={save} title="Close this case?">
       <p>{item.case_number || item.name} moves to Closed. Its hearings, documents and notes are kept, and you can reopen it any time.</p>
-      <Field label="Closing date *"><input max={pakistanToday()} onChange={set('date')} type="date" value={form.date} /></Field>
+      <Field label="Closing date *"><DateInput max={pakistanToday()} onChange={set('date')} value={form.date} /></Field>
       <div className="cl-pair">
         <Field label="Closing reason *"><select onChange={set('reason')} value={form.reason}><option value="">Select</option>{CLOSING_REASONS.map((text) => <option key={text}>{text}</option>)}</select></Field>
         <Field label="Final outcome *"><select onChange={set('outcome')} value={form.outcome}><option value="">Select</option>{OUTCOMES.map((text) => <option key={text}>{text}</option>)}</select></Field>
@@ -87,7 +88,7 @@ export function ReopenDialog({ item, onClose, onDone }) {
   return (
     <Dialog busy={busy} footer={<SaveButton busy={busy}>Reopen Case</SaveButton>} onClose={onClose} onSubmit={save} title="Reopen this case?">
       <p>The case becomes active again. Its earlier records and closing details stay in History.</p>
-      <Field label="Reopening date *"><input max={pakistanToday()} onChange={(event) => setDate(event.target.value)} type="date" value={date} /></Field>
+      <Field label="Reopening date *"><DateInput max={pakistanToday()} onChange={(event) => setDate(event.target.value)} value={date} /></Field>
       <Field label="Reason *"><textarea onChange={(event) => setReason(event.target.value)} placeholder="Why is this case being reopened?" rows={3} value={reason} /></Field>
       <ErrorLine>{error}</ErrorLine>
     </Dialog>
@@ -156,7 +157,7 @@ export function HearingDialog({ item, onClose, onDone }) {
   return (
     <Dialog busy={busy} footer={<SaveButton busy={busy}>Save</SaveButton>} onClose={onClose} onSubmit={save} title="Add Hearing">
       <div className="cl-pair">
-        <Field label="Hearing Date *"><input min={pakistanToday()} onChange={set('date')} type="date" value={form.date} /></Field>
+        <Field label="Hearing Date *"><DateInput min={pakistanToday()} onChange={set('date')} value={form.date} /></Field>
         <Field label={form.open ? 'Time (Pakistan)' : 'Time (Pakistan) *'}><input disabled={form.open} onChange={set('time')} type="time" value={form.open ? '' : form.time} /></Field>
       </div>
       <label className="cl-check"><input checked={form.open} onChange={(event) => setForm({ ...form, open: event.target.checked })} type="checkbox" />Time not fixed: the court has not given a time yet</label>
@@ -208,7 +209,7 @@ export function TaskDialog({ item, onClose, onDone }) {
       </div>
       <div className="lx-field"><span>Priority</span><Chips label="Priority" onPick={(priority) => setForm({ ...form, priority })} options={['High', 'Medium', 'Low']} value={form.priority} /></div>
       <div className="cl-pair">
-        <Field label="Due date *"><input onChange={set('date')} type="date" value={form.date} /></Field>
+        <Field label="Due date *"><DateInput onChange={set('date')} value={form.date} /></Field>
         <Field label="Due time"><input onChange={set('time')} type="time" value={form.time} /></Field>
         <Field label="Reminder"><select disabled={repeats} onChange={set('reminder')} value={form.reminder}>{TASK_REMINDERS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
         <Field label="Repeat"><select onChange={set('repeat')} value={form.repeat}>{REPEAT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></Field>

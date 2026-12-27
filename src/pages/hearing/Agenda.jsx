@@ -104,14 +104,14 @@ function DayCard({ day, hearings, tasks, onRecord, onComplete, busy, onFullDay }
       <header className="lw-card-head"><div><h2>{shortDate(day)}</h2><p>{joinDots(word, hearings.length ? plural(hearings.length, 'hearing') : 'No hearings')}</p></div><Link aria-label={`Add hearing on ${longDay(day)}`} className="lw-icon-btn is-tonal" title="Add hearing" to={`/court-deadlines/new?date=${day}`}><Sym name="add" size={20} /></Link></header>
       {hearings.length ? <ol className="hr-agenda">{hearings.map((hearing) => (
         <li key={hearing.id}>
-          <time dateTime={hearing.hearing_datetime}>{hearing.time_not_fixed ? 'Not fixed' : timeText(hearing)}</time>
-          <i className={`is-${colorOf(hearing)}`} />
+          <time dateTime={hearing.hearing_datetime}>{hearing.time_not_fixed ? 'Not fixed' : <>{timeText(hearing).split(' ')[0]} <small>{timeText(hearing).split(' ')[1]}</small></>}</time>
+          <i />
           <div>
             <Link to={`/court-deadlines/${hearing.id}/details`}>{caseName(hearing)}</Link>
             <small>{joinDots(hearingCourt(hearing), hearing.bench)}</small>
-            {hearing.purpose && <small>Purpose: {hearing.purpose}</small>}
+            {hearing.purpose && <small className="hr-with-icon"><Sym name="flag" size={16} />Purpose: {hearing.purpose}</small>}
             {clashes.has(hearing.id) && <small className="is-alert">Same time as another hearing</small>}
-            <NextStep className="hr-small" hearing={hearing} onRecord={onRecord} />
+            <NextStep card className="hr-small" hearing={hearing} onRecord={onRecord} />
           </div>
         </li>
       ))}</ol>

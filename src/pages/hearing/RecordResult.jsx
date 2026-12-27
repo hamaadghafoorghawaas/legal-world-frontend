@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import Dialog from '../../components/Dialog'
+import DateInput from '../../components/DateInput'
 import Sym from '../../components/Sym'
 import { updateHearing } from '../../services/hearingService'
 import { createTask } from '../../services/taskReminderService'
@@ -76,7 +77,7 @@ function RecordResult({ hearing, nextOnly = false, onClose, onDone }) {
       <div className="hr-about"><Sym name="gavel" size={20} /><span><b>{caseName(hearing)}</b><small>{joinDots(longDay(hearing.hearing_datetime), timeText(hearing), hearingCourt(hearing), hearing.purpose)}</small></span></div>
       {!nextOnly && <div className="lx-field"><span>What happened? *</span><Chips label="What happened?" onPick={(type) => set({ type })} options={RESULTS} value={form.type} />{errors.type && <small className="is-alert" role="alert">{errors.type}</small>}</div>}
       <div className="hr-next">
-        <Field error={errors.date} hint={form.type === 'Adjourned' ? 'Adjourned to' : ''} label="Next hearing date" required={mustSetDate}><input min={pakistanToday()} onChange={(event) => set({ date: event.target.value })} type="date" value={form.date} /></Field>
+        <Field error={errors.date} hint={form.type === 'Adjourned' ? 'Adjourned to' : ''} label="Next hearing date" required={mustSetDate}><DateInput min={pakistanToday()} onChange={(event) => set({ date: event.target.value })} value={form.date} /></Field>
         <Field hint={form.date && !form.time ? 'Time not fixed' : ''} label="Time (Pakistan)"><input onChange={(event) => set({ time: event.target.value })} type="time" value={form.time} /></Field>
         <Field label="Next purpose"><select disabled={!form.date} onChange={(event) => set({ purpose: event.target.value })} value={form.purpose}><option value="">{next ? 'Keep as it is' : hearing.purpose ? `Same: ${hearing.purpose}` : 'Not set'}</option>{purposes.map((purpose) => <option key={purpose}>{purpose}</option>)}</select></Field>
       </div>

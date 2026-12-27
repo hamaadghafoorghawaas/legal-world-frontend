@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import Sym from '../../components/Sym'
 import { DATE_FORMAT_OPTIONS, TIME_ZONE_OPTIONS, formatDateTime } from '../../utils/datePreferences'
 import { THEMES, getTheme, setTheme } from '../../utils/theme'
 import { CURRENCIES } from '../billing/billingData'
@@ -6,6 +7,7 @@ import { Switch } from '../billing/BillingParts'
 import { Choice, Section, SelectField, TextField } from './SettingsParts'
 
 const EXAMPLE = '2026-12-09T12:35:00Z'
+const THEME_ICONS = { light: 'light_mode', dark: 'dark_mode', system: 'contrast' }
 const INDEXING = [['On upload', 'Index every new file automatically'], ['Manual', 'Index only when you choose'], ['Disabled', 'Never index documents']]
 
 function Appearance() {
@@ -13,7 +15,7 @@ function Appearance() {
   return (
     <Section detail="Pick a theme. System follows your device. It changes right away, in this browser only." id="appearance" title="Appearance">
       <div aria-label="Theme" className="st-cards is-themes" role="radiogroup">
-        {THEMES.map(([key, label]) => <label key={key}><span aria-hidden="true" className={`st-theme is-${key}`}><i /><i /><i /></span><span><input checked={theme === key} name="theme" onChange={() => { choose(key); setTheme(key) }} type="radio" /><b>{label}</b></span></label>)}
+        {THEMES.map(([key, label]) => <label key={key}><span aria-hidden="true" className={`st-theme is-${key}`}><i /><i /><i /></span><span><input checked={theme === key} className="cl-hidden" name="theme" onChange={() => { choose(key); setTheme(key) }} type="radio" /><Sym name={THEME_ICONS[key]} size={20} /><b>{label}</b>{theme === key && <Sym name="check_circle" size={20} />}</span></label>)}
       </div>
     </Section>
   )
@@ -38,7 +40,7 @@ function PreferencesTab({ form }) {
         </div>
       </Section>
       <Section detail="Defaults for new work." title="Cases and tasks">
-        <Choice form={form} label="Default task priority" name="task_default_priority" options={['Low', 'Normal', 'High', 'Urgent']} />
+        <Choice form={form} label="Default task priority" name="task_default_priority" options={['Low', 'Normal', 'High', ...(form.values.task_default_priority === 'Urgent' ? ['Urgent'] : [])]} />
         <div className="cs-fields">
           <SelectField form={form} label="Default case status" name="case_default_status" options={['Draft', 'New', 'Open']} />
           <SelectField form={form} label="Default Lex AI mode" name="ai_default_mode" options={['Research and drafting', 'Research', 'Drafting', 'Disabled']} />

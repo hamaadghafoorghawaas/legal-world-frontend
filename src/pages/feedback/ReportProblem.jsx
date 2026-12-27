@@ -56,7 +56,7 @@ function ReportPanel({ label, onClose }) {
   )
 }
 
-/** Opened from the account menu, and with Shift + ? on the keyboard. */
+/** The button in the corner of every screen; also opened from the account menu, and with Shift + ?. */
 function ReportProblem({ label }) {
   const { pathname, search } = useLocation()
   const [open, setOpen] = useState(false)
@@ -77,10 +77,11 @@ function ReportProblem({ label }) {
       window.removeEventListener(REPORT_EVENT, onAsk)
     }
   }, [isForm])
-  if (isForm || !open) return null
+  if (isForm) return null
   return (
     <div className="lw-dash cl-page bf-page fb-page fb-float">
-      <ReportPanel label={label} onClose={() => setOpen(false)} />
+      <button className="lw-btn is-primary fb-button" onClick={() => setOpen(true)} title="Shift + ?" type="button"><Sym name="bug_report" size={20} />Report a problem</button>
+      {open && <ReportPanel label={label} onClose={() => setOpen(false)} />}
     </div>
   )
 }

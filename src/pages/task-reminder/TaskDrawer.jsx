@@ -1,9 +1,9 @@
 import { Link, useNavigate } from 'react-router-dom'
 import Dialog from '../../components/Dialog'
 import Sym from '../../components/Sym'
-import { isFirmWorkspace } from '../../data/workspaceAccess'
+import { getCurrentWorkspace, isFirmWorkspace } from '../../data/workspaceAccess'
 import { fetchHearing } from '../../services/hearingService'
-import { hearingCourt } from '../../utils/pakistanTime'
+import { hearingCourt, pakistanDateKey } from '../../utils/pakistanTime'
 import { joinDots, useLoad } from '../clients/clientData'
 import { EmptyState, MoreMenu } from '../clients/ClientParts'
 import { dayOf, dayWord, shortDate, timeText } from '../hearing/hearingData'
@@ -43,13 +43,15 @@ export default function TaskDrawer({ task, actions, onClose }) {
     isFirm && ['Assigned lawyer', task.lawyer_name], isFirm && ['Support staff', task.support_name], isFirm && ['Reminders go to', task.notify],
     ['Reminders', remindersText(task)],
     ['Repeat', repeatOf(task) === 'none' ? 'Does not repeat' : `The reminder repeats ${repeatOf(task)}`],
+    // The server does not say who made a task; one lawyer's own workspace has only one person in it.
+    ['Created by', !isFirm && task.created_at && joinDots(getCurrentWorkspace().userName, shortDate(pakistanDateKey(task.created_at)))],
   ].filter((fact) => fact && fact[1])
   return (
     <Dialog
       cancelLabel={<><Sym name="delete" size={20} />Delete</>} className="cs-sheet tk-sheet"
       footer={<span><button className="lw-btn is-outline" onClick={() => navigate(editPath(task))} type="button"><Sym name="edit" size={20} />Edit</button><button className="lw-btn is-primary" disabled={busy} type="submit"><Sym name={done ? 'undo' : 'check'} size={20} />{done ? 'Reopen' : 'Mark done'}</button></span>}
       onCancel={() => { onClose(); actions.remove([task]) }} onClose={onClose} onSubmit={() => actions.toggle(task)} title="Task"
-      tools={<MoreMenu items={actions.menu(task).filter((item) => ['Start work', 'Move back to Pending', 'Reschedule', 'Open case'].includes(item.label))} label="More actions for this task" />}
+      tools={<><button aria-label="Edit task" className="lw-icon-btn" onClick={() => navigate(editPath(task))} title="Edit task" type="button"><Sym name="edit" size={20} /></button><MoreMenu items={actions.menu(task).filter((item) => ['Start work', 'Move back to Pending', 'Reschedule', 'Open case'].includes(item.label))} label="More actions for this task" /></>}
     >
       <div className="cs-sheet-body">
         <div className={`tk-name ${done ? 'is-done' : ''}`}><DoneBox actions={actions} task={task} /><h3>{nameOf(task)}</h3></div>

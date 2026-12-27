@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import Dialog from '../../components/Dialog'
+import DateInput from '../../components/DateInput'
 import Sym from '../../components/Sym'
 import { fetchInvoicePreview, recordInvoicePayment } from '../../services/billingService'
 import { pakistanToday } from '../../utils/pakistanTime'
@@ -109,7 +110,7 @@ export default function RecordPaymentModal({ invoiceId = '', onClose, onSuccess 
             </> : <div><dt>{error ? 'Not loaded' : 'Loading the balance…'}</dt></div>}</dl>}
             <div className="cl-pair">
               <Field error={shown('amount')} hint={value === balance ? 'Full balance. Enter less for a part payment.' : `Leaves ${money(left, currency)} to pay`} label={`Amount (${currency})`} required><em>{currency}</em><input disabled={!invoice} inputMode="decimal" min="0.01" onChange={(event) => setTyped(event.target.value)} step="0.01" type="number" value={amount} /></Field>
-              <Field error={shown('date')} hint="The day the money arrived" label="Payment Date" required><input max={pakistanToday()} onChange={(event) => setDate(event.target.value)} type="date" value={date} /></Field>
+              <Field error={shown('date')} hint="The day the money arrived" label="Payment Date" required><DateInput max={pakistanToday()} onChange={(event) => setDate(event.target.value)} value={date} /></Field>
             </div>
             <div className="lx-field"><span>Payment Method *</span><Chips label="Payment method" onPick={setMethod} options={METHODS} value={method} /></div>
             <Field hint="Bank reference, cheque number or receipt number" label="Reference (optional)"><input maxLength="120" onChange={(event) => setReference(event.target.value)} value={reference} /></Field>

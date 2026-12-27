@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import Dialog from '../../components/Dialog'
+import DateInput from '../../components/DateInput'
 import Sym from '../../components/Sym'
 import { canAccessRoute, isFirmWorkspace } from '../../data/workspaceAccess'
 import { fetchHearings } from '../../services/hearingService'
@@ -68,8 +69,8 @@ function FilterSheet({ rows, clients, filters, count, onChange, onClose }) {
         {select('City / District', 'city', 'Any city', optionsOf(rows, 'city'))}
         {select('Next date', 'next', '', NEXT_DATES)}
         <div className="cl-pair">
-          <label className="lx-field"><span>Opened from</span><input max={filters.to || undefined} onChange={set('from')} type="date" value={filters.from} /></label>
-          <label className="lx-field"><span>Opened until</span><input min={filters.from || undefined} onChange={set('to')} type="date" value={filters.to} /></label>
+          <label className="lx-field"><span>Opened from</span><DateInput max={filters.to || undefined} onChange={set('from')} value={filters.from} /></label>
+          <label className="lx-field"><span>Opened until</span><DateInput min={filters.from || undefined} onChange={set('to')} value={filters.to} /></label>
         </div>
       </div>
     </Dialog>
@@ -210,7 +211,7 @@ function Cases() {
           <PillSelect label="Client" onChange={(client) => change({ ...filters, client })} options={[['', 'Client'], ...clients]} value={filters.client} />
           <PillSelect label="Case type" onChange={(type) => type !== 'many' && change({ ...filters, types: type ? [type] : [] })} options={[['', narrow ? 'Type' : 'Case Type'], ...(filters.types.length > 1 ? [['many', `${narrow ? 'Type' : 'Case Type'} · ${filters.types.length}`]] : []), ...CASE_TYPES.map((type) => [type, typeLabel(type)])]} value={filters.types.length > 1 ? 'many' : filters.types[0] || ''} />
           <button className="lw-btn is-outline" onClick={() => setShowFilters(true)} type="button"><Sym name="tune" size={20} />Filters{active.length > 0 && ` · ${active.length}`}</button>
-          {!narrow && <Segmented label="View" name="case-view" onChange={setView} options={[['list', 'List', 'list'], ['grid', 'Grid', 'grid_view']]} value={view} />}
+          {!narrow && <Segmented label="View" name="case-view" onChange={setView} options={[['list', 'List', 'view_list'], ['grid', 'Grid', 'grid_view']]} value={view} />}
         </div>
         {active.length > 0 && <div className="cs-active">
           {active.map(([label, clear]) => <button aria-label={`Remove filter ${label}`} key={label} onClick={() => change({ ...filters, ...clear })} type="button">{label}<Sym name="close" size={16} /></button>)}

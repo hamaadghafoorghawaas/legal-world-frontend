@@ -14,7 +14,7 @@ import TaskCharts from './TaskCharts'
 import { dueText, isDeadline, isDone, isLate, isPrep, lawyerOf, LIST, matterOf, nameOf, peopleOf, PRIORITIES, priorityOf, SORTS, STATUSES, statusOf, taskGroups, typeOf } from './taskData'
 import { DoneBox, PickAll, PriorityChip, TaskStatus } from './TaskParts'
 
-const VIEWS = [['list', 'List', 'list'], ['board', 'Board', 'view_kanban'], ['calendar', 'Calendar', 'calendar_month']]
+const VIEWS = [['list', 'List', 'view_list'], ['board', 'Board', 'view_kanban'], ['calendar', 'Calendar', 'calendar_month']]
 
 function BulkBar({ tasks, actions, onClose }) {
   const [menu, setMenu] = useState(false)

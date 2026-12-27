@@ -35,7 +35,7 @@ export function CauseListLink({ court, className = 'is-outline' }) {
   return <a aria-label={`${label}: ${court} (opens in a new tab)`} className={`lw-btn ${className}`} href={known?.url || `https://www.google.com/search?q=${encodeURIComponent(`${court} official cause list Pakistan`)}`} rel="noopener noreferrer" target="_blank">{label}<Sym name="open_in_new" size={18} /></a>
 }
 
-const CourtCard = ({ name, detail }) => <li><span className="lw-file-icon"><Sym name="account_balance" size={20} /></span><b>{name}</b><small>{detail}</small><CauseListLink court={name} /></li>
+const CourtCard = ({ name, detail }) => <li><span className="lw-file-icon"><Sym name="account_balance" size={20} /></span><span><b>{name}</b><small>{detail}</small></span><CauseListLink court={name} /></li>
 
 function OfficialCauseLists({ hearings }) {
   const [search, setSearch] = useState('')

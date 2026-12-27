@@ -7,6 +7,7 @@ import { fetchBriefcaseFiles, fetchBriefcaseSummary } from '../../services/brief
 import { fetchClients } from '../../services/clientService'
 import { fetchHearingCases, fetchHearings } from '../../services/hearingService'
 import { fetchLawFirmTeamMembers } from '../../services/lawFirmService'
+import { fetchCurrentAccount } from '../../services/paymentService'
 import { fetchTasks } from '../../services/taskReminderService'
 import { canAccessRoute, isFirmWorkspace } from '../../data/workspaceAccess'
 import { pakistanDateKey, pakistanToday } from '../../utils/pakistanTime'
@@ -14,7 +15,7 @@ import { pakistanDateKey, pakistanToday } from '../../utils/pakistanTime'
 export const CASE_STAGES = ['New', 'Drafting', 'Filed', 'Under Hearing', 'Awaiting Order', 'Closed']
 /** "Under Hearing" -> "under-hearing", for the colour class. */
 export const stageIcons = {
-  New: 'work', Drafting: 'edit_note', Filed: 'task', 'Under Hearing': 'gavel', 'Awaiting Order': 'hourglass_top', Closed: 'check',
+  New: 'fiber_new', Drafting: 'edit_note', Filed: 'task', 'Under Hearing': 'gavel', 'Awaiting Order': 'hourglass_top', Closed: 'lock',
 }
 export const stageTone = (stage) => String(stage || '').toLowerCase().replace(/\s+/g, '-')
 export const PRIORITIES = ['High', 'Medium', 'Low']
@@ -53,6 +54,7 @@ export function dashboardRequests() {
     files: can('documents') && (() => fetchBriefcaseFiles().then(asList)),
     clients: can('clients') && (() => fetchClients({ page_size: 1 })),
     ai: fetchWorkspaceAIUsage,
+    profile: can('settings') && fetchCurrentAccount,
     team: isFirmWorkspace() && can('team') && fetchLawFirmTeamMembers,
   }
   return Object.entries(requests).filter(([, load]) => load)

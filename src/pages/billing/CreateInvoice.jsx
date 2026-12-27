@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import Dialog from '../../components/Dialog'
+import DateInput from '../../components/DateInput'
 import Sym from '../../components/Sym'
 import { createInvoice, fetchExchangeRate, fetchInvoicePreview, fetchInvoiceSettings, saveInvoiceReminderPolicy, sendInvoiceReminder, updateInvoice } from '../../services/billingService'
 import { showSuccessToast } from '../../utils/appToast'
@@ -200,7 +201,10 @@ function InvoiceForm({ id, duplicate, clientId, reference }) {
 
   const saveLabel = !isEdit ? 'Create Invoice' : isDraft ? 'Issue Invoice' : 'Update Invoice'
   const state = isEdit ? ['edit', isDirty ? 'Unsaved changes' : 'No changes yet'] : savedAt ? ['check_circle', `Draft saved at ${formatPakistanTime(savedAt)}`] : ['info', !autosaves ? 'Not saved yet' : isDirty ? 'Saving the draft…' : 'Your draft saves as you type']
-  const input = (field, props = {}) => <input aria-invalid={Boolean(errorOf(field))} name={field} onChange={(event) => set({ [field]: event.target.value })} value={values[field]} {...props} />
+  const input = (field, { type, ...props } = {}) => {
+    const Input = type === 'date' ? DateInput : 'input'
+    return <Input aria-invalid={Boolean(errorOf(field))} name={field} onChange={(event) => set({ [field]: event.target.value })} type={type} value={values[field]} {...props} />
+  }
   const checks = [
     ['Client', clientName || '—'], ['Matter', values.caseReference || 'No case linked'], ['Dates', `${shortDate(values.invoiceDate)} · due ${shortDate(values.dueDate)}`], ['Items', plural(items.length, 'service')],
     ['Discount & tax', joinDots(totals.discount ? `− ${amountOnly(totals.discount)}` : 'No discount', totals.tax ? `tax ${amountOnly(totals.tax)}` : 'no tax')], ['Total', money(totals.total, currency)],
@@ -208,8 +212,8 @@ function InvoiceForm({ id, duplicate, clientId, reference }) {
 
   const forms = [
     <div className="cs-fields" key="details">
-      <Field error={errorOf('client')} hint={clients.error ? 'Your clients could not be loaded. Reload the page to try again.' : clients.loading ? 'Loading your clients…' : 'Who the invoice is for'} icon="person_search" label="Client" required><select aria-invalid={Boolean(errorOf('client'))} name="client" onChange={(event) => set({ client: event.target.value, caseReference: '' })} value={values.client}><option value="">Select a client</option>{clientOptions.map(([key, text]) => <option key={key} value={key}>{text}</option>)}</select></Field>
-      <Field hint={!values.client ? 'Choose the client first' : caseOptions.length ? 'Only this client’s cases are listed' : 'This client has no open cases'} label="Case (optional)"><select disabled={!values.client} name="caseReference" onChange={(event) => set({ caseReference: event.target.value })} value={values.caseReference}><option value="">No case</option>{caseOptions.map(([key, text]) => <option key={key} value={key}>{text}</option>)}</select></Field>
+      <Field error={errorOf('client')} hint={clients.error ? 'Your clients could not be loaded. Reload the page to try again.' : clients.loading ? 'Loading your clients…' : 'Who the invoice is for'} icon="person_search" label="Client" required wide><select aria-invalid={Boolean(errorOf('client'))} name="client" onChange={(event) => set({ client: event.target.value, caseReference: '' })} value={values.client}><option value="">Select a client</option>{clientOptions.map(([key, text]) => <option key={key} value={key}>{text}</option>)}</select></Field>
+      <Field hint={!values.client ? 'Choose the client first' : caseOptions.length ? 'Only this client’s cases are listed' : 'This client has no open cases'} label="Case (optional)" wide><select disabled={!values.client} name="caseReference" onChange={(event) => set({ caseReference: event.target.value })} value={values.caseReference}><option value="">No case</option>{caseOptions.map(([key, text]) => <option key={key} value={key}>{text}</option>)}</select></Field>
       <Field error={errorOf('invoiceDate')} label="Invoice Date" required>{input('invoiceDate', { type: 'date' })}</Field>
       <Field error={errorOf('dueDate')} hint={days === null ? '' : days ? `${plural(days, 'day')} after invoice date` : 'Same day as the invoice'} label="Due Date" required>{input('dueDate', { type: 'date', min: values.invoiceDate })}</Field>
       <Field hint={currency === 'PKR' ? '' : rate?.for !== currency ? 'Loading today’s rate…' : rate.rate ? `1 ${currency} = PKR ${amountOnly(rate.rate)} · State Bank rate` : 'Today’s PKR rate is not available'} label="Currency"><select name="currency" onChange={(event) => set({ currency: event.target.value })} value={currency}>{Object.entries(CURRENCIES).map(([key, text]) => <option key={key} value={key}>{key} – {text}</option>)}</select></Field>

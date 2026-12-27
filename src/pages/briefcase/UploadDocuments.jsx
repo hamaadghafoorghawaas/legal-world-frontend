@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import Sym from '../../components/Sym'
 import { fetchClient } from '../../services/clientService'
+import { uploadDraft } from '../../utils/caseDraftStorage'
 import { DOCUMENT_TYPES, parseTags } from '../../utils/documentTypes'
 import { folderContext, folderOptionLabel } from '../../utils/folderLabels'
 import { useUploadPolicy } from '../../utils/uploadPolicy'
@@ -49,11 +50,13 @@ function UploadDocuments() {
   const clientId = params.get('clientId') || ''
   const policy = useUploadPolicy()
   const uploads = useUploads()
-  const [chosen, setChosen] = useState(params.get('folder') || params.get('selectedFolder') || '')
-  const [type, setType] = useState(params.get('documentType') || '')
-  const [ownType, setOwnType] = useState(null)
-  const [tags, setTags] = useState(() => parseTags(params.get('tags')))
-  const [share, setShare] = useState(false)
+  // Only the details are kept: a browser cannot hold on to the chosen files.
+  const [draft, setDraft] = useState(() => (clientId || params.get('folder') || params.get('selectedFolder') ? null : uploadDraft.load()?.values || null))
+  const [chosen, setChosen] = useState(params.get('folder') || params.get('selectedFolder') || draft?.folder || '')
+  const [type, setType] = useState(params.get('documentType') || draft?.type || '')
+  const [ownType, setOwnType] = useState(draft?.ownType ?? null)
+  const [tags, setTags] = useState(() => parseTags(params.get('tags') || draft?.tags))
+  const [share, setShare] = useState(Boolean(draft?.share))
   const [needsFolder, setNeedsFolder] = useState(false)
   const [adding, setAdding] = useState(false)
   const [snack, setSnack] = useState(null)
@@ -73,6 +76,19 @@ function UploadDocuments() {
   const caseOptions = (cases.data || []).filter((item) => !clientId || String(item.client?.id || item.client || '') === clientId)
   const back = clientId ? `/clients/${clientId}` : folder && params.get('folder') ? `/documents/${folder.id}` : '/documents'
 
+  const saveDraft = () => {
+    try {
+      uploadDraft.save({ folder: folder ? String(folder.id) : '', type, ownType, tags: tags.join(', '), share })
+      setSnack({ text: rows.some((row) => row.status !== 'done') ? 'Details saved as a draft. Add the files again when you come back.' : 'Details saved as a draft.' })
+    } catch (error) {
+      setSnack({ text: error.name === 'QuotaExceededError' ? 'The draft could not be saved in this browser.' : error.message })
+    }
+  }
+  const discardDraft = () => {
+    uploadDraft.clear()
+    setDraft(null); setChosen(''); setType(''); setOwnType(null); setTags([]); setShare(false)
+  }
+
   const save = async () => {
     if (busy) return
     if (!folder) { setNeedsFolder(true); document.querySelector('[name="folder"]')?.focus(); return }
@@ -81,6 +97,8 @@ function UploadDocuments() {
       run_ocr: 'true', create_ai_summary: 'true', share_with_client_portal: String(share),
     })
     if (!saved.length) return
+    uploadDraft.clear()
+    setDraft(null)
     folders.reload()
     const read = saved.every((file) => file.ai_processing_status === 'Completed')
     setSnack({ text: joinDots(`${plural(saved.length, 'document')} saved to ${folder.name}`, read && 'Ready for Lex AI'), action: { label: 'Open folder', run: () => navigate(`/documents/${folder.id}`) } })
@@ -107,6 +125,7 @@ function UploadDocuments() {
 
         <form className="lw-card bf-details" id="upload-form" noValidate onSubmit={(event) => { event.preventDefault(); save() }}>
           <header><h2>Details</h2><p>Applies to every file in this upload. Fields marked * are required.</p></header>
+          {draft && <p className="bf-note" role="status"><Sym name="edit_note" size={18} /><span>Filled in from your draft. <button className="lw-link" disabled={busy} onClick={discardDraft} type="button">Discard draft</button></span></p>}
           <div className={`cl-field ${needsFolder && !folder ? 'has-error' : ''}`}>
             <label className="cl-field"><span>Folder *</span><div className="cl-control"><select aria-invalid={needsFolder && !folder} disabled={busy} name="folder" onChange={(event) => { setChosen(event.target.value); setNeedsFolder(false) }} value={folder ? String(folder.id) : ''}><option value="">{folders.loading ? 'Loading folders…' : places.length ? 'Select a folder' : clientId ? 'No folders for this client yet' : 'No folders yet'}</option>{places.map((item) => <option key={item.id} value={item.id}>{'— '.repeat(item.depth)}{folderOptionLabel(item)}</option>)}</select></div></label>
             <small role={needsFolder && !folder ? 'alert' : undefined}>{needsFolder && !folder ? 'Choose a folder for these files' : folders.error ? 'Your folders could not be loaded. Reload the page to try again.' : folder ? folderContext(folder) || 'This folder has no client or case' : 'Files take the client and case of their folder'}</small>
@@ -127,6 +146,7 @@ function UploadDocuments() {
       <footer className="cl-savebar">
         <button className="lw-btn is-text" onClick={() => navigate(back, { state: location.state })} type="button">{done && !waiting && !busy ? 'Close' : 'Cancel'}</button>
         <span role="status"><Sym className={busy ? 'lw-spin' : ''} name={status[0]} size={18} />{status[1]}</span>
+        <button className="lw-btn is-text" disabled={busy} onClick={saveDraft} type="button">Save Draft</button>
         <button className="lw-btn is-primary" disabled={busy || !waiting} form="upload-form" type="submit"><Sym name="check" size={20} />{busy ? 'Saving…' : 'Save Documents'}</button>
       </footer>
 

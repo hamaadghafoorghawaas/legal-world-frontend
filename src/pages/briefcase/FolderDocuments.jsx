@@ -228,8 +228,8 @@ function Folder({ folderId, fileId }) {
           {people.length > 0 && <PillSelect label="Uploaded by" onChange={(by) => change({ by })} options={[['', 'Uploaded by'], ...people.map((name) => [name, name])]} value={filters.by} />}
           <PillSelect label="AI status" onChange={(ai) => change({ ai })} options={[['', 'AI status'], ...AI_FILTERS]} value={filters.ai} />
           {tags.length > 0 && <PillSelect label="Tag" onChange={(tag) => change({ tag })} options={[['', 'Tag'], ...tags.map((tag) => [tag, tag])]} value={filters.tag} />}
-          <span className="bf-right"><PillSelect label="Sort" onChange={setSort} options={SORT_OPTIONS} value={sort} />
-            {!narrow && <Segmented label="View" name="file-view" onChange={setView} options={[['list', 'List', 'list'], ['grid', 'Grid', 'grid_view']]} value={view} />}</span>
+          <span className="bf-right"><PillSelect icon="sort" label="Sort" onChange={setSort} options={SORT_OPTIONS} value={sort} />
+            {!narrow && <Segmented label="View" name="file-view" onChange={setView} options={[['list', 'List', 'view_list'], ['grid', 'Grid', 'grid_view']]} value={view} />}</span>
         </div>}
 
         {files.error && !files.data ? (

@@ -4,7 +4,7 @@ import { previewIdentityDocument, removeIdentityDocument, updateClient, uploadId
 import { showSuccessToast } from '../../utils/appToast'
 import { CLIENT_IDENTITY_DOCUMENT_ACCEPT, CLIENT_IDENTITY_DOCUMENT_RULE, validateClientIdentityDocument } from '../../utils/clientIdentityDocuments'
 import { formatDateTime } from '../../utils/datePreferences'
-import { isArchived, isCompany } from './clientData'
+import { identityKinds, isArchived, isCompany, withKind } from './clientData'
 import { EmptyState, Panel, StatusChip } from './ClientParts'
 
 const METHODS = ['Original ID reviewed in person', 'Remote video verification', 'Electronic identity check', 'Certified copy reviewed', 'Other']
@@ -22,6 +22,7 @@ function ClientIdentity({ client, onChange }) {
   const values = form || formOf(client)
   const documents = client.kyc_documents || []
   const kept = documents.filter((item) => !removed.includes(item.id))
+  const kinds = identityKinds(isCompany(client))
   const set = (event) => setForm({ ...form, [event.target.name]: event.target.value })
   const stop = () => { setForm(null); setAdded([]); setRemoved([]); setError('') }
 
@@ -37,7 +38,7 @@ function ClientIdentity({ client, onChange }) {
     const leaving = [...removed]
     try {
       current = await updateClient(client.id, form)
-      while (waiting.length) { files = [...files, await uploadIdentityDocument(client.id, waiting[0])]; waiting.shift() }
+      while (waiting.length) { files = [...files, await uploadIdentityDocument(client.id, withKind(waiting[0].file, waiting[0].kind))]; waiting.shift() }
       while (leaving.length) { await removeIdentityDocument(client.id, leaving[0]); const gone = leaving.shift(); files = files.filter((item) => item.id !== gone) }
       stop()
       showSuccessToast('Identity check saved.')
@@ -91,11 +92,11 @@ function ClientIdentity({ client, onChange }) {
           if (!file) return
           const problem = validateClientIdentityDocument(file)
           setError(problem || '')
-          if (!problem) setAdded([...added, file])
+          if (!problem) setAdded([...added, { file, kind: kinds.find((kind) => kind.match.test(file.name))?.name || '' }])
         }} ref={picker} type="file" />
         {kept.length + added.length ? <ul className="lw-files">
           {kept.map((item) => <li key={item.id}><span className="lw-file-icon"><Sym name="badge" size={20} /></span><span className="cl-file-name"><b>{item.name}</b></span><button className="lw-btn is-tonal" onClick={() => preview(item)} type="button">View</button>{editing && <button aria-label={`Remove ${item.name}`} className="lw-icon-btn" disabled={busy} onClick={() => setRemoved([...removed, item.id])} type="button"><Sym name="delete" size={20} /></button>}</li>)}
-          {added.map((file, index) => <li key={`${file.name}-${index}`}><span className="lw-file-icon"><Sym name="upload_file" size={20} /></span><span className="cl-file-name"><b>{file.name}</b><small>Uploads when you save</small></span><button aria-label={`Remove ${file.name}`} className="lw-icon-btn" disabled={busy} onClick={() => setAdded(added.filter((_, other) => other !== index))} type="button"><Sym name="delete" size={20} /></button></li>)}
+          {added.map(({ file, kind }, index) => <li key={`${file.name}-${index}`}><span className="lw-file-icon"><Sym name="upload_file" size={20} /></span><span className="cl-file-name"><b>{file.name}</b><small>Uploads when you save</small></span><div className="cl-control cl-kind"><select aria-label={`Type of ${file.name}`} disabled={busy} onChange={(event) => setAdded(added.map((item, other) => (other === index ? { file, kind: event.target.value } : item)))} value={kind}><option value="">Other document</option>{kinds.map(({ name }) => <option key={name}>{name}</option>)}</select></div><button aria-label={`Remove ${file.name}`} className="lw-icon-btn" disabled={busy} onClick={() => setAdded(added.filter((_, other) => other !== index))} type="button"><Sym name="delete" size={20} /></button></li>)}
         </ul> : <EmptyState icon="badge" title="No identity documents yet" />}
         {removed.length > 0 && <p>{removed.length === 1 ? '1 document' : `${removed.length} documents`} will be removed when you save. <button className="lw-link" onClick={() => setRemoved([])} type="button">Undo</button></p>}
         {error && <p className="is-alert" role="alert">{error}</p>}

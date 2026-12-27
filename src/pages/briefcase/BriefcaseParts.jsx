@@ -19,7 +19,7 @@ export function AiChip({ ai }) {
 }
 
 export function FolderIcon({ folder }) {
-  return <span className={`lw-file-icon bf-folder-icon is-${String(folder.label_color || 'Purple').toLowerCase()}`}><Sym name="folder" size={20} /></span>
+  return <span className={`lw-file-icon bf-folder-icon is-${String(folder.label_color || 'Purple').toLowerCase()}`}><Sym name={folder.share_with_client_portal ? 'folder_shared' : 'folder'} size={20} /></span>
 }
 
 export function FileIcon({ name }) {

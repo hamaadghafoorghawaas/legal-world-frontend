@@ -51,7 +51,7 @@ export default function TaskCalendar({ tasks, actions, onOpen }) {
             <DoneBox actions={actions} task={task} />
             <div>
               <button className="tk-title" onClick={() => onOpen(task)} type="button">{nameOf(task)}</button>
-              <p><PriorityChip task={task} /><small className={isLate(task) ? 'is-alert' : undefined}>{joinDots(isDone(task) ? 'Done' : isLate(task) && 'Overdue', clockTime(task.due_time) || 'Any time')}</small></p>
+              <p><PriorityChip task={task} /><small className={`hr-with-icon ${isLate(task) ? 'is-alert' : ''}`}><Sym name="schedule" size={16} />{joinDots(isDone(task) ? 'Done' : isLate(task) && 'Overdue', clockTime(task.due_time) || 'Any time')}</small></p>
               {(task.case_number || matterOf(task)) && <small>{[task.case_number, matterOf(task)].filter(Boolean).join(' ')}</small>}
             </div>
           </li>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import DateInput from '../../components/DateInput'
 import Sym from '../../components/Sym'
 import { BILLING_UPDATED_EVENT, exportInvoiceReportCsv, fetchInvoiceSummary, fetchLiveInvoiceReport } from '../../services/billingService'
 import { pakistanToday } from '../../utils/pakistanTime'
@@ -7,7 +8,7 @@ import { Path } from '../briefcase/BriefcaseParts'
 import { fetchCases, typeLabel } from '../case-management/caseData'
 import { Snack } from '../case-management/CaseParts'
 import { amountOnly, currenciesOf, isPayable, money, plural, shortDate, useLoad } from '../clients/clientData'
-import { EmptyState, Panel, Tabs } from '../clients/ClientParts'
+import { EmptyState, MoreMenu, Panel, Tabs } from '../clients/ClientParts'
 import { BillingChart } from '../dashboard/DashboardCharts'
 import { compactNumber } from '../dashboard/dashboardData'
 import { daysBetween } from './billingData'
@@ -41,8 +42,19 @@ function groupBy(invoices, keyOf) {
 function Bars({ rows, currency }) {
   const max = Math.max(...rows.map((row) => row.value), 1)
   return <ul className="bl-hbars">{rows.map((row) => (
-    <li key={row.name} title={`${row.name}: ${money(row.value, currency)}`}><span>{row.name}</span><b>{compactNumber(row.value)}</b><div><i className={row.tone} style={{ width: row.value ? `max(4px, ${(row.value / max) * 100}%)` : 0 }} /></div></li>
+    <li key={row.name} title={`${row.name}: ${money(row.value, currency)}`}><span>{row.name}</span><b>{currency} {compactNumber(row.value)}</b><div><i className={row.tone} style={{ width: row.value ? `max(4px, ${(row.value / max) * 100}%)` : 0 }} /></div></li>
   ))}</ul>
+}
+
+/** Upright bars, one for each age, with the amount on top. */
+function AgeColumns({ rows, currency }) {
+  const max = Math.max(...rows.map((row) => row.value), 1)
+  return <>
+    <ul className="bl-columns">{rows.map((row) => (
+      <li key={row.name} title={`${row.name}: ${money(row.value, currency)}`}><div><b>{currency} {compactNumber(row.value)}</b><i className={row.tone} style={{ height: row.value ? `max(4px, ${(row.value / max) * 82}%)` : 0 }} /></div><span>{row.name}</span></li>
+    ))}</ul>
+    <p className="lw-totals bl-legend">{rows.map((row) => <span key={row.name}><i className={row.tone} />{row.name}</span>)}</p>
+  </>
 }
 
 function TypeDonut({ rows, total, currency }) {
@@ -154,20 +166,21 @@ function BillingReports() {
   }
 
   const none = <p className="bl-none">Nothing with these filters.</p>
-  const monthly = <section className="lw-card"><header className="lw-card-head"><div><h2>Billed vs collected</h2><p>{currency} · 6 months to {shortDate(asOf)}</p></div></header>{trend.some((row) => row.billed || row.collected) ? <><BillingChart rows={trend} /><p className="lw-totals bl-legend"><span className="is-billed"><i />Billed</span><span className="is-collected"><i />Collected</span></p></> : none}</section>
-  const ages = <section className="lw-card"><header className="lw-card-head"><div><h2>Outstanding by age</h2><p>Days past the due date, on {shortDate(asOf)}</p></div></header>{overdue.length ? <Bars currency={currency} rows={AGES.map((name, index) => ({ name, tone: `is-age${index + 1}`, value: sum(overdue.filter((invoice) => invoice.age === index), 'owed') }))} /> : <p className="bl-none">Nothing is overdue.</p>}</section>
-  const top = (title, key) => { const rows = byClient.filter((row) => row[key] > 0).sort((a, b) => b[key] - a[key]).slice(0, TOP); return <section className="lw-card"><header className="lw-card-head"><div><h2>{title}</h2><p>{currency}</p></div></header>{rows.length ? <Bars currency={currency} rows={rows.map((row) => ({ name: row.name, value: row[key] }))} /> : none}</section> }
-  const donut = <section className="lw-card"><header className="lw-card-head"><div><h2>Revenue by case type</h2><p>Payments received</p></div></header>{types.length ? (cases ? <TypeDonut currency={currency} rows={types} total={sum(types, 'value')} /> : <p className="bl-none">Your cases could not be loaded.</p>) : none}</section>
+  const chartMenu = <MoreMenu items={[{ label: 'Download CSV / Excel', icon: 'table_chart', onClick: () => download('csv') }, { label: 'Download PDF', icon: 'download', onClick: () => download('pdf') }]} label="Chart actions" />
+  const monthly = <section className="lw-card"><header className="lw-card-head"><div><h2>Billed vs collected</h2><p>{currency} · 6 months to {shortDate(asOf)}</p></div>{chartMenu}</header>{trend.some((row) => row.billed || row.collected) ? <><BillingChart rows={trend} /><p className="lw-totals bl-legend"><span className="is-billed"><i />Billed</span><span className="is-collected"><i />Collected</span></p></> : none}</section>
+  const ages = <section className="lw-card"><header className="lw-card-head"><div><h2>Outstanding by age</h2><p>Days past the due date, on {shortDate(asOf)}</p></div>{chartMenu}</header>{overdue.length ? <AgeColumns currency={currency} rows={AGES.map((name, index) => ({ name, tone: `is-age${index + 1}`, value: sum(overdue.filter((invoice) => invoice.age === index), 'owed') }))} /> : <p className="bl-none">Nothing is overdue.</p>}</section>
+  const top = (title, key) => { const rows = byClient.filter((row) => row[key] > 0).sort((a, b) => b[key] - a[key]).slice(0, TOP); return <section className="lw-card"><header className="lw-card-head"><div><h2>{title}</h2><p>{currency}</p></div>{chartMenu}</header>{rows.length ? <Bars currency={currency} rows={rows.map((row) => ({ name: row.name, value: row[key] }))} /> : none}</section> }
+  const donut = <section className="lw-card"><header className="lw-card-head"><div><h2>Revenue by case type</h2><p>Payments received</p></div>{chartMenu}</header>{types.length ? (cases ? <TypeDonut currency={currency} rows={types} total={sum(types, 'value')} /> : <p className="bl-none">Your cases could not be loaded.</p>) : none}</section>
 
   const methods = [...payments.reduce((map, payment) => map.set(payment.payment_method || 'Other', (map.get(payment.payment_method || 'Other') || 0) + Number(payment.amount)), new Map())].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value)
   const charts = { overview: [monthly, ages, donut, top('Top clients by billing', 'billed')], revenue: [monthly, donut], outstanding: [ages, top('Who owes the most', 'owed')] }[tab] || []
-  if (tab === 'revenue' && methods.length > 1) charts.push(<section className="lw-card"><header className="lw-card-head"><div><h2>Collected by method</h2><p>{currency}</p></div></header><Bars currency={currency} rows={methods} /></section>)
+  if (tab === 'revenue' && methods.length > 1) charts.push(<section className="lw-card"><header className="lw-card-head"><div><h2>Collected by method</h2><p>{currency}</p></div>{chartMenu}</header><Bars currency={currency} rows={methods} /></section>)
 
   const archived = <Stat detail={plural(summary?.archived_unpaid_invoices || 0, 'archived invoice')} icon="archive" key="archived" label="Archived unpaid" value={money(summary?.archived_unpaid_amount)} />
   const stats = tab === 'outstanding' ? [
     <Stat detail={plural(open.length, 'invoice')} icon="account_balance_wallet" key="1" label="Outstanding" value={money(sum(open, 'owed'), currency)} />,
     <Stat detail={plural(open.length - overdue.length, 'invoice')} icon="schedule" key="2" label="Not yet due" value={money(sum(open, 'owed') - sum(overdue, 'owed'), currency)} />,
-    <Stat alert={overdue.length > 0} detail={overdue.length ? `${plural(overdue.length, 'invoice')} · avg ${plural(Math.round(sum(overdue, 'late') / overdue.length), 'day')}` : 'Nothing overdue'} icon="warning" key="3" label="Overdue" value={money(sum(overdue, 'owed'), currency)} />, archived,
+    <Stat alert={overdue.length > 0} detail={overdue.length ? `${plural(overdue.length, 'invoice')} · avg ${plural(Math.round(sum(overdue, 'late') / overdue.length), 'day')}` : 'Nothing overdue'} icon="schedule" key="3" label="Overdue" value={money(sum(overdue, 'owed'), currency)} />, archived,
   ] : [
     <Stat detail={plural(invoices.length, 'invoice')} icon="receipt_long" key="1" label="Total billed" value={money(billed, currency)} />,
     <Stat detail={billed ? `${share(collected, billed)} of billed` : plural(payments.length, 'payment')} icon="payments" key="2" label="Collected" value={money(collected, currency)} />,
@@ -179,7 +192,7 @@ function BillingReports() {
     overview: () => <Panel action={byClient.length > TOP && <button className="lw-btn is-text" onClick={() => setTab('client')} type="button"><Sym name="arrow_forward" size={20} />See all clients</button>} detail={`${currency} · most billed first`} empty={!byClient.length && empty} title="Top clients"><Table columns={groupColumns('Client')} rowKey={(row) => row.name} rows={byClient.slice(0, TOP)} /></Panel>,
     revenue: () => <Panel detail={`${currency} · ${plural(payments.length, 'payment')}, newest first`} empty={!payments.length && empty} title="Payments received"><Table columns={[['Date', (row) => shortDate(row.payment_date)], ['Invoice', (row) => invoiceLink(row.invoice)], ['Client', (row) => row.invoice.client_name], ['Case', (row) => row.invoice.case_reference || '—'], ['Method', (row) => row.payment_method || '—'], ['Received', cash('amount'), true, 'is-good']]} rowKey={(row) => row.id} rows={payments} /></Panel>,
     outstanding: () => <>
-      <Panel action={overdue.length > 0 && <button className="lw-btn is-tonal" onClick={() => setReminding(true)} type="button"><Sym name="notifications" size={20} />Remind all overdue</button>} detail={`${currency} · on ${shortDate(asOf)}`} empty={!open.length && <EmptyState icon="task_alt" title="Nothing outstanding">Every invoice in these filters is paid.</EmptyState>} title="Aging by client"><Table columns={[['Client', (row) => row.name], ...['Not due', '0–30', '31–60', '61–90', '90+'].map((label, index) => [label, (row) => (row.ages[index] ? amountOnly(row.ages[index]) : '—'), true]), ['Total', cash('owed'), true]]} rowKey={(row) => row.name} rows={byClient.filter((row) => row.owed > 0).sort((a, b) => b.owed - a.owed)} /></Panel>
+      <Panel action={overdue.length > 0 && <button className="lw-btn is-tonal" onClick={() => setReminding(true)} type="button"><Sym name="notifications_active" size={20} />Remind all overdue</button>} detail={`${currency} · on ${shortDate(asOf)}`} empty={!open.length && <EmptyState icon="task_alt" title="Nothing outstanding">Every invoice in these filters is paid.</EmptyState>} title="Aging by client"><Table columns={[['Client', (row) => row.name], ...['Not due', '0–30', '31–60', '61–90', '90+'].map((label, index) => [label, (row) => (row.ages[index] ? amountOnly(row.ages[index]) : '—'), true]), ['Total', cash('owed'), true]]} rowKey={(row) => row.name} rows={byClient.filter((row) => row.owed > 0).sort((a, b) => b.owed - a.owed)} /></Panel>
       {open.length > 0 && <Panel detail="Oldest due date first" title="Open invoices"><Table columns={[['Invoice', invoiceLink], ['Client', (row) => row.client_name], ['Case', (row) => row.case_reference || '—'], ['Due', (row) => shortDate(row.due_date)], ['Status', (row) => <InvoiceChip status={row.late ? 'Overdue' : row.status} />], ['Days overdue', (row) => row.late || '—', true], ['Balance', cash('owed'), true]]} rowKey={(row) => row.id} rows={open} /></Panel>}
     </>,
     client: () => <Panel detail={`${currency} · ${plural(byClient.length, 'client')}`} empty={!byClient.length && empty} title="All clients"><Table columns={groupColumns('Client')} note="Collected here is what was paid on the invoices listed." rowKey={(row) => row.name} rows={byClient} /></Panel>,
@@ -195,8 +208,8 @@ function BillingReports() {
       </header>
 
       <section className="lw-card bl-filters">
-        <Field label="Date from"><input onChange={(event) => set({ from: event.target.value })} type="date" value={filters.from} /></Field>
-        <Field error={badRange ? 'Must be after the first date' : ''} label="Date to"><input onChange={(event) => set({ to: event.target.value })} type="date" value={filters.to} /></Field>
+        <Field label="Date from"><DateInput onChange={(event) => set({ from: event.target.value })} value={filters.from} /></Field>
+        <Field error={badRange ? 'Must be after the first date' : ''} label="Date to"><DateInput onChange={(event) => set({ to: event.target.value })} value={filters.to} /></Field>
         <Field label="Client"><select onChange={(event) => set({ client: event.target.value, case: '' })} value={filters.client}><option value="">All clients</option>{clients.map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></Field>
         <Field label="Case"><select onChange={(event) => set({ case: event.target.value })} value={filters.case}><option value="">All cases</option>{references.map((name) => <option key={name}>{name}</option>)}</select></Field>
         {currencies.length > 1 && <Field label="Currency"><select onChange={(event) => set({ currency: event.target.value })} value={currency}>{currencies.map((name) => <option key={name}>{name}</option>)}</select></Field>}

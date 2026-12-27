@@ -56,10 +56,11 @@ export function MoreMenu({ label = 'More actions', items, up = false, text, icon
   )
 }
 
-/** A rounded filter drop-down. Options: [value, label] pairs. */
-export function PillSelect({ label, value, options, onChange }) {
+/** A rounded filter drop-down; with an "icon" it looks like a text button. Options: [value, label] pairs. */
+export function PillSelect({ label, value, options, onChange, icon }) {
   return (
-    <label className="cl-pill">
+    <label className={`cl-pill ${icon ? 'is-text' : ''}`}>
+      {icon && <Sym name={icon} size={20} />}
       <select aria-label={label} onChange={(event) => onChange(event.target.value)} value={value}>
         {options.map(([key, text]) => <option key={key} value={key}>{text}</option>)}
       </select>

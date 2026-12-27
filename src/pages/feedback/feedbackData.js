@@ -38,6 +38,15 @@ const MODULE_PATHS = [
 ]
 export const moduleOfPath = (path) => MODULE_PATHS.find(([start]) => path === `/${start}` || path.startsWith(`/${start}/`))?.[1] || 'Other'
 
+/** The screens of each module, for the "Screen" list. */
+export const SCREENS = {
+  Dashboard: ['Dashboard'], 'Ask Lex AI': ['Chat', 'Chat history'], Clients: ['Client list', 'Client page', 'Add client'],
+  'Case Management': ['Case list', 'Case page', 'Add case'], 'My Briefcase': ['Folders', 'Folder page', 'Document viewer', 'Create folder', 'Upload documents', 'Recycle Bin'],
+  'Billing & Invoices': ['Invoice list', 'Invoice page', 'Create invoice', 'Record payment', 'Client ledger', 'Reports'],
+  'Hearings & Calendar': ['My Hearings', 'Agenda', 'Official cause lists', 'Hearing page', 'Add hearing'], 'Tasks & Reminders': ['Task list', 'Board', 'Calendar', 'Add task'],
+  Settings: ['Profile', 'Invoices', 'Security', 'Notifications', 'Preferences', 'Privacy & account', 'Plan & usage'],
+}
+
 export const BLANK = { subject: '', category: '', module: '', screen: '', details: '', blocking: false }
 // The same limits as the server.
 export const LIMITS = { subject: 240, screen: 120, details: 5000 }

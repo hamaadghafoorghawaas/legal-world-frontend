@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import Dialog from '../../components/Dialog'
+import DateInput from '../../components/DateInput'
 import Sym from '../../components/Sym'
 import { isFirmWorkspace } from '../../data/workspaceAccess'
 import { BILLING_UPDATED_EVENT, downloadInvoice, fetchInvoices, fetchInvoiceSummary, fetchLiveInvoiceReport, restoreInvoice } from '../../services/billingService'
 import { pakistanToday } from '../../utils/pakistanTime'
 import { Pager } from '../briefcase/BriefcaseParts'
 import { Snack } from '../case-management/CaseParts'
+import useCaseNumbers from '../case-management/useCaseNumbers'
 import { amountOnly, fetchAllClients, joinDots, money, plural, shortDate, useLoad } from '../clients/clientData'
 import { Breadcrumb, EmptyState, MoreMenu, PillSelect, Segmented, Tabs } from '../clients/ClientParts'
 import useNarrow from '../clients/useNarrow'
@@ -31,7 +33,7 @@ function MoreFilters({ query, onApply, onClose }) {
   const [draft, setDraft] = useState(() => Object.fromEntries(Object.keys(RANGE).map((key) => [key, query[key]])))
   const wrongDates = draft.invoice_date_from && draft.invoice_date_to && draft.invoice_date_from > draft.invoice_date_to
   const wrongAmounts = draft.minimum_amount && draft.maximum_amount && Number(draft.minimum_amount) > Number(draft.maximum_amount)
-  const input = (key, type) => <input min={type === 'number' ? 0 : undefined} onChange={(event) => setDraft({ ...draft, [key]: event.target.value })} placeholder={type === 'number' ? 'Any' : undefined} type={type} value={draft[key]} />
+  const input = (key, type) => type === 'date' ? <DateInput onChange={(event) => setDraft({ ...draft, [key]: event.target.value })} value={draft[key]} /> : <input min={type === 'number' ? 0 : undefined} onChange={(event) => setDraft({ ...draft, [key]: event.target.value })} placeholder={type === 'number' ? 'Any' : undefined} type={type} value={draft[key]} />
   return (
     <Dialog cancelLabel="Clear" footer={<button className="lw-btn is-primary" disabled={Boolean(wrongDates || wrongAmounts)} type="submit">Show results</button>} onCancel={() => onApply(RANGE)} onClose={onClose} onSubmit={() => onApply(draft)} title="More filters">
       <div className="cl-pair"><Field label="Invoice date from">{input('invoice_date_from', 'date')}</Field><Field error={wrongDates ? 'Must be after the first date' : ''} label="Invoice date to">{input('invoice_date_to', 'date')}</Field></div>
@@ -55,6 +57,7 @@ function InvoiceList({ archived }) {
   const summary = useLoad(loadSummary)
   const counts = useLoad(fetchTabCounts, !archived)
   const clients = useLoad(fetchAllClients)
+  const caseNumber = useCaseNumbers()
   const { reload: reloadSummary } = summary
   const { reload: reloadCounts } = counts
   const filter = (change) => setQuery((current) => ({ ...current, page: 1, ...change }))
@@ -98,7 +101,7 @@ function InvoiceList({ archived }) {
         { label: invoice.status === 'Draft' ? 'Edit and issue' : invoice.status === 'Paid' ? 'Edit instructions' : 'Edit', icon: 'edit', to: `/billing/new?invoiceId=${invoice.id}`, hidden: !can.edit(invoice) },
         { label: 'Download PDF', icon: 'download', onClick: () => attempt(() => downloadInvoice(invoice.id, `${nameOf(invoice)}.pdf`), '', 'The PDF could not be made. Try again.') },
         { label: 'Record payment', icon: 'payments', onClick: openDialog('pay', invoice), hidden: !can.pay(invoice) },
-        { label: 'Send reminder', icon: 'notifications', onClick: openDialog('remind', invoice), hidden: !can.pay(invoice) },
+        { label: 'Send reminder', icon: 'notifications_active', onClick: openDialog('remind', invoice), hidden: !can.pay(invoice) },
         { label: 'Duplicate', icon: 'content_copy', to: `/billing/new?duplicate=${invoice.id}` },
         { label: 'Restore', icon: 'unarchive', onClick: () => attempt(() => restoreInvoice(invoice.id), `${nameOf(invoice)} restored.`, 'The invoice could not be restored. Try again.'), hidden: !archived },
         { label: 'Void', icon: 'block', onClick: openDialog('void', invoice), hidden: !can.void(invoice) },
@@ -114,7 +117,7 @@ function InvoiceList({ archived }) {
   const stats = data && [
     ['Outstanding (PKR)', 'account_balance_wallet', money(data.total_unpaid_amount), fresh ? 'Nothing yet' : data.outstanding_invoices ? `Across ${plural(data.outstanding_invoices, 'unpaid invoice')}` : 'Nothing to collect'],
     ['Collected (this month)', 'payments', money(data.monthly_revenue), fresh ? 'Nothing yet' : data.payments == null ? `In ${month}` : `${plural(data.payments, 'payment')} in ${month}`],
-    ['Overdue', 'warning', data.overdue_invoices, fresh ? 'Nothing yet' : data.overdue_invoices ? `${money(data.overdue_amount)} past due date` : 'Nothing overdue', data.overdue_invoices > 0],
+    ['Overdue', 'schedule', data.overdue_invoices, fresh ? 'Nothing yet' : data.overdue_invoices ? `${money(data.overdue_amount)} past due date` : 'Nothing overdue', data.overdue_invoices > 0],
     ['Archived unpaid balance', 'archive', money(data.archived_unpaid_amount), fresh ? 'Nothing yet' : plural(data.archived_unpaid_invoices || 0, 'archived invoice')],
   ]
   const ranged = Object.keys(RANGE).filter((key) => query[key]).length
@@ -123,7 +126,7 @@ function InvoiceList({ archived }) {
   const sortBy = (field) => filter({ ordering: query.ordering === field ? `-${field}` : field })
   const create = <Link className="lw-btn is-primary" to="/billing/new"><Sym name="add" size={20} />Create Invoice</Link>
   const close = () => setDialog(null)
-  const due = (invoice) => (invoice.status === 'Paid' ? `Paid · was due ${shortDate(invoice.due_date)}` : isOverdue(invoice) ? `Overdue · ${plural(daysLate(invoice), 'day')}` : `Due ${shortDate(invoice.due_date)}`)
+  const due = (invoice) => (invoice.status === 'Paid' ? `Due ${shortDate(invoice.due_date)}` : isOverdue(invoice) ? `Overdue · ${plural(daysLate(invoice), 'day')}` : `Due ${shortDate(invoice.due_date)}`)
 
   return (
     <section aria-label={archived ? 'Archived invoices' : 'Billing and invoices'} className="lw-dash cl-page bf-page bl-page">
@@ -140,7 +143,7 @@ function InvoiceList({ archived }) {
 
       {archived ? <p className="bl-note"><Sym name="archive" size={20} /><span>{data ? joinDots(plural(data.archived_invoices || 0, 'archived invoice'), `${money(data.archived_unpaid_amount)} unpaid`) : 'Archived invoices'}. Archived invoices don’t count in totals or reminders.</span></p>
         : <div className="lw-stats">{summary.loading ? [1, 2, 3, 4].map((key) => <StatSkeleton key={key} />)
-          : (stats || [['Outstanding (PKR)', 'account_balance_wallet'], ['Collected (this month)', 'payments'], ['Overdue', 'warning'], ['Archived unpaid balance', 'archive']].map((item) => [...item, '—', 'Couldn’t load'])).map(([label, icon, value, detail, alert]) => <Stat alert={alert} detail={detail} icon={icon} key={label} label={label} value={value} />)}</div>}
+          : (stats || [['Outstanding (PKR)', 'account_balance_wallet'], ['Collected (this month)', 'payments'], ['Overdue', 'schedule'], ['Archived unpaid balance', 'archive']].map((item) => [...item, '—', 'Couldn’t load'])).map(([label, icon, value, detail, alert]) => <Stat alert={alert} detail={detail} icon={icon} key={label} label={label} value={value} />)}</div>}
 
       <section className="lw-card cl-list">
         {!archived && <Tabs label="Invoice status" onChange={(status) => filter({ status })} tabs={TABS.map(([status, label], index) => [status, label, counts.data?.[index]])} value={query.status} />}
@@ -151,11 +154,11 @@ function InvoiceList({ archived }) {
           <button aria-label={ranged ? `More filters, ${ranged} set` : 'More filters'} className={`lw-icon-btn ${ranged ? 'is-set' : 'is-tonal'}`} onClick={() => setDialog({ type: 'filters' })} title="More filters" type="button"><Sym name="tune" size={20} /></button>
           <div className="bf-right">
             {!archived && <>
-              <button className="lw-btn is-tonal" onClick={() => setDialog({ type: 'remind' })} type="button"><Sym name="notifications" size={20} />Reminder</button>
+              <button className="lw-btn is-tonal" onClick={() => setDialog({ type: 'remind' })} type="button"><Sym name="notifications_active" size={20} />Reminder</button>
               <Link className="lw-btn is-tonal" to="/billing/reports"><Sym name="bar_chart" size={20} />Reports</Link>
-              <Link className="lw-btn is-text" to="/billing/archived">View Archived</Link>
+              <Link className="lw-btn is-text" to="/billing/archived"><Sym name="archive" size={20} />View Archived</Link>
             </>}
-            {!narrow && <Segmented label="View" name="invoice-view" onChange={setView} options={[['list', 'List', 'list'], ['grid', 'Grid', 'grid_view']]} value={view} />}
+            {!narrow && <Segmented label="View" name="invoice-view" onChange={setView} options={[['list', 'List', 'view_list'], ['grid', 'Grid', 'grid_view']]} value={view} />}
           </div>
         </div>
 
@@ -171,8 +174,8 @@ function InvoiceList({ archived }) {
           <ul aria-busy={state.loading} className="cl-cards bl-cards">{state.items.map((invoice, index) => (
             <li key={invoice.id}>
               <div className="cl-card-top"><Link to={`/billing/detail?invoiceId=${invoice.id}`}>{nameOf(invoice)}</Link>{menu(invoice, index)}</div>
-              <b>{invoice.client_name || '—'}</b><small>{invoice.case_reference || 'No case linked'}</small>
-              <dl><div><dt>Total</dt><dd>{amountOnly(invoice.total_amount)}</dd></div><div><dt>Balance</dt><dd>{amountOnly(invoice.balance_amount)}</dd></div></dl>
+              <b>{invoice.client_name || '—'}</b><small>{caseNumber(invoice.case_reference) || 'No case linked'}</small>
+              <dl><div><dt>Total</dt><dd>{money(invoice.total_amount, invoice.currency)}</dd></div><div><dt>Balance</dt><dd>{money(invoice.balance_amount, invoice.currency)}</dd></div></dl>
               <footer><small className={isOverdue(invoice) ? 'is-alert' : undefined}><Sym name="calendar_month" size={16} />{due(invoice)}</small><InvoiceChip invoice={invoice} /></footer>
             </li>
           ))}</ul>
@@ -189,7 +192,7 @@ function InvoiceList({ archived }) {
               <tr key={invoice.id}>
                 <td><Link to={`/billing/detail?invoiceId=${invoice.id}`}>{nameOf(invoice)}</Link></td>
                 <td title={invoice.client_name}>{invoice.client_name || '—'}</td>
-                <td className="is-muted" title={invoice.case_reference || undefined}>{invoice.case_reference || '—'}</td>
+                <td className="is-muted" title={invoice.case_reference || undefined}>{caseNumber(invoice.case_reference) || '—'}</td>
                 <td>{shortDate(invoice.invoice_date)}</td>
                 <td className={isOverdue(invoice) ? 'is-alert' : undefined}>{shortDate(invoice.due_date)}</td>
                 <td>{amountOnly(invoice.total_amount)}</td>

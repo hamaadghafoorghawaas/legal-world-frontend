@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import DateInput from '../../components/DateInput'
 import Sym from '../../components/Sym'
 import { exportInvoiceReportCsv } from '../../services/billingService'
 import { Path } from '../briefcase/BriefcaseParts'
 import { Snack } from '../case-management/CaseParts'
+import { pakistanToday } from '../../utils/pakistanTime'
 import { amountOnly, currenciesOf, fetchAllClients, isIssued, joinDots, ledgerEntries, loadBilling, money, plural, shortDate, useLoad } from '../clients/clientData'
 import { EmptyState, Panel } from '../clients/ClientParts'
 import { Field, Stat, StatSkeleton } from './BillingParts'
@@ -57,16 +59,16 @@ function Statement({ client, picker, params, setParam }) {
       <button className="lw-btn is-primary" disabled={!rows.length || busy} onClick={() => download('pdf')} type="button"><Sym name="download" size={20} />Download PDF</button>
     </div></Head>
     <div className="lw-stats">{!load.data ? [1, 2, 3, 4].map((key) => <StatSkeleton key={key} />) : <>
-      <Stat detail={plural(billed.length, 'invoice')} icon="receipt_long" label="Billed" value={money(sum(rows, 'debit'), currency)} />
-      <Stat detail={plural(paid.length, 'payment')} icon="payments" label="Received" value={money(sum(rows, 'credit'), currency)} />
-      <Stat detail={to ? `On ${shortDate(to)}` : 'Today'} icon="account_balance_wallet" label="Balance" value={money(closing, currency)} />
-      <Stat alert={overdue.length > 0} detail={overdue.length ? `${plural(overdue.length, 'invoice')} past due today` : 'Nothing overdue'} icon="warning" label="Overdue" value={money(sum(overdue, 'balance_amount'), currency)} />
+      <Stat detail={plural(billed.length, 'invoice')} label="Billed" value={money(sum(rows, 'debit'), currency)} />
+      <Stat detail={plural(paid.length, 'payment')} label="Received" value={money(sum(rows, 'credit'), currency)} />
+      <Stat detail={to ? `On ${shortDate(to)}` : 'Today'} label="Balance" value={money(closing, currency)} />
+      <Stat alert={overdue.length > 0} detail={overdue.length ? `${plural(overdue.length, 'invoice')} past due today` : 'Nothing overdue'} label="Overdue" value={money(sum(overdue, 'balance_amount'), currency)} />
     </>}</div>
     <section className="lw-card bl-filters">
       {picker}
       <Field label="Case"><select onChange={(event) => setParam('case', event.target.value)} value={reference}><option value="">All cases</option>{cases.map((item) => <option key={item}>{item}</option>)}</select></Field>
-      <Field label="From"><input onChange={(event) => setParam('from', event.target.value)} type="date" value={from} /></Field>
-      <Field error={badRange ? 'Must be after the first date' : ''} label="To"><input onChange={(event) => setParam('to', event.target.value)} type="date" value={to} /></Field>
+      <Field label="From"><DateInput onChange={(event) => setParam('from', event.target.value)} value={from} /></Field>
+      <Field error={badRange ? 'Must be after the first date' : ''} label="To"><DateInput onChange={(event) => setParam('to', event.target.value)} value={to} /></Field>
       {currencies.length > 1 && <Field label="Currency"><select onChange={(event) => setParam('currency', event.target.value)} value={currency}>{currencies.map((item) => <option key={item}>{item}</option>)}</select></Field>}
     </section>
     <Panel detail={load.data && period} empty={!rows.length && <EmptyState icon="receipt_long" title={all.length ? 'Nothing in these dates' : 'No invoices yet'}>{all.length ? 'Change the case or the dates to see more.' : 'Issued invoices and payments of this client appear here.'}</EmptyState>} load={load} title={`${name} · statement`}>
@@ -76,7 +78,7 @@ function Statement({ client, picker, params, setParam }) {
           <tr><td>{shortDate(from || rows[0]?.date)}</td><td data-label="Description">Opening balance</td><td /><td /><td /><td data-label="Balance">{amountOnly(opening)}</td></tr>
           {rows.map((row) => <tr key={row.key}><td>{shortDate(row.date)}</td><td data-label="Description">{row.text}</td><td data-label="Reference">{row.reference || '—'}</td><td data-label="Debit">{row.debit ? amountOnly(row.debit) : '—'}</td><td className={row.credit ? 'is-good' : undefined} data-label="Credit">{row.credit ? amountOnly(row.credit) : '—'}</td><td data-label="Balance">{amountOnly(row.balance)}</td></tr>)}
         </tbody>
-        <tfoot><tr><td colSpan={5}>Closing balance</td><td>{money(closing, currency)}</td></tr></tfoot>
+        <tfoot><tr><td>{shortDate(to || pakistanToday())}</td><td colSpan={2}>Closing balance</td><td data-label="Debit">{amountOnly(sum(rows, 'debit'))}</td><td data-label="Credit">{amountOnly(sum(rows, 'credit'))}</td><td data-label="Balance">{money(closing, currency)}</td></tr></tfoot>
       </table></div>
     </Panel>
     <Snack onClose={() => setSnack(null)} snack={snack} />

@@ -75,7 +75,7 @@ function CaseOverview({ item, can, hearings, history, billing, onOpen, onAddHear
           <ul className="cs-glance-rows">
             <li><button onClick={() => onOpen('Tasks')} type="button"><Sym name="task_alt" size={20} /><span><small>Pending tasks</small><b>{pending} pending</b></span>{overdue > 0 && <Chip icon="error" tone="high">{overdue} overdue</Chip>}</button></li>
             <li><button onClick={() => onOpen('Documents')} type="button"><Sym name="folder_open" size={20} /><span><small>Documents</small><b>{caseDocuments(item).length} linked</b></span></button></li>
-            {can.billing && <li><button onClick={() => onOpen('Billing')} type="button"><Sym name="account_balance_wallet" size={20} /><span><small>Outstanding</small><b>{billing.data ? totals.join(' + ') : billing.error ? 'Couldn’t load' : '…'}</b></span>{due && <Chip icon="event" tone={late ? 'high' : 'medium'}>{late ? 'Overdue' : `Due ${shortDay(due)}`}</Chip>}</button></li>}
+            {can.billing && <li><button onClick={() => onOpen('Billing')} type="button"><Sym name="account_balance_wallet" size={20} /><span><small>Outstanding</small><b>{billing.data ? totals.join(' + ') : billing.error ? 'Couldn’t load' : '…'}</b></span>{due && <Chip icon="event" tone="medium">{late ? 'Overdue' : `Due ${shortDay(due)}`}</Chip>}</button></li>}
           </ul>
           {can.hearings && !closed && <button className="lw-btn is-tonal cs-full" onClick={onAddHearing} type="button"><Sym name="add" size={20} />Add Hearing</button>}
         </section>

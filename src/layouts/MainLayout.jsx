@@ -130,20 +130,15 @@ function MainLayout() {
       .find((route) => location.pathname === `/${route.path}` || location.pathname.startsWith(`/${route.path}/`)) ??
     appRoutes[0]
   const isFocusForm =
-    location.pathname === '/cases/new' ||
     location.pathname === '/conflict-check/run' ||
     /^\/conflict-check\/[^/]+\/edit$/.test(location.pathname) ||
     location.pathname === '/court-deadlines/deadline' ||
     location.pathname === '/court-deadlines/checklist' ||
-    location.pathname === '/calendar/new' ||
-    location.pathname === '/billing/new' ||
     location.pathname === '/accounting/expense' ||
     location.pathname === '/team/new' ||
     location.pathname === '/team/permissions' ||
     location.pathname === '/team/assign-work' ||
     location.pathname === '/settings/upgrade' ||
-    location.pathname === '/documents/create-folder' ||
-    location.pathname === '/documents/upload' ||
     location.pathname === '/client-portal/invite' ||
     location.pathname === '/client-portal/view' ||
     location.pathname === '/client-portal/access' ||
@@ -153,7 +148,7 @@ function MainLayout() {
   // Forms and the Lex AI chat keep their own controls at the bottom of the screen.
   const showBottomNav = !isFocusForm
     && !/^\/(super-admin|ask-lex-ai)(\/|$)/.test(location.pathname)
-    && !/\/(new|edit|upload)(\/|$)/.test(location.pathname)
+    && !/\/(new|edit|upload|create-folder)(\/|$)/.test(location.pathname)
   const hasAuthSession = Boolean(window.localStorage.getItem('access_token') || window.localStorage.getItem('legal-world-auth-session'))
   const isSubscriptionManagementPage = location.pathname === '/settings/upgrade'
     || location.pathname === '/settings'

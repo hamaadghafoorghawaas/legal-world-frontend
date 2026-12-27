@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import Dialog from '../../components/Dialog'
+import DateInput from '../../components/DateInput'
 import Sym from '../../components/Sym'
 import { createCaseNote } from '../../services/caseCollaborationService'
 import { showSuccessToast } from '../../utils/appToast'
@@ -37,10 +38,10 @@ export function LogDialog({ cases, onClose, onSaved }) {
     <Dialog busy={busy} footer={<button className="lw-btn is-primary" disabled={busy || !form.subject.trim() || !form.body.trim() || !form.date} type="submit">{busy ? 'Saving…' : 'Save'}</button>} onClose={onClose} onSubmit={save} title="Log communication">
       <fieldset className="lx-field"><legend>Type</legend><div className="lx-choices">{LOG_TYPES.map(({ type, icon }) => <label key={type}><input checked={form.type === type} name="log-type" onChange={() => setForm({ ...form, type })} type="radio" /><Sym name={icon} size={18} />{type}</label>)}</div></fieldset>
       <label className="lx-field"><span>Case</span><select onChange={set('caseId')} value={form.caseId}>{choices.map((item) => <option key={item.id} value={item.id}>{item.name || 'Untitled case'}{item.is_archived ? ' (archived)' : ''}</option>)}</select></label>
-      <div className="cl-pair"><label className="lx-field"><span>Date</span><input onChange={set('date')} required type="date" value={form.date} /></label><label className="lx-field"><span>Time</span><input onChange={set('time')} type="time" value={form.time} /></label></div>
+      <div className="cl-pair"><label className="lx-field"><span>Date</span><DateInput onChange={set('date')} required value={form.date} /></label><label className="lx-field"><span>Time</span><input onChange={set('time')} type="time" value={form.time} /></label></div>
       <label className="lx-field"><span>Subject</span><input maxLength={240} onChange={set('subject')} placeholder="Discussed the next hearing" value={form.subject} /></label>
       <label className="lx-field"><span>What was said</span><textarea onChange={set('body')} rows={3} value={form.body} /></label>
-      <label className="lx-field"><span>Follow up on (optional)</span><input onChange={set('followUp')} type="date" value={form.followUp} /></label>
+      <label className="lx-field"><span>Follow up on (optional)</span><DateInput onChange={set('followUp')} value={form.followUp} /></label>
       {error && <p className="is-alert" role="alert">{error}</p>}
     </Dialog>
   )

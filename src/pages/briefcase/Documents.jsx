@@ -4,6 +4,7 @@ import Sym from '../../components/Sym'
 import { canAccessRoute, isFirmWorkspace } from '../../data/workspaceAccess'
 import { fetchBriefcaseSummary } from '../../services/briefcaseService'
 import { pakistanDateKey, pakistanToday } from '../../utils/pakistanTime'
+import useCaseNumbers from '../case-management/useCaseNumbers'
 import { joinDots, plural, shortDate, useLoad } from '../clients/clientData'
 import { Breadcrumb, EmptyState, GuideLink, MoreMenu, PillSelect, Segmented } from '../clients/ClientParts'
 import useNarrow from '../clients/useNarrow'
@@ -27,6 +28,7 @@ function Documents() {
   const [size, setSize] = useState(25)
   const [opened, setOpened] = useState([])
   const narrow = useNarrow()
+  const caseNumber = useCaseNumbers()
 
   const folders = useLoad(loadFolders)
   const summary = useLoad(fetchBriefcaseSummary)
@@ -123,10 +125,10 @@ function Documents() {
           <FilterMenu label="Type" onChange={(next) => change({ types: next })} options={types} title="Folder type" value={filters.types} />
           <PillSelect label="Case" onChange={(linked) => change({ linked })} options={[['', 'Case'], ['none', 'No case linked'], ...cases.map((name) => [`c:${name}`, name])]} value={filters.linked} />
           <PillSelect label="Access" onChange={(access) => change({ access })} options={ACCESS} value={filters.access} />
-          <PillSelect label="Sort" onChange={setSort} options={SORT_OPTIONS} value={sort} />
           <span className="bf-right">
+            <PillSelect icon="sort" label="Sort" onChange={setSort} options={SORT_OPTIONS} value={sort} />
             <Link className="lw-btn is-tonal" to="/documents/recycle-bin"><Sym name="delete" size={20} />Recycle Bin</Link>
-            {!narrow && <Segmented label="View" name="folder-view" onChange={setView} options={[['list', 'List', 'list'], ['grid', 'Grid', 'grid_view']]} value={view} />}
+            {!narrow && <Segmented label="View" name="folder-view" onChange={setView} options={[['list', 'List', 'view_list'], ['grid', 'Grid', 'grid_view']]} value={view} />}
           </span>
         </div>
 
@@ -147,7 +149,7 @@ function Documents() {
                 <Link title={folder.name} to={`/documents/${folder.id}`}>{folder.name}</Link>
                 <small>{joinDots(folder.files_label, folder.size_label, folderType(folder), subfolders > 0 && plural(subfolders, 'subfolder'), where(folder))}</small>
                 <hr />
-                <p><span title={folder.linked_case || ''}><Access item={folder} />{folder.linked_case && ` · ${folder.linked_case}`}</span><AiChip ai={folderAi(folder)} /></p>
+                <p><span title={folder.linked_case || ''}><Access item={folder} />{folder.linked_case && ` · ${caseNumber(folder.linked_case, folder.case)}`}</span><AiChip ai={folderAi(folder)} /></p>
               </li>
             )
           })}</ul>
@@ -166,7 +168,7 @@ function Documents() {
                   <td>{folder.file_count}</td>
                   <td>{folder.size_label}</td>
                   <td>{shortDate(folder.updated_at)}</td>
-                  <td className={folder.linked_case ? undefined : 'is-muted'} title={folder.linked_case || ''}>{folder.linked_case || '—'}</td>
+                  <td className={folder.linked_case ? undefined : 'is-muted'} title={folder.linked_case || ''}>{caseNumber(folder.linked_case, folder.case) || '—'}</td>
                   <td><Access item={folder} /></td>
                   <td><AiChip ai={folderAi(folder)} /></td>
                   <td>{menu(folder, index, lines.length)}</td>

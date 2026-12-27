@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import Dialog from '../../components/Dialog'
+import DateInput from '../../components/DateInput'
 import Sym from '../../components/Sym'
 import { COURT_OPTIONS, matchCourtOption } from '../../data/courtOptions'
 import { isFirmWorkspace } from '../../data/workspaceAccess'
@@ -217,7 +218,10 @@ function CaseForm({ id }) {
     [isEdit ? 'Review & save' : 'Review & create', step === 2 ? 'In progress' : 'Not started', false],
   ]
   const was = (field) => (isEdit && changed.includes(field) ? fieldText(field, saved[field], names) || 'Not added' : '')
-  const input = (field, props = {}) => <input aria-invalid={Boolean(errorOf(field))} name={field} onChange={(event) => set(field, event.target.value)} value={values[field]} {...props} />
+  const input = (field, { type, ...props } = {}) => {
+    const shared = { 'aria-invalid': Boolean(errorOf(field)), name: field, onChange: (event) => set(field, event.target.value), value: values[field], ...props }
+    return type === 'date' ? <DateInput {...shared} /> : <input type={type} {...shared} />
+  }
   const plain = (field, label, props, hint) => <Field error={errorOf(field)} hint={hint} label={label} was={was(field)}>{input(field, props)}</Field>
   const criminal = values.case_type === 'Criminal'
   const types = [...new Set([...CASE_TYPES, saved.case_type].filter(Boolean))]
@@ -290,8 +294,8 @@ function CaseForm({ id }) {
       <footer className="cl-savebar">
         <button className="lw-btn is-text" onClick={() => (isDirty ? setDialog('leave') : leave(home))} type="button">Cancel</button>
         <span role="status"><Sym name={status[0]} size={18} />{status[1]}</span>
-        {step > 0 && <button className="lw-btn is-outline" onClick={() => goTo(step - 1)} type="button">Back</button>}
-        {!isEdit && <button className="lw-btn is-tonal" onClick={saveDraft} type="button">Save Draft</button>}
+        {step > 0 && <button className="lw-btn is-outline" onClick={() => goTo(step - 1)} type="button"><Sym name="arrow_back" size={20} />Back</button>}
+        {!isEdit && <button className="lw-btn is-text" onClick={saveDraft} type="button">Save Draft</button>}
         <button className="lw-btn is-primary" disabled={busy || (step === 2 && isEdit && !isDirty)} form="case-form" type="submit">{busy ? <><Sym className="lw-spin" name="progress_activity" size={20} />Saving…</> : step < 2 ? <>Continue<Sym name="arrow_forward" size={20} /></> : <><Sym name="check" size={20} />{isEdit ? 'Update Case' : 'Create Case'}</>}</button>
       </footer>
 

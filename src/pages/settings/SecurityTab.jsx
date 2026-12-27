@@ -21,15 +21,21 @@ function Password({ password, user, busy, onSave }) {
   const field = (name) => ({ error: errors[name], name, value: values[name], onChange: (value) => set({ [name]: value }) })
   return (
     <Section detail={user.password_changed_at ? `Last changed ${formatDateTime(user.password_changed_at, '')}.` : 'Use one you do not use anywhere else.'} title="Change password">
-      <PasswordField label="Current password" {...field('current_password')} />
-      <PasswordField autoComplete="new-password" label="New password" {...field('new_password')} />
-      <div className="st-strength">
-        <div aria-hidden="true" className={met === 4 ? 'is-good' : undefined}>{rules.map((rule, index) => <i className={index < met ? 'is-on' : undefined} key={rule.key} />)}</div>
-        <span aria-live="polite">{STRENGTH[met]}</span>
-        <ul>{rules.map((rule) => <li className={rule.met ? 'is-met' : undefined} key={rule.key}><Sym name={rule.met ? 'check_circle' : 'radio_button_unchecked'} size={18} />{rule.label}<span className="cl-hidden">{rule.met ? ' – done' : ' – missing'}</span></li>)}</ul>
+      <div className="st-password">
+        <div>
+          <PasswordField label="Current password" {...field('current_password')} />
+          <PasswordField autoComplete="new-password" label="New password" {...field('new_password')} />
+          <PasswordField autoComplete="new-password" label="Confirm new password" {...field('confirm_password')} />
+        </div>
+        <div>
+          <div className="st-strength">
+            <div aria-hidden="true" className={met === 4 ? 'is-good' : undefined}>{rules.map((rule, index) => <i className={index < met ? 'is-on' : undefined} key={rule.key} />)}</div>
+            <span aria-live="polite">{STRENGTH[met]}</span>
+            <ul>{rules.map((rule) => <li className={rule.met ? 'is-met' : undefined} key={rule.key}><Sym name={rule.met ? 'check_circle' : 'radio_button_unchecked'} size={18} />{rule.label}<span className="cl-hidden">{rule.met ? ' – done' : ' – missing'}</span></li>)}</ul>
+          </div>
+          <button className="lw-btn is-outline" disabled={busy || !Object.values(values).some(Boolean)} onClick={onSave} type="button"><Sym name="lock" size={20} />{busy ? 'Updating…' : 'Update password'}</button>
+        </div>
       </div>
-      <PasswordField autoComplete="new-password" label="Confirm new password" {...field('confirm_password')} />
-      <button className="lw-btn is-outline" disabled={busy || !Object.values(values).some(Boolean)} onClick={onSave} type="button">{busy ? 'Updating…' : 'Update password'}</button>
     </Section>
   )
 }

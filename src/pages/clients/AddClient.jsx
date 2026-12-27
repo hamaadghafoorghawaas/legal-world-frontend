@@ -294,6 +294,7 @@ function AddClient() {
       {load === 'ready' && <footer className="cl-savebar">
         <button className="lw-btn is-text" onClick={() => leave(home)} type="button">Cancel</button>
         <span role="status"><Sym name={problems.length ? 'info' : 'check_circle'} size={18} />{problems.length ? `${plural(problems.length, 'field')} left to complete` : 'All required fields complete'}</span>
+        <button className="lw-btn is-outline" onClick={() => leave(home)} type="button"><Sym name="arrow_back" size={20} />Back</button>
         <button className="lw-btn is-primary" disabled={Boolean(busy) || uploading} form="client-form" type="submit"><Sym className={busy ? 'lw-spin' : ''} name={busy ? 'progress_activity' : 'check'} size={20} />{busy || (isEdit ? 'Save Changes' : 'Save Client')}</button>
       </footer>}
 

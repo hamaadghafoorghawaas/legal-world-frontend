@@ -43,6 +43,7 @@ function draftStore(prefix) {
 
 export const { load: loadCaseDraft, save: saveCaseDraft, clear: clearCaseDraft } = draftStore('legal-world-case-draft')
 export const folderDraft = draftStore('legal-world-folder-draft')
+export const uploadDraft = draftStore('legal-world-upload-draft')
 export const invoiceDraft = draftStore('legal-world-invoice-draft')
 export const hearingDraft = draftStore('legal-world-hearing-draft')
 export const taskDraft = draftStore('legal-world-task-draft')

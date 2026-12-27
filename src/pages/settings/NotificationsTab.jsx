@@ -31,9 +31,7 @@ function NotificationsTab({ form, user }) {
           {CHANNELS.map(([name, label]) => <label className="cl-check" key={name}><input aria-label={`Task reminders by ${label.toLowerCase()}`} checked={values[name]} name={name} onChange={(event) => form.set({ [name]: event.target.checked })} type="checkbox" /></label>)}
         </div>
         {isOff && <p className="bf-warning" role="status"><Sym name="warning" size={20} />Both are off, so you will not get any task reminders.</p>}
-      </Section>
-      <Section detail="See that reminders arrive before you rely on them." title="Check your setup">
-        <div className="st-test"><Sym name="notifications" /><p>{changed.length ? 'Save your changes first, then send a test.' : saved.task_reminders_email ? `Emails go to ${user.email}. In-app reminders show under the bell.` : 'In-app reminders show under the bell at the top.'}</p>
+        <div className="st-test"><Sym name="notifications_active" size={20} /><p><b>Check your setup</b>{changed.length ? 'Save your changes first, then send a test.' : saved.task_reminders_email ? `Emails go to ${user.email}. In-app reminders show under the bell.` : 'In-app reminders show under the bell at the top.'}</p>
           <button className="lw-btn is-outline" disabled={busy || changed.length > 0} onClick={test} type="button"><Sym name="send" size={20} />{busy ? 'Sending…' : 'Send test reminder'}</button></div>
       </Section>
     </>

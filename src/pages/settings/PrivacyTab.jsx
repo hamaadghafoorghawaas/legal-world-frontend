@@ -82,9 +82,8 @@ function PrivacyTab() {
           <p className="bf-warning" role="status"><Sym name="warning" size={20} /><span><b>Deletion requested on {deletion.requested_at}.</b> Your account closes on or after {deletion.scheduled_for}. Until then you can keep using it.</span></p>
           <button className="lw-btn is-outline" disabled={busy === 'undo'} onClick={async () => { if (await run('undo', cancelAccountDeletion, 'Your account stays open.')) load.reload() }} type="button"><Sym name="undo" size={20} />Withdraw request</button>
         </> : <>
-          <p>After {deletion.waiting_days} days this cannot be undone. Records we must keep by law, such as issued invoices and payments, may be kept for as long as it requires.</p>
-          <p>Tip: export your data first.</p>
-          <button className="lw-btn is-outline st-red" onClick={() => setDeleting(true)} type="button"><Sym name="delete" size={20} />Delete account</button>
+          <p className="st-danger"><Sym name="warning" size={20} /><span><b>This cannot be undone after {deletion.waiting_days} days</b>Records we must keep by law, such as issued invoices and payments, may be kept for as long as it requires.</span></p>
+          <div className="cl-actions"><button className="lw-btn is-outline st-red" onClick={() => setDeleting(true)} type="button"><Sym name="delete" size={20} />Delete account</button><small>Tip: export your data first.</small></div>
         </>}
       </Section>
       {deleting && <DeleteAccount deletion={deletion} onClose={() => setDeleting(false)} onDone={load.reload} />}

@@ -46,8 +46,8 @@ export function SelectField({ form, name, label, hint, empty, options, wide, ...
 export function Choice({ form, name, label, options }) {
   return (
     <div className="cl-field"><span>{label}</span>
-      <div aria-label={label} className="cl-segment" role="radiogroup">
-        {options.map((option) => <label key={option}><input checked={form.values[name] === option} name={name} onChange={() => form.set({ [name]: option })} type="radio" />{option}</label>)}
+      <div aria-label={label} className="st-choice" role="radiogroup">
+        {options.map((option) => <label key={option}><input checked={form.values[name] === option} name={name} onChange={() => form.set({ [name]: option })} type="radio" />{form.values[name] === option && <Sym name="check" size={18} />}{option}</label>)}
       </div>
     </div>
   )
@@ -93,7 +93,7 @@ export function TagPicker({ form, name, label, hint, options, custom, search }) 
         <div className="cl-control bf-tag-input st-tags">
           {chosen.map((item) => <span className="lw-chip" key={item}>{item}<button aria-label={`Remove ${item}`} onClick={() => toggle(item)} type="button"><Sym name="close" size={16} /></button></span>)}
           <input aria-controls={open ? listId : undefined} aria-expanded={open} aria-labelledby={`${listId}-label`} maxLength={80} name={name} onChange={(event) => { setText(event.target.value); setOpen(true) }} onClick={() => setOpen(true)} placeholder={open ? search : 'Add…'} ref={input} role="combobox" value={text} />
-          <button aria-label={`${open ? 'Close' : 'Open'} the list of ${label.toLowerCase()}`} className="lw-icon-btn" onClick={() => { setOpen(!open); if (!open) input.current?.focus() }} type="button"><Sym name="arrow_drop_down" size={20} /></button>
+          <button aria-label={`${open ? 'Close' : 'Open'} the list of ${label.toLowerCase()}`} className="lw-icon-btn" onClick={() => { setOpen(!open); if (!open) input.current?.focus() }} type="button"><Sym name="expand_more" size={20} /></button>
         </div>
         {open && <div aria-label={label} className="lw-pop st-options" id={listId} role="group">
           {shown.map((item) => <label className="cl-check" key={item}><input checked={has(item)} onChange={() => toggle(item)} type="checkbox" />{item}</label>)}
@@ -125,7 +125,7 @@ export function PictureField({ form, name, title, detail, types, isPrivate, reso
       <span className={person ? 'is-person' : undefined}>{url && bad !== url ? <img alt="" onError={() => setBad(url)} src={url} /> : person ? initials(person) : <Sym name="image" />}</span>
       <div><b>{title}</b><small className={form.errors[name] ? 'is-alert' : undefined} role={form.errors[name] ? 'alert' : undefined}>{form.errors[name] || detail}</small>{children}</div>
       <input accept={types.join(',')} aria-label={`Choose ${title.toLowerCase()}`} hidden onChange={choose} ref={input} type="file" />
-      <button className="lw-btn is-outline" name={name} onClick={() => input.current.click()} type="button"><Sym name="upload" size={20} />{value ? 'Replace' : 'Upload'}</button>
+      <button className="lw-btn is-outline" name={name} onClick={() => input.current.click()} type="button"><Sym name="upload" size={20} />{person ? 'Upload photo' : value ? 'Replace' : 'Upload'}</button>
       {value && <button aria-label={`Remove ${title.toLowerCase()}`} className="lw-btn is-text" onClick={() => form.set({ [name]: '' })} type="button">Remove</button>}
     </div>
   )

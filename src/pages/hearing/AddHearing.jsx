@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import Dialog from '../../components/Dialog'
+import DateInput from '../../components/DateInput'
 import Sym from '../../components/Sym'
 import { COURT_OPTIONS } from '../../data/courtOptions'
 import { createCustomCourt, createHearing, fetchCustomCourts, fetchHearing, fetchHearingClashes, updateHearing } from '../../services/hearingService'
@@ -230,7 +231,7 @@ function HearingForm({ id }) {
 
           <div><h2>Date &amp; time</h2><p>Pakistan time (PKT, UTC+5)</p></div>
           <div className="cs-fields">
-            <Field error={errorOf('date')} hint={values.date ? (isPast && values.date < today ? 'This date has passed' : fromToday(values.date)) : ''} label="Hearing date" required><input aria-invalid={Boolean(errorOf('date'))} name="date" onChange={(event) => { set({ date: event.target.value }); setHidePast(false) }} type="date" value={values.date} /></Field>
+            <Field error={errorOf('date')} hint={values.date ? (isPast && values.date < today ? 'This date has passed' : fromToday(values.date)) : ''} label="Hearing date" required><DateInput aria-invalid={Boolean(errorOf('date'))} name="date" onChange={(event) => { set({ date: event.target.value }); setHidePast(false) }} value={values.date} /></Field>
             <Field error={errorOf('time')} hint={values.open ? 'Time not fixed' : 'e.g. 10:30 AM'} label="Time" required={!values.open}><input aria-invalid={Boolean(errorOf('time'))} disabled={values.open} name="time" onChange={input('time')} type="time" value={values.open ? '' : values.time} /></Field>
             <label className="cl-check is-wide"><input checked={values.open} onChange={(event) => set({ open: event.target.checked })} type="checkbox" />Time not fixed yet (court will announce it on the cause list)</label>
             {clashes.length > 0 && <div className="cl-banner is-warning is-wide" role="status"><Sym name="warning" size={20} /><p>You have another hearing at this time: {clashes.map((hearing) => `${caseName(hearing)} (${hearingCourt(hearing)})`).join(', ')}.</p></div>}
@@ -261,7 +262,8 @@ function HearingForm({ id }) {
       <footer className="cl-savebar">
         <button className="lw-btn is-text" onClick={back} type="button">Cancel</button>
         <span role="status"><Sym name={status[0]} size={18} />{status[1]}</span>
-        {!isEdit && <button className="lw-btn is-outline" onClick={saveDraft} type="button">Save Draft</button>}
+        {!isEdit && <button className="lw-btn is-outline" onClick={back} type="button"><Sym name="arrow_back" size={20} />Back</button>}
+        {!isEdit && <button className="lw-btn is-text" onClick={saveDraft} type="button">Save Draft</button>}
         <button className="lw-btn is-primary" disabled={busy || (isEdit && !isDirty)} form="hearing-form" type="submit"><Sym className={busy ? 'lw-spin' : ''} name={busy ? 'progress_activity' : 'check'} size={20} />{busy ? 'Saving…' : isEdit ? 'Update Hearing' : 'Save Hearing'}</button>
       </footer>
 

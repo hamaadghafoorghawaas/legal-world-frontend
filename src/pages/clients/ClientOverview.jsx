@@ -4,7 +4,7 @@ import { displayCaseNumber } from '../../utils/caseNumber'
 import { formatDateTime } from '../../utils/datePreferences'
 import { formatHearingDay, pakistanToday } from '../../utils/pakistanTime'
 import { stageIcons, stageTone } from '../dashboard/dashboardData'
-import { billingFigures, currenciesOf, isOpenCase, isPayable, joinDots, money, plural, shortDate, yearOf } from './clientData'
+import { billingFigures, currenciesOf, identityKinds, isOpenCase, isPayable, joinDots, money, plural, shortDate, yearOf } from './clientData'
 import { EmptyState, Panel, StatusChip, Timeline } from './ClientParts'
 import { CompanyContacts, CompanyDetails } from './CompanyParts'
 
@@ -32,17 +32,21 @@ function BillingSummary({ billing, onOpen }) {
 }
 
 function KycCard({ client, company, onOpen }) {
-  const verified = client.kyc_status === 'Verified'
-  const files = client.kyc_documents?.length || 0
-  const identity = company ? client.registration_number || client.ntn_number : client.cnic_number || client.passport_number
-  const rows = [
-    [Boolean(identity), company ? 'Registration or NTN number' : 'CNIC or passport number', identity ? 'On file' : 'Not added yet'],
-    [files > 0, 'Identity documents', files ? `${plural(files, 'file')} on file` : 'None added yet'],
-    [verified, 'Identity check', verified ? joinDots(client.kyc_verified_at ? `Verified on ${shortDate(client.kyc_verified_at)}` : 'Verified', client.kyc_verified_by_name) : 'Not verified yet'],
-  ]
+  const files = client.kyc_documents || []
+  const kinds = identityKinds(company)
+  const others = files.filter((file) => !kinds.some((kind) => kind.match.test(file.name))).length
+  const detail = client.kyc_status === 'Verified'
+    ? joinDots(client.kyc_verified_at ? `Verified on ${shortDate(client.kyc_verified_at)}` : 'Verified', client.kyc_verified_by_name)
+    : 'Not verified yet'
   return (
-    <Panel action={<StatusChip status={client.kyc_status || 'Pending'} />} title="KYC & verification">
-      <ul className="cl-checks">{rows.map(([done, label, detail]) => <li className={done ? 'is-done' : ''} key={label}><Sym fill={done} name={done ? 'check_circle' : 'radio_button_unchecked'} size={20} /><span><b>{label}</b><small>{detail}</small></span></li>)}</ul>
+    <Panel action={<StatusChip status={client.kyc_status || 'Pending'} />} detail={detail} title="KYC & verification">
+      <ul className="cl-checks">
+        {kinds.map(({ name, match }) => {
+          const done = files.some((file) => match.test(file.name))
+          return <li className={done ? 'is-done' : ''} key={name}><Sym name={done ? 'check_circle' : 'radio_button_unchecked'} size={20} /><span><b>{name}</b><small>{done ? 'On file' : 'Not added yet'}</small></span></li>
+        })}
+        {others > 0 && <li className="is-done"><Sym name="check_circle" size={20} /><span><b>Other documents</b><small>{plural(others, 'file')} on file</small></span></li>}
+      </ul>
       <button className="lw-link cl-card-foot" onClick={onOpen} type="button">Open KYC<Sym name="chevron_right" size={18} /></button>
     </Panel>
   )

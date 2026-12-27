@@ -138,7 +138,7 @@ function Clients() {
           <label className="cl-search"><Sym name="search" size={20} /><input aria-label="Search clients" onChange={(event) => setText(event.target.value)} placeholder="Search name, email, phone or CNIC" type="search" value={text} /></label>
           <PillSelect label="Status" onChange={(status) => filter({ status })} options={STATUSES} value={query.status} />
           <PillSelect label="Client source" onChange={(source) => filter({ source })} options={SOURCES} value={query.source} />
-          {!narrow && <Segmented label="View" name="client-view" onChange={setView} options={[['list', 'List', 'list'], ['grid', 'Grid', 'grid_view']]} value={view} />}
+          {!narrow && <Segmented label="View" name="client-view" onChange={setView} options={[['list', 'List', 'view_list'], ['grid', 'Grid', 'grid_view']]} value={view} />}
         </div>
 
         {state.error ? (

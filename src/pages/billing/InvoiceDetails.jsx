@@ -99,17 +99,18 @@ function InvoicePage({ id }) {
       </section>
 
       <div className="cl-overview lw-grid bl-detail">
-        <section className="lw-card bl-final"><InvoicePaper paper={{ ...paperOf(invoice), status: isOverdue(invoice) ? 'Overdue' : invoice.status }} settings={invoice.invoice_settings || {}} /></section>
+        <section className="bl-final"><InvoicePaper paper={{ ...paperOf(invoice), status: isOverdue(invoice) ? 'Overdue' : invoice.status }} settings={invoice.invoice_settings || {}} /></section>
         <div className="lw-side-cards">
           <section className="lw-card">
             <header className="lw-card-head"><div><h2>Payment summary</h2><p>{share}% collected</p></div></header>
             <div aria-label={`${share}% collected`} className="bl-meter" role="img"><i style={{ width: `${share}%` }} /></div>
             <dl className="bf-facts"><div><dt>Total</dt><dd>{money(invoice.total_amount, currency)}</dd></div><div><dt>Paid</dt><dd className="is-good">{money(invoice.paid_amount, currency)}</dd></div><div><dt>Balance</dt><dd><b>{money(invoice.balance_amount, currency)}</b></dd></div></dl>
-            {payable && <button className="lw-btn is-tonal bl-full" onClick={() => open('remind')()} type="button"><Sym name="notifications" size={20} />Send reminder</button>}
+            {payable && <button className="lw-btn is-tonal bl-foot" onClick={() => open('remind')()} type="button"><Sym name="notifications_active" size={20} />Send reminder</button>}
           </section>
           <Panel detail={history.data && plural(payments.length, 'payment')} empty={!payments.length && <p>{isDraft ? 'Issue the invoice to record payments.' : 'No payment recorded yet.'}</p>} load={history} title="Payment history">
             <ul className="bl-payments">{payments.map((payment) => (
               <li key={payment.id}>
+                <i><Sym name={/bank/i.test(payment.method) ? 'account_balance' : 'payments'} size={20} /></i>
                 <span><b>{joinDots(money(payment.amount, currency), payment.method)}</b><small>{joinDots(shortDate(payment.payment_date), payment.reference && `Ref ${payment.reference}`, takenBy.get(payment.id) && `by ${takenBy.get(payment.id)}`, payment.is_corrected && 'Corrected')}</small></span>
                 <button aria-label={`Receipt for ${money(payment.amount, currency)}`} className="lw-icon-btn" onClick={() => setDialog({ type: 'receipt', payment })} title="Receipt" type="button"><Sym name="receipt_long" size={20} /></button>
                 {!archived && <button aria-label={`Correct ${money(payment.amount, currency)}`} className="lw-icon-btn" onClick={() => setDialog({ type: 'correct', payment })} title="Correct amount" type="button"><Sym name="edit" size={20} /></button>}

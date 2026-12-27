@@ -141,3 +141,14 @@ export const currenciesOf = (invoices) => {
   const list = [...new Set(invoices.map((invoice) => invoice.currency))]
   return list.length ? list.sort((a, b) => (b === 'PKR') - (a === 'PKR')) : ['PKR']
 }
+
+/** The KYC papers a file can be. The server keeps only a file name, so the kind is written at its start. */
+export const identityKinds = (company) => [
+  company ? { name: 'Registration certificate', match: /registration|incorporation|secp|ntn/i } : { name: 'CNIC copy', match: /cnic|passport|nicop/i },
+  { name: 'Address proof', match: /address|utility/i },
+  { name: 'Engagement letter', match: /engagement/i },
+  { name: 'Power of attorney', match: /power[ _-]*of[ _-]*attorney|vakalat/i },
+]
+
+/** "scan.pdf" kept as "CNIC copy - scan.pdf". */
+export const withKind = (file, kind) => (kind ? new File([file], `${kind} - ${file.name.slice(-180)}`, { type: file.type }) : file)

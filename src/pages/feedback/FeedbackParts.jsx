@@ -9,7 +9,7 @@ import { FileIcon } from '../briefcase/BriefcaseParts'
 import useDrop from '../briefcase/useDrop'
 import { Chip } from '../case-management/CaseParts'
 import { joinDots } from '../clients/clientData'
-import { CATEGORY_ICONS, LIMITS, PRIORITIES, STATUSES } from './feedbackData'
+import { CATEGORY_ICONS, LIMITS, PRIORITIES, SCREENS, STATUSES } from './feedbackData'
 
 export function StatusChip({ status }) {
   const [tone, icon] = STATUSES[status] || ['', 'info']
@@ -66,6 +66,8 @@ export function FeedbackFields({ form, panel, autoFilled = {} }) {
   const filled = (name) => Boolean(autoFilled[name]) && values[name] === autoFilled[name]
   const { over, props } = useDrop((dropped) => { if (!busy) files.add(dropped) })
   const modules = visibleFeedbackModules()
+  // The screen that was filled in stays in the list, also when it is not one of ours.
+  const screens = [...new Set([values.screen, ...(SCREENS[values.module] || []), 'Other'].filter(Boolean))]
   return (
     <>
       <Field error={errors.subject} label="Subject" required><input maxLength={LIMITS.subject} placeholder="Short summary, e.g. “Hearing date not saving”" {...input('subject')} /></Field>
@@ -78,7 +80,7 @@ export function FeedbackFields({ form, panel, autoFilled = {} }) {
       </div>
       <div className="cs-fields">
         <Field className={filled('module') ? 'is-ok' : ''} hint={filled('module') ? 'Filled in for you' : ''} label="Module"><select {...input('module')}><option value="">Choose a module</option>{modules.map((module) => <option key={module}>{module}</option>)}</select></Field>
-        <Field className={filled('screen') ? 'is-ok' : ''} hint={filled('screen') ? 'Filled in for you' : ''} label="Screen"><input maxLength={LIMITS.screen} placeholder="e.g. Upload documents" {...input('screen')} /></Field>
+        <Field className={filled('screen') ? 'is-ok' : ''} hint={filled('screen') ? 'Filled in for you' : ''} label="Screen"><select {...input('screen')}><option value="">Choose a screen</option>{screens.map((screen) => <option key={screen}>{screen}</option>)}</select></Field>
       </div>
       <Field error={errors.details} hint="At least 20 characters" label="Details" required><textarea maxLength={LIMITS.details} placeholder={panel ? 'What happened? What did you expect?' : 'What happened? What did you expect? Steps to reproduce help us fix it faster.'} rows={panel ? 4 : 5} {...input('details')} /></Field>
       <div className="cl-field">

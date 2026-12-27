@@ -55,7 +55,7 @@ export function CaseBilling({ item, billing }) {
             <div><dt>Next due</dt><dd>{next ? joinDots(next.invoice_number, money(next.balance_amount, shown), shortDate(next.due_date)) : 'Nothing due'}</dd></div>
             <div><dt>Last payment</dt><dd>{payments[0] ? joinDots(money(payments[0].amount, shown), shortDate(payments[0].payment_date), payments[0].method) : 'No payment yet'}</dd></div>
           </dl>
-          {next && <button className="lw-btn is-tonal cs-full" onClick={(event) => setReminding({ id: next.id, trigger: event.currentTarget })} type="button"><Sym name="notifications" size={20} />Send payment reminder</button>}
+          {next && <button className="lw-btn is-tonal" onClick={(event) => setReminding({ id: next.id, trigger: event.currentTarget })} type="button"><Sym name="notifications_active" size={20} />Send payment reminder</button>}
         </section>
       </div>
     </>}

@@ -23,7 +23,7 @@ export function Switch({ title, detail, checked, disabled, onChange }) {
 }
 
 export function Stat({ label, icon, value, detail, alert }) {
-  return <article className="lw-card lw-stat cl-stat"><div className="lw-stat-label"><i><Sym name={icon} size={20} /></i>{label}</div><div className="lw-stat-value"><strong>{value}</strong></div><small className={alert ? 'is-alert' : undefined}>{detail}</small></article>
+  return <article className="lw-card lw-stat cl-stat"><div className="lw-stat-label">{icon && <i><Sym name={icon} size={20} /></i>}{label}</div><div className="lw-stat-value"><strong>{value}</strong></div><small className={alert ? 'is-alert' : undefined}>{detail}</small></article>
 }
 export const StatSkeleton = () => <div className="lw-card lw-stat lw-stat-skeleton"><i /><b /><b /></div>
 

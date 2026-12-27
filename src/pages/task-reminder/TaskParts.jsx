@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import Dialog from '../../components/Dialog'
+import DateInput from '../../components/DateInput'
 import Sym from '../../components/Sym'
 import { formatPakistanDateTime, pakistanToday } from '../../utils/pakistanTime'
 import { Field } from '../billing/BillingParts'
@@ -53,7 +54,7 @@ export function Reschedule({ tasks, run, onClose }) {
     <Dialog busy={busy} className="is-small" footer={<button className="lw-btn is-primary" disabled={busy || !date || date < today} type="submit">{busy ? 'Saving…' : 'Reschedule'}</button>} onClose={onClose} onSubmit={submit} title={tasks.length === 1 ? 'Reschedule task' : `Reschedule ${plural(tasks.length, 'task')}`}>
       {tasks.length === 1 && <p>{nameOf(tasks[0])}</p>}
       <Chips label="New due date" onPick={setDate} options={[[today, 'Today'], [addDays(today, 1), 'Tomorrow'], [addDays(today, 7), 'In a week']]} value={date} />
-      <Field error={date && date < today ? 'Choose today or a later day' : ''} hint={date ? fromToday(date) : ''} label="Due date" required><input min={today} name="date" onChange={(event) => setDate(event.target.value)} type="date" value={date} /></Field>
+      <Field error={date && date < today ? 'Choose today or a later day' : ''} hint={date ? fromToday(date) : ''} label="Due date" required><DateInput min={today} name="date" onChange={(event) => setDate(event.target.value)} value={date} /></Field>
       <p className="cs-hint"><Sym name="info" size={18} />The time stays the same. If a reminder would already be over, we remind you on the due date instead.</p>
     </Dialog>
   )

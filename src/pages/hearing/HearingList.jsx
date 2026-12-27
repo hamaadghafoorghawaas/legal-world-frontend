@@ -25,13 +25,14 @@ export const HearingChip = ({ hearing }) => {
 }
 
 /** The one thing to do next with this hearing. */
-export function NextStep({ hearing, onRecord, className = '' }) {
+/** In a table it is plain text; "card" gives it a grey button and an icon. */
+export function NextStep({ hearing, onRecord, className = '', card }) {
   const page = `/court-deadlines/${hearing.id}/details`
-  const link = (label, to, look) => <Link className={`lw-btn ${look} ${className}`} to={to}>{label}</Link>
-  if (hearing.requires_review) return <button className={`lw-btn is-tonal ${className}`} onClick={() => onRecord(hearing)} type="button">Record result</button>
-  if (hearing.status === 'Cancelled') return link('Reschedule', `/court-deadlines/${hearing.id}`, 'is-outline')
-  if (isHeard(hearing)) return link('View result', page, 'is-outline')
-  return link(dayOf(hearing) === pakistanToday() ? 'Prepare' : 'View', page, 'is-outline')
+  const link = (label, to, icon) => <Link className={`lw-btn ${card ? 'is-tonal' : 'is-text'} ${className}`} to={to}>{card && <Sym name={icon} size={18} />}{label}</Link>
+  if (hearing.requires_review) return <button className={`lw-btn is-tonal ${className}`} onClick={() => onRecord(hearing)} type="button"><Sym name="gavel" size={18} />Record result</button>
+  if (hearing.status === 'Cancelled') return link('Reschedule', `/court-deadlines/${hearing.id}`, 'event')
+  if (isHeard(hearing)) return link('View result', page, 'visibility')
+  return dayOf(hearing) === pakistanToday() ? link('Prepare', page, 'checklist') : link('View', page, 'visibility')
 }
 
 function HearingList({ hearings, clients, toneOf, actions, tab, onTab, onAgenda, customCourts, onSync }) {
@@ -125,7 +126,7 @@ function HearingList({ hearings, clients, toneOf, actions, tab, onTab, onAgenda,
         <PillSelect label="Court" onChange={pick(setCourt)} options={[['', 'All courts'], ...courts.map((name) => [name, name])]} value={court} />
         <PillSelect label="Status" onChange={pick(setStatus)} options={STATUSES} value={status} />
         {isFirm && <PillSelect label="Lawyer" onChange={pick(setLawyer)} options={[['', 'All lawyers'], ...lawyers.map((name) => [name, name])]} value={lawyer} />}
-        {!narrow && <Segmented label="View" name="hearing-view" onChange={setView} options={[['list', 'List', 'list'], ['grid', 'Grid', 'grid_view']]} value={view} />}
+        {!narrow && <Segmented label="View" name="hearing-view" onChange={setView} options={[['list', 'List', 'view_list'], ['grid', 'Grid', 'grid_view']]} value={view} />}
       </div>
       <div className="hr-heading"><h2>{heading[0]}</h2><p>{heading[1]}</p></div>
 
@@ -145,7 +146,7 @@ function HearingList({ hearings, clients, toneOf, actions, tab, onTab, onAgenda,
                 {purpose(hearing) && <p><Sym name="flag" size={18} /><span>{purpose(hearing)}</span></p>}
                 {isFirm && <p><Sym name="person" size={18} /><span>{nameOfLawyer(hearing)}</span></p>}
                 {clashNote(hearing)}
-                <footer><NextStep className="hr-wide" hearing={hearing} onRecord={actions.record} /><MoreMenu items={actions.menu(hearing)} label={`More actions for ${caseName(hearing)}`} up /></footer>
+                <footer><NextStep card className="hr-wide" hearing={hearing} onRecord={actions.record} /><MoreMenu items={actions.menu(hearing)} label={`More actions for ${caseName(hearing)}`} up /></footer>
               </li>
             ))}</ul>
           </section>

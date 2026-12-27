@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import Sym from '../../components/Sym'
 import { formatTokens } from '../../data/workspaceAccess'
+import { tokenReset } from '../../utils/tokenReset'
 import { chatTime } from './lexData'
 
 const activityOf = (chat) => chat.last_activity_at || chat.updated_at || chat.created_at
@@ -70,7 +71,7 @@ export function TokenMeter({ usage }) {
       <p><span>AI tokens this month</span><b>{usage.allocated_tokens ? `${formatTokens(usage.used_tokens || 0)} of ${formatTokens(usage.allocated_tokens)}` : formatTokens(usage.used_tokens || 0)}</b></p>
       {usage.allocated_tokens > 0 && <>
         <div aria-label="AI tokens used" aria-valuemax={100} aria-valuemin={0} aria-valuenow={percent} role="progressbar"><i style={{ width: `${percent}%` }} /></div>
-        <small>{level && <Sym name="warning" size={16} />}{percent}% used{level && <> · <Link to="/settings/upgrade">Upgrade plan</Link></>}</small>
+        <small>{level && <Sym name="warning" size={16} />}{percent}% used{tokenReset(usage.period_start) && ` · ${tokenReset(usage.period_start)}`}{level && <> · <Link to="/settings/upgrade">Upgrade plan</Link></>}</small>
       </>}
     </div>
   )

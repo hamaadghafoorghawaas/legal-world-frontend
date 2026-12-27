@@ -17,6 +17,7 @@ import { showErrorToast } from '../../utils/appToast'
 import { displayCaseNumber } from '../../utils/caseNumber'
 import { hearingCaseTitle } from '../../utils/hearingCaseTitle'
 import { formatPakistanDate, formatPakistanDayDate, pakistanTimeValue, pakistanToday } from '../../utils/pakistanTime'
+import { tokenReset } from '../../utils/tokenReset'
 import {
   activeCaseTrend, addDays, CASE_STAGES, compactNumber, dashboardRequests, hearingDay, isOpenHearing,
   isOverdueTask, minutesUntil, monthlyBilling, PRIORITIES, stageIcons, stageTone, taskDay, weekOf,
@@ -102,13 +103,13 @@ const Empty = ({ icon, text, action, to }) => (
   </div>
 )
 
-function Stat({ icon, tone, label, value, detail, alert, to, state, children }) {
+function Stat({ icon, tone, label, value, detail, detailIcon, alert, to, state, children }) {
   return (
     <Link className="lw-card lw-stat" to={to}>
       {state === 'loading' ? <div aria-label={`Loading ${label}`} className="lw-stat-skeleton" role="status"><i /><b /><b /><b /></div> : <>
         <span className="lw-stat-label"><i className={`tone-${tone}`}><Sym name={icon} size={20} /></i>{label}</span>
         <span className="lw-stat-value"><strong>{state === 'error' ? '—' : value}</strong>{state !== 'error' && children}</span>
-        <small className={alert && state !== 'error' ? 'is-alert' : ''}>{state === 'error' ? 'Could not load' : detail}</small>
+        <small className={alert && state !== 'error' ? 'is-alert' : ''}>{state === 'error' ? 'Could not load' : <>{detailIcon && <Sym name={detailIcon} size={16} />}{detail}</>}</small>
       </>}
     </Link>
   )
@@ -240,7 +241,7 @@ function PlanCard({ data }) {
         label="Document storage" limit={storage.storage_limit_label} percent={storagePercent} used={storage.storage_used_label}
       />}
       {tokens && <Usage
-        detail={tokens.used_tokens ? `${tokenPercent}% used` : 'Ask Lex AI to start using tokens'}
+        detail={tokens.used_tokens ? joinDots(`${tokenPercent}% used`, tokenReset(tokens.period_start)) : 'Ask Lex AI to start using tokens'}
         label="Lex AI tokens" limit={tokens.allocated_tokens ? formatTokens(tokens.allocated_tokens) : ''} percent={tokenPercent} used={formatTokens(tokens.used_tokens || 0)}
       />}
       {seats !== null && <Usage detail={seatLimit ? `${Math.max(seatLimit - seats, 0)} seats left` : 'No seat limit'} label="Team members" limit={seatLimit} percent={seatPercent} used={seats} />}
@@ -375,13 +376,15 @@ function PracticeDashboard() {
   const firstName = String(workspace.userName || '').split(' ')[0]
   const hour = Number(pakistanTimeValue(new Date(now)).slice(0, 2))
   const clientCount = Number(data.clients?.count ?? data.clients?.items?.length ?? (Array.isArray(data.clients) ? data.clients.length : 0))
+  const profile = data.profile?.user || data.profile
   const steps = [
+    profile && { title: 'Complete your profile', detail: isFirmWorkspace() ? 'Your name and phone number' : 'Your name, phone and enrolment number', done: Boolean(profile.full_name && profile.phone && (isFirmWorkspace() || profile.enrolment_number)), action: 'Open profile', to: '/settings' },
     can.cases && canAccessRoute('clients') && { title: 'Add your first client', detail: 'Keep contact details and matters together', done: clientCount > 0, action: 'Add client', to: '/clients/new' },
     can.cases && { title: 'Create your first case', detail: 'Track hearings, documents and fees in one place', done: cases.length > 0, action: 'Create case', to: '/cases/new' },
     can.hearings && { title: 'Add a hearing', detail: 'See it here and in your calendar', done: (data.hearings || []).length > 0, action: 'Add hearing', to: '/court-deadlines/new' },
     can.lex && { title: 'Try Lex AI', detail: 'Ask a legal question or draft a notice', done: Number(data.ai?.summary?.used_tokens) > 0, action: 'Ask Lex AI', to: '/ask-lex-ai' },
   ].filter(Boolean)
-  const settled = ['cases', 'clients', 'hearings', 'ai'].every((key) => data[key])
+  const settled = ['cases', 'clients', 'hearings', 'ai'].every((key) => data[key]) && (data.profile !== undefined || !canAccessRoute('settings'))
   // Only a workspace that is still being set up sees this, never an established one.
   const isNew = settled && cases.length <= 1 && steps.some((step) => !step.done)
 
@@ -450,7 +453,7 @@ function PracticeDashboard() {
           alert={nextIn !== null && nextIn <= 120} icon="gavel" label="Hearings today" state={stateOf('hearings')} to="/court-deadlines" tone="blue" value={todayHearings.length}
           detail={nextToday ? joinDots(`Next at ${clockText(nextToday)}`, nextIn <= 120 ? `in ${nextIn} min` : nextToday.court_forum) : todayHearings.length ? 'No more scheduled today' : 'None today'}
         />}
-        {can.cases && <Stat detail={courts ? `Across ${plural(courts, 'court')}` : 'None yet'} icon="work" label="Active cases" state={stateOf('cases')} to="/cases" tone="teal" value={activeCases.length}>
+        {can.cases && <Stat detail={courts ? `Across ${plural(courts, 'court')}` : 'None yet'} detailIcon="work" icon="work" label="Active cases" state={stateOf('cases')} to="/cases" tone="teal" value={activeCases.length}>
           {cases.length > 1 && <Sparkline label="Active cases over the last six months" values={activeCaseTrend(cases)} />}
         </Stat>}
         {can.tasks && <Stat

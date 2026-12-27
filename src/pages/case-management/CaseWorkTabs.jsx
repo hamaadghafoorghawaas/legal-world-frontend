@@ -17,11 +17,13 @@ const IconButton = ({ label, name, ...props }) => <button aria-label={label} cla
 /* ---------- Hearings ---------- */
 
 export function CaseHearings({ item, hearings, onAdd, refresh, say }) {
-  const [show, setShow] = useState('all')
+  const [show, setShow] = useState('')
   const [removing, setRemoving] = useState(null)
   const list = hearings.data || []
   const upcoming = list.filter(isUpcoming)
   const past = list.filter((hearing) => !isUpcoming(hearing)).reverse()
+  // Without a choice: what comes next, or the past when nothing is planned.
+  const shown = show || (upcoming.length || !past.length ? 'upcoming' : 'past')
   const closed = item.status === 'Closed'
   const add = <button className="lw-btn is-primary" onClick={onAdd} type="button"><Sym name="add" size={20} />Add Hearing</button>
   const row = (hearing) => {
@@ -39,14 +41,14 @@ export function CaseHearings({ item, hearings, onAdd, refresh, say }) {
       </li>
     )
   }
-  const groups = [['upcoming', 'Upcoming', upcoming, 'No upcoming hearings.'], ['past', 'Past', past, 'No past hearings.']].filter(([key]) => show === 'all' || show === key)
+  const groups = [['upcoming', 'Upcoming', upcoming, 'No upcoming hearings.'], ['past', 'Past', past, 'No past hearings.']].filter(([key]) => shown === key)
   return <>
     <TabHead detail={hearings.data ? joinDots(`${upcoming.length} upcoming`, upcoming[0] && `next on ${hearingWhen(upcoming[0])}`) : 'Past and upcoming court dates'} title="Hearing Tracker">
-      {list.length > 0 && <Segmented label="Show" name="hearing-show" onChange={setShow} options={[['all', 'All', 'list'], ['upcoming', `Upcoming · ${upcoming.length}`, 'event'], ['past', `Past · ${past.length}`, 'history']]} value={show} />}
+      {list.length > 0 && <Segmented label="Show" name="hearing-show" onChange={setShow} options={[['upcoming', `Upcoming · ${upcoming.length}`, 'event'], ['past', `Past · ${past.length}`, 'history']]} value={shown} />}
       {add}
     </TabHead>
     {!list.length ? <Panel empty={<EmptyState action={add} icon="gavel" title="No hearings yet">Add the next court date to keep this case on track.</EmptyState>} load={hearings} title="Hearings" />
-      : groups.map(([key, title, items, none]) => (items.length || show !== 'all') && <section className="cs-group" key={key}><h3>{title}</h3>{items.length ? <ul>{items.map(row)}</ul> : <p>{none}</p>}</section>)}
+      : groups.map(([key, title, items, none]) => <section className="cs-group" key={key}><h3>{title}</h3>{items.length ? <ul>{items.map(row)}</ul> : <p>{none}</p>}</section>)}
     {removing && <Confirm busyLabel="Deleting…" confirm="Delete" onClose={() => setRemoving(null)} run={async () => { await deleteHearing(removing.id); refresh(); say('Hearing deleted.') }} title="Delete this hearing?">{removing.purpose || 'The hearing'} on {hearingWhen(removing)} will be deleted. This cannot be undone.</Confirm>}
   </>
 }
@@ -106,9 +108,8 @@ export function CaseTasks({ item, records, onAdd, refresh, say }) {
   }
 
   return <>
-    <TabHead detail={joinDots(`${tasks.length - done.length} pending`, late.length > 0 && `${late.length} overdue`, `${done.length} done`)} title="Tasks">{add}</TabHead>
+    <TabHead detail={joinDots(`${tasks.length - done.length} pending`, late.length > 0 && `${late.length} overdue`, `${done.length} done`)} title="Tasks">{tasks.length > 0 && <Chips label="Show tasks" onPick={setShow} options={Object.keys(tests)} value={show} />}{add}</TabHead>
     {late.length > 0 && <div className="cl-banner is-error" role="status"><Sym name="warning" size={20} /><p>{late.length === 1 ? `1 task is overdue. ${late[0].description} was due on ${formatDate(late[0].due_date)}.` : `${late.length} tasks are overdue.`}</p><button className="lw-link" onClick={() => setShow('Overdue')} type="button">Review now</button></div>}
-    {tasks.length > 0 && <Chips label="Show tasks" onPick={setShow} options={Object.keys(tests)} value={show} />}
     <section className="lw-card">
       {!tasks.length ? <EmptyState action={add} icon="task_alt" title="No tasks yet">Add a task to keep this case moving.</EmptyState>
         : !shown.length ? <EmptyState icon="task_alt" title={show === 'Overdue' ? 'Nothing overdue' : 'No tasks here'} />

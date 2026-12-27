@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Dialog from '../../components/Dialog'
+import DateInput from '../../components/DateInput'
 import Sym from '../../components/Sym'
 import {
   fetchInvoicePreview, fetchInvoiceReminderMessage, getInvoiceReminderPolicy, previewInvoiceReminderPolicy, saveInvoiceReminderPolicy, scheduleInvoiceReminder, sendInvoiceReminder, sendInvoiceReminders,
@@ -161,7 +162,7 @@ export function PaymentReminderModal({ invoiceId = '', onClose, onSuccess }) {
               </div>
               {ready.length > 0 ? <>
                 <Segmented label="When to send" name="reminder-mode" onChange={(next) => { setMode(next); setError('') }} options={[['now', 'Now', 'send'], ['later', 'Later', 'schedule'], ['auto', 'Automatic', 'sync']]} value={mode} />
-                {mode === 'later' && <div className="cl-pair"><Field label="Date" required><input min={pakistanToday()} onChange={(event) => setDate(event.target.value)} type="date" value={date} /></Field><Field label="Time (PKT)" required><input onChange={(event) => setTime(event.target.value)} type="time" value={time} /></Field></div>}
+                {mode === 'later' && <div className="cl-pair"><Field label="Date" required><DateInput min={pakistanToday()} onChange={(event) => setDate(event.target.value)} value={date} /></Field><Field label="Time (PKT)" required><input onChange={(event) => setTime(event.target.value)} type="time" value={time} /></Field></div>}
                 {mode === 'auto' ? (chosen.length !== 1 ? <p className="cs-hint"><Sym name="info" size={18} />Choose one invoice to set its automatic reminders.</p>
                   : rules?.id !== ruleId ? <p role="status">Loading the rules…</p> : rules.error ? <p className="is-alert" role="alert">The rules could not be loaded. Close this window and try again.</p>
                     : <Rules invoiceId={ruleId} key={ruleId} onChange={(change) => { setRules((current) => ({ ...current, ...change })); setError('') }} rules={rules} />)

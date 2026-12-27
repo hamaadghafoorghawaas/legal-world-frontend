@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import Sym from '../../components/Sym'
 import { displayCaseNumber } from '../../utils/caseNumber'
 import { formatHearingDateTime, formatHearingDay } from '../../utils/pakistanTime'
+import { fileKind } from '../briefcase/briefcaseData'
 import { isOpenCase, joinDots, shortDate } from './clientData'
 import { StageChip } from './ClientOverview'
 import { EmptyState, Panel, StatusChip } from './ClientParts'
@@ -19,10 +20,11 @@ export function ClientCases({ cases, client }) {
       load={cases} title={`Cases for ${client.name}`}
     >
       <div className="cl-scroll"><table className="cl-table">
-        <thead><tr><th>Case title</th><th>Type</th><th>Court</th><th>Case No.</th><th>Next date</th><th>Status</th></tr></thead>
+        <thead><tr><th>Case title</th><th className="cl-wide">Client</th><th>Type</th><th>Court</th><th>Case No.</th><th>Next date</th><th>Status</th></tr></thead>
         <tbody>{items.map((item) => (
           <tr key={item.id}>
             <td><Link to={`/cases/view/${item.id}`}>{item.name || 'Untitled case'}</Link></td>
+            <td className="cl-wide">{client.name}</td>
             <td data-label="Type">{item.case_type || '—'}</td>
             <td data-label="Court">{item.court || '—'}</td>
             <td data-label="Case No.">{displayCaseNumber(item)}</td>
@@ -56,7 +58,7 @@ export function ClientDocuments({ overview, client }) {
   const upload = <Link className="lw-btn is-primary" to={`/documents/upload?clientId=${client.id}`}><Sym name="upload_file" size={20} />Upload document</Link>
   return (
     <Panel action={documents?.items.length > 0 && upload} detail={more(documents) || 'Briefcase files linked to this client and their cases'} empty={!documents?.items.length && <EmptyState action={upload} icon="folder_open" title="No documents yet">Upload a file for this client to see it here.</EmptyState>} load={overview} title="Documents">
-      <ul className="lw-files">{documents?.items.map((item) => <li key={item.id}><span className="lw-file-icon"><Sym name="description" size={20} /></span><Link to={`/documents/${item.folder_id}/${item.id}`}><b>{item.name}</b><small>{joinDots(item.case_name || item.folder_name, shortDate(item.created_at))}</small></Link><Link aria-label={`View ${item.name}`} className="lw-btn is-tonal" to={`/documents/${item.folder_id}/${item.id}`}>View</Link></li>)}</ul>
+      <ul className="lw-files">{documents?.items.map((item) => <li key={item.id}><span className="lw-file-icon"><Sym name={fileKind(item.name).icon} size={20} /></span><Link to={`/documents/${item.folder_id}/${item.id}`}><b>{item.name}</b><small>{joinDots(item.case_name || item.folder_name, shortDate(item.created_at))}</small></Link><Link aria-label={`View ${item.name}`} className="lw-btn is-text" to={`/documents/${item.folder_id}/${item.id}`}><Sym name="visibility" size={20} />View</Link></li>)}</ul>
     </Panel>
   )
 }
