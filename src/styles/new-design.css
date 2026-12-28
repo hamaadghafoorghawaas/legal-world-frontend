@@ -479,22 +479,20 @@
 
 /* First screen */
 .lx-intro { display: grid; align-content: center; justify-items: center; min-height: 100%; padding: 8px 0 24px; text-align: center; }
-.lx-intro > i { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--lw-primary); color: var(--lw-on-primary); }
-:root .lw-dash .lx-intro h1 { margin: 16px 0 8px; font-size: 36px; line-height: 44px; }
-.lx-intro > p { max-width: 560px; font-size: 16px; line-height: 24px; }
+.lx-intro-title { display: flex; align-items: center; justify-content: center; gap: 16px; margin-bottom: 12px; }
+.lx-intro-title i { display: grid; flex: none; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--lw-primary); color: var(--lw-on-primary); }
+:root .lw-dash .lx-intro h1 { margin: 0; font-size: 36px; line-height: 44px; }
+.lx-intro > p { max-width: none; font-size: 16px; line-height: 24px; }
 .lx-tip { display: flex; align-items: flex-start; gap: 12px; width: 100%; margin-top: 24px; padding: 14px 8px 14px 18px; border: 1px solid var(--lw-outline); border-radius: 20px; text-align: start; }
 .lx-tip > .lw-sym { margin-top: 2px; }
 .lx-tip p { flex: 1; color: var(--lw-ink); line-height: 22px; }
 .lx-tip b { font-weight: 500; }
 .lx-tip .lw-icon-btn { width: 32px; height: 32px; }
-.lx-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; width: 100%; margin-top: 24px; }
-.lw-dash .lx-modes button { display: grid; align-content: start; justify-items: start; gap: 4px; min-height: 160px; padding: 20px; border: 1px solid var(--lw-outline); border-radius: 24px; background: var(--lw-card); color: var(--lw-ink); text-align: start; }
-.lw-dash .lx-modes button:hover { background: var(--lw-tonal); }
-.lw-dash .lx-modes button[aria-pressed='true'] { border-color: var(--lw-primary); box-shadow: inset 0 0 0 1px var(--lw-primary); }
+:root .lw-dash .lx-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; width: 100%; margin: 24px 0 0; padding: 0; list-style: none; }
+.lw-dash .lx-modes li { display: grid; align-content: start; justify-items: start; gap: 4px; min-height: 160px; padding: 20px; border: 1px solid var(--lw-outline); border-radius: 24px; background: var(--lw-card); color: var(--lw-ink); text-align: start; }
 .lx-modes i { display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: 10px; border-radius: 14px; background: var(--lw-tonal); }
-.lx-modes [aria-pressed='true'] i { background: var(--lw-primary); color: var(--lw-on-primary); }
 .lx-modes b { font-size: 16px; font-weight: 500; line-height: 24px; }
-.lx-modes button > span { color: var(--lw-muted); font-size: 14px; font-weight: 400; line-height: 20px; }
+.lx-modes li > span { color: var(--lw-muted); font-size: 14px; font-weight: 400; line-height: 20px; }
 .lx-empty { display: grid; align-content: center; justify-items: center; gap: 8px; min-height: 100%; padding: 24px 16px; text-align: center; }
 .lx-empty > i { display: grid; place-items: center; width: 64px; height: 64px; margin-bottom: 8px; border-radius: 50%; background: var(--lw-tonal); }
 .lx-empty b { font-size: 16px; font-weight: 500; }
@@ -682,11 +680,11 @@
 @media (max-width: 699px) {
   .lw-dash.lx-page { height: calc(100dvh - 60px); padding: 0 12px max(8px, env(safe-area-inset-bottom)); }
   :root .lw-dash .lx-intro h1 { font-size: 28px; line-height: 36px; }
-  .lx-intro > i { width: 52px; height: 52px; }
-  .lx-modes { gap: 10px; }
-  .lw-dash .lx-modes button { min-height: 0; padding: 14px; border-radius: 20px; }
+  .lx-intro-title i { width: 52px; height: 52px; }
+  :root .lw-dash .lx-modes { gap: 10px; }
+  .lw-dash .lx-modes li { min-height: 0; padding: 14px; border-radius: 20px; }
   .lx-modes i { width: 40px; height: 40px; margin-bottom: 6px; }
-  .lx-modes button > span { font-size: 13px; line-height: 18px; }
+  .lx-modes li > span { font-size: 13px; line-height: 18px; }
   .lx-answer, .lx-error { padding: 16px; border-radius: 20px; }
   .lx-question { max-width: 90%; }
   .lx-source > div { padding-left: 16px; }
@@ -709,10 +707,10 @@
 
 /* Short screens: the first screen fits without scrolling. */
 @media (max-height: 960px) {
-  .lx-intro > i { width: 48px; height: 48px; }
-  :root .lw-dash .lx-intro h1 { margin: 8px 0 4px; font-size: 28px; line-height: 36px; }
-  .lx-tip, .lx-modes { margin-top: 16px; }
-  .lw-dash .lx-modes button { min-height: 0; padding: 16px; }
+  .lx-intro-title i { width: 48px; height: 48px; }
+  :root .lw-dash .lx-intro h1 { margin: 0; font-size: 28px; line-height: 36px; }
+  .lx-tip, :root .lw-dash .lx-modes { margin-top: 16px; }
+  .lw-dash .lx-modes li { min-height: 0; padding: 16px; }
   .lx-modes i { width: 40px; height: 40px; margin-bottom: 6px; }
 }
 

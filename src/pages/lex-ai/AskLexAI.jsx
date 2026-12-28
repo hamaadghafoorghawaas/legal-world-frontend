@@ -925,8 +925,7 @@ function AskLexAI() {
             <div className="lx-empty"><i><Sym name="fact_check" /></i><b>Document Review</b><p>Ask about the attached file. You can get a summary, risks and key clauses.</p></div>
           ) : (
             <div className="lx-intro">
-              <i><Sym name="auto_awesome" size={30} /></i>
-              <h1>Ask Lex AI</h1>
+              <div className="lx-intro-title"><i><Sym name="auto_awesome" size={30} /></i><h1>Ask Lex AI</h1></div>
               <p>Research Pakistani law, draft documents, review files and plan strategy, in English or Urdu.</p>
               {!tipDismissed && (
                 <div className="lx-tip" role="note">
@@ -935,13 +934,13 @@ function AskLexAI() {
                   <button aria-label="Dismiss tip" className="lw-icon-btn" onClick={dismissTip} type="button"><Sym name="close" size={20} /></button>
                 </div>
               )}
-              <div aria-label="What Lex AI can do" className="lx-modes" role="group">
+              <ul aria-label="What Lex AI can do" className="lx-modes">
                 {lexModes.map((mode) => (
-                  <button aria-pressed={prompt.startsWith(mode.prompt.trim())} key={mode.title} onClick={() => fillPrompt(mode.prompt)} type="button">
+                  <li key={mode.title}>
                     <i><Sym name={mode.icon} /></i><b>{mode.title}</b><span>{mode.detail}</span>
-                  </button>
+                  </li>
                 ))}
-              </div>
+              </ul>
             </div>
           )}
         </div>
