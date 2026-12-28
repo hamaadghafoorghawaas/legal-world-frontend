@@ -41,7 +41,6 @@ export const heroModules = [
   'Client Management',
   'Hearing Management',
   'Document Management',
-  'Research Assistant',
   'Billing & Invoicing',
   'Reports & Analytics',
   'AI Drafting',

@@ -1,0 +1,265 @@
+/* Sign-in, sign-up and code screens (Figma page "21 Auth") */
+#root:has(.lwa) { zoom: 1; }
+
+.lwa {
+  --a-bg: #ffffff; --a-tint: #f5f5f5; --a-card: #ffffff; --a-box: #ebebeb; --a-high: #e8e8e8;
+  --a-primary: #000000; --a-primary-hover: #2b2b2b; --a-on-primary: #ffffff;
+  --a-text: #1a1a1a; --a-soft: #5c5c5c; --a-outline: #8a8a8a; --a-divider: #e0e0e0;
+  --a-success: #146c2e; --a-error: #b3261e;
+  background: var(--a-bg); color: var(--a-text); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 44.4%);
+  min-height: 100vh; text-align: left;
+  font-family: 'Google Sans Flex', 'Google Sans', system-ui, sans-serif;
+}
+:root[data-theme='dark'] .lwa {
+  --a-bg: #0f0f0f; --a-tint: #181818; --a-card: #212121; --a-box: #2c2c2c; --a-high: #2e2e2e;
+  --a-primary: #ffffff; --a-primary-hover: #e0e0e0; --a-on-primary: #000000;
+  --a-text: #f2f2f2; --a-soft: #a8a8a8; --a-divider: #333333;
+  --a-success: #6dd58c; --a-error: #f2b8b5;
+}
+.lwa *, .lwa *::before, .lwa *::after { box-sizing: border-box; letter-spacing: normal; }
+.lwa h1, .lwa p, .lwa ul { margin: 0; padding: 0; }
+.lwa ul { list-style: none; }
+.lwa a { color: var(--a-text); font-weight: 500; text-decoration: none; }
+.lwa a:hover { text-decoration: underline; }
+.lwa button { cursor: pointer; font: inherit; }
+.lwa button:disabled { cursor: default; opacity: .5; }
+.lwa :focus-visible { outline: 2px solid var(--a-primary); outline-offset: 2px; }
+.lwa strong { font-weight: 500; }
+.lwa em { font-style: normal; }
+
+.lwa-pane { display: flex; justify-content: center; min-width: 0; padding: 32px 24px 48px; }
+.lwa-column { max-width: 440px; position: relative; width: 100%; }
+
+.lwa-theme { border: 1px solid var(--a-divider); border-radius: 999px; display: flex; gap: 2px; padding: 3px; position: absolute; right: 0; top: 2px; z-index: 1; }
+.lwa-theme button { background: transparent; border: 0; border-radius: 999px; color: var(--a-soft); display: grid; height: 28px; padding: 0; place-items: center; width: 28px; }
+.lwa-theme button[aria-pressed='true'] { background: var(--a-primary); color: var(--a-on-primary); }
+
+/* Right hand preview */
+.lwa-preview { align-content: center; align-self: start; background: var(--a-tint); display: grid; gap: 28px; height: 100vh; justify-items: center; padding: 32px; position: sticky; top: 0; }
+.lwa-preview img { display: block; height: auto; max-height: calc(100vh - 220px); max-width: min(360px, 100%); object-fit: contain; border-radius: 11.5% / 6.6%; }
+.lwa-preview ul { display: grid; gap: 12px; }
+.lwa-preview li { align-items: center; color: var(--a-text); display: flex; font-size: 14px; gap: 12px; }
+
+/* Brand, titles */
+.lwa-register-header, .lwa-card-header { align-items: center; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin-bottom: 48px; padding-right: 80px; }
+.lwa .lwa-brand { align-items: center; display: flex; gap: 10px; }
+.lwa .lwa-brand:hover { text-decoration: none; }
+.lwa-brand img { border-radius: 50%; height: 34px; width: 34px; }
+.lwa-brand strong { display: block; font-size: 13px; letter-spacing: .12em; }
+.lwa-brand span { color: var(--a-soft); display: block; font-size: 11px; font-weight: 400; }
+.lwa-register-title, .lwa-form-zone > h1 { margin-bottom: 24px; }
+.lwa h1 { color: var(--a-text); font: 400 36px/44px 'Google Sans Flex', 'Google Sans', system-ui, sans-serif; }
+.lwa-register-title p, .lwa-form-zone > p { color: var(--a-soft); font-size: 16px; line-height: 24px; margin-top: 12px; }
+.lwa-register-card, .lwa-register-main { display: block; min-width: 0; }
+
+/* Steps */
+.lwa-flow-section { border: 1px solid var(--a-divider); border-radius: 16px; margin-bottom: 16px; padding: 16px; }
+.lwa-section-heading { align-items: flex-start; background: transparent; border: 0; color: inherit; display: flex; gap: 12px; margin-bottom: 14px; padding: 0; text-align: left; width: 100%; }
+.lwa-section-heading > span { background: var(--a-high); border-radius: 999px; flex: none; font-size: 11px; font-weight: 500; padding: 4px 10px; text-transform: uppercase; }
+.lwa-section-heading strong { display: block; font-size: 16px; }
+.lwa-section-heading small { color: var(--a-soft); display: block; font-size: 13px; margin-top: 2px; }
+button.lwa-section-heading { cursor: default; }
+
+/* Choice cards: account type and plans */
+.lwa-workspace-selector, .lwa-plan-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.lwa-workspace-selector button, .lwa-plan-card { background: var(--a-card); border: 1px solid var(--a-outline); border-radius: 12px; color: var(--a-text); position: relative; text-align: left; }
+.lwa-workspace-selector button { align-items: center; display: flex; gap: 12px; padding: 14px 40px 14px 14px; }
+.lwa-workspace-selector button.is-active, .lwa-plan-card.is-active { background: var(--a-high); border-color: var(--a-primary); box-shadow: inset 0 0 0 1px var(--a-primary); }
+.lwa-workspace-selector strong, .lwa-workspace-selector small { display: block; }
+.lwa-workspace-selector small { color: var(--a-soft); font-size: 12px; }
+.lwa-selected-check, .lwa-plan-check { position: absolute; right: 12px; top: 12px; }
+.lwa-plan-group > span { color: var(--a-soft); display: block; font-size: 12px; font-weight: 500; margin-bottom: 8px; }
+.lwa-plan-card { display: grid; gap: 6px; justify-items: start; padding: 14px; }
+.lwa-plan-card strong { font-size: 16px; }
+.lwa-plan-card em { font-size: 14px; font-weight: 500; }
+.lwa-plan-card mark, .lwa-billing-toggle span { background: #18803824; border-radius: 999px; color: var(--a-success); font-size: 11px; padding: 2px 8px; }
+.lwa-plan-card small { align-items: center; color: var(--a-soft); display: flex; font-size: 12px; gap: 6px; }
+.lwa-plan-note, .lwa-trial-note { color: var(--a-soft); font-size: 12px; line-height: 18px; text-align: center; }
+.lwa-plan-note { margin-top: 12px; }
+.lwa-billing-inline { display: grid; gap: 8px; margin-top: 14px; }
+.lwa-billing-inline > span { font-size: 12px; font-weight: 500; }
+.lwa-billing-toggle { border: 1px solid var(--a-outline); border-radius: 999px; display: grid; grid-template-columns: 1fr 1fr; padding: 3px; }
+.lwa-billing-toggle button { background: transparent; border: 0; border-radius: 999px; color: var(--a-text); min-height: 38px; }
+.lwa-billing-toggle button.is-active { background: var(--a-primary); color: var(--a-on-primary); }
+.lwa-billing-toggle button.is-active span { background: var(--a-on-primary); color: var(--a-primary); }
+
+/* Fields */
+.lwa form { display: block; }
+.lwa-two-col, .lwa-form-zone form { display: grid; gap: 16px; }
+.lwa label:not(.lwa-check):not(.field) { color: var(--a-text); display: grid; font-size: 12px; font-weight: 500; gap: 6px; margin: 0; min-width: 0; }
+.lwa-input, .lwa-otp-password-field > div, .lwa .field { align-items: center; background: transparent; border: 1px solid var(--a-outline); border-radius: 4px; color: var(--a-soft); display: flex; gap: 10px; min-height: 56px; padding: 0 14px; }
+.lwa-input:focus-within, .lwa-otp-password-field > div:focus-within, .lwa .field:focus-within { border-color: var(--a-primary); box-shadow: inset 0 0 0 1px var(--a-primary); }
+.lwa-input input, .lwa-otp-password-field input, .lwa .field input, .lwa textarea { background: transparent; border: 0; box-shadow: none; color: var(--a-text); flex: 1; font: 400 16px 'Google Sans Flex', system-ui, sans-serif; min-height: 0; min-width: 0; outline: 0; padding: 0; width: 100%; }
+.lwa .lwa-input input:focus, .lwa .lwa-input input:focus-visible, .lwa .field input:focus-visible, .lwa .lwa-otp-password-field input:focus-visible { outline: 0; }
+.lwa input::placeholder, .lwa textarea::placeholder { color: var(--a-soft); }
+.lwa input:-webkit-autofill { -webkit-box-shadow: 0 0 0 100px var(--a-bg) inset; -webkit-text-fill-color: var(--a-text); }
+.lwa textarea { border: 1px solid var(--a-outline); border-radius: 4px; min-height: 96px; padding: 14px; resize: vertical; }
+.lwa-password-toggle { background: transparent; border: 0; color: var(--a-soft); display: grid; flex: none; padding: 4px; }
+.lwa-card-logos { display: flex; font-size: 10px; gap: 6px; }
+.lwa-row { align-items: center; display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; margin: 16px 0; }
+.lwa-check { align-items: center; color: var(--a-text); display: flex; flex-wrap: wrap; font-size: 14px; font-weight: 400; gap: 4px; }
+.lwa-check input { accent-color: var(--a-primary); height: 16px; margin: 0 8px 0 0; width: 16px; }
+.lwa-two-col + .lwa-check { margin-top: 16px; }
+.lwa .link-button { background: transparent; border: 0; color: var(--a-text); font-size: 14px; font-weight: 500; min-height: 0; padding: 0; }
+
+/* Buttons */
+.lwa-primary, .lwa-google, .lwa-secondary-action, .lwa .primary-button, .lwa .secondary-button { align-items: center; border-radius: 999px; display: flex; font-size: 15px; font-weight: 500; gap: 10px; justify-content: center; min-height: 52px; padding: 0 24px; width: 100%; }
+.lwa-primary, .lwa .primary-button { background: var(--a-primary); border: 1px solid var(--a-primary); box-shadow: none; color: var(--a-on-primary); }
+.lwa-primary:hover:not(:disabled), .lwa .primary-button:hover { background: var(--a-primary-hover); }
+.lwa-google, .lwa-secondary-action, .lwa .secondary-button { background: transparent; border: 1px solid var(--a-outline); box-shadow: none; color: var(--a-text); }
+.lwa-google span { font-weight: 700; }
+.lwa-divider { align-items: center; color: var(--a-soft); display: flex; font-size: 12px; gap: 12px; margin: 16px 0; }
+.lwa-divider span { background: var(--a-divider); flex: 1; height: 1px; }
+.lwa-register-submit { margin-top: 8px; }
+.lwa-trial-note { margin-top: 10px; }
+.lwa-switch { color: var(--a-soft); font-size: 14px; margin: 18px 0 0 !important; text-align: center; }
+
+/* Payment and sales */
+.lwa-payment-secure, .lwa-payment-method, .lwa-secure-note { align-items: center; display: flex; gap: 12px; }
+.lwa-payment-secure, .lwa-secure-note { background: var(--a-tint); border-radius: 12px; margin-bottom: 14px; padding: 12px 14px; }
+.lwa-payment-secure strong, .lwa-payment-secure small, .lwa-secure-note strong, .lwa-secure-note span { display: block; font-size: 13px; }
+.lwa-payment-secure small, .lwa-secure-note span { color: var(--a-soft); font-size: 12px; }
+.lwa-secure-note { margin-top: 32px; }
+.lwa-payment-method { font-size: 14px; font-weight: 500; margin: 14px 0; }
+.lwa-plan-summary { background: var(--a-tint); border-radius: 12px; display: grid; gap: 10px; padding: 14px; }
+.lwa-plan-summary span, .lwa-plan-summary strong, .lwa-plan-summary em { display: block; font-size: 13px; }
+.lwa-plan-summary span, .lwa-plan-summary em { color: var(--a-soft); font-size: 12px; }
+.lwa-enterprise-success { display: grid; gap: 14px; justify-items: center; text-align: center; }
+
+/* Trust, summary and benefit blocks */
+.lwa-trust { align-items: center; color: var(--a-soft); display: grid; font-size: 12px; gap: 12px; justify-items: center; margin: 20px 0; text-align: center; }
+.lwa-trust-line { display: none; }
+.lwa-avatar-row { display: flex; }
+.lwa-avatar-row > * { background: var(--a-box); border: 2px solid var(--a-bg); border-radius: 50%; color: var(--a-text); display: grid; font-size: 11px; height: 32px; margin-left: -6px; place-items: center; width: 32px; }
+.lwa-illustration { display: none; }
+.lwa-summary-sidebar, .lwa-login-side { display: grid; gap: 12px; margin-top: 28px; }
+.lwa-stepper { display: flex; gap: 8px; justify-content: space-between; }
+.lwa-stepper > div { align-items: center; color: var(--a-soft); display: flex; font-size: 12px; gap: 8px; }
+.lwa-stepper span { border: 1px solid var(--a-outline); border-radius: 50%; display: grid; height: 24px; place-items: center; width: 24px; }
+.lwa-stepper .is-active { color: var(--a-text); }
+.lwa-stepper .is-active span { background: var(--a-primary); border-color: var(--a-primary); color: var(--a-on-primary); }
+.lwa-summary-card { border: 1px solid var(--a-divider); border-radius: 16px; font-size: 13px; padding: 16px; }
+.lwa-summary-card > strong, .lwa-summary-card-head strong { font-size: 15px; }
+.lwa-summary-card p { color: var(--a-soft); margin-top: 4px; }
+.lwa-summary-card-head { align-items: center; display: flex; justify-content: space-between; }
+.lwa-summary-card-head button { background: transparent; border: 1px solid var(--a-outline); border-radius: 999px; color: var(--a-text); font-size: 12px; padding: 4px 14px; }
+.lwa-summary-block { display: grid; gap: 4px; margin-top: 12px; }
+.lwa-summary-block > span, .lwa-billing-box > span { color: var(--a-soft); font-size: 12px; }
+.lwa-summary-block > strong { align-items: center; display: flex; gap: 8px; }
+.lwa-summary-block ul, .lwa-summary-list { display: grid; gap: 8px; margin-top: 10px !important; }
+.lwa-summary-card li { align-items: center; display: flex; gap: 8px; }
+.lwa-billing-box { background: var(--a-tint); border-radius: 12px; display: grid; gap: 6px; margin-top: 12px; padding: 12px; }
+.lwa-billing-box svg { display: none; }
+.lwa-billing-box em, .lwa-billing-box small { color: var(--a-soft); display: block; }
+.lwa-summary-card.is-secure { align-items: center; display: flex; gap: 14px; }
+.lwa-benefits { display: grid; gap: 12px; grid-template-columns: 1fr 1fr; margin-top: 24px; }
+.lwa-benefits > div { background: var(--a-tint); border-radius: 16px; padding: 14px; }
+.lwa-benefits strong, .lwa-benefits small { display: block; font-size: 13px; }
+.lwa-benefits small { color: var(--a-soft); font-size: 12px; margin-top: 2px; }
+.lwa-register-footer { color: var(--a-soft); font-size: 12px; margin-top: 32px; }
+.lwa-register-footer nav { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 8px; }
+.lwa .lwa-register-footer a { color: var(--a-soft); font-weight: 400; }
+
+/* Forgot password takes over the form side, like its own screen */
+.lwa .lwa-reset { align-items: center; backdrop-filter: none; background: var(--a-bg); display: flex; inset: 0 44.4% 0 0; justify-content: center; padding: 24px; position: fixed; z-index: 60; }
+.lwa .lwa-reset .action-modal { background: transparent; border: 0; box-shadow: none; display: grid; gap: 20px; max-width: 440px; padding: 0; width: 100%; }
+.lwa .lwa-reset .action-modal-heading { display: block; }
+.lwa .lwa-reset .action-modal-icon { display: none; }
+.lwa .lwa-reset strong { color: var(--a-text); display: block; font-size: 36px; font-weight: 400; line-height: 44px; }
+.lwa .lwa-reset p { color: var(--a-soft); font-size: 16px; line-height: 24px; margin-top: 12px; }
+.lwa .lwa-reset .field { margin: 0; }
+.lwa .lwa-reset .action-modal-actions { display: grid; gap: 12px; margin: 0; }
+.lwa .lwa-reset .primary-button { order: -1; }
+
+/* Verify code and new password */
+.lwa-otp-shell { align-content: center; display: grid; gap: 20px; min-height: calc(100vh - 80px); }
+.lwa-otp-logo { border-radius: 50%; height: 34px; left: 0; position: absolute; top: 0; width: 34px; }
+.lwa .lwa-otp-back { align-items: center; background: transparent; border: 0; box-shadow: none; color: var(--a-text); display: flex; font-size: 14px; gap: 8px; justify-self: start; margin: 0; min-height: 0; padding: 0; }
+.lwa-otp-card { display: grid; gap: 20px; }
+.lwa-otp-icon { display: none; }
+.lwa-otp-title > span { color: var(--a-soft); display: block; font-size: 12px; font-weight: 500; margin-bottom: 8px; text-transform: uppercase; }
+.lwa-otp-title p { color: var(--a-soft); font-size: 16px; line-height: 24px; margin-top: 12px; }
+.lwa-otp-destination { align-items: center; color: var(--a-soft); display: flex; font-size: 14px; gap: 8px; }
+.lwa form.lwa-otp-form { display: grid; gap: 16px; }
+.lwa-otp-input-grid { display: grid; gap: 10px; grid-template-columns: repeat(6, minmax(0, 56px)); }
+.lwa-otp-input-grid input { background: transparent; border: 1px solid var(--a-outline); border-radius: 4px; color: var(--a-text); font-size: 20px; height: 60px; min-width: 0; padding: 0; text-align: center; width: 100%; }
+.lwa-otp-input-grid input:focus { border-color: var(--a-primary); box-shadow: inset 0 0 0 1px var(--a-primary); outline: 0; }
+.lwa-otp-status { align-items: center; display: flex; font-size: 14px; gap: 8px; }
+.lwa-otp-status:empty { display: none; }
+.lwa-otp-status.is-error { color: var(--a-error); }
+.lwa-otp-status.is-success { color: var(--a-success); }
+.lwa-otp-resend { align-items: center; color: var(--a-soft); display: flex; flex-wrap: wrap; font-size: 14px; gap: 10px; justify-content: center; }
+.lwa-otp-resend button { align-items: center; background: transparent; border: 0; color: var(--a-text); display: flex; font-weight: 500; gap: 6px; padding: 0; }
+
+.lwa-card, .lwa-shell.single { display: block; }
+
+@media (max-width: 1023px) {
+  .lwa { grid-template-columns: minmax(0, 1fr); }
+  .lwa-preview { display: none; }
+  .lwa .lwa-reset { inset: 0; }
+}
+
+@media (max-width: 760px) {
+  .lwa-pane { padding: 20px 16px 40px; }
+  .lwa-register-header, .lwa-card-header { margin-bottom: 28px; }
+  .lwa h1, .lwa .lwa-reset strong { font-size: 28px; line-height: 36px; }
+  .lwa-benefits { grid-template-columns: 1fr; }
+  button.lwa-section-heading { cursor: pointer; }
+  .lwa-mobile-step-panel.is-collapsed .lwa-mobile-step-content { display: none; }
+  .lwa-mobile-step-panel.is-collapsed .lwa-section-heading { margin-bottom: 0; }
+  .lwa-mobile-step-panel .lwa-section-heading::after { content: '−'; font-size: 20px; margin-left: auto; }
+  .lwa-mobile-step-panel.is-collapsed .lwa-section-heading::after { content: '+'; }
+  .lwa-input input, .lwa textarea { font-size: 16px; }
+}
+
+/* Sign in, exactly as drawn: no icons in the fields, quiet one line footer */
+.lwa-login-page { display: flex; flex-direction: column; min-height: calc(100vh - 80px); }
+.lwa-login-page .lwa-input > svg { display: none; }
+.lwa-login-page .lwa-register-footer { margin-top: auto; padding-top: 48px; }
+.lwa .link-button { align-items: center; display: inline-flex; gap: 4px; }
+.lwa-reset-back { align-items: center; background: transparent; border: 0; color: var(--a-text); display: flex; font-size: 14px !important; gap: 8px; justify-self: start; padding: 0; }
+.lwa .lwa-reset-label { display: grid; font-size: 12px; font-weight: 500; gap: 6px; }
+.lwa .lwa-reset .lwa-switch { margin: 0 !important; }
+.lwa .lwa-reset .lwa-switch .link-button { vertical-align: bottom; }
+
+/* The app's light theme styles its popups and buttons with stronger selectors */
+.lwa .lwa-reset { background: var(--a-bg) !important; }
+.lwa .lwa-reset .action-modal { background: transparent !important; border: 0 !important; box-shadow: none !important; }
+.lwa .primary-button { background: var(--a-primary) !important; border-color: var(--a-primary) !important; color: var(--a-on-primary) !important; }
+.lwa .link-button { color: var(--a-text) !important; }
+.lwa .lwa-reset p, .lwa .lwa-reset label span { color: var(--a-soft) !important; }
+.lwa .lwa-reset strong { color: var(--a-text) !important; }
+.lwa .lwa-reset .action-modal-actions { display: grid !important; grid-template-columns: 1fr; }
+.lwa .lwa-reset .action-modal-actions button { width: 100% !important; }
+.lwa .lwa-reset strong { font-family: 'Google Sans Flex', 'Google Sans', system-ui, sans-serif !important; font-weight: 400 !important; }
+
+/* Message inside the sign-in form */
+.lwa-alert { align-items: center; border: 1px solid var(--a-error); border-radius: 12px; color: var(--a-error); display: flex; font-size: 14px; gap: 10px; margin-bottom: 16px; padding: 12px 14px; }
+.lwa-alert svg { flex: none; }
+
+/* Sign up */
+.lwa-types { display: grid; gap: 12px; grid-template-columns: 1fr 1fr; margin-bottom: 16px; }
+.lwa .lwa-types a { border: 1px solid var(--a-outline); border-radius: 16px; color: var(--a-text); display: grid; gap: 2px; grid-template-columns: 1fr auto; padding: 16px; text-decoration: none; }
+.lwa .lwa-types a[aria-current] { background: var(--a-high); border-color: var(--a-primary); box-shadow: inset 0 0 0 1px var(--a-primary); }
+.lwa-types strong { font-size: 15px; grid-column: 1 / -1; margin-top: 6px; }
+.lwa-types small { color: var(--a-soft); font-size: 13px; font-weight: 400; grid-column: 1 / -1; }
+.lwa-type-radio { justify-self: end; }
+.lwa-signup-page select { appearance: auto; background: transparent; border: 0; box-shadow: none; color: var(--a-text); flex: 1; font: 400 16px 'Google Sans Flex', system-ui, sans-serif; height: 52px; min-width: 0; outline: 0; padding: 0; width: 100%; }
+.lwa-signup-page option { background: var(--a-card); color: var(--a-text); }
+.lwa-signup-page .lwa-input > svg { display: none; }
+.lwa-signup-page .lwa-check { display: block; line-height: 20px; margin: 16px 0; }
+.lwa-signup-page .lwa-check input { vertical-align: -3px; }
+.lwa-signup-page .lwa-switch + .lwa-switch { margin-top: 12px !important; }
+.lwa .lwa-switch a { align-items: center; display: inline-flex; gap: 2px; vertical-align: bottom; }
+
+/* Code, password and success screens */
+.lwa-code-page { display: flex; flex-direction: column; min-height: calc(100vh - 80px); }
+.lwa-code-page .lwa-otp-shell { flex: 1; min-height: 0; }
+.lwa-done { border: 1px solid var(--a-divider); border-radius: 50%; color: var(--a-success); display: grid; height: 56px; place-items: center; width: 56px; }
+.lwa-rule { align-items: center; color: var(--a-soft); display: flex; font-size: 13px; gap: 6px; margin: -8px 0 0 !important; }
+.lwa-rule.is-met, .lwa-match { color: var(--a-success); }
+.lwa form.lwa-otp-form:has(.lwa-otp-status.is-error) .lwa-otp-input-grid input { border-color: var(--a-error); }
+.lwa-otp-resend button:disabled { font-weight: 400; }
+.lwa .lwa-signup-page .lwa-check { padding-left: 26px; position: relative; }
+.lwa .lwa-check input { height: 16px !important; min-height: 0 !important; width: 16px !important; }
+.lwa .lwa-signup-page .lwa-check input { left: 0; margin: 0; position: absolute; top: 2px; }

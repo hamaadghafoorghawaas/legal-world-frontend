@@ -140,11 +140,11 @@ html:has(.ws-site) { scroll-behavior: smooth; scroll-padding-top: 72px; }
 .ws-site.ws-site .ws-stat { display: grid; padding: 24px; }
 .ws-site.ws-site .ws-stat strong { font-size: 36px; line-height: 44px; font-weight: 400; }
 .ws-site.ws-site .ws-stat span { color: var(--text-2); }
-.ws-site.ws-site .ws-problem { border: 1px solid var(--divider); border-radius: 24px; overflow: hidden; background: var(--card); }
-.ws-site.ws-site .ws-problem-before { padding: 32px; background: var(--bg-tint); border-bottom: 1px solid var(--divider); display: grid; gap: 8px; justify-items: start; }
+.ws-site.ws-site .ws-problem { border: 1px solid var(--divider); border-radius: 24px; overflow: hidden; background: var(--card); display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 0; }
+.ws-site.ws-site .ws-problem-before { padding: 32px; background: var(--bg-tint); border-bottom: 1px solid var(--divider); display: grid; gap: 8px; justify-items: start; align-content: start; }
 .ws-site.ws-site .ws-problem-before h3 { font-size: 16px; line-height: 24px; font-weight: 500; }
 .ws-site.ws-site .ws-problem-before p, .ws-site.ws-site .ws-problem-after p { color: var(--text-2); }
-.ws-site.ws-site .ws-problem-after { padding: 32px; display: grid; gap: 8px; justify-items: start; }
+.ws-site.ws-site .ws-problem-after { padding: 32px; display: grid; gap: 8px; justify-items: start; align-content: start; }
 .ws-site.ws-site .ws-problem-after h4 { font-size: 22px; line-height: 28px; font-weight: 400; }
 .ws-site.ws-site .ws-with { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; color: var(--text-2); }
 .ws-site.ws-site .ws-lex { display: grid; grid-template-columns: 2fr 3fr; gap: 64px; align-items: center; }
