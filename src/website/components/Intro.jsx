@@ -59,7 +59,7 @@ export function Problems() {
         <Heading title="Less admin. Fewer missed dates. Faster drafts.">
           Three problems every Pakistani lawyer knows, and how Legal World solves them.
         </Heading>
-        <div className="ws-grid ws-cols-3 ws-top">
+        <div className="ws-grid ws-cols-3">
           {problems.map((p) => (
             <article className="ws-problem" key={p.title}>
               <div className="ws-problem-before">
