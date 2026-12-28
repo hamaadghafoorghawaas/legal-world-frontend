@@ -1,7 +1,8 @@
-import { ArrowLeft, CheckCircle2, Loader2, Lock, Mail, RotateCcw, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CheckCircle2, Circle, Eye, EyeOff, Loader2, Lock } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { baseUrl } from '../@utils/constants'
+import AuthShell from '../components/AuthShell'
 import OtpInput from '../components/OtpInput'
 import { ACCOUNT_TYPES, saveSubscriptionPayload, setCurrentWorkspace } from '../data/workspaceAccess'
 
@@ -33,7 +34,7 @@ function maskEmail(email = '') {
 }
 
 function formatTimer(seconds) {
-  return `00:${String(seconds).padStart(2, '0')}`
+  return `0:${String(seconds).padStart(2, '0')}`
 }
 
 function getErrorMessage(data, fallback) {
@@ -99,6 +100,7 @@ function OtpVerification() {
   const [passwordValues, setPasswordValues] = useState({ password: '', confirmPassword: '' })
   const [passwordStatus, setPasswordStatus] = useState('idle')
   const [passwordError, setPasswordError] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const isResetPasswordFlow = flow === 'reset-password' || pendingOtp.flow === 'reset-password'
 
   const destination = useMemo(() => {
@@ -334,7 +336,6 @@ function OtpVerification() {
 
       clearResetSessionStorage()
       setPasswordStatus('success')
-      window.setTimeout(() => navigate('/login', { replace: true }), 900)
     } catch (error) {
       setPasswordError(error.message || 'Unable to update password.')
       setPasswordStatus('error')
@@ -342,94 +343,98 @@ function OtpVerification() {
   }
 
   return (
-    <section className="otp-page" aria-label="OTP verification">
-      <div className="otp-shell">
-        <button className="add-case-back otp-back" onClick={() => navigate(-1)} type="button"><ArrowLeft size={14} />Back</button>
-        <article className="otp-card">
-          <div className="otp-icon"><ShieldCheck size={34} /></div>
-          {isResetPasswordFlow && resetStep === 'password' ? (
-            <>
-              <div className="otp-title">
-                <span>Password recovery</span>
-                <h1>Set New Password</h1>
-                <p>Enter and confirm your new password to continue.</p>
+    <AuthShell label="OTP verification">
+      <div className="lwa-code-page">
+        <header className="lwa-register-header">
+          <Link className="lwa-brand" to="/" aria-label="Go to Legal World homepage">
+            <img src="/legal-world-logo.jpg" alt="Legal World" />
+            <div><strong>LEGAL WORLD</strong><span>AI Powered Legal Operating System</span></div>
+          </Link>
+        </header>
+
+        <div className="lwa-otp-shell">
+          {passwordStatus === 'success' ? (
+            <article className="lwa-otp-card">
+              <span className="lwa-done"><CheckCircle2 size={28} /></span>
+              <div className="lwa-otp-title">
+                <h1>Password updated</h1>
+                <p>You can now sign in with your new password.</p>
+              </div>
+              <button className="lwa-primary" onClick={() => navigate('/login', { replace: true })} type="button">Sign in <ArrowRight size={17} /></button>
+            </article>
+          ) : isResetPasswordFlow && resetStep === 'password' ? (
+            <article className="lwa-otp-card">
+              <div className="lwa-otp-title">
+                <h1>Set a new password</h1>
+                <p>Use at least 8 characters.</p>
               </div>
 
-              <form className="otp-form otp-password-form" onSubmit={submitNewPassword}>
-                <label className="otp-password-field">
-                  <span>New Password</span>
+              <form className="lwa-otp-form lwa-otp-password-form" onSubmit={submitNewPassword}>
+                <label className="lwa-otp-password-field">
+                  <span>New password</span>
                   <div>
-                    <Lock size={18} />
-                    <input
-                      autoComplete="new-password"
-                      onChange={updatePasswordField('password')}
-                      placeholder="Enter new password"
-                      type="password"
-                      value={passwordValues.password}
-                    />
+                    <input autoComplete="new-password" onChange={updatePasswordField('password')} placeholder="Enter new password" type={showPassword ? 'text' : 'password'} value={passwordValues.password} />
+                    <button aria-label={showPassword ? 'Hide password' : 'Show password'} className="lwa-password-toggle" onClick={() => setShowPassword(!showPassword)} type="button">{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button>
                   </div>
                 </label>
-                <label className="otp-password-field">
-                  <span>Confirm Password</span>
+                <p className={`lwa-rule ${passwordValues.password.length >= 8 ? 'is-met' : ''}`}>{passwordValues.password.length >= 8 ? <CheckCircle2 size={15} /> : <Circle size={15} />}8 or more characters</p>
+                <label className="lwa-otp-password-field">
+                  <span>Confirm new password</span>
                   <div>
-                    <Lock size={18} />
-                    <input
-                      autoComplete="new-password"
-                      onChange={updatePasswordField('confirmPassword')}
-                      placeholder="Confirm new password"
-                      type="password"
-                      value={passwordValues.confirmPassword}
-                    />
+                    <input autoComplete="new-password" onChange={updatePasswordField('confirmPassword')} placeholder="Confirm new password" type={showPassword ? 'text' : 'password'} value={passwordValues.confirmPassword} />
+                    {passwordValues.confirmPassword && passwordValues.confirmPassword === passwordValues.password && <CheckCircle2 className="lwa-match" size={18} />}
                   </div>
                 </label>
 
-                <div className={`otp-status ${passwordStatus !== 'idle' ? `is-${passwordStatus}` : ''}`} aria-live="polite">
+                <div className={`lwa-otp-status ${passwordStatus !== 'idle' ? `is-${passwordStatus}` : ''}`} aria-live="polite">
                   {passwordStatus === 'error' && <><Lock size={16} />{passwordError}</>}
-                  {passwordStatus === 'success' && <><CheckCircle2 size={16} />Password Updated Successfully</>}
                 </div>
 
-                <button className="auth-primary otp-submit" disabled={passwordStatus === 'loading' || passwordStatus === 'success'} type="submit">
-                  {passwordStatus === 'loading' ? <><Loader2 size={17} />Saving...</> : 'Update Password'}
+                <button className="lwa-primary lwa-otp-submit" disabled={passwordStatus === 'loading'} type="submit">
+                  {passwordStatus === 'loading' ? <><Loader2 size={17} />Saving...</> : 'Update password'}
                 </button>
               </form>
-            </>
+            </article>
           ) : (
-            <>
-              <div className="otp-title">
-                <span>Secure verification</span>
-                <h1>Verify OTP</h1>
-                <p>Enter the verification code sent to your registered email address</p>
+            <article className="lwa-otp-card">
+              <button className="lwa-otp-back" onClick={() => navigate(-1)} type="button"><ArrowLeft size={16} />{isResetPasswordFlow ? 'Use a different email' : 'Back'}</button>
+              <div className="lwa-otp-title">
+                <h1>Check your email</h1>
+                <p>We sent a 6-digit code to {destination}.</p>
               </div>
-              <div className="otp-destination"><Mail size={17} />Code sent to {destination}</div>
-              {pendingOtp.otp && <div className="otp-destination"><Lock size={17} />Development OTP: {pendingOtp.otp}</div>}
+              {pendingOtp.otp && <div className="lwa-otp-destination"><Lock size={17} />Development OTP: {pendingOtp.otp}</div>}
 
-              <form className="otp-form" onSubmit={verifyOtp}>
+              <form className="lwa-otp-form" onSubmit={verifyOtp}>
                 <OtpInput length={OTP_LENGTH} onChange={(nextOtp) => {
                   setOtp(nextOtp)
                   if (status !== 'loading') setStatus('idle')
                 }} value={otp} />
 
-                <div className={`otp-status ${status !== 'idle' ? `is-${status}` : ''}`} aria-live="polite">
+                <div className={`lwa-otp-status ${status !== 'idle' ? `is-${status}` : ''}`} aria-live="polite">
                   {status === 'error' && <><Lock size={16} />{errorMessage}</>}
                   {status === 'success' && <><CheckCircle2 size={16} />OTP Verified Successfully</>}
                 </div>
 
-                <button className="auth-primary otp-submit" disabled={status === 'loading' || status === 'success'} type="submit">
+                <button className="lwa-primary lwa-otp-submit" disabled={status === 'loading' || status === 'success'} type="submit">
                   {status === 'loading' ? <><Loader2 size={17} />Verifying...</> : 'Verify'}
                 </button>
               </form>
 
-              <div className="otp-resend">
-                <span>{timer > 0 ? `Resend code in ${formatTimer(timer)}` : 'Did not receive the code?'}</span>
+              <div className="lwa-otp-resend">
+                <span>Did not get it?</span>
                 <button disabled={timer > 0 || resendLoading} onClick={resendOtp} type="button">
-                  {resendLoading ? <Loader2 size={15} /> : <RotateCcw size={15} />}Resend OTP
+                  {resendLoading && <Loader2 size={15} />}{timer > 0 ? `Resend code in ${formatTimer(timer)}` : 'Resend code'}
                 </button>
               </div>
-            </>
+            </article>
           )}
-        </article>
+        </div>
+
+        <footer className="lwa-register-footer">
+          &copy; 2026 Legal World. All Rights Reserved. · <Link to="/website/privacy-policy">Privacy Policy</Link> · <Link to="/website/terms-of-services">Terms of Services</Link>
+        </footer>
       </div>
-    </section>
+    </AuthShell>
   )
 }
 

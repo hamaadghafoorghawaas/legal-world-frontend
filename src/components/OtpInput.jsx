@@ -51,7 +51,7 @@ function OtpInput({ length = 6, onChange, value }) {
   }
 
   return (
-    <div className="otp-input-grid" aria-label="OTP code">
+    <div className="lwa-otp-input-grid" aria-label="OTP code">
       {digits.map((digit, index) => (
         <input
           aria-label={`OTP digit ${index + 1}`}
