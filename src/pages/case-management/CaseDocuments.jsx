@@ -8,7 +8,7 @@ import { formatDate } from '../../utils/datePreferences'
 import { uploadProblems, useUploadPolicy } from '../../utils/uploadPolicy'
 import { joinDots, plural, useLoad } from '../clients/clientData'
 import { EmptyState, Segmented } from '../clients/ClientParts'
-import { caseDocuments, fetchCase, fetchCaseFolders, updateCase } from './caseData'
+import { caseDocuments, fetchCase, fetchCaseFolders, recordCaseUpload, updateCase } from './caseData'
 import { Confirm, TabHead } from './CaseParts'
 
 const loadFiles = () => fetchBriefcaseFiles({ search: '' }).then((data) => (Array.isArray(data) ? data : data?.results || []))
@@ -47,11 +47,8 @@ function AddDocument({ item, files, onClose, onDone }) {
     body.append('folder', folderId)
     body.append('files', upload)
     const result = await uploadBriefcaseFiles(body)
-    // The case also keeps its own record of the upload, for its history. It
-    // points at the in-app document page, because file links expire.
-    const added = (Array.isArray(result) ? result : [result]).map((file) => ({ description: file.original_name, file: `/documents/${file.folder || folderId}/${file.id}` }))
     try {
-      await updateCase(item.id, { documents: [...(item.documents || []).map(({ description, file }) => ({ description, file })), ...added], replace_documents: true })
+      await recordCaseUpload(item, result, folderId)
     } catch { /* The file itself is already saved in the case's folder. */ }
     onDone('Document uploaded and linked to this case.')
   }

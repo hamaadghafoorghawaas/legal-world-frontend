@@ -1,7 +1,8 @@
 import { baseUrl, getAuthHeaders, isLoggedIn } from '../@utils/constants'
 
 /**
- * The Library: Legal Knowledge, read-only, for the lawyer using the app.
+ * The Library: Legal Knowledge for the lawyer using the app. Records are
+ * read-only; the one thing a reader changes is their own bookmarks.
  *
  * Every endpoint here is under `library/`, never `admin/`. The server draws
  * the same line, and the separation is worth keeping visible on both sides:
@@ -16,8 +17,8 @@ function message(data, fallback) {
   return data.detail || data.message || data.error || fallback
 }
 
-async function get(path, fallback) {
-  const response = await fetch(`${API}${path}`, { headers: getAuthHeaders() })
+async function get(path, fallback, method = 'GET') {
+  const response = await fetch(`${API}${path}`, { method, headers: getAuthHeaders() })
   const data = await response.json().catch(() => ({}))
   if (!response.ok) {
     const failure = new Error(message(data, fallback))
@@ -41,7 +42,7 @@ export function fetchLibraryOverview() {
  */
 export function searchLibrary({
   q = '', recordTypes = [], jurisdiction = '', court = '', year = '',
-  page = 1, pageSize = 20, sort = '',
+  page = 1, pageSize = 20, sort = '', filters = {}, grouped = false,
 } = {}) {
   const params = new URLSearchParams()
   if (q) params.set('q', q)
@@ -50,9 +51,31 @@ export function searchLibrary({
   if (court) params.set('court', court)
   if (year) params.set('year', year)
   if (sort) params.set('sort', sort)
+  Object.entries(filters).forEach(([name, value]) => { if (value) params.set(name, value) })
+  if (grouped) params.set('grouped', '1')
   params.set('page', String(page))
   params.set('page_size', String(pageSize))
   return get(`/search/?${params.toString()}`, 'The search could not be completed.')
+}
+
+/** What each filter offers, with counts, and how many records are saved. */
+export function fetchLibraryFacets(filters = {}) {
+  const params = new URLSearchParams(Object.entries(filters).filter(([, value]) => value))
+  return get(`/facets/?${params.toString()}`, 'The filters could not be loaded.')
+}
+
+/** The records this user saved, latest first. */
+export function fetchSavedRecords(page = 1) {
+  return get(`/saved/?page=${page}`, 'Your saved items could not be loaded.')
+}
+
+/** Save or unsave a record. Safe to repeat. */
+export function setLibraryBookmark(documentId, saved) {
+  return get(
+    `/records/${documentId}/bookmark/`,
+    saved ? 'This record could not be saved.' : 'This record could not be removed from saved items.',
+    saved ? 'PUT' : 'DELETE',
+  )
 }
 
 /** One record in full: text, provisions, judgment details, related records. */

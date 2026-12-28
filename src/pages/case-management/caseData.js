@@ -37,6 +37,15 @@ export const fetchCaseSummary = () => request('cases/summary/')
 export const fetchCase = (id) => request(`cases/${id}/`)
 export const createCase = (body) => request('cases/', { method: 'POST', body })
 export const updateCase = (id, body) => request(`cases/${id}/`, { method: 'PATCH', body })
+/** Notes files uploaded to the case's folder on the case itself, for its history. It
+ *  points at the in-app document page, because file links expire. */
+export const recordCaseUpload = (item, result, folderId) => updateCase(item.id, {
+  documents: [
+    ...(item.documents || []).map(({ description, file }) => ({ description, file })),
+    ...(Array.isArray(result) ? result : [result]).map((file) => ({ description: file.original_name, file: `/documents/${file.folder || folderId}/${file.id}` })),
+  ],
+  replace_documents: true,
+})
 export const closeCase = (id, body) => request(`cases/${id}/close/`, { method: 'POST', body })
 export const reopenCase = (id, body) => request(`cases/${id}/reopen/`, { method: 'POST', body })
 export const fetchCaseFolders = (id) => request(`cases/${id}/folders/`).then(asList)

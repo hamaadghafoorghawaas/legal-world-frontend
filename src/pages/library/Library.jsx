@@ -1,480 +1,195 @@
-import { BookOpen, Download, FileText, FileSearch, Filter, Gavel, Loader2, Scale, Search, SlidersHorizontal, X } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
-import PageHeader from '../../components/PageHeader'
-import { EmptyState } from '../../components/UI'
-import { downloadLibraryRecord, fetchLibraryOverview, searchLibrary } from '../../services/libraryService'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import Sym from '../../components/Sym'
+import { fetchLibraryFacets, fetchSavedRecords, searchLibrary } from '../../services/libraryService'
+import { Snack } from '../case-management/CaseParts'
+import { plural } from '../clients/clientData'
+import { EmptyState, PillSelect, Tabs } from '../clients/ClientParts'
+import LibraryFilters from './LibraryFilters'
+import LibraryPanel from './LibraryPanel'
+import LibraryTable from './LibraryRow'
+import SaveToDialog from './SaveToDialog'
+import { FILTERS, GROUP_ICONS, SEARCH_HINTS, SORTS, tabForType, TABS } from './libraryData'
+import useLibraryActions from './useLibraryActions'
 import './library.css'
 
 /**
- * The Library: browse and search the legal corpus.
+ * The Library: browse and search statutes, judgments and drafts.
  *
- * One page in two states, driven by the URL. With no query it is a shelf —
- * what is in here, by type, newest first. With a query it is a result list.
- * Keeping both in one place means the search box never moves and the back
- * button does what a reader expects.
- *
- * The URL is the state. A lawyer who finds something can send the link to a
- * colleague and they land on the same results.
+ * The URL is the state: tab, filters, search, page and the open record. A
+ * lawyer who finds something can send the link to a colleague, and the back
+ * button and a refresh both land where the reader was.
  */
 
 const EXAMPLES = ['section 497 CrPC', 'PLD 2019 SC 456', 'ejectment of tenant', 'khula']
 
-const TYPE_ICON = {
-  judgment: Gavel,
-  tribunal_decision: Gavel,
-  drafting_template: FileText,
+const filterValues = (tab, params) => Object.fromEntries(FILTERS[tab].map(({ key }) => [key, params.get(key) || '']))
+
+/** The part of the URL that decides which records are listed, as the request to send. */
+function requestFrom(params) {
+  const saved = params.get('view') === 'saved'
+  const asked = params.get('tab') || tabForType(params.get('record_type'))
+  const tab = FILTERS[asked] ? asked : 'all'
+  const query = params.get('q') || ''
+  const sort = SORTS.some(([key]) => key === params.get('sort')) ? params.get('sort') : ''
+  const filters = tab === 'all' ? {} : { group: tab }
+  FILTERS[tab].forEach(({ key, param }) => { if (params.get(key)) filters[param] = params.get(key) })
+  if (tab !== 'all' && !query && params.get('letter')) filters.letter = params.get('letter')
+  return { saved, tab, query, sort, filters, page: Math.max(1, Number(params.get('page')) || 1) }
 }
 
-function iconFor(recordType) {
-  return TYPE_ICON[recordType] || Scale
-}
-
-const ESCAPE_REGEX = /[.*+?^${}()|[\]\\]/g
-
-/**
- * The matched passage with the searched words marked.
- *
- * Two things here were wrong and made a working search look broken.
- *
- * The words came from splitting the raw query, so "for", "the", "to" and
- * "be" were marked -- none of which the server searches on; it drops them
- * as stopwords. And the match was a substring, so "be" lit up inside
- * "numbers", "being" and "numbered". A result page speckled with highlighted
- * fragments reads as if the search matched nonsense.
- *
- * Now the server says which terms it used, and only whole words are marked.
- *
- * Split rather than injected as HTML: the snippet comes from stored document
- * text, and text from a document is never trusted enough to render as markup.
- */
-function Snippet({ text, terms }) {
-  if (!text) return null
-  const words = (terms || []).filter((term) => term && term.length > 1)
-  if (!words.length) return <p className="lib-snippet" dir="auto">{text}</p>
-
-  const alternatives = words.map((word) => {
-    const escaped = word.replace(ESCAPE_REGEX, '\\$&')
-    // \b only means anything next to a word character. A term like "23(3)"
-    // ends in a bracket, which is already a boundary.
-    const left = /^\w/.test(word) ? '\\b' : ''
-    const right = /\w$/.test(word) ? '\\b' : ''
-    return `${left}${escaped}${right}`
-  })
-  const splitter = new RegExp(`(${alternatives.join('|')})`, 'gi')
-  const lowered = new Set(words.map((word) => word.toLowerCase()))
-
-  return (
-    <p className="lib-snippet" dir="auto">
-      {text.split(splitter).map((piece, index) => (
-        lowered.has(piece.toLowerCase())
-          ? <mark key={index}>{piece}</mark>
-          : <span key={index}>{piece}</span>
-      ))}
-    </p>
-  )
+/** The answer to "key", keeping the last one on screen until the next arrives. */
+function useAnswer(key, load) {
+  const [answer, setAnswer] = useState({ key: '', data: null, error: '' })
+  const latest = useRef(load)
+  useEffect(() => { latest.current = load })
+  useEffect(() => {
+    let active = true
+    latest.current()
+      .then((data) => { if (active) setAnswer({ key, data, error: '' }) })
+      .catch((error) => { if (active) setAnswer({ key, data: null, error: error.message }) })
+    return () => { active = false }
+  }, [key])
+  return { ...answer, busy: answer.key !== key }
 }
 
 export default function Library() {
-  const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
-
-  const query = params.get('q') || ''
-  // A string, not an array. The effect below depends on this, and an array
-  // rebuilt on every render would give it a new identity each time -- which
-  // re-ran the search, which set state, which rendered again. The network
-  // tab showed six requests for one search, several still pending.
-  const typesKey = params.getAll('record_type').join(',')
-  const selectedTypes = useMemo(
-    () => (typesKey ? typesKey.split(',') : []),
-    [typesKey],
-  )
-  const page = Number(params.get('page') || 1)
-  const sort = params.get('sort') || 'newest'
-
+  const { saved, tab, query, sort, filters, page } = requestFrom(params)
   const [draft, setDraft] = useState(query)
-  const [overview, setOverview] = useState(null)
-  // The payload carries the search it answered. Deriving "busy" from that
-  // comparison, rather than holding a flag, means the spinner can never be
-  // left on by a request that resolved out of order.
-  const [answered, setAnswered] = useState(null)
-  const [error, setError] = useState('')
-  const [filtersOpen, setFiltersOpen] = useState(false)
-  const [downloading, setDownloading] = useState('')
-  const searchBox = useRef(null)
+  const [attempt, setAttempt] = useState(0)
+  const [savedChanges, setSavedChanges] = useState(0)
+  const listRef = useRef(null)
+  const actions = useLibraryActions({ onSavedChange: () => setSavedChanges((count) => count + 1) })
 
-  const isSearching = Boolean(query) || selectedTypes.length > 0
-
-  // Adjusting state while rendering, not in an effect: this is the case
-  // React documents it for, and it avoids a second render pass.
+  // Adjusted while rendering, not in an effect, so the box never shows the old words.
   const [lastQuery, setLastQuery] = useState(query)
   if (query !== lastQuery) {
     setLastQuery(query)
     setDraft(query)
   }
 
-  useEffect(() => {
-    let cancelled = false
-    fetchLibraryOverview()
-      .then((data) => { if (!cancelled) setOverview(data) })
-      .catch((loadError) => { if (!cancelled) setError(loadError.message) })
-    return () => { cancelled = true }
-  }, [])
+  const listKey = JSON.stringify([saved, tab, query, sort, filters, page, attempt, saved && savedChanges])
+  const list = useAnswer(listKey, () => (saved ? fetchSavedRecords(page) : searchLibrary({
+    // No choice means the best match for a search, and A–Z for a list.
+    q: query, sort: sort || (query ? '' : 'title'), filters, page, grouped: tab === 'all',
+  })))
+  const facetAnswer = useAnswer(JSON.stringify([filters, attempt, savedChanges]), () => fetchLibraryFacets(filters))
+  const facets = facetAnswer.data
 
-  const searchKey = `${query}|${typesKey}|${page}|${sort}`
-
-  useEffect(() => {
-    let cancelled = false
-    // Everything the request needs is inside searchKey, so that one string
-    // is the whole dependency. Nothing here can change identity without the
-    // search itself having changed.
-    const [q, types, pageNumber, ordering] = searchKey.split('|')
-    searchLibrary({
-      q,
-      recordTypes: types ? types.split(',') : [],
-      page: Number(pageNumber) || 1,
-      sort: ordering,
-    })
-      .then((data) => { if (!cancelled) setAnswered({ key: searchKey, data, error: '' }) })
-      .catch((searchError) => {
-        if (!cancelled) setAnswered({ key: searchKey, data: null, error: searchError.message })
-      })
-    return () => { cancelled = true }
-  }, [searchKey])
-
-  const apply = useCallback((changes) => {
+  const change = useCallback((changes) => {
     const next = new URLSearchParams(params)
-    Object.entries(changes).forEach(([key, value]) => {
-      next.delete(key)
-      if (Array.isArray(value)) value.forEach((item) => next.append(key, item))
-      else if (value) next.set(key, value)
-    })
-    // Any change to the question starts the answer again at page one.
-    if (!('page' in changes)) next.delete('page')
+    Object.entries(changes).forEach(([key, value]) => { if (value) next.set(key, value); else next.delete(key) })
+    // Any change to the question starts again at page one.
+    if (!('page' in changes) && !('record' in changes)) next.delete('page')
     setParams(next)
   }, [params, setParams])
 
-  const toggleType = (recordType) => {
-    const next = selectedTypes.includes(recordType)
-      ? selectedTypes.filter((item) => item !== recordType)
-      : [...selectedTypes, recordType]
-    apply({ record_type: next })
+  // A tab has its own filters, so the last tab's are left behind; the search stays.
+  const openTab = (key) => {
+    const next = new URLSearchParams()
+    if (key !== 'all') next.set('tab', key)
+    if (query) next.set('q', query)
+    if (sort) next.set('sort', sort)
+    setParams(next)
   }
+  const openPage = (value) => {
+    change({ page: String(value) })
+    listRef.current?.scrollIntoView({ block: 'start' })
+  }
+  const search = (words) => change({ q: words.trim(), letter: '', view: '' })
+  const openRecord = (record) => change({ record: record.id })
 
-  const download = async (record) => {
-    setDownloading(record.id)
-    setError('')
-    try {
-      await downloadLibraryRecord(record.id, `${record.title}.pdf`)
-    } catch (downloadError) {
-      setError(downloadError.message)
-    } finally {
-      setDownloading('')
+  const data = list.data
+  const terms = data?.terms || []
+  const groups = data?.groups || []
+  const results = data?.results || []
+  const total = data?.total || 0
+  const counts = Object.fromEntries((facets?.groups || []).map((group) => [group.key, group.count]))
+  const everything = facets && Object.values(counts).reduce((sum, count) => sum + count, 0)
+  const values = filterValues(tab, params)
+  const letter = params.get('letter') || ''
+  const filtered = Object.values(values).some(Boolean) || Boolean(letter)
+  const recordId = params.get('record')
+  const openRow = recordId && [...results, ...groups.flatMap((group) => group.results)].find((record) => record.id === recordId)
+  const missing = data?.diagnostics?.matched === 'not_found'
+  const table = { actions, onOpen: openRecord, terms }
+
+  const nothing = () => {
+    if (saved) return <EmptyState action={<button className="lw-btn is-tonal" onClick={() => openTab('all')} type="button">Browse the Library</button>} icon="bookmark" title="No saved items yet">Choose Bookmark on any record to keep it here.</EmptyState>
+    if (query) {
+      return (
+        <EmptyState
+          action={filtered && <button className="lw-btn is-tonal" onClick={() => openTab(tab)} type="button">Clear filters</button>}
+          icon="search_off" title={missing ? `${data.diagnostics.identifier?.[0] || query} is not in the Library` : 'Nothing matched that'}
+        >{data.suggestions?.length ? 'These are the closest records:' : missing ? 'Nothing published here carries that reference. Check it, or browse the tabs above.' : 'Try fewer words, a section number, or a citation such as PLD 2019 SC 456.'}</EmptyState>
+      )
     }
+    if (filtered) return <EmptyState action={<button className="lw-btn is-tonal" onClick={() => openTab(tab)} type="button">Clear filters</button>} icon="search_off" title="No records for these filters">Nothing published matches this choice yet.</EmptyState>
+    return <EmptyState icon="menu_book" title="Nothing here yet">Published and verified records appear here as they are added.</EmptyState>
   }
-
-  const busy = answered?.key !== searchKey
-  const payload = answered?.key === searchKey ? answered.data : null
-  const searchError = answered?.key === searchKey ? answered.error : ''
-  const terms = payload?.terms || []
-  const results = payload?.results || []
-  const types = overview?.types || []
 
   return (
-    <div className="lib-page">
-      <PageHeader
-        title="Library"
-        description="Pakistani statutes, judgments and official instruments, as published in Legal World"
-      />
-
-      <form
-        className="lib-search"
-        onSubmit={(event) => { event.preventDefault(); apply({ q: draft.trim() }) }}
-      >
-        <Search size={18} />
-        <input
-          aria-label="Search the Library"
-          dir="auto"
-          onChange={(event) => setDraft(event.target.value)}
-          placeholder="Search a law, a section, a citation, or describe the point"
-          ref={searchBox}
-          value={draft}
-        />
-        {draft && (
-          <button aria-label="Clear search" className="lib-search-clear" onClick={() => { setDraft(''); apply({ q: '' }) }} type="button">
-            <X size={15} />
-          </button>
-        )}
-        <button className="lib-search-go" type="submit">Search</button>
-      </form>
-
-      {!isSearching && (
-        <div className="lib-examples">
-          <span>Try</span>
-          {EXAMPLES.map((example) => (
-            <button key={example} onClick={() => { setDraft(example); apply({ q: example }) }} type="button">
-              {example}
-            </button>
-          ))}
+    <section aria-label="Legal Library" className="lw-dash cl-page lib-shelf">
+      <header className="cl-head">
+        <div><h1>Legal Library</h1><p>Search Pakistani legislation, court decisions and reusable legal drafts.</p></div>
+        <div className="cl-actions">
+          <button aria-pressed={saved} className={`lw-btn ${saved ? 'is-tonal' : 'is-outline'}`} onClick={() => (saved ? openTab('all') : setParams({ view: 'saved' }))} type="button"><Sym fill={saved} name="bookmark" size={20} />Saved items{facets?.saved > 0 && ` · ${facets.saved}`}</button>
         </div>
-      )}
+      </header>
 
-      {(error || searchError) && (
-        <div className="lib-error" role="alert">{error || searchError}</div>
-      )}
-
-      {/* The shelf. Shown before a query so nobody has to guess what is in
-          here. Counts come from the same gate as the records themselves, so
-          a tile never promises something the record page would refuse. */}
-      {!isSearching && (
-        <>
-          <section className="lib-browse" aria-label="Browse by type">
-            <h2>Browse</h2>
-            {!overview && <p className="lib-muted">Loading…</p>}
-            {overview && !types.length && (
-              <EmptyState
-                icon={BookOpen}
-                title="The Library is being built"
-                description="Published and verified legal records will appear here as they are added."
-              />
-            )}
-            <div className="lib-tiles">
-              {types.map((entry) => {
-                const Icon = iconFor(entry.record_type)
-                return (
-                  <button
-                    className="lib-tile"
-                    key={entry.record_type}
-                    onClick={() => apply({ record_type: [entry.record_type] })}
-                    type="button"
-                  >
-                    <Icon size={20} />
-                    <strong>{entry.count.toLocaleString()}</strong>
-                    <span>{entry.label}</span>
-                  </button>
-                )
-              })}
-            </div>
-          </section>
-
-          {overview?.recent?.length > 0 && (
-            <section className="lib-recent" aria-label="Recently added">
-              <h2>Recently added</h2>
-              <ul>
-                {overview.recent.map((record) => (
-                  <li key={record.id}>
-                    <button onClick={() => navigate(`/library/${record.id}`)} type="button">
-                      <bdi>{record.title}</bdi>
-                      <small>{record.record_type_label}{record.citation ? ` · ${record.citation}` : ''}</small>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-        </>
-      )}
-
-      {isSearching && (
-        <section className="lib-results-layout" aria-label="Search results">
-          <button
-            className="lib-filter-toggle"
-            onClick={() => setFiltersOpen(true)}
-            type="button"
-          >
-            <SlidersHorizontal size={15} />
-            Filters{selectedTypes.length ? ` (${selectedTypes.length})` : ''}
+      <div className="lib-cards">
+        {TABS.slice(1).map(([key, label]) => (
+          <button aria-pressed={!saved && tab === key} className="lw-card lib-card" key={key} onClick={() => openTab(key)} type="button">
+            <i><Sym name={GROUP_ICONS[key]} /></i><span><strong>{counts[key]?.toLocaleString() ?? '—'}</strong>{label}</span>
           </button>
+        ))}
+      </div>
 
-          {filtersOpen && (
-            <div className="lib-filter-backdrop" role="presentation" onMouseDown={() => setFiltersOpen(false)} />
-          )}
+      {!saved && !query && <div className="lib-examples"><span>Try</span>{EXAMPLES.map((example) => <button className="lw-btn is-outline" key={example} onClick={() => search(example)} type="button">{example}</button>)}</div>}
 
-          <aside className={`lib-filters ${filtersOpen ? 'is-open' : ''}`} aria-label="Filters">
-            <div className="lib-filters-head">
-              <strong><Filter size={14} /> Filters</strong>
-              <button aria-label="Close filters" onClick={() => setFiltersOpen(false)} type="button"><X size={16} /></button>
-            </div>
-            <fieldset>
-              <legend>Type</legend>
-              {types.map((entry) => (
-                <label key={entry.record_type}>
-                  <input
-                    checked={selectedTypes.includes(entry.record_type)}
-                    onChange={() => toggleType(entry.record_type)}
-                    type="checkbox"
-                  />
-                  <span>{entry.label}</span>
-                  <small>{entry.count}</small>
-                </label>
+      <section className="lw-card cl-list lib-list" ref={listRef}>
+        {saved ? <header className="lw-card-head"><div><h2>Saved items</h2><p>Only you can see what you save.</p></div><button className="lw-btn is-text" onClick={() => openTab('all')} type="button"><Sym name="arrow_back" size={20} />Back to Library</button></header> : <>
+          <Tabs label="Library sections" onChange={openTab} tabs={TABS.map(([key, label]) => [key, label, key === 'all' ? everything : counts[key]])} value={tab} />
+          <form className="lib-searchbar" onSubmit={(event) => { event.preventDefault(); search(draft) }} role="search">
+            <label className="cl-search"><Sym name="search" size={20} /><input aria-label="Search the Library" dir="auto" onChange={(event) => setDraft(event.target.value)} placeholder={SEARCH_HINTS[tab]} value={draft} />
+              {draft && <button aria-label="Clear search" className="lw-icon-btn" onClick={() => { setDraft(''); if (query) search('') }} type="button"><Sym name="close" size={20} /></button>}
+            </label>
+            <button className="lw-btn is-primary" type="submit">Search</button>
+          </form>
+          <LibraryFilters facets={facets} letter={letter} onChange={change} searching={Boolean(query)} tab={tab} values={values} />
+        </>}
+
+        <div className="lib-count">
+          <span role="status">{list.busy ? 'Loading…' : list.error ? '' : plural(total.toLocaleString(), 'record')}{!list.busy && !list.error && query && !saved && <> for “<bdi>{query}</bdi>”</>}</span>
+          {!saved && <PillSelect icon="sort" label="Sort by" onChange={(value) => change({ sort: value })} options={query ? [['', 'Best match'], ...SORTS] : SORTS} value={sort || (query ? '' : 'title')} />}
+        </div>
+
+        {data?.diagnostics?.vector_error && <p className="lib-note">Meaning-based matching is unavailable right now, so these results come from text matching only.</p>}
+
+        {list.error && !list.busy ? <EmptyState action={<button className="lw-btn is-tonal" onClick={() => setAttempt(attempt + 1)} type="button"><Sym name="refresh" size={20} />Try again</button>} icon="cloud_off" title="The Library could not be loaded">{list.error}</EmptyState>
+          : !data ? <div aria-label="Loading records" className="lw-skeleton-rows" role="status">{[1, 2, 3, 4, 5].map((row) => <div key={row}><i /><span><b /><b /></span></div>)}</div>
+            : <div aria-busy={list.busy}>
+              {groups.map((group) => (
+                <section className="lib-group" key={group.key}>
+                  <header><h2>{group.label} <small>{group.total.toLocaleString()}</small></h2>{group.total > group.results.length && <button className="lw-link" onClick={() => openTab(group.key)} type="button">View all<Sym name="arrow_forward" size={18} /></button>}</header>
+                  <LibraryTable {...table} bare label={group.label} records={group.results} />
+                </section>
               ))}
-            </fieldset>
-          </aside>
+              {results.length > 0 && <LibraryTable {...table} label={saved ? 'Saved items' : 'Records'} records={results} />}
+              {!total && nothing()}
+              {!total && data.suggestions?.length > 0 && <ul className="lib-suggestions">{data.suggestions.map((item) => <li key={item.id}><button className="lw-link" onClick={() => openRecord(item)} type="button"><bdi>{item.title}</bdi></button></li>)}</ul>}
+              {data.pages > 1 && !groups.length && <footer className="cl-pager">
+                <span>Page {data.page} of {data.pages}</span>
+                <button aria-label="Previous page" className="lw-icon-btn" disabled={list.busy || data.page <= 1} onClick={() => openPage(data.page - 1)} type="button"><Sym name="chevron_left" /></button>
+                <button aria-label="Next page" className="lw-icon-btn" disabled={list.busy || data.page >= data.pages} onClick={() => openPage(data.page + 1)} type="button"><Sym name="chevron_right" /></button>
+              </footer>}
+            </div>}
+      </section>
 
-          <div className="lib-results">
-            <div className="lib-results-head">
-              <p>
-                {busy ? 'Searching…' : `${(payload?.total || 0).toLocaleString()} result${payload?.total === 1 ? '' : 's'}`}
-                {query && !busy && <> for <b dir="auto">{query}</b></>}
-              </p>
-              {/* Only when browsing. With a query the order is relevance,
-                  and offering to sort it by date would throw that away
-                  without saying so. */}
-              {!query && (
-                <label className="lib-sort">
-                  Sort
-                  <select onChange={(event) => apply({ sort: event.target.value })} value={sort}>
-                    <option value="newest">Newest first</option>
-                    <option value="oldest">Oldest first</option>
-                    <option value="title">Title A–Z</option>
-                  </select>
-                </label>
-              )}
-              {selectedTypes.length > 0 && (
-                <div className="lib-chips">
-                  {selectedTypes.map((type) => (
-                    <button key={type} onClick={() => toggleType(type)} type="button">
-                      {types.find((entry) => entry.record_type === type)?.label || type}
-                      <X size={12} />
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Semantic matching is a separate service. If it is down the
-                text search still answers, but saying so beats quietly
-                returning less than the reader expects. */}
-            {payload?.diagnostics?.vector_error && (
-              <p className="lib-notice">
-                Meaning-based matching is unavailable right now, so these results come from
-                text matching only.
-              </p>
-            )}
-
-            {busy && <p className="lib-muted"><Loader2 className="lib-spin" size={15} /> Searching…</p>}
-
-            {/* A citation, a section number or a case reference is a
-                lookup: it is in the Library or it is not. Saying so is
-                more use than thirteen records that merely resemble it. */}
-            {!busy && !results.length && payload?.diagnostics?.matched === 'not_found' && (
-              <EmptyState
-                icon={FileSearch}
-                title={`${payload.diagnostics.identifier?.[0] || query} is not in the Library`}
-                description={
-                  payload?.suggestions?.length
-                    ? 'Nothing published carries that reference. These are the closest records:'
-                    : 'Nothing published carries that reference. Check the reference, or browse by type above.'
-                }
-              />
-            )}
-
-            {!busy && !results.length && payload?.diagnostics?.matched !== 'not_found' && (
-              <EmptyState
-                icon={Search}
-                title="Nothing matched that"
-                description={
-                  payload?.suggestions?.length
-                    ? 'These records came closest:'
-                    : 'Try fewer words, a section number, or a citation such as PLD 2019 SC 456.'
-                }
-              />
-            )}
-
-            {!busy && !results.length && payload?.suggestions?.length > 0 && (
-              <ul className="lib-suggestions">
-                {payload.suggestions.map((item) => (
-                  <li key={item.id}>
-                    <button onClick={() => navigate(`/library/${item.id}`)} type="button">
-                      <bdi>{item.title}</bdi>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-
-            {results.map((record) => {
-              const Icon = iconFor(record.record_type)
-              return (
-                /* The whole row opens the record. An "Open" button beside a
-                   title that already looks like a link asks the reader to
-                   aim at the smaller of two targets for the same result. */
-                <article
-                  className={`lib-result ${query ? '' : 'is-compact'}`}
-                  key={record.id}
-                  onClick={() => navigate(`/library/${record.id}`)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault()
-                      navigate(`/library/${record.id}`)
-                    }
-                  }}
-                  role="link"
-                  tabIndex={0}
-                >
-                  <div className="lib-result-head">
-                    {/* Redundant when the reader has filtered to one type:
-                        thirteen rows all labelled JUDGMENT say nothing. */}
-                    {selectedTypes.length !== 1 && (
-                      <span className="lib-type"><Icon size={13} />{record.record_type_label}</span>
-                    )}
-                    {record.provision_label && <span className="lib-provision">{record.provision_label}</span>}
-                    {/* How much of the question this record answers. A weak
-                        match should look weak instead of sitting there with
-                        the same weight as the one above it. */}
-                    {record.term_count > 1 && record.matched_terms && (
-                      <span
-                        className={'lib-match' + (
-                          record.matched_terms.length >= record.term_count ? ' is-full' : ''
-                        )}
-                        title={`Matched: ${record.matched_terms.join(', ')}`}
-                      >
-                        {record.matched_terms.length} of {record.term_count} terms
-                      </span>
-                    )}
-                  </div>
-                  <h3><bdi>{record.title}</bdi></h3>
-                  {/* Court and year first: a list of judgments is placed by
-                      those before it is read by name. */}
-                  <p className="lib-meta">
-                    {[
-                      record.court,
-                      record.decision_date?.slice(0, 4) || record.published_at?.slice(0, 4),
-                      record.citation,
-                      record.court ? '' : record.jurisdiction,
-                    ].filter(Boolean).join(' · ')}
-                  </p>
-                  <Snippet text={record.snippet} terms={terms} />
-                  {record.has_file && (
-                    <div className="lib-result-actions">
-                      <button
-                        disabled={downloading === record.id}
-                        onClick={(event) => { event.stopPropagation(); download(record) }}
-                        type="button"
-                      >
-                        <Download size={14} />
-                        {downloading === record.id ? 'Preparing…' : 'Download'}
-                      </button>
-                    </div>
-                  )}
-                </article>
-              )
-            })}
-
-            {payload && payload.pages > 1 && (
-              <nav className="lib-pager" aria-label="Pages">
-                <button disabled={page <= 1} onClick={() => apply({ page: String(page - 1) })} type="button">
-                  Previous
-                </button>
-                <span>Page {payload.page} of {payload.pages}</span>
-                <button disabled={page >= payload.pages} onClick={() => apply({ page: String(page + 1) })} type="button">
-                  Next
-                </button>
-              </nav>
-            )}
-          </div>
-        </section>
-      )}
-    </div>
+      {recordId && <LibraryPanel actions={actions} key={recordId} onClose={() => change({ record: '' })} recordId={recordId} row={openRow} />}
+      {actions.saving && <SaveToDialog {...actions.saving} onClose={() => actions.setSaving(null)} onDone={(message) => { actions.setSaving(null); actions.setSnack(message) }} />}
+      <Snack onClose={() => actions.setSnack(null)} snack={actions.snack} />
+    </section>
   )
 }
