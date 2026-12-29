@@ -489,10 +489,10 @@
 .lx-tip b { font-weight: 500; }
 .lx-tip .lw-icon-btn { width: 32px; height: 32px; }
 :root .lw-dash .lx-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; width: 100%; margin: 24px 0 0; padding: 0; list-style: none; }
-.lw-dash .lx-modes li { display: grid; align-content: start; justify-items: start; gap: 4px; min-height: 160px; padding: 20px; border: 1px solid var(--lw-outline); border-radius: 24px; background: var(--lw-card); color: var(--lw-ink); text-align: start; }
-.lx-modes i { display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: 10px; border-radius: 14px; background: var(--lw-tonal); }
+.lw-dash .lx-modes li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; align-items: center; gap: 10px 14px; padding: 20px; border: 1px solid var(--lw-outline); border-radius: 24px; background: var(--lw-card); color: var(--lw-ink); text-align: start; }
+.lx-modes i { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: var(--lw-tonal); }
 .lx-modes b { font-size: 16px; font-weight: 500; line-height: 24px; }
-.lx-modes li > span { color: var(--lw-muted); font-size: 14px; font-weight: 400; line-height: 20px; }
+.lx-modes li > span { grid-column: 1 / -1; color: var(--lw-muted); font-size: 14px; font-weight: 400; line-height: 20px; }
 .lx-empty { display: grid; align-content: center; justify-items: center; gap: 8px; min-height: 100%; padding: 24px 16px; text-align: center; }
 .lx-empty > i { display: grid; place-items: center; width: 64px; height: 64px; margin-bottom: 8px; border-radius: 50%; background: var(--lw-tonal); }
 .lx-empty b { font-size: 16px; font-weight: 500; }
@@ -682,8 +682,8 @@
   :root .lw-dash .lx-intro h1 { font-size: 28px; line-height: 36px; }
   .lx-intro-title i { width: 52px; height: 52px; }
   :root .lw-dash .lx-modes { gap: 10px; }
-  .lw-dash .lx-modes li { min-height: 0; padding: 14px; border-radius: 20px; }
-  .lx-modes i { width: 40px; height: 40px; margin-bottom: 6px; }
+  .lw-dash .lx-modes li { gap: 8px 10px; padding: 14px; border-radius: 20px; }
+  .lx-modes i { width: 40px; height: 40px; }
   .lx-modes li > span { font-size: 13px; line-height: 18px; }
   .lx-answer, .lx-error { padding: 16px; border-radius: 20px; }
   .lx-question { max-width: 90%; }
@@ -710,8 +710,41 @@
   .lx-intro-title i { width: 48px; height: 48px; }
   :root .lw-dash .lx-intro h1 { margin: 0; font-size: 28px; line-height: 36px; }
   .lx-tip, :root .lw-dash .lx-modes { margin-top: 16px; }
-  .lw-dash .lx-modes li { min-height: 0; padding: 16px; }
-  .lx-modes i { width: 40px; height: 40px; margin-bottom: 6px; }
+  .lw-dash .lx-modes li { row-gap: 8px; padding: 16px; }
+  .lx-modes i { width: 40px; height: 40px; }
+}
+
+/* The first screen is sized by the space left above the composer, so it also
+   fits when the browser is zoomed or the token notice is showing. The tip
+   needs extra room, so each step starts earlier while it is open. */
+.lx-scroll:has(> .lx-intro) { container: lx-intro / size; }
+@container lx-intro ((min-width: 600px) and (max-height: 420px)) or ((max-width: 599.98px) and (max-height: 525px)) {
+  .lx-intro { padding: 0 0 8px; }
+  .lx-intro .lx-intro-title { margin-bottom: 4px; }
+  .lx-intro .lx-intro-title i { width: 40px; height: 40px; }
+  .lx-intro .lx-tip { margin-top: 10px; padding-block: 8px; }
+  :root .lw-dash .lx-intro .lx-modes { gap: 10px; margin-top: 10px; }
+  .lw-dash .lx-intro .lx-modes li { gap: 6px 10px; padding: 12px 14px; border-radius: 18px; }
+  .lx-intro .lx-modes i { width: 32px; height: 32px; border-radius: 10px; }
+}
+@container lx-intro ((min-width: 600px) and (max-height: 530px)) or ((max-width: 599.98px) and (max-height: 700px)) {
+  .lx-intro:has(.lx-tip) { padding: 0 0 8px; }
+  .lx-intro:has(.lx-tip) .lx-intro-title { margin-bottom: 4px; }
+  .lx-intro:has(.lx-tip) .lx-intro-title i { width: 40px; height: 40px; }
+  .lx-intro:has(.lx-tip) .lx-tip { margin-top: 10px; padding-block: 8px; }
+  :root .lw-dash .lx-intro:has(.lx-tip) .lx-modes { gap: 10px; margin-top: 10px; }
+  .lw-dash .lx-intro:has(.lx-tip) .lx-modes li { gap: 6px 10px; padding: 12px 14px; border-radius: 18px; }
+  .lx-intro:has(.lx-tip) .lx-modes i { width: 32px; height: 32px; border-radius: 10px; }
+}
+/* Too short for the descriptions: titles only. */
+@container lx-intro ((min-width: 600px) and (max-height: 330px)) or ((max-width: 599.98px) and (max-height: 400px)) {
+  .lx-modes li > span { display: none; }
+}
+@container lx-intro ((min-width: 600px) and (max-height: 430px)) or ((max-width: 599.98px) and (max-height: 560px)) {
+  .lx-intro:has(.lx-tip) .lx-modes li > span { display: none; }
+}
+@container lx-intro (max-height: 335px) {
+  .lx-intro:has(.lx-tip) > p { display: none; }
 }
 
 /* ---------- Clients (page root: .lw-dash.cl-page) ---------- */
