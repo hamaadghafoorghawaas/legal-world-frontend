@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { baseUrl, isLoggedIn, socketUrl } from '../../@utils/constants'
 import { NEW_CHAT_EVENT } from '../../@utils/lexAiEvents'
 import Sym from '../../components/Sym'
-import { formatTokens } from '../../data/workspaceAccess'
+import { tokenReset, tokenShare } from '../../utils/tokenReset'
 import { clearAIUsageCache, fetchWorkspaceAIUsage } from '../../services/aiUsageService'
 import { FileChip, LexAnswer, LexError, LexQuestion, LexWriting } from './LexAnswer'
 import { LexChatList, RenameField } from './LexChatList'
@@ -849,7 +849,7 @@ function AskLexAI() {
   const chatTitle = activeChat?.name || (firstQuestion && readQuestion(firstQuestion).text.slice(0, 80)) || 'New chat'
   const lastMessage = messages.at(-1)
   const started = chatTime(messages[0]?.created_at)
-  const usedPercent = Math.round(Number(usage?.usage_percent) || 0)
+  const usedPercent = tokenShare(usage).percent ?? 0
   const canSend = !uploading && !isRecording && Boolean(prompt.trim() || attachments.length)
 
   const answerActions = {
@@ -949,7 +949,7 @@ function AskLexAI() {
           {usedPercent >= 80 && usage?.allocated_tokens > 0 && (
             <div className="lx-limit" role="note">
               <Sym name="data_usage" />
-              <p><b>You have used {usedPercent}% of this month’s AI tokens</b>{typeof usage.remaining_tokens === 'number' && <small>About {formatTokens(Math.max(0, usage.remaining_tokens))} tokens left.</small>}</p>
+              <p><b>You have used {usedPercent}% of this month’s AI usage</b>{tokenReset(usage.period_start) && <small>{tokenReset(usage.period_start)}</small>}</p>
               <Link className="lw-btn is-primary" to="/settings/upgrade"><Sym name="bolt" size={20} />Upgrade plan</Link>
             </div>
           )}

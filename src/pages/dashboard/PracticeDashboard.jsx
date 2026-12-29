@@ -4,7 +4,6 @@ import Sym from '../../components/Sym'
 import { getCreateActions } from '../../data/createActions'
 import {
   canAccessRoute,
-  formatTokens,
   getCurrentWorkspace,
   getStoredSubscriptionState,
   getSubscriptionDetails,
@@ -17,7 +16,7 @@ import { showErrorToast } from '../../utils/appToast'
 import { displayCaseNumber } from '../../utils/caseNumber'
 import { hearingCaseTitle } from '../../utils/hearingCaseTitle'
 import { formatPakistanDate, formatPakistanDayDate, pakistanTimeValue, pakistanToday } from '../../utils/pakistanTime'
-import { tokenReset } from '../../utils/tokenReset'
+import { tokenReset, tokenShare } from '../../utils/tokenReset'
 import {
   activeCaseTrend, addDays, CASE_STAGES, compactNumber, dashboardRequests, hearingDay, isOpenHearing,
   isOverdueTask, minutesUntil, monthlyBilling, PRIORITIES, stageIcons, stageTone, taskDay, weekOf,
@@ -230,7 +229,7 @@ function PlanCard({ data }) {
   const { storage, ai, team } = data
   const storagePercent = Math.min(Math.round(Number(storage?.storage_usage_percent) || 0), 100)
   const tokens = ai?.summary
-  const tokenPercent = Math.min(Math.round(Number(tokens?.usage_percent) || 0), 100)
+  const aiShare = tokenShare(tokens)
   const seats = Array.isArray(team) ? team.filter((member) => member?.is_active !== false).length : null
   const seatLimit = typeof details.limits.users === 'number' ? details.limits.users : null
   const seatPercent = seatLimit ? Math.min(Math.round((seats / seatLimit) * 100), 100) : 0
@@ -241,8 +240,8 @@ function PlanCard({ data }) {
         label="Document storage" limit={storage.storage_limit_label} percent={storagePercent} used={storage.storage_used_label}
       />}
       {tokens && <Usage
-        detail={tokens.used_tokens ? joinDots(`${tokenPercent}% used`, tokenReset(tokens.period_start)) : 'Ask Lex AI to start using tokens'}
-        label="Lex AI tokens" limit={tokens.allocated_tokens ? formatTokens(tokens.allocated_tokens) : ''} percent={tokenPercent} used={formatTokens(tokens.used_tokens || 0)}
+        detail={tokens.used_tokens ? tokenReset(tokens.period_start) : 'Ask Lex AI a question to get started'}
+        label="Lex AI usage" limit="" percent={aiShare.percent ?? 0} used={aiShare.label}
       />}
       {seats !== null && <Usage detail={seatLimit ? `${Math.max(seatLimit - seats, 0)} seats left` : 'No seat limit'} label="Team members" limit={seatLimit} percent={seatPercent} used={seats} />}
       {!storage && !tokens && <p className="lw-note">Usage is not available right now.</p>}

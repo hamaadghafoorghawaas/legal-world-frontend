@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import Dialog from '../../components/Dialog'
 import Sym from '../../components/Sym'
-import { PLAN_CONFIG, formatTokens, normalizePlanType } from '../../data/workspaceAccess'
+import { PLAN_CONFIG, normalizePlanType } from '../../data/workspaceAccess'
 import { fetchWorkspaceAIUsage } from '../../services/aiUsageService'
 import { fetchBriefcaseSummary } from '../../services/briefcaseService'
 import { fetchLawFirmTeamMembers } from '../../services/lawFirmService'
@@ -10,7 +10,7 @@ import { cancelSubscription, downloadReceipt, fetchBilling, resumeSubscription }
 import { showErrorToast, showSuccessToast } from '../../utils/appToast'
 import { formatDate, isPastDay } from '../../utils/datePreferences'
 import { pakistanToday } from '../../utils/pakistanTime'
-import { tokenReset } from '../../utils/tokenReset'
+import { tokenReset, tokenShare } from '../../utils/tokenReset'
 import { Chip } from '../case-management/CaseParts'
 import { joinDots, plural, useLoad } from '../clients/clientData'
 import { EmptyState, Panel } from '../clients/ClientParts'
@@ -36,7 +36,7 @@ function priceOf(plan) {
 }
 
 /** A bar that turns amber from 80% and red when nothing is left. */
-function Usage({ load, icon, title, used, limit, percent, detail, full, nearly }) {
+function Usage({ load, icon, title, used, limit, percent, detail, full, nearly, shareInTitle = false }) {
   const share = percent === null || percent === undefined ? null : Math.min(100, Math.max(0, percent))
   const tone = share >= 100 ? 'is-full' : share >= 80 ? 'is-near' : ''
   return (
@@ -44,7 +44,7 @@ function Usage({ load, icon, title, used, limit, percent, detail, full, nearly }
       <header><Sym name={icon} size={20} /><b>{title}</b><span>{load.loading ? 'Loading…' : load.error ? 'Not available' : limit ? <><b>{used}</b> of {limit}</> : <b>{used}</b>}</span></header>
       {!load.loading && !load.error && <>
         {share !== null && <div aria-label={`${title}: ${Math.round(share)}% used`} aria-valuemax={100} aria-valuemin={0} aria-valuenow={Math.round(share)} className="st-bar" role="progressbar"><i style={{ width: `${share}%` }} /></div>}
-        <small>{tone && <Sym name={share >= 100 ? 'error' : 'warning'} size={16} />}{joinDots(share !== null && `${share < 10 ? Number(share.toFixed(1)) : Math.round(share)}% used`, tone === 'is-full' ? full : tone === 'is-near' ? nearly : detail)}</small>
+        <small>{tone && <Sym name={share >= 100 ? 'error' : 'warning'} size={16} />}{joinDots(!shareInTitle && share !== null && `${share < 10 ? Number(share.toFixed(1)) : Math.round(share)}% used`, tone === 'is-full' ? full : tone === 'is-near' ? nearly : detail)}</small>
       </>}
       {load.error && <button className="lw-link" onClick={load.reload} type="button">Try again</button>}
     </article>
@@ -137,7 +137,8 @@ function PlanTab({ user, isFirm }) {
         ]),
   ]
   const summary = ai.data?.summary || {}
-  const tokensLeft = joinDots(summary.remaining_tokens_label && `${summary.remaining_tokens_label} left`, tokenReset(summary.period_start))
+  const aiShare = tokenShare(summary)
+  const aiReset = tokenReset(summary.period_start)
   const space = files.data || {}
   const people = Array.isArray(team.data) ? team.data.filter((member) => member?.is_active !== false).length : null
   const seats = number(plan.user_limit)
@@ -155,7 +156,7 @@ function PlanTab({ user, isFirm }) {
         <div className="st-usages">
           <Usage detail={space.storage_remaining_label} full="Storage is full. Delete files or upgrade to add more." icon="folder" limit={space.storage_limit_label} load={files} nearly={`Storage almost full · ${space.storage_remaining_label}`} percent={number(space.storage_usage_percent)} title="Storage" used={space.storage_used_label || '—'} />
           {isFirm && <Usage detail={seats !== null && people !== null ? `${plural(Math.max(0, seats - people), 'seat')} free` : ''} full="All seats in use. Upgrade to add people." icon="group" limit={seats && count(seats)} load={team} nearly={seats !== null && people !== null ? `${plural(Math.max(0, seats - people), 'seat')} free` : ''} percent={seats && people !== null ? (people / seats) * 100 : null} title="Team seats" used={people ?? '—'} />}
-          <Usage detail={tokensLeft} full={joinDots('All AI tokens are used', tokenReset(summary.period_start))} icon="auto_awesome" limit={summary.allocated_tokens_label || plan.ai_token_limit} load={ai} nearly={tokensLeft} percent={number(summary.usage_percent)} title="AI tokens" used={number(summary.used_tokens) === null ? '—' : formatTokens(summary.used_tokens)} />
+          <Usage detail={aiReset} full={joinDots('You have used all of this month’s AI allowance', aiReset)} icon="auto_awesome" load={ai} nearly={joinDots('Almost used up', aiReset)} percent={aiShare.percent} shareInTitle title="AI usage" used={number(summary.used_tokens) === null ? '—' : aiShare.label} />
           <Usage detail={joinDots(`${count(space.active_cases ?? 0)} active`, `${count(space.archived_cases ?? 0)} archived`, !caseLimit && 'no limit')} full="You reached your case limit." icon="work" limit={caseLimit && count(caseLimit)} load={files} nearly="Close to your case limit" percent={caseLimit ? ((space.cases_count || 0) / caseLimit) * 100 : null} title="Cases" used={count(space.cases_count ?? 0)} />
         </div>
       </section>
