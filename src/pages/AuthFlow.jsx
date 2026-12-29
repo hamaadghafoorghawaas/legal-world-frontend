@@ -20,6 +20,8 @@ import { trackEvent } from '../utils/analytics'
 const authSeoBaseUrl = 'https://admin.pakistanilaws.com'
 const authSeoLogoUrl = `${authSeoBaseUrl}/legal-world-logo.jpg`
 const PENDING_OTP_KEY = 'legal-world-pending-otp'
+// TEMPORARY: self-signup is paused platform-wide; flip back to false to reopen it.
+const SIGNUP_TEMPORARILY_DISABLED = true
 
 function upsertAuthMeta(attribute, key, content) {
   if (typeof document === 'undefined') return
@@ -299,9 +301,9 @@ function AuthFlow({ mode = '/login' }) {
       source: 'signup_form_submit',
     })
 
-    // TEMPORARY: law firm self-signup is not open yet, so do not call the signup API for it.
-    if (isFirm) {
-      showTemporaryNotice('Law firm signup is temporarily unavailable right now. Please contact Legal World support.')
+    // TEMPORARY: self-signup is paused for both individual lawyers and law firms.
+    if (SIGNUP_TEMPORARILY_DISABLED) {
+      showTemporaryNotice('New signups are temporarily unavailable right now. Please contact Legal World support.')
       return
     }
 
@@ -553,7 +555,14 @@ function AuthFlow({ mode = '/login' }) {
 
               <label className="lwa-check"><input required type="checkbox" />I agree to the <Link to="/website/terms-of-services">Terms of Services</Link> and <Link to="/website/privacy-policy">Privacy Policy</Link></label>
 
-              <button className="lwa-primary" disabled={signupLoading} type="submit">{signupLoading ? 'Creating Account...' : isFirm ? 'Create firm account' : 'Start 7-day free trial'}</button>
+              {SIGNUP_TEMPORARILY_DISABLED && (
+                <div className="lwa-alert" role="status">
+                  <CircleAlert size={18} />
+                  <strong>New signups are temporarily unavailable. Please contact Legal World support to get started.</strong>
+                </div>
+              )}
+
+              <button className="lwa-primary" disabled={signupLoading || SIGNUP_TEMPORARILY_DISABLED} type="submit">{signupLoading ? 'Creating Account...' : isFirm ? 'Create firm account' : 'Start 7-day free trial'}</button>
             </form>
 
             {isFirm && <p className="lwa-switch">Prefer a guided setup? <Link to="/website/contact">Book a Demo <ChevronRight size={14} /></Link></p>}
