@@ -120,7 +120,7 @@ function PlanTab({ user, isFirm }) {
   const files = useLoad(fetchBriefcaseSummary)
   const team = useLoad(fetchLawFirmTeamMembers, isFirm)
   const plan = user.workspace?.subscription || {}
-  const type = plan.plan_type ? normalizePlanType(plan.plan_type) : ''
+  const type = plan.plan_type ? normalizePlanType(plan.plan_type, user.workspace?.workspace_type) : ''
   const [tone, icon, status] = statusOf(plan, billing.data)
   const isTrial = String(plan.subscription_status).toLowerCase() === 'trial_active'
   const daysLeft = number(plan.trial_days_remaining)

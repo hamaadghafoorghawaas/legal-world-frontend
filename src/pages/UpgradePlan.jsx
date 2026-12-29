@@ -23,7 +23,7 @@ import { Link, useLocation } from 'react-router-dom'
 import WatchGuide from '../components/WatchGuide'
 import SubscriptionCheckoutDialog from '../components/SubscriptionCheckoutDialog'
 import { ACCOUNT_TYPES, getStoredSubscriptionState, isFirmWorkspace, saveSubscriptionPayload } from '../data/workspaceAccess'
-import { asPlanList, formatMinorPkr, isPlanForWorkspace } from '../data/subscriptionPlans'
+import { asPlanList, formatMinorPkr } from '../data/subscriptionPlans'
 import { beginSafepayCheckout } from '../services/paymentService'
 import { fetchBilling, fetchSubscriptionPlans, requestPlanChange } from '../services/subscriptionBillingService'
 import { trackConversion, trackEvent } from '../utils/analytics'
@@ -520,6 +520,7 @@ function selectPlan(plan, billingCycle = 'monthly', shouldNavigate = true) {
   saveSubscriptionPayload({
     account_type: plan.workspace,
     plan_type: plan.workspace,
+    workspace_type: isEnterprise ? 'enterprise' : plan.audience === 'Law Firm' ? 'law_firm' : 'individual',
     billing_cycle: selectedCycle,
     selected_price: getPriceNumber(selectedPrice),
     subscription_period: selectedCycle === 'yearly' ? 'year' : selectedCycle === 'enterprise' ? 'custom' : 'month',
@@ -573,9 +574,10 @@ function UpgradePlan() {
   // Plans for the visitor's own kind of account come first: individual lawyers
   // (and visitors) see individual plans first, firms see firm plans first.
   const audienceOrder = !isPublicPricing && isFirmWorkspace() ? ['Law Firm', 'Individual Lawyer'] : ['Individual Lawyer', 'Law Firm']
+  // The plan's audience, not its key, says who it is for: keys are typed by an admin.
   const visiblePlans = isPublicPricing
     ? plans
-    : plans.filter((plan) => plan.enterprise || isPlanForWorkspace(plan.planKey || plan.workspace, currentPlanType))
+    : plans.filter((plan) => plan.enterprise || plan.audience === audienceOrder[0])
   const planGroups = audienceOrder
     .map((audience) => ({ audience, plans: visiblePlans.filter((plan) => plan.audience === audience) }))
     .filter((group) => group.plans.length)

@@ -336,7 +336,9 @@ const workspaceKeyMap = {
   individual_lawyer: 'individual',
   individual_basic: 'individual',
   individual_pro: 'individualPro',
+  individualPro: 'individualPro',
   lawFirm: 'lawFirm',
+  lawFirmPro: 'lawFirmPro',
   law_firm: 'lawFirm',
   law_firm_basic: 'lawFirm',
   law_firm_starter: 'lawFirm',
@@ -358,6 +360,8 @@ const planAliasMap = {
   law_firm_growth: ACCOUNT_TYPES.lawFirmPro,
   enterprise: ACCOUNT_TYPES.enterprise,
   super_admin: ACCOUNT_TYPES.superAdmin,
+  // The admin sign-in stores this key; admin access comes from the role, not the plan.
+  superAdmin: ACCOUNT_TYPES.lawFirmBasic,
 }
 
 const roleLabels = {
@@ -415,14 +419,33 @@ const publicRoutePrefixes = [
   'super-admin/login',
 ]
 
-export function normalizeWorkspaceKey(value) {
-  const normalizedValue = String(value ?? '').trim().toLowerCase().replace(/[\s-]+/g, '_')
-  return workspaceKeyMap[value] ?? workspaceKeyMap[normalizedValue] ?? 'lawFirm'
+const CUSTOMER_WORKSPACE_TYPES = [WORKSPACE_TYPES.individual, WORKSPACE_TYPES.lawFirm, WORKSPACE_TYPES.enterprise]
+
+function normalizeKey(value) {
+  return String(value ?? '').trim().toLowerCase().replace(/[\s-]+/g, '_')
 }
 
-export function normalizePlanType(value) {
-  const normalizedValue = String(value ?? '').trim().toLowerCase().replace(/[\s-]+/g, '_')
-  return planAliasMap[value] ?? planAliasMap[normalizedValue] ?? planAliasMap[normalizeWorkspaceKey(value)] ?? ACCOUNT_TYPES.lawFirmBasic
+export function normalizeWorkspaceKey(value) {
+  return workspaceKeyMap[value] ?? workspaceKeyMap[normalizeKey(value)] ?? workspaceKeyMap[normalizePlanType(value)]
+}
+
+/**
+ * Maps a plan key to one of the app's plan configs. Plan keys are typed by an
+ * admin, so they do not reliably say who a plan is for (an individual plan can
+ * be called `law_firm_pro`). `workspaceType`, as returned by the server, always
+ * decides between individual and firm; the key only decides the tier. Without
+ * it, only a key that names a law firm opens the firm workspace.
+ */
+export function normalizePlanType(value, workspaceType) {
+  const key = normalizeKey(value)
+  const known = planAliasMap[value] ?? planAliasMap[key]
+  const type = CUSTOMER_WORKSPACE_TYPES.includes(workspaceType) ? workspaceType : ''
+  const isFirm = type ? type !== WORKSPACE_TYPES.individual : /^law_?firm/.test(key)
+
+  if (known && (!type || (PLAN_CONFIG[known].workspaceType !== WORKSPACE_TYPES.individual) === isFirm)) return known
+  if (type === WORKSPACE_TYPES.enterprise) return ACCOUNT_TYPES.enterprise
+  if (isFirm) return ACCOUNT_TYPES.lawFirmBasic
+  return /(^|_)pro$/.test(key) ? ACCOUNT_TYPES.individualPro : ACCOUNT_TYPES.individualBasic
 }
 
 export function formatNumber(value) {
@@ -490,6 +513,13 @@ function getStoredSubscriptionPayload() {
   }
 }
 
+/** The signed-in workspace's type as the server last returned it, or ''. */
+function getStoredWorkspaceType() {
+  const authPayload = getStoredJson('user_data', null)
+  const workspace = authPayload?.workspace || authPayload?.user?.workspace
+  return workspace?.workspace_type || (getStoredSubscriptionPayload() || getStoredSignupPayload())?.workspace_type || ''
+}
+
 /**
  * The signed-in workspace's plan and status as last returned by /account/me/
  * ("active", "trial_active", "trial_expired", ...), for labels that must agree
@@ -500,7 +530,7 @@ export function getStoredSubscriptionState() {
   if (!subscription) return { billingCycle: '', planType: '', status: '', renewalDate: '', paidThrough: '' }
   return {
     billingCycle: subscription.billing_cycle || '',
-    planType: normalizePlanType(subscription.plan_type || subscription.account_type),
+    planType: normalizePlanType(subscription.plan_type || subscription.account_type, getStoredWorkspaceType()),
     status: String(subscription.subscription_status || '').trim().toLowerCase().replace(/\s+/g, '_'),
     renewalDate: subscription.renewal_date || '',
     paidThrough: subscription.paid_through || '',
@@ -521,18 +551,19 @@ function getStoredSubscriptionType() {
   const subscription = getStoredSubscriptionPayload() || getStoredSignupPayload()
   const storedWorkspace = typeof window === 'undefined' ? null : window.localStorage.getItem('legal-world-workspace')
 
-  return normalizePlanType(subscription?.plan_type || subscription?.subscription_type || subscription?.account_type || storedWorkspace)
+  return normalizePlanType(subscription?.plan_type || subscription?.subscription_type || subscription?.account_type || storedWorkspace, getStoredWorkspaceType())
 }
 
 export function getStoredWorkspaceKey() {
-  if (typeof window === 'undefined') return 'lawFirm'
+  if (typeof window === 'undefined') return 'individual'
 
   return normalizeWorkspaceKey(window.localStorage.getItem('legal-world-workspace'))
 }
 
 export function getCurrentWorkspace() {
-  const workspace = workspaceProfiles[getStoredWorkspaceKey()]
   const subscriptionType = getStoredSubscriptionType()
+  const storedKey = getStoredWorkspaceKey()
+  const workspace = workspaceProfiles[storedKey === 'superAdmin' ? storedKey : normalizeWorkspaceKey(subscriptionType)]
   const plan = PLAN_CONFIG[subscriptionType] ?? PLAN_CONFIG[workspace.subscriptionType]
   const subscriptionPayload = getStoredSubscriptionPayload() || getStoredSignupPayload()
   const authPayload = typeof window === 'undefined' ? null : getStoredJson('user_data', null)
@@ -550,7 +581,10 @@ export function getCurrentWorkspace() {
     workspaceName: authWorkspace?.workspace_name || authPayload?.workspace_name || workspace.workspaceName,
     userName: authUser?.full_name || authUser?.name || workspace.userName,
     profileImage,
-    role: authWorkspace?.role_key ? roleLabels[authWorkspace.role_key] ?? workspace.role : workspace.role,
+    // Every workspace owner has role_key "owner", so firm role labels only apply outside individual workspaces.
+    role: plan.workspaceType === WORKSPACE_TYPES.individual
+      ? workspace.role
+      : roleLabels[authWorkspace?.role_key] ?? workspace.role,
     roleKey: authWorkspace?.role_key || workspace.roleKey,
     initials: (authUser?.full_name || authUser?.name || workspace.userName)
       .split(' ')
@@ -615,17 +649,18 @@ function getStoredBackendPermissions() {
   }
 }
 
-export function setCurrentWorkspace(accountType, roleKey) {
+export function setCurrentWorkspace(accountType, roleKey, workspaceType) {
   if (typeof window === 'undefined') return
 
-  const key = normalizeWorkspaceKey(accountType)
-  const subscriptionType = normalizePlanType(accountType)
+  const subscriptionType = normalizePlanType(accountType, workspaceType)
+  const key = normalizeWorkspaceKey(workspaceType ? subscriptionType : accountType)
   const plan = PLAN_CONFIG[subscriptionType]
 
   window.localStorage.setItem('legal-world-workspace', key)
   window.localStorage.setItem(SUBSCRIPTION_STORAGE_KEY, JSON.stringify({
     account_type: plan.userType,
     plan_type: subscriptionType,
+    workspace_type: workspaceType || '',
     billing_cycle: subscriptionType === ACCOUNT_TYPES.enterprise ? 'enterprise' : 'monthly',
     selected_price: getBillingPrice(plan, 'monthly'),
     subscription_period: subscriptionType === ACCOUNT_TYPES.enterprise ? 'custom' : 'month',
@@ -647,7 +682,7 @@ export function setCurrentWorkspace(accountType, roleKey) {
 export function saveSubscriptionPayload(payload) {
   if (typeof window === 'undefined') return
 
-  const planType = normalizePlanType(payload.plan_type || payload.account_type)
+  const planType = normalizePlanType(payload.plan_type || payload.account_type, payload.workspace_type)
   const plan = PLAN_CONFIG[planType]
   const billingCycle = payload.billing_cycle === 'yearly' ? 'yearly' : payload.billing_cycle === 'enterprise' ? 'enterprise' : 'monthly'
   const normalizedPayload = {
@@ -710,6 +745,7 @@ export function syncAccountPayload(payload) {
       ...subscription,
       account_type: workspace?.account_type || subscription.account_type,
       plan_type: subscription.plan_type || workspace?.account_type,
+      workspace_type: workspace?.workspace_type || subscription.workspace_type,
       workspace_id: workspace?.workspace_id || subscription.workspace_id,
     })
   }
@@ -802,15 +838,7 @@ export function getLimitReachedMessage() {
 }
 
 export function isIndividualWorkspace(workspace = getCurrentWorkspace()) {
-  return [
-    getWorkspaceType(workspace),
-    workspace.accountType,
-    workspace.subscriptionType,
-    workspace.subscription?.accountType,
-    workspace.userType,
-    workspace.user_type,
-    workspace.role,
-  ].some((value) => normalizeWorkspaceKey(value) === 'individual')
+  return getWorkspaceType(workspace) === WORKSPACE_TYPES.individual
 }
 
 export function isFirmWorkspace(workspace = getCurrentWorkspace()) {

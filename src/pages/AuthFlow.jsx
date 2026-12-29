@@ -117,10 +117,11 @@ function persistAuthData(data, fallbackWorkspace = ACCOUNT_TYPES.individualBasic
       ...data.subscription,
       account_type: data.workspace?.account_type || data.account_type || data.subscription.account_type,
       plan_type: data.subscription.plan_type || data.workspace?.account_type || data.account_type,
+      workspace_type: data.workspace?.workspace_type || data.workspace_type,
       workspace_id: data.workspace?.workspace_id || data.workspace_id || data.subscription.workspace_id,
     })
   } else {
-    setCurrentWorkspace(data.workspace?.account_type || data.account_type || data.user?.workspace?.account_type || fallbackWorkspace)
+    setCurrentWorkspace(data.workspace?.account_type || data.account_type || data.user?.workspace?.account_type || fallbackWorkspace, undefined, data.workspace?.workspace_type || data.workspace_type || data.user?.workspace?.workspace_type)
   }
 }
 
@@ -145,7 +146,7 @@ function persistPendingOtp(data, target, workspaceKey) {
     createdAt: new Date().toISOString(),
   }))
   window.localStorage.setItem('user_data', JSON.stringify(data))
-  setCurrentWorkspace(workspaceKey)
+  setCurrentWorkspace(workspaceKey, undefined, data.workspace?.workspace_type || data.workspace_type)
 }
 
 function sanitizeNextPath(path) {

@@ -27,21 +27,3 @@ export function formatMinorPkr(value) {
   const amount = Number(value) / 100
   return Number.isFinite(amount) ? `PKR ${amount.toLocaleString(undefined, { maximumFractionDigits: 2 })}` : ''
 }
-
-export function isPlanForWorkspace(planKey, currentPlanKey) {
-  if (!planKey || !currentPlanKey) return true
-
-  // Plan keys are admin-managed and older records are not consistently cased
-  // (for example `Individual_lawyer_basic`). Compare normalized keys so all
-  // plans for the current workspace audience remain visible.
-  const normalizedPlanKey = String(planKey).trim().toLowerCase()
-  const normalizedCurrentPlanKey = String(currentPlanKey).trim().toLowerCase()
-
-  if (normalizedCurrentPlanKey.startsWith('individual_')) {
-    return normalizedPlanKey.startsWith('individual_')
-  }
-  if (normalizedCurrentPlanKey.startsWith('law_firm_')) {
-    return normalizedPlanKey.startsWith('law_firm_')
-  }
-  return normalizedPlanKey === normalizedCurrentPlanKey
-}
