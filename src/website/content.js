@@ -46,11 +46,16 @@ export const heroModules = [
   'AI Drafting',
 ]
 
-export const stats = [
-  ['5,000+', 'Legal Professionals Trust Us'],
-  ['50,000+', 'Cases Managed'],
-  ['200,000+', 'Documents Secured'],
-  ['99.9%', 'Uptime & Reliability'],
+// Paste the store page links here once the app is live. An empty link shows "Coming soon on".
+export const appStores = [
+  ['Google Play', ''],
+  ['App Store', ''],
+]
+
+export const appPoints = [
+  ['event', 'Check hearings and tasks on your way to court'],
+  ['auto_awesome', 'Ask Lex AI from anywhere'],
+  ['folder_open', 'Open your cases, clients and documents'],
 ]
 
 export const problems = [

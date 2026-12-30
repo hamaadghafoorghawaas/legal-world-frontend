@@ -330,7 +330,7 @@ const socialMeta = {
 }
 
 const whatsappNumber = '923019775260'
-const seoBaseUrl = 'https://admin.pakistanilaws.com'
+const seoBaseUrl = 'https://legalworld.ai'
 const seoLogoUrl = `${seoBaseUrl}/legal-world-logo.jpg`
 const seoKeywords = 'AI Legal Software Pakistan, Legal Operating System, Legal Technology Platform, AI Lawyer Assistant, Case Management Software, Legal Document Automation, Legal CRM, Law Firm Management Software, Legal Research Platform, Pakistan Legal Database, Legal AI Pakistan, Legal World'
 const seoSocialProfiles = Object.values(socialMeta).map((item) => item.href)
@@ -1552,6 +1552,10 @@ const pageSeo = {
     title: 'Refund Policy | Legal World',
     description: 'Read the Legal World Refund Policy for free trials, subscription refunds, duplicate payments, cancellations, and refund processing times.',
   },
+  notFound: {
+    title: 'Page Not Found | Legal World',
+    description: 'This page could not be found on Legal World.',
+  },
   getStarted: {
     title: 'Get Started with Legal World | AI Legal Platform',
     description: 'Choose your Legal World workspace and start with the right plan for an individual lawyer, law firm, or enterprise legal team.',
@@ -1947,8 +1951,8 @@ function updateWebsiteSeo(page, location) {
   document.title = seo.title
   upsertMeta('name', 'description', seo.description)
   upsertMeta('name', 'keywords', seoKeywords)
-  upsertMeta('name', 'robots', 'index, follow')
-  upsertMeta('name', 'googlebot', 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1')
+  upsertMeta('name', 'robots', page === 'notFound' ? 'noindex, follow' : 'index, follow')
+  upsertMeta('name', 'googlebot', page === 'notFound' ? 'noindex, follow' : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1')
   upsertMeta('name', 'author', 'Legal World (Pvt.) Ltd.')
   upsertMeta('name', 'application-name', 'Legal World')
   upsertMeta('property', 'og:site_name', 'Legal World')
@@ -1989,9 +1993,17 @@ const redesigned = {
   privacyPolicy: legal('privacy'), termsOfServices: legal('terms'), disclaimer: legal('disclaimer'), cookiesPolicy: legal('cookies'), refundPolicy: legal('refund'),
 }
 
-function PublicWebsite({ page = 'home' }) {
-  const Page = pageMap[page] || HomePage
+// A blog or guide address that matches nothing shows the not-found page, not the first article.
+function isUnknownSlug(page, pathname) {
+  const list = { blogArticle: blogPosts, watchGuideDetail: watchGuides }[page]
+  const slug = pathname.split('/').filter(Boolean).at(-1)
+  return Boolean(list) && !list.some((item) => item.slug === slug)
+}
+
+function PublicWebsite({ page: requestedPage = 'home' }) {
   const location = useLocation()
+  const page = isUnknownSlug(requestedPage, location.pathname) ? 'notFound' : requestedPage
+  const Page = pageMap[page] || HomePage
 
   useEffect(() => {
     updateWebsiteSeo(page, location)

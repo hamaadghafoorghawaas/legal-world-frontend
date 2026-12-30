@@ -10,6 +10,7 @@
   .ws-leader { display: flex; align-items: center; gap: 48px; max-width: 880px; margin: 0 auto; }
   .ws-leader img { width: 240px; border-radius: 16px; }
   .ws-search { display: flex; align-items: center; gap: 12px; max-width: 440px; margin: 24px auto 0; padding: 12px 20px; border: 1px solid var(--outline); border-radius: 999px; background: var(--bg); }
+  .ws-search:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
   .ws-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: inherit; }
   .ws-contact { display: grid; grid-template-columns: 2fr 3fr; gap: 64px; align-items: start; }
   .ws-contact > * { min-width: 0; }
@@ -182,16 +183,12 @@
 .ws-site.ws-site .ws-tint .ws-stack > .ws-cta, .ws-site.ws-site .ws-tint .ws-stack .ws-cta-section .ws-cta { background: var(--bg); }
 .ws-site.ws-site .ws-stack .ws-cta-section { padding: 0; }
 .ws-site.ws-site .ws-stack .ws-cta-section .ws-container { padding: 0; }
-/* global.css colours h3 and strong itself, which hid them on the dark "popular" plan head. */
-.ws-site.ws-site .ws-popular .ws-plan-head :is(h3, p, strong) { color: inherit; }
 .ws-site.ws-site .ws-tint + .ws-cta-section { padding-top: 96px; }
 
 /* Phone layout, to the Figma mobile screens */
 .ws-site.ws-site .ws-compare-groups { display: none; }
 @media (max-width: 760px) {
   .ws-site.ws-site {
-    .ws-grid.ws-cols-4:has(.ws-stat) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-    .ws-stat strong { font-size: 24px; line-height: 32px; }
     main .ws-row:has(> .ws-btn):not(:has(> a:not(.ws-btn))) { flex-direction: column; align-items: stretch; width: 100%; }
     .ws-audience > .ws-btn { justify-self: stretch; align-self: stretch; }
     .ws-split > .ws-panel, .ws-split.ws-flip > .ws-panel { order: 2; }

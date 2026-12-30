@@ -46,7 +46,7 @@
 .lwa .lwa-brand:hover { text-decoration: none; }
 .lwa-brand img { border-radius: 50%; height: 34px; width: 34px; }
 .lwa-brand strong { display: block; font-size: 13px; letter-spacing: .12em; }
-.lwa-brand span { color: var(--a-soft); display: block; font-size: 11px; font-weight: 400; }
+.lwa-brand span { color: var(--a-soft); display: block; font-size: 12px; font-weight: 400; }
 .lwa-register-title, .lwa-form-zone > h1 { margin-bottom: 24px; }
 .lwa h1 { color: var(--a-text); font: 400 36px/44px 'Google Sans Flex', 'Google Sans', system-ui, sans-serif; }
 .lwa-register-title p, .lwa-form-zone > p { color: var(--a-soft); font-size: 16px; line-height: 24px; margin-top: 12px; }
@@ -55,7 +55,7 @@
 /* Steps */
 .lwa-flow-section { border: 1px solid var(--a-divider); border-radius: 16px; margin-bottom: 16px; padding: 16px; }
 .lwa-section-heading { align-items: flex-start; background: transparent; border: 0; color: inherit; display: flex; gap: 12px; margin-bottom: 14px; padding: 0; text-align: left; width: 100%; }
-.lwa-section-heading > span { background: var(--a-high); border-radius: 999px; flex: none; font-size: 11px; font-weight: 500; padding: 4px 10px; text-transform: uppercase; }
+.lwa-section-heading > span { background: var(--a-high); border-radius: 999px; flex: none; font-size: 12px; font-weight: 500; padding: 4px 10px; text-transform: uppercase; }
 .lwa-section-heading strong { display: block; font-size: 16px; }
 .lwa-section-heading small { color: var(--a-soft); display: block; font-size: 13px; margin-top: 2px; }
 button.lwa-section-heading { cursor: default; }
@@ -72,7 +72,7 @@ button.lwa-section-heading { cursor: default; }
 .lwa-plan-card { display: grid; gap: 6px; justify-items: start; padding: 14px; }
 .lwa-plan-card strong { font-size: 16px; }
 .lwa-plan-card em { font-size: 14px; font-weight: 500; }
-.lwa-plan-card mark, .lwa-billing-toggle span { background: #18803824; border-radius: 999px; color: var(--a-success); font-size: 11px; padding: 2px 8px; }
+.lwa-plan-card mark, .lwa-billing-toggle span { background: #18803824; border-radius: 999px; color: var(--a-success); font-size: 12px; padding: 2px 8px; }
 .lwa-plan-card small { align-items: center; color: var(--a-soft); display: flex; font-size: 12px; gap: 6px; }
 .lwa-plan-note, .lwa-trial-note { color: var(--a-soft); font-size: 12px; line-height: 18px; text-align: center; }
 .lwa-plan-note { margin-top: 12px; }
@@ -95,7 +95,7 @@ button.lwa-section-heading { cursor: default; }
 .lwa input:-webkit-autofill { -webkit-box-shadow: 0 0 0 100px var(--a-bg) inset; -webkit-text-fill-color: var(--a-text); }
 .lwa textarea { border: 1px solid var(--a-outline); border-radius: 4px; min-height: 96px; padding: 14px; resize: vertical; }
 .lwa-password-toggle { background: transparent; border: 0; color: var(--a-soft); display: grid; flex: none; padding: 4px; }
-.lwa-card-logos { display: flex; font-size: 10px; gap: 6px; }
+.lwa-card-logos { display: flex; font-size: 12px; gap: 6px; }
 .lwa-row { align-items: center; display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; margin: 16px 0; }
 .lwa-check { align-items: center; color: var(--a-text); display: flex; flex-wrap: wrap; font-size: 14px; font-weight: 400; gap: 4px; }
 .lwa-check input { accent-color: var(--a-primary); height: 16px; margin: 0 8px 0 0; width: 16px; }
@@ -107,6 +107,8 @@ button.lwa-section-heading { cursor: default; }
 .lwa-primary, .lwa .primary-button { background: var(--a-primary); border: 1px solid var(--a-primary); box-shadow: none; color: var(--a-on-primary); }
 .lwa-primary:hover:not(:disabled), .lwa .primary-button:hover { background: var(--a-primary-hover); }
 .lwa-google, .lwa-secondary-action, .lwa .secondary-button { background: transparent; border: 1px solid var(--a-outline); box-shadow: none; color: var(--a-text); }
+.lwa-google:hover, .lwa-secondary-action:hover, .lwa .secondary-button:hover, .lwa .lwa-types a:hover { background: var(--a-high); }
+.lwa .link-button:hover { text-decoration: underline; }
 .lwa-google span { font-weight: 700; }
 .lwa-divider { align-items: center; color: var(--a-soft); display: flex; font-size: 12px; gap: 12px; margin: 16px 0; }
 .lwa-divider span { background: var(--a-divider); flex: 1; height: 1px; }
@@ -130,7 +132,7 @@ button.lwa-section-heading { cursor: default; }
 .lwa-trust { align-items: center; color: var(--a-soft); display: grid; font-size: 12px; gap: 12px; justify-items: center; margin: 20px 0; text-align: center; }
 .lwa-trust-line { display: none; }
 .lwa-avatar-row { display: flex; }
-.lwa-avatar-row > * { background: var(--a-box); border: 2px solid var(--a-bg); border-radius: 50%; color: var(--a-text); display: grid; font-size: 11px; height: 32px; margin-left: -6px; place-items: center; width: 32px; }
+.lwa-avatar-row > * { background: var(--a-box); border: 2px solid var(--a-bg); border-radius: 50%; color: var(--a-text); display: grid; font-size: 12px; height: 32px; margin-left: -6px; place-items: center; width: 32px; }
 .lwa-illustration { display: none; }
 .lwa-summary-sidebar, .lwa-login-side { display: grid; gap: 12px; margin-top: 28px; }
 .lwa-stepper { display: flex; gap: 8px; justify-content: space-between; }
@@ -229,6 +231,8 @@ button.lwa-section-heading { cursor: default; }
 .lwa .link-button { color: var(--a-text) !important; }
 .lwa .lwa-reset p, .lwa .lwa-reset label span { color: var(--a-soft) !important; }
 .lwa .lwa-reset strong { color: var(--a-text) !important; }
+.lwa .lwa-reset .lwa-alert { margin: 0; }
+.lwa .lwa-reset .lwa-alert strong { color: var(--a-error) !important; font-size: 14px; line-height: 20px; }
 .lwa .lwa-reset .action-modal-actions { display: grid !important; grid-template-columns: 1fr; }
 .lwa .lwa-reset .action-modal-actions button { width: 100% !important; }
 .lwa .lwa-reset strong { font-family: 'Google Sans Flex', 'Google Sans', system-ui, sans-serif !important; font-weight: 400 !important; }

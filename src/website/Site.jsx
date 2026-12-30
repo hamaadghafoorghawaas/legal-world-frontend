@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import Header from './components/Header'
-import { Features, Hero, Lex, Modules, Problems, Tour, Trust } from './components/Intro'
+import { Features, Hero, Lex, MobileApp, Modules, Problems, Tour } from './components/Intro'
 import { About, Contact, Faq, FinalCta, Footer, Practise, Pricing, Security } from './components/Outro'
 import { Icon } from './components/ui'
 import * as Extra from './pages/Extra'
@@ -19,7 +19,7 @@ function Home({ theme }) {
   return (
     <>
       <Hero theme={theme} />
-      <Trust />
+      <MobileApp theme={theme} />
       <Problems />
       <Lex theme={theme} />
       <Modules theme={theme} />

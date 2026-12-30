@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { BillingToggle, LegalNote, PlanCard } from '../components/Outro'
+import { BillingToggle, LegalNote } from '../components/Outro'
+import { PlanCards } from '../components/PlanCards'
 import { Accordion, Button, Chips, Heading, Icon, Screen, TextLink } from '../components/ui'
 import { bestFor, compareRows, firmOnlyFeatures, includedIcons, links, pricingFeatures, pricingFaqs, tokenCards } from '../content'
 import { usePlans } from '../useLive'
@@ -18,29 +19,11 @@ export default function Pricing({ theme }) {
   const [yearly, setYearly] = useState(true)
   const [group, setGroup] = useState('individual')
   const plans = usePlans()
-  const groups = [
-    ['individuals', 'For individual lawyers', 'Start a free trial and set up in minutes.', plans.slice(0, 2)],
-    ['firms', 'For law firms and teams', 'Book a demo. We help set up users and roles.', plans.slice(2)],
-  ]
   return (
     <>
       <PageHero badge="Secure. Trusted. Built for Legal Professionals." title="Choose the Right Plan for Your Legal Practice" text="Start with a 7-day free trial. Cancel anytime. All prices in PKR.">
         <BillingToggle yearly={yearly} setYearly={setYearly} />
-        <div className="ws-plan-groups">
-          {groups.map(([id, title, text, list]) => (
-            <div className={`ws-plan-group ws-${id}`} key={id}>
-              <header>
-                <strong>{title}</strong>
-                <p>{text}</p>
-              </header>
-              <div>
-                {list.map((p) => (
-                  <PlanCard key={p.name} plan={p} yearly={yearly} />
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
+        <PlanCards yearly={yearly} />
         <ul className="ws-trust">
           {trust.map(([icon, title, text, href]) => (
             <li key={title}>

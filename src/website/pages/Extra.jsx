@@ -241,6 +241,7 @@ export function Blog({ posts }) {
   const [category, setCategory] = useState('All')
   const [limit, setLimit] = useState(9)
   const categories = ['All', ...new Set(posts.map((p) => p.category).filter(Boolean))]
+  const filtering = category !== 'All' || query.trim() !== ''
   const matching = posts.filter((p) => (category === 'All' || p.category === category) && `${p.title} ${p.description}`.toLowerCase().includes(query.trim().toLowerCase()))
   return (
     <>
@@ -250,6 +251,7 @@ export function Blog({ posts }) {
       </ListHero>
       <section className="ws-section ws-tint">
         <div className="ws-container ws-stack">
+          {!filtering && (
           <article className="ws-card ws-featured">
             <span className="ws-thumb"><Icon name="event" size={32} /></span>
             <div className="ws-prose">
@@ -260,6 +262,8 @@ export function Blog({ posts }) {
               <TextLink href={`/blog/${posts[0].slug}`}>Read Article</TextLink>
             </div>
           </article>
+          )}
+          {!matching.length && <p className="ws-muted ws-center" role="status">No articles match your search.</p>}
           <div className="ws-grid ws-cols-3">{matching.slice(0, limit).map((post) => <PostCard post={post} key={post.slug} />)}</div>
           {matching.length > limit && (
             <div><button type="button" className="ws-btn ws-btn-outlined btn-m" onClick={() => setLimit(limit + 9)}>Load More Articles</button></div>
@@ -355,6 +359,7 @@ export function Guides({ guides }) {
       <section className="ws-section ws-tint">
         <div className="ws-container ws-stack">
           <p className="ws-start"><Icon name="play_circle" size={20} />Start here: {guides.length} guides · about {minutes} minutes</p>
+          {!shown.length && <p className="ws-muted ws-center" role="status">No guides match your search.</p>}
           <div className="ws-grid ws-cols-3">
             {shown.map((guide) => (
               <a className="ws-card ws-guide" href={`/watch-guides/${guide.slug}`} key={guide.slug}>
