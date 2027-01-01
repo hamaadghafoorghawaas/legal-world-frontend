@@ -51,6 +51,23 @@ export function pakistanToday() {
   return pakistanDateKey(new Date())
 }
 
+// The years a hearing or a task can be in. The server applies the same ranges
+// (hearing/serializers.py and task_reminder/overdue.py).
+const FIRST_HEARING_YEAR = 1947
+const FIRST_TASK_YEAR = 2000
+const lastYear = () => Number(pakistanToday().slice(0, 4)) + 10
+const rangeFrom = (first) => ({ min: `${first}-01-01`, max: `${lastYear()}-12-31` })
+function yearError(date, first) {
+  const year = Number(String(date || '').split('-')[0])
+  return !date || (year >= first && year <= lastYear()) ? '' : `Check the year: it must be between ${first} and ${lastYear()}`
+}
+/** For the min and max of a date field. */
+export const hearingDateRange = () => rangeFrom(FIRST_HEARING_YEAR)
+export const taskDateRange = () => rangeFrom(FIRST_TASK_YEAR)
+/** Why this "YYYY-MM-DD" cannot be used ('' when it can). Catches mistakes such as 0202. */
+export const hearingDateError = (date) => yearError(date, FIRST_HEARING_YEAR)
+export const taskDateError = (date) => yearError(date, FIRST_TASK_YEAR)
+
 /** The Pakistan calendar day in the user's date format ("14 Dec 2026" by default). */
 export function formatPakistanDate(value, fallback = '--') {
   return formatDate(value, fallback, { timeZone: PAKISTAN_TIME_ZONE })
@@ -122,3 +139,9 @@ export function formatHearingDateTime(hearing, fallback = '—') {
 export function hearingCourt(hearing, fallback = 'Court not specified') {
   return String(hearing?.court_forum || '').trim() || fallback
 }
+
+/**
+ * The one rule for counting a day's or week's hearings, on the Dashboard and in Hearings & Calendar.
+ * A hearing keeps its place on its day once it is completed or adjourned; a cancelled or postponed one does not take place then.
+ */
+export const countsOnItsDay = (hearing) => !['Cancelled', 'Postponed'].includes(hearing.status)

@@ -19,7 +19,8 @@ const words = (value) => String(value || '').replace(/[_-]+/g, ' ').trim().repla
 const number = (value) => (value === null || value === undefined || value === '' || !Number.isFinite(Number(value)) ? null : Number(value))
 const count = (value) => Number(value).toLocaleString('en-US')
 
-function statusOf(plan, billing) {
+function statusOf(plan, billing, overdue) {
+  if (overdue) return ['high', 'error', 'Renewal overdue']
   const status = String(plan.subscription_status || '').toLowerCase()
   if (status === 'active') return billing?.cancelled_at ? ['medium', 'schedule', 'Ends soon'] : ['low', 'check_circle', 'Active']
   if (status === 'trial_active') return ['new', 'hourglass_top', 'Free trial']
@@ -121,7 +122,11 @@ function PlanTab({ user, isFirm }) {
   const team = useLoad(fetchLawFirmTeamMembers, isFirm)
   const plan = user.workspace?.subscription || {}
   const type = plan.plan_type ? normalizePlanType(plan.plan_type, user.workspace?.workspace_type) : ''
-  const [tone, icon, status] = statusOf(plan, billing.data)
+  const renewalDate = billing.data?.renewal_date || plan.renewal_date
+  // The server's renewal_due is also true in the week before the date, so
+  // overdue goes by the date itself, as the sidebar does.
+  const isOverdue = String(plan.subscription_status).toLowerCase() === 'active' && !billing.data?.cancelled_at && isPastDay(renewalDate)
+  const [tone, icon, status] = statusOf(plan, billing.data, isOverdue)
   const isTrial = String(plan.subscription_status).toLowerCase() === 'trial_active'
   const daysLeft = number(plan.trial_days_remaining)
   // An expired plan has no scheduled renewal to show; a cancelled one still
@@ -133,7 +138,7 @@ function PlanTab({ user, isFirm }) {
       ? [['Trial left', daysLeft === null ? '—' : plural(daysLeft, 'day')], ['Trial ends', plan.trial_end ? formatDate(plan.trial_end) : '—']]
       : [
           ['Payment', billing.data?.payment_method ? `Card ending ${billing.data.payment_method.last4}` : '—'],
-          ...(hasScheduledBilling ? [[billing.data?.cancelled_at ? 'Access until' : 'Next billing date', plan.renewal_date ? formatDate(plan.renewal_date) : '—']] : []),
+          ...(hasScheduledBilling ? [[billing.data?.cancelled_at ? 'Access until' : isOverdue ? 'Renewal was due' : 'Next billing date', renewalDate ? formatDate(renewalDate) : '—']] : []),
         ]),
   ]
   const summary = ai.data?.summary || {}
@@ -143,12 +148,14 @@ function PlanTab({ user, isFirm }) {
   const people = Array.isArray(team.data) ? team.data.filter((member) => member?.is_active !== false).length : null
   const seats = number(plan.user_limit)
   const caseLimit = number(plan.case_limit ?? plan.active_case_limit)
-  const needsRenew = billing.data?.can_renew && ['cancelled', 'trial_expired'].includes(String(plan.subscription_status).toLowerCase())
+  const needsRenew = billing.data?.can_renew && (isOverdue || ['cancelled', 'trial_expired'].includes(String(plan.subscription_status).toLowerCase()))
   return (
     <>
       <section className="lw-card st-plan">
         <header><div><small>CURRENT PLAN</small><h2>{type ? `${PLAN_CONFIG[type]?.packageName || words(plan.plan_type)} plan` : 'No plan yet'}{plan.subscription_status && <Chip icon={icon} tone={tone}>{status}</Chip>}</h2></div>
           <div className="cl-actions"><button className="lw-btn is-outline" disabled={!billing.data} onClick={() => setManaging(true)} type="button">Manage billing</button><Link className="lw-btn is-primary" to="/settings/upgrade"><Sym name="bolt" size={20} />{needsRenew ? 'Renew plan' : 'Upgrade plan'}</Link></div></header>
+        {isOverdue && <div className="cl-banner is-error st-overdue" role="status"><Sym name="error" size={20} /><p>Your renewal was due on <b>{formatDate(renewalDate)}</b> and has not been paid.{' '}
+          {!billing.data ? '' : billing.data.can_renew ? 'Plans do not renew on their own. Choose Renew plan to pay and continue.' : billing.data.can_manage ? 'Contact Legal World to renew this plan.' : 'Ask the workspace owner to renew it.'}</p></div>}
         <dl className="st-facts">{facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
       </section>
       <section className="lw-card">

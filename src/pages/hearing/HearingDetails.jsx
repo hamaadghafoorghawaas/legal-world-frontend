@@ -13,7 +13,7 @@ import { StageChip } from '../clients/ClientOverview'
 import { joinDots, useLoad } from '../clients/clientData'
 import { EmptyState, MoreMenu, Panel, Timeline } from '../clients/ClientParts'
 import { FileIcon } from '../briefcase/BriefcaseParts'
-import { addDays, byTime, can, caseName, caseNumber, dayOf, fromToday, isHeard, isOpenTask, isResolved, longDay, parseResult, prepDay, REMINDERS, reminderDays, resultLine, shortDate, splitReminders, timeText } from './hearingData'
+import { addDays, byTime, can, caseName, caseNumber, dayOf, fromToday, heldText, isHeard, isLater, isOpenTask, isResolved, longDay, parseResult, prepDay, REMINDERS, reminderDays, resultLine, shortDate, splitReminders, timeText } from './hearingData'
 import { HearingChip } from './HearingList'
 import { CauseListLink } from './OfficialCauseLists'
 import useHearingActions from './useHearingActions'
@@ -119,11 +119,13 @@ function HearingPage({ id }) {
 
   const item = matter.data
   const heard = isHeard(hearing)
+  const resolved = isResolved(hearing)
+  const later = isLater(hearing)
   const result = parseResult(hearing.outcome)
   const next = hearing.next_hearing
   const court = hearingCourt(hearing)
   const day = dayOf(hearing)
-  const when = heard ? joinDots(`Heard ${fromToday(day).toLowerCase()}`, next && `${hearing.status === 'Adjourned' ? 'adjourned to' : 'next hearing'} ${longDay(next.hearing_datetime)}`)
+  const when = resolved && hearing.status !== 'Cancelled' ? joinDots(heldText(hearing), next && `${hearing.status === 'Adjourned' ? 'adjourned to' : 'next hearing'} ${longDay(next.hearing_datetime)}`)
     : joinDots(fromToday(day), timeText(hearing) + (hearing.time_not_fixed ? '' : ' (PKT)'), startsIn(hearing, now))
   const facts = [
     ['Court', joinDots(court, hearing.city)], ['Bench / court room', hearing.bench], ['Judge', hearing.judge_bench_officer], ['Cause-list number', hearing.cause_list_no],
@@ -156,13 +158,13 @@ function HearingPage({ id }) {
         <div><Path steps={[['Hearings & Calendar', '/court-deadlines']]}>Hearing</Path><h1>{caseName(hearing)}</h1><p>{joinDots(caseNumber(hearing), item && caseClient(item) && `Client: ${caseClient(item)}`, item && typeLabel(item.case_type))}</p></div>
         <div className="cl-actions">
           <Link className="lw-btn is-outline" to={`/court-deadlines/${hearing.id}`}><Sym name="edit" size={20} />Edit</Link>
-          {hearing.status === 'Cancelled' ? <Link className="lw-btn is-primary" to={`/court-deadlines/${hearing.id}`}><Sym name="event" size={20} />Reschedule</Link> : heard ? scheduleButton('is-primary') : recordButton('is-primary')}
+          {hearing.status === 'Cancelled' ? <Link className="lw-btn is-primary" to={`/court-deadlines/${hearing.id}`}><Sym name="event" size={20} />Reschedule</Link> : resolved ? scheduleButton('is-primary') : !later && recordButton('is-primary')}
           <MoreMenu items={actions.menu(hearing, { page: true })} />
         </div>
       </header>
 
       <section className="lw-card">
-        <div className="hr-hero"><DateTile value={hearing.hearing_datetime} /><div><span className="hr-when"><HearingChip hearing={hearing} /><small>{when}</small></span><h2>{hearing.purpose || 'Purpose not set'}</h2></div><span className="cl-actions"><CauseListLink court={court} />{!heard && hearing.status !== 'Cancelled' && scheduleButton('is-tonal')}</span></div>
+        <div className="hr-hero"><DateTile value={hearing.hearing_datetime} /><div><span className="hr-when"><HearingChip hearing={hearing} /><small>{when}</small></span><h2>{hearing.purpose || 'Purpose not set'}</h2></div><span className="cl-actions"><CauseListLink court={court} />{!resolved && scheduleButton('is-tonal')}</span></div>
         <dl className="cl-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd className={value ? undefined : 'is-blank'}>{value || 'Not added'}</dd></div>)}</dl>
         {hearing.notes && <div className="hr-notes"><small>Preparation notes</small><p>{hearing.notes}</p></div>}
       </section>
@@ -177,7 +179,7 @@ function HearingPage({ id }) {
               </dl>
               {result.note && <div className="hr-notes"><small>Order / short note</small><p>{result.note}</p></div>}
               {!hearing.outcome && <p className="hr-gap">No result was written down. Choose Edit to add what happened.</p>}
-            </> : <div className="hr-about"><Sym name="gavel" size={20} /><span><b>No result yet</b><small>{hearing.status === 'Cancelled' ? 'This hearing was cancelled.' : hearing.requires_review ? 'This hearing is over. Record what happened to keep the case current.' : `After ${hearing.time_not_fixed ? 'the hearing' : timeText(hearing)}, choose Record result to log the order and the next date.`}</small></span>{hearing.status !== 'Cancelled' && recordButton('is-tonal')}</div>}
+            </> : <div className="hr-about"><Sym name="gavel" size={20} /><span><b>No result yet</b><small>{resolved ? `This hearing was ${hearing.status === 'Completed' ? 'marked completed' : hearing.status.toLowerCase()}${later && hearing.status !== 'Cancelled' ? ' before its date' : ''}.` : later ? `Once it has been held on ${longDay(hearing.hearing_datetime)}, choose Record result to log the order and the next date.` : hearing.requires_review ? 'This hearing is over. Record what happened to keep the case current.' : `After ${hearing.time_not_fixed ? 'the hearing' : timeText(hearing)}, choose Record result to log the order and the next date.`}</small></span>{!resolved && !later && recordButton('is-tonal')}</div>}
             {hearing.has_court_order && <button className="lw-btn is-outline hr-gap" onClick={download} type="button"><Sym name="picture_as_pdf" size={20} />Download court order</button>}
             {next && <Link className="cs-next" to={`/court-deadlines/${next.id}/details`}><DateTile value={next.hearing_datetime} /><span><small>Next hearing · {next.status}</small><b>{longDay(next.hearing_datetime)}</b></span><Sym name="chevron_right" size={20} /></Link>}
           </Panel>
@@ -190,7 +192,7 @@ function HearingPage({ id }) {
           <Panel action={!isResolved(hearing) && <button aria-label="Change reminders" className="lw-icon-btn is-tonal" onClick={() => setReminding(true)} title="Change reminders" type="button"><Sym name={reminders.length ? 'edit' : 'add'} size={20} /></button>} title="Reminders">
             {reminders.length ? <ul className="cl-checks">{[...reminders].reverse().map((text) => {
               const date = addDays(day, -reminderDays(text))
-              const passed = isResolved(hearing) || fromToday(date).endsWith('ago') || date < dayOf({ hearing_datetime: now })
+              const passed = date < dayOf({ hearing_datetime: now })
               return <li key={text}><Sym name="notifications" size={20} /><span><b>{text}</b><small>{shortDate(date)}{passed && ' · date passed'}</small></span></li>
             })}</ul> : <p>No reminder is set for this hearing.</p>}
           </Panel>

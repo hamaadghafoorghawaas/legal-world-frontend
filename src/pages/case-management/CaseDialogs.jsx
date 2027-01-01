@@ -3,9 +3,9 @@ import Dialog from '../../components/Dialog'
 import DateInput from '../../components/DateInput'
 import Sym from '../../components/Sym'
 import { COURT_OPTIONS } from '../../data/courtOptions'
-import { createHearing, fetchCustomCourts, fetchHearingClashes } from '../../services/hearingService'
+import { createHearing, fetchCustomCourts, fetchDefaultReminder, fetchHearingClashes } from '../../services/hearingService'
 import { createTask } from '../../services/taskReminderService'
-import { formatPakistanDate, pakistanDateTimeValue, pakistanToday } from '../../utils/pakistanTime'
+import { formatPakistanDate, hearingDateError, hearingDateRange, pakistanDateTimeValue, pakistanToday, taskDateError, taskDateRange } from '../../utils/pakistanTime'
 import { reminderMoments } from '../../utils/taskSchedule'
 import { joinDots, plural, useLoad } from '../clients/clientData'
 import { REPEAT_OPTIONS, TASK_TYPES } from '../task-reminder/taskOptions'
@@ -110,14 +110,17 @@ function ownPurposes() {
 }
 
 export function HearingDialog({ item, onClose, onDone }) {
-  const [form, setForm] = useState({ date: '', time: '', open: false, court: item.court || '', purpose: '', reminders: [], notes: '' })
+  const [form, setForm] = useState({ date: '', time: '', open: false, court: item.court || '', purpose: '', reminders: null, notes: '' })
   const [purposes, setPurposes] = useState(() => [...new Set([...PURPOSES, ...ownPurposes()])])
   const [other, setOther] = useState(null)
   const [clash, setClash] = useState({ key: '', items: [] })
   const courts = useLoad(fetchCustomCourts)
+  // null until the user picks: the default from Settings is used.
+  const defaultReminder = useLoad(fetchDefaultReminder)
+  const reminders = form.reminders || (defaultReminder.data ? [defaultReminder.data] : [])
   const set = (field) => (event) => setForm({ ...form, [field]: event.target.value })
 
-  const slot = form.date && form.time && !form.open ? `${form.date} ${form.time}` : ''
+  const slot = form.date && form.time && !form.open && !hearingDateError(form.date) ? `${form.date} ${form.time}` : ''
   useEffect(() => {
     if (!slot) return undefined
     let active = true
@@ -142,14 +145,16 @@ export function HearingDialog({ item, onClose, onDone }) {
 
   const { busy, error, save } = useSave(async () => {
     need(form.date, 'Enter the hearing date.')
+    need(!hearingDateError(form.date), `${hearingDateError(form.date)}.`)
     need(form.date >= pakistanToday(), 'The hearing date cannot be in the past.')
     need(form.open || form.time, 'Enter the time, or tick “Time not fixed”.')
     need(form.court.trim(), 'Enter the court or forum.')
+    const chosenReminders = form.reminders || [await fetchDefaultReminder()]
     const hearing = await createHearing({
       case_id: Number(item.id), client_id: item.client || null, case_title: item.name, case_number: item.case_number || '', city: item.city || '',
       // Typed times are Pakistan time. A date-only hearing is kept at 09:00.
       hearing_datetime: pakistanDateTimeValue(form.date, form.open ? '09:00' : form.time), time_not_fixed: form.open,
-      court_forum: form.court.trim(), purpose: form.purpose, notes: form.notes.trim(), reminder: form.reminders.join(', '), preparation_status: 'Pending',
+      court_forum: form.court.trim(), purpose: form.purpose, notes: form.notes.trim(), reminder: chosenReminders.join(', '), preparation_status: 'Pending',
     })
     onDone(`Hearing added for ${formatPakistanDate(hearing.hearing_datetime)}.`)
   })
@@ -157,7 +162,7 @@ export function HearingDialog({ item, onClose, onDone }) {
   return (
     <Dialog busy={busy} footer={<SaveButton busy={busy}>Save</SaveButton>} onClose={onClose} onSubmit={save} title="Add Hearing">
       <div className="cl-pair">
-        <Field label="Hearing Date *"><DateInput min={pakistanToday()} onChange={set('date')} value={form.date} /></Field>
+        <Field label="Hearing Date *"><DateInput max={hearingDateRange().max} min={pakistanToday()} onChange={set('date')} value={form.date} /></Field>
         <Field label={form.open ? 'Time (Pakistan)' : 'Time (Pakistan) *'}><input disabled={form.open} onChange={set('time')} type="time" value={form.open ? '' : form.time} /></Field>
       </div>
       <label className="cl-check"><input checked={form.open} onChange={(event) => setForm({ ...form, open: event.target.checked })} type="checkbox" />Time not fixed: the court has not given a time yet</label>
@@ -169,7 +174,7 @@ export function HearingDialog({ item, onClose, onDone }) {
         {other !== null && <div className="cs-inline"><input aria-label="New purpose" autoFocus maxLength={80} onChange={(event) => setOther(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addPurpose() } }} placeholder="Type a purpose" value={other} /><button className="lw-btn is-tonal" onClick={addPurpose} type="button">Add</button></div>}
       </div>
       <div className="lx-field"><span>Reminders</span>
-        <Chips label="Reminders" onPick={(text) => setForm({ ...form, reminders: text ? HEARING_REMINDERS.filter((other_) => (other_ === text) !== form.reminders.includes(other_)) : [] })} options={[['', 'No reminder'], ...HEARING_REMINDERS]} value={form.reminders.length ? form.reminders : ['']} />
+        <Chips label="Reminders" onPick={(text) => setForm({ ...form, reminders: text ? HEARING_REMINDERS.filter((other_) => (other_ === text) !== reminders.includes(other_)) : [] })} options={[['', 'No reminder'], ...HEARING_REMINDERS]} value={reminders.length ? reminders : form.reminders || !defaultReminder.loading ? [''] : []} />
       </div>
       <Field label="Notes (Optional)"><textarea onChange={set('notes')} rows={3} value={form.notes} /></Field>
       <ErrorLine>{error}</ErrorLine>
@@ -191,6 +196,7 @@ export function TaskDialog({ item, onClose, onDone }) {
   const { busy, error, save } = useSave(async () => {
     need(form.title.trim(), 'Enter a task title.')
     need(form.date, 'Enter a due date.')
+    need(!taskDateError(form.date), `${taskDateError(form.date)}.`)
     need(!tooLate, 'The reminder time has already passed. Choose a later reminder or No reminder.')
     await createTask({
       title: form.title.trim(), task_type: form.type, description: form.notes.trim(), client_id: item.client || null, case_id: Number(item.id), hearing_id: null,
@@ -209,7 +215,7 @@ export function TaskDialog({ item, onClose, onDone }) {
       </div>
       <div className="lx-field"><span>Priority</span><Chips label="Priority" onPick={(priority) => setForm({ ...form, priority })} options={['High', 'Medium', 'Low']} value={form.priority} /></div>
       <div className="cl-pair">
-        <Field label="Due date *"><DateInput onChange={set('date')} value={form.date} /></Field>
+        <Field label="Due date *"><DateInput {...taskDateRange()} onChange={set('date')} value={form.date} /></Field>
         <Field label="Due time"><input onChange={set('time')} type="time" value={form.time} /></Field>
         <Field label="Reminder"><select disabled={repeats} onChange={set('reminder')} value={form.reminder}>{TASK_REMINDERS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
         <Field label="Repeat"><select onChange={set('repeat')} value={form.repeat}>{REPEAT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></Field>

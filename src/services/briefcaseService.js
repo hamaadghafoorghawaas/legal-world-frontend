@@ -1,4 +1,5 @@
 import { baseUrl, getAuthHeaders, isLoggedIn } from '../@utils/constants'
+import { forgetSharedReads } from '../utils/sharedReads'
 import { loadUploadPolicy, uploadErrorMessage, uploadProblems } from '../utils/uploadPolicy'
 
 const BRIEFCASE_CACHE_MS = 30000
@@ -7,6 +8,8 @@ const briefcaseCache = new Map()
 
 function clearBriefcaseCache() {
   briefcaseCache.clear()
+  // Uploads do not go through fetch, which does this for every other save.
+  forgetSharedReads()
 }
 
 function getErrorMessage(data, fallback) {

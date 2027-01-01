@@ -1,4 +1,5 @@
 import { drawRoundedPanel, loadJsPdf, splitParagraph } from './invoicePdf'
+import { addUrduSupport } from '../../utils/pdfUrdu'
 import { formatDateTime } from '../../utils/datePreferences'
 
 const colors = {
@@ -73,6 +74,7 @@ function safeFilenamePart(value) {
 export async function generateInvoiceActivityPdf(activity = {}) {
   const jsPDF = await loadJsPdf()
   const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' })
+  await addUrduSupport(doc, activity)
   const pageWidth = doc.internal.pageSize.getWidth()
   const pageHeight = doc.internal.pageSize.getHeight()
   const contentX = 14

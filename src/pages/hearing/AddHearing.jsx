@@ -4,11 +4,11 @@ import Dialog from '../../components/Dialog'
 import DateInput from '../../components/DateInput'
 import Sym from '../../components/Sym'
 import { COURT_OPTIONS } from '../../data/courtOptions'
-import { createCustomCourt, createHearing, fetchCustomCourts, fetchHearing, fetchHearingClashes, updateHearing } from '../../services/hearingService'
+import { createCustomCourt, createHearing, fetchCustomCourts, fetchDefaultReminder, fetchHearing, fetchHearingClashes, updateHearing } from '../../services/hearingService'
 import { showSuccessToast } from '../../utils/appToast'
 import { hearingDraft } from '../../utils/caseDraftStorage'
 import { formatDateTime } from '../../utils/datePreferences'
-import { formatPakistanTime, hearingCourt, pakistanDateTimeValue, pakistanTimeValue, pakistanToday } from '../../utils/pakistanTime'
+import { formatPakistanTime, hearingCourt, hearingDateError, hearingDateRange, pakistanDateTimeValue, pakistanTimeValue, pakistanToday } from '../../utils/pakistanTime'
 import { Field } from '../billing/BillingParts'
 import { Path } from '../briefcase/BriefcaseParts'
 import { caseClient, fetchCaseHearings, fetchCases, isUpcoming, typeLabel } from '../case-management/caseData'
@@ -22,6 +22,8 @@ import { allPurposes, caseName, dayOf, fromToday, longDay, REMINDERS, resultLine
 const blank = { caseId: '', court: '', caseNumber: '', date: '', time: '', open: false, purpose: '', reminder: '', notes: '', bench: '', judge: '', listNumber: '' }
 const FIELDS = Object.keys(blank)
 const LIST = '/court-deadlines'
+/** A new form keeps reminder as null, "not chosen yet", so it follows the default from Settings until the user picks. */
+const withReminder = (values, reminder) => (values && values.reminder === null ? { ...values, reminder } : values)
 
 const formFrom = (hearing) => ({
   caseId: String(hearing.case_id || ''), court: hearing.court_forum || '', caseNumber: hearing.case_number || '', date: dayOf(hearing), open: Boolean(hearing.time_not_fixed),
@@ -45,7 +47,7 @@ function HearingForm({ id }) {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const isEdit = Boolean(id)
-  const [start] = useState(() => ({ ...blank, date: /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') || '') ? params.get('date') : '' }))
+  const [start] = useState(() => ({ ...blank, reminder: null, date: /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') || '') ? params.get('date') : '' }))
   const [draft, setDraft] = useState(() => (isEdit ? null : hearingDraft.load()))
   const [edited, setEdited] = useState(null)
   const [showErrors, setShowErrors] = useState(false)
@@ -65,10 +67,12 @@ function HearingForm({ id }) {
   const loaded = useLoad(() => fetchHearing(id), isEdit)
   const cases = useLoad(() => fetchCases(false))
   const customCourts = useLoad(fetchCustomCourts)
+  const defaultReminder = useLoad(fetchDefaultReminder, !isEdit)
 
   const saved = useMemo(() => (isEdit ? loaded.data && formFrom(loaded.data) : start), [isEdit, loaded.data, start])
-  const values = edited || saved
-  const changed = values ? FIELDS.filter((field) => values[field] !== saved[field]) : []
+  const values = useMemo(() => withReminder(edited || saved, defaultReminder.data || ''), [edited, saved, defaultReminder.data])
+  const initial = withReminder(saved, defaultReminder.data || '')
+  const changed = values ? FIELDS.filter((field) => values[field] !== initial[field]) : []
   const isDirty = changed.length > 0
   const autosaves = !isEdit && !draft
 
@@ -87,7 +91,7 @@ function HearingForm({ id }) {
     return () => window.removeEventListener('beforeunload', warn)
   }, [isDirty])
 
-  const slot = values?.date && values.time && !values.open ? `${values.date} ${values.time}` : ''
+  const slot = values?.date && values.time && !values.open && !hearingDateError(values.date) ? `${values.date} ${values.time}` : ''
   useEffect(() => {
     if (!slot) return undefined
     let active = true
@@ -132,11 +136,13 @@ function HearingForm({ id }) {
   const courts = [...new Set([...COURT_OPTIONS, ...(customCourts.data || []).map((court) => court.name), values.court].filter(Boolean))]
   const today = pakistanToday()
   const moved = !isEdit || changed.some((field) => ['date', 'time', 'open'].includes(field))
-  const isPast = Boolean(values.date) && moved && (values.time && !values.open ? new Date(pakistanDateTimeValue(values.date, values.time)) < new Date() : values.date < today)
+  // Also true for a moment while a year is typed (0002, 0020, 0202), so it is only shown on saving.
+  const oddYear = moved ? hearingDateError(values.date) : ''
+  const isPast = Boolean(values.date) && !oddYear && moved && (values.time && !values.open ? new Date(pakistanDateTimeValue(values.date, values.time)) < new Date() : values.date < today)
   const errors = {
     caseId: !values.caseId && !(isEdit && !saved.caseId) && 'Choose a case to continue',
     court: !values.court && 'Choose a court to continue',
-    date: !values.date && 'Enter the hearing date',
+    date: values.date ? oddYear : 'Enter the hearing date',
     time: !values.open && !values.time && 'Enter the time, or tick “Time not fixed yet”',
   }
   const errorOf = (field) => (showErrors && errors[field]) || ''
@@ -168,16 +174,18 @@ function HearingForm({ id }) {
     if (first) { setShowErrors(true); focusOn(first); return }
     setBusy(true)
     setSaveError('')
+    // Saved before the default arrived: wait for it instead of saving without a reminder.
+    const reminder = !isEdit && (edited || saved).reminder === null ? await fetchDefaultReminder() : values.reminder
     const every = {
       caseId: { case_id: Number(values.caseId) || null, client_id: Number(chosen?.client?.id || chosen?.client) || null, case_title: chosen?.name || (own && caseName(own)) || '', city: chosen?.city || '' },
-      court: { court_forum: values.court }, caseNumber: { case_number: values.caseNumber.trim() }, purpose: { purpose: values.purpose }, reminder: { reminder: values.reminder }, notes: { notes: values.notes.trim() },
+      court: { court_forum: values.court }, caseNumber: { case_number: values.caseNumber.trim() }, purpose: { purpose: values.purpose }, reminder: { reminder }, notes: { notes: values.notes.trim() },
       bench: { bench: values.bench.trim() }, judge: { judge_bench_officer: values.judge.trim() }, listNumber: { cause_list_no: values.listNumber.trim() },
     }
     // A hearing without a time is kept at 09:00 and marked "Time not fixed".
     const when = { hearing_datetime: pakistanDateTimeValue(values.date, values.open ? '09:00' : values.time), time_not_fixed: values.open }
     const body = Object.assign({}, ...Object.entries(every).filter(([field]) => !isEdit || changed.includes(field)).map(([, part]) => part), moved && when)
-    // A cancelled hearing that gets a new date is on the calendar again.
-    if (isEdit && moved && ['Cancelled', 'Postponed'].includes(own.status)) body.status = 'Scheduled'
+    // A cancelled hearing that gets a new date is on the calendar again, and so is a completed one moved to a later day.
+    if (isEdit && moved && (['Cancelled', 'Postponed'].includes(own.status) || (own.status === 'Completed' && values.date > pakistanToday()))) body.status = 'Scheduled'
     try {
       const hearing = isEdit ? await updateHearing(id, body) : await createHearing({ ...body, preparation_status: 'Pending' })
       if (!isEdit) hearingDraft.clear()
@@ -231,7 +239,7 @@ function HearingForm({ id }) {
 
           <div><h2>Date &amp; time</h2><p>Pakistan time (PKT, UTC+5)</p></div>
           <div className="cs-fields">
-            <Field error={errorOf('date')} hint={values.date ? (isPast && values.date < today ? 'This date has passed' : fromToday(values.date)) : ''} label="Hearing date" required><DateInput aria-invalid={Boolean(errorOf('date'))} name="date" onChange={(event) => { set({ date: event.target.value }); setHidePast(false) }} value={values.date} /></Field>
+            <Field error={errorOf('date')} hint={values.date && !oddYear ? (isPast && values.date < today ? 'This date has passed' : fromToday(values.date)) : ''} label="Hearing date" required><DateInput {...hearingDateRange()} aria-invalid={Boolean(errorOf('date'))} name="date" onChange={(event) => { set({ date: event.target.value }); setHidePast(false) }} value={values.date} /></Field>
             <Field error={errorOf('time')} hint={values.open ? 'Time not fixed' : 'e.g. 10:30 AM'} label="Time" required={!values.open}><input aria-invalid={Boolean(errorOf('time'))} disabled={values.open} name="time" onChange={input('time')} type="time" value={values.open ? '' : values.time} /></Field>
             <label className="cl-check is-wide"><input checked={values.open} onChange={(event) => set({ open: event.target.checked })} type="checkbox" />Time not fixed yet (court will announce it on the cause list)</label>
             {clashes.length > 0 && <div className="cl-banner is-warning is-wide" role="status"><Sym name="warning" size={20} /><p>You have another hearing at this time: {clashes.map((hearing) => `${caseName(hearing)} (${hearingCourt(hearing)})`).join(', ')}.</p></div>}
@@ -242,7 +250,7 @@ function HearingForm({ id }) {
             {other !== null && <div className="cs-inline"><input aria-label="New purpose" autoFocus maxLength={80} onChange={(event) => setOther(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addPurpose() } }} placeholder="Type a purpose" value={other} /><button className="lw-btn is-tonal" onClick={addPurpose} type="button">Add</button></div>}
           </div>
           <div className="lx-field"><span>Reminders</span><small>Pick as many as you like</small>
-            <Chips label="Reminders" onPick={(text) => set({ reminder: text ? REMINDERS.filter((item) => (item === text) !== reminders.includes(item)).join(', ') : '' })} options={[['', 'No reminder'], ...REMINDERS]} value={reminders.length ? reminders : ['']} />
+            <Chips label="Reminders" onPick={(text) => set({ reminder: text ? REMINDERS.filter((item) => (item === text) !== reminders.includes(item)).join(', ') : '' })} options={[['', 'No reminder'], ...REMINDERS]} value={reminders.length ? reminders : !isEdit && defaultReminder.loading && (edited || saved).reminder === null ? [] : ['']} />
           </div>
           <Field hint="Visible only to your team" label="Preparation notes" wide><textarea name="notes" onChange={input('notes')} placeholder="e.g. Bring the original notice and the 2019 judgment" rows={4} value={values.notes} /></Field>
           {isEdit && <><h2>Court room details</h2><div className="cs-fields">

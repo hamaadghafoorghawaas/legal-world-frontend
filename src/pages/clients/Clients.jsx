@@ -12,7 +12,9 @@ import { Breadcrumb, EmptyState, GuideLink, MoreMenu, PillSelect, Segmented, Sta
 import useNarrow from './useNarrow'
 
 const TYPES = [['', 'All'], ['Individual', 'Individuals'], ['Company', 'Companies']]
-const STATUSES = [['all', 'Status: All'], ['Active', 'Status: Active'], ['Archived', 'Status: Archived']]
+// Archived clients stay out of the list until they are asked for.
+const DEFAULT_STATUS = 'Active'
+const STATUSES = [['Active', 'Status: Active', 'active_clients'], ['Archived', 'Status: Archived', 'archived_clients'], ['all', 'Status: All', 'total_clients']]
 const SOURCES = [['', 'Client source'], ...CLIENT_SOURCES.map((source) => [source, `Source: ${source}`])]
 const PAGE_SIZES = [10, 25, 50, 100]
 const COLUMNS = [['name', 'Client'], ['', 'Email'], ['', 'Phone'], ['active_cases', 'Cases'], ['last_activity', 'Last activity'], ['', 'Type'], ['status', 'Status']]
@@ -42,9 +44,10 @@ function lastActivity(client) {
 function Clients() {
   const [view, setView] = useState('list')
   const [text, setText] = useState('')
-  const [query, setQuery] = useState({ search: '', client_type: '', status: 'all', source: '', page: 1, page_size: 25, ordering: '-updated_at' })
+  const [query, setQuery] = useState({ search: '', client_type: '', status: DEFAULT_STATUS, source: '', page: 1, page_size: 25, ordering: '-updated_at' })
   const [state, setState] = useState({ loading: true, error: false, items: [], count: 0, pages: 1 })
   const [counts, setCounts] = useState(null)
+  const [tabCounts, setTabCounts] = useState(null)
   const [summary, setSummary] = useState({ loading: true, data: null })
   const [refresh, setRefresh] = useState(0)
   const [archiving, setArchiving] = useState(null)
@@ -83,7 +86,7 @@ function Clients() {
   useEffect(() => {
     let active = true
     const total = (type) => fetchClients({ status: 'all', client_type: type, page: 1, page_size: 1 }).then((result) => result.count)
-    Promise.all([total(''), total('Individual'), total('Company')])
+    Promise.all([total('Individual'), total('Company')])
       .then((values) => { if (active) setCounts(values) })
       .catch(() => { if (active) setCounts(null) })
     fetchClientSummary()
@@ -92,18 +95,29 @@ function Clients() {
     return () => { active = false }
   }, [refresh])
 
+  // The tabs count the clients of the chosen status, as the list below shows them.
+  useEffect(() => {
+    let active = true
+    Promise.all(TYPES.map(([type]) => fetchClients({ status: query.status, client_type: type, page: 1, page_size: 1 })))
+      .then((results) => { if (active) setTabCounts(results.map((result) => result.count)) })
+      .catch(() => { if (active) setTabCounts(null) })
+    return () => { active = false }
+  }, [query.status, refresh])
+
   const stats = useMemo(() => {
     const data = summary.data
     return [
-      ['Total Clients', 'groups', data?.total_clients, counts ? joinDots(plural(counts[1], 'individual'), plural(counts[2], 'company', 'companies')) : 'All registered clients'],
+      ['Total Clients', 'groups', data?.total_clients, counts ? joinDots(plural(counts[0], 'individual'), plural(counts[1], 'company', 'companies')) : 'All registered clients'],
       ['Active Clients', 'how_to_reg', data?.active_clients, 'Not archived'],
       ['New This Month', 'person_add', data?.new_clients_this_month, 'Registered this month'],
       ['Archived Clients', 'archive', data?.archived_clients, 'Restore anytime'],
     ]
   }, [counts, summary.data])
 
-  const filtered = Boolean(query.search || query.client_type || query.source || query.status !== 'all')
-  const clearFilters = () => { setText(''); filter({ search: '', client_type: '', status: 'all', source: '' }) }
+  const filtered = Boolean(query.search || query.client_type || query.source || query.status !== DEFAULT_STATUS)
+  const clearFilters = () => { setText(''); filter({ search: '', client_type: '', status: DEFAULT_STATUS, source: '' }) }
+  const archivedCount = summary.data?.archived_clients || 0
+  const statuses = STATUSES.map(([status, label, total]) => [status, summary.data?.[total] == null ? label : `${label} (${summary.data[total]})`])
   const sortBy = (field) => filter({ ordering: query.ordering === field ? `-${field}` : field })
   const menu = (client, index) => (
     <MoreMenu
@@ -133,10 +147,10 @@ function Clients() {
       </div>
 
       <section className="lw-card cl-list">
-        <Tabs label="Client type" onChange={(type) => filter({ client_type: type })} tabs={TYPES.map(([type, label], index) => [type, label, counts?.[index]])} value={query.client_type} />
+        <Tabs label="Client type" onChange={(type) => filter({ client_type: type })} tabs={TYPES.map(([type, label], index) => [type, label, tabCounts?.[index]])} value={query.client_type} />
         <div className="cl-toolbar">
           <label className="cl-search"><Sym name="search" size={20} /><input aria-label="Search clients" onChange={(event) => setText(event.target.value)} placeholder="Search name, email, phone or CNIC" type="search" value={text} /></label>
-          <PillSelect label="Status" onChange={(status) => filter({ status })} options={STATUSES} value={query.status} />
+          <PillSelect label="Status" onChange={(status) => filter({ status })} options={statuses} value={query.status} />
           <PillSelect label="Client source" onChange={(source) => filter({ source })} options={SOURCES} value={query.source} />
           {!narrow && <Segmented label="View" name="client-view" onChange={setView} options={[['list', 'List', 'view_list'], ['grid', 'Grid', 'grid_view']]} value={view} />}
         </div>
@@ -145,8 +159,9 @@ function Clients() {
           <EmptyState action={<button className="lw-btn is-tonal" onClick={() => setRefresh(refresh + 1)} type="button"><Sym name="refresh" size={20} />Try again</button>} icon="cloud_off" title="We couldn’t load your clients">Check your internet connection and try again. Your data is safe.</EmptyState>
         ) : state.loading && !state.items.length ? (
           <div aria-label="Loading clients" className="lw-skeleton-rows" role="status">{Array.from({ length: 7 }, (_, index) => <div key={index}><i /><span><b /><b /></span><span><b /></span><span><b /></span></div>)}</div>
-        ) : !state.items.length ? (filtered
-          ? <EmptyState action={<button className="lw-btn is-tonal" onClick={clearFilters} type="button">Clear filters</button>} icon="person_search" title="No clients match">Try another name, or clear the filters.</EmptyState>
+        ) : !state.items.length ? (query.status === DEFAULT_STATUS && archivedCount > 0
+          ? <EmptyState action={<button className="lw-btn is-tonal" onClick={() => filter({ status: 'all' })} type="button">Include archived</button>} icon="person_search" title={filtered ? 'No active clients match' : 'No active clients'}>{plural(archivedCount, 'archived client')} {archivedCount === 1 ? 'is' : 'are'} not shown here.</EmptyState>
+          : filtered ? <EmptyState action={<button className="lw-btn is-tonal" onClick={clearFilters} type="button">Clear filters</button>} icon="person_search" title="No clients match">Try another name, or clear the filters.</EmptyState>
           : <EmptyState action={<Link className="lw-btn is-primary" to="/clients/new"><Sym name="person_add" size={20} />Add New Client</Link>} icon="groups" title="No clients yet">Add your first client to keep their cases, documents and invoices together.</EmptyState>
         ) : cards ? (
           <ul aria-busy={state.loading} className="cl-cards">

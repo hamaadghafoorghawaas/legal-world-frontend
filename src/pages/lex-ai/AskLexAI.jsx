@@ -191,9 +191,14 @@ function AskLexAI() {
   const refreshHistoryRef = useRef(refreshHistory)
   useEffect(() => { refreshHistoryRef.current = refreshHistory })
 
-  const createChatId = async () => {
-    const data = await apiRequest('/ai/chat/get/id/', { method: 'POST', body: JSON.stringify({}) })
-    return data.id
+  // Opening the page and a question brought from another page can both ask for
+  // a blank chat at once; they get the same one.
+  const newChatRef = useRef(null)
+  const createChatId = () => {
+    newChatRef.current ||= apiRequest('/ai/chat/get/id/', { method: 'POST', body: JSON.stringify({}) })
+      .then((data) => data.id)
+      .finally(() => { newChatRef.current = null })
+    return newChatRef.current
   }
 
   const loadUsage = () => {

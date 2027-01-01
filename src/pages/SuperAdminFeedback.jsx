@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   AlertTriangle,
   ArrowLeft,
@@ -89,6 +89,7 @@ function SuperAdminFeedback() {
   const [reply, setReply] = useState('')
   const [replyError, setReplyError] = useState('')
   const [sendingReply, setSendingReply] = useState(false)
+  const replyRunning = useRef(false)
 
   useEffect(() => {
     let active = true
@@ -119,7 +120,9 @@ function SuperAdminFeedback() {
 
   async function submitAdminReply(event) {
     event.preventDefault()
-    if (!conversationItem || !reply.trim() || sendingReply) return
+    if (!conversationItem || !reply.trim() || replyRunning.current) return
+    // A state update is too late for a second click in the same instant; this ref is not.
+    replyRunning.current = true
     setSendingReply(true)
     setReplyError('')
     try {
@@ -130,6 +133,7 @@ function SuperAdminFeedback() {
     } catch (error) {
       setReplyError(error.message || 'Unable to send the reply.')
     } finally {
+      replyRunning.current = false
       setSendingReply(false)
     }
   }

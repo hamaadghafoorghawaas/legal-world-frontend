@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchCaseNotes } from '../../services/caseCollaborationService'
-import { fetchInvoice, fetchInvoicePayments, fetchInvoices } from '../../services/billingService'
+import { fetchInvoicePayments, fetchInvoicePreview, fetchInvoices } from '../../services/billingService'
 import { fetchClients } from '../../services/clientService'
 import { formatDate } from '../../utils/datePreferences'
 import { formatMoney } from '../../utils/money'
 
 /** Runs a request and keeps its state. "ready" holds it back until its input is there. */
 export function useLoad(request, ready = true) {
-  const [state, setState] = useState({ data: null, loading: true, error: false })
+  const [state, setState] = useState({ data: null, loading: true, error: false, offline: false })
   const [attempt, setAttempt] = useState(0)
   const latest = useRef(request)
   useEffect(() => { latest.current = request })
@@ -15,8 +15,9 @@ export function useLoad(request, ready = true) {
     if (!ready) return undefined
     let active = true
     latest.current()
-      .then((data) => { if (active) setState({ data, loading: false, error: false }) })
-      .catch(() => { if (active) setState((current) => ({ ...current, loading: false, error: true })) })
+      .then((data) => { if (active) setState({ data, loading: false, error: false, offline: false }) })
+      // fetch fails with a TypeError when there was no answer at all; any other error is the server's.
+      .catch((problem) => { if (active) setState((current) => ({ ...current, loading: false, error: true, offline: problem instanceof TypeError })) })
     return () => { active = false }
   }, [ready, attempt])
   const reload = useCallback(() => {
@@ -81,8 +82,9 @@ export const isPayable = (invoice) => isIssued(invoice) && invoice.status !== 'P
 
 /**
  * Every invoice of a client or a case (archived ones too, as in the ledger) with
- * its payments. The invoice list has no currency, so it comes from the client's
- * overview, or from the invoice itself when the overview does not reach it.
+ * its payments. An older server sends the list without a currency; it then comes
+ * from the client's overview, or from the invoice itself. An invoice that is gone
+ * by the time its details are read is left out, and the rest still opens.
  * "filter" is { client: id } or { case: id }.
  */
 export async function loadBilling(filter, overview) {
@@ -92,19 +94,21 @@ export async function loadBilling(filter, overview) {
   ])
   const known = new Map((overview?.billing?.invoices || []).map((invoice) => [invoice.id, invoice.currency]))
   const today = formatDate(new Date(), '', { preferences: { date_format: 'YYYY-MM-DD', timezone: 'Asia/Karachi' } })
-  const invoices = await Promise.all([...current.items, ...archived.items].map(async (invoice) => {
+  const listed = [...current.items, ...archived.items.filter((invoice) => invoice.status !== 'Draft')]
+  const invoices = await Promise.all(listed.map(async (invoice) => {
     const [currency, history] = await Promise.all([
-      known.get(invoice.id) || invoice.currency || fetchInvoice(invoice.id).then((item) => item.currency),
+      known.get(invoice.id) || invoice.currency || fetchInvoicePreview(invoice.id).then((item) => item.currency),
       Number(invoice.paid_amount) > 0 ? fetchInvoicePayments(invoice.id) : null,
-    ])
+    ]).catch((problem) => { if (problem.status === 404) return []; throw problem })
+    if (!currency) return null
     return {
       ...invoice,
-      currency: currency || 'PKR',
+      currency,
       is_overdue: isPayable(invoice) && String(invoice.due_date) < today,
       payments: history?.payments || [],
     }
   }))
-  return invoices.sort((a, b) => String(b.invoice_date).localeCompare(String(a.invoice_date)) || b.id - a.id)
+  return invoices.filter(Boolean).sort((a, b) => String(b.invoice_date).localeCompare(String(a.invoice_date)) || b.id - a.id)
 }
 
 /** Invoices as debits and payments as credits, oldest first, with a running balance. */

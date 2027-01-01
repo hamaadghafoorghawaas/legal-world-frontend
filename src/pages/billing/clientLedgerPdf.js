@@ -1,4 +1,5 @@
 import { drawRoundedPanel, loadJsPdf, splitParagraph } from './invoicePdf'
+import { addUrduSupport } from '../../utils/pdfUrdu'
 
 const colors = {
   text: [15, 23, 42],
@@ -35,6 +36,7 @@ export async function generateClientLedgerPdf({
 }) {
   const jsPDF = await loadJsPdf()
   const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' })
+  await addUrduSupport(doc, clientName, filterSummary, summaryCards, rows, footnote)
   const pageWidth = doc.internal.pageSize.getWidth()
   const pageHeight = doc.internal.pageSize.getHeight()
   const contentX = 14

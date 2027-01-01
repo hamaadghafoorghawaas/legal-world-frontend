@@ -12,6 +12,8 @@ import { Field } from './BillingParts'
 
 const METHODS = [['Bank Transfer', 'Bank transfer'], ['Cash', 'Cash'], ['Cheque', 'Cheque'], ['Online Payment', 'Online payment']]
 
+const newKey = () => globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`
+
 /** Two steps: the payment, then a review. onSuccess(message, { invoice, payment }) runs after it is saved. */
 export default function RecordPaymentModal({ invoiceId = '', onClose, onSuccess }) {
   const [chosen, setChosen] = useState(String(invoiceId || ''))
@@ -24,6 +26,8 @@ export default function RecordPaymentModal({ invoiceId = '', onClose, onSuccess 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const sending = useRef(false)
+  // One key for each version of the payment: confirming the same one again, after a lost connection, never records it twice.
+  const attempt = useRef({ details: '', key: '' })
   // The list has no currency, so the chosen invoice is read on its own.
   const list = useLoad(fetchOpenInvoices)
   const [loaded, setLoaded] = useState({})
@@ -70,8 +74,11 @@ export default function RecordPaymentModal({ invoiceId = '', onClose, onSuccess 
     setBusy(true)
     setError('')
     try {
-      const updated = await recordInvoicePayment(invoice.id, { amount: value, payment_date: date, payment_method: method, reference_number: reference.trim(), remarks: '', bank_account_id: null })
-      const payment = [...(updated.payments || [])].sort((a, b) => b.id - a.id)[0]
+      const body = { amount: value, payment_date: date, payment_method: method, reference_number: reference.trim(), remarks: '', bank_account_id: null }
+      const details = JSON.stringify([invoice.id, body])
+      if (attempt.current.details !== details) attempt.current = { details, key: newKey() }
+      const updated = await recordInvoicePayment(invoice.id, { ...body, idempotency_key: attempt.current.key })
+      const payment = (updated.payments || []).find((item) => item.id === updated.recorded_payment_id)
       onClose()
       onSuccess?.(`Payment of ${money(value, currency)} recorded. ${nameOf(invoice)} is now ${updated.status}.`, { invoice: updated, payment })
     } catch (problem) {

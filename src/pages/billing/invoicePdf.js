@@ -1,6 +1,7 @@
 import { baseUrl, baseUrlNoApi, getAuthHeaders, resolveFileUrl } from '../../@utils/constants'
 import { formatDate as formatPreferredDate } from '../../utils/datePreferences'
 import { formatMoney } from '../../utils/money'
+import { addUrduSupport } from '../../utils/pdfUrdu'
 import { readTerms } from './invoiceTerms'
 
 let jspdfLoader = null
@@ -159,7 +160,11 @@ async function loadImageData(url, imageName, workspaceId, invoiceAssetType, publ
         const canvas = document.createElement('canvas')
         canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
         canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
-        canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height)
+        // JPEG has no transparency: without white behind it, a transparent logo or signature turns black.
+        const context = canvas.getContext('2d')
+        context.fillStyle = '#fff'
+        context.fillRect(0, 0, canvas.width, canvas.height)
+        context.drawImage(image, 0, 0, canvas.width, canvas.height)
         // JPEG at modest quality keeps a logo/signature from making a simple
         // one-page invoice unexpectedly large.
         resolve(canvas.toDataURL('image/jpeg', .72))
@@ -194,6 +199,7 @@ export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pd
   const jsPDF = await loadJsPdf()
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
   const invoice = normalizeInvoicePayload(invoiceResponse)
+  await addUrduSupport(doc, invoice, getCurrentUserFullName())
   const workspaceId = invoiceResponse.workspace_id || invoiceResponse.workspace || 'active-workspace'
   const publicAssets = invoiceResponse.public_asset_urls || {}
   const publicAccess = options.publicAccess === true
@@ -205,7 +211,10 @@ export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pd
   const pageHeight = doc.internal.pageSize.getHeight()
   const contentX = 14
   const contentW = pageWidth - 28
-  let y = 20
+  const top = 20
+  // Nothing but the footer goes below this line.
+  const bottom = pageHeight - 24
+  let y = top
 
   const colors = {
     page: [255, 255, 255],
@@ -219,6 +228,14 @@ export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pd
     accent: [31, 41, 55],
     warning: [31, 41, 55],
     success: [31, 41, 55],
+  }
+
+  /** Starts a new page when the next "height" mm do not fit on this one. Returns whether it did. */
+  const ensureSpace = (height) => {
+    if (y + height <= bottom) return false
+    doc.addPage()
+    y = top
+    return true
   }
 
   const firmName = invoice.settings.law_firm_name || 'Legal World'
@@ -275,6 +292,7 @@ export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pd
     { label: 'DUE DATE', value: formatDate(invoice.dueDate), x: contentX + 134, width: 48 },
   ]
 
+  let topLines = 1
   topCols.forEach(({ label, value, x, width }) => {
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(8)
@@ -284,12 +302,13 @@ export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pd
     doc.setFontSize(12)
     doc.setTextColor(...colors.text)
     const lines = splitParagraph(doc, value || '--', width)
+    topLines = Math.max(topLines, lines.length)
     lines.forEach((line, index) => {
       doc.text(line, x, y + 9 + (index * 5))
     })
   })
 
-  y += 18
+  y += 18 + (topLines - 1) * 5
   if (invoice.caseReference) {
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(8)
@@ -307,21 +326,29 @@ export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pd
   doc.setLineDashPattern([], 0)
   y += 12
 
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(8)
-  doc.setTextColor(...colors.muted)
-  drawRoundedPanel(doc, contentX, y - 6, contentW, 12, colors.cardSoft, colors.cardSoft, 3)
-  doc.text('#', contentX + 5, y + 1)
-  doc.text('DESCRIPTION', contentX + 21, y + 1)
-  doc.text(`AMOUNT (${invoice.currency})`, pageWidth - contentX - 5, y + 1, { align: 'right' })
-  y += 10
+  const drawTableHeader = () => {
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(8)
+    doc.setTextColor(...colors.muted)
+    drawRoundedPanel(doc, contentX, y - 6, contentW, 12, colors.cardSoft, colors.cardSoft, 3)
+    doc.text('#', contentX + 5, y + 1)
+    doc.text('DESCRIPTION', contentX + 21, y + 1)
+    doc.text(`AMOUNT (${invoice.currency})`, pageWidth - contentX - 5, y + 1, { align: 'right' })
+    y += 10
+  }
+  drawTableHeader()
 
-  doc.setFontSize(11)
   invoice.items.forEach((item, index) => {
-    const rowTop = y - 4
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(11)
     const descriptionLines = splitParagraph(doc, item.description || `Item ${index + 1}`, 105)
     if (item.unit_price && Number(item.quantity) !== 1) descriptionLines.push(`${Number(item.quantity)} × ${formatMoney(item.unit_price, invoice.currency)}`)
     const rowHeight = Math.max(12, descriptionLines.length * 5 + 3)
+    if (ensureSpace(rowHeight - 4)) {
+      drawTableHeader()
+      doc.setFontSize(11)
+    }
+    const rowTop = y - 4
     const rowCenter = rowTop + (rowHeight / 2)
     const descriptionStart = rowCenter - ((descriptionLines.length - 1) * 2.5)
 
@@ -353,6 +380,8 @@ export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pd
   }
 
   y += 8
+  // The totals stay together, from Subtotal to Balance due.
+  ensureSpace(74)
   const totalsLabelX = contentX + 94
   const totalsValueX = pageWidth - contentX - 5
   const totalRows = [
@@ -403,30 +432,32 @@ export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pd
   doc.text(formatMoney(invoice.balanceAmount, invoice.currency), totalsValueX, y + 1, { align: 'right' })
   y += 14
 
-  doc.setDrawColor(...colors.border)
-  doc.line(contentX, y, pageWidth - contentX, y)
-  y += 11
-
-  const notesBoxY = y
+  const noteText = [invoice.notes, readTerms(invoice.terms).instructions || invoice.settings.payment_note].filter(Boolean).join('\n\n') || 'No notes provided.'
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(10)
+  const noteLines = splitParagraph(doc, noteText, contentW)
+  // The heading never stands alone at the end of a page.
+  if (!ensureSpace(21 + Math.min(noteLines.length - 1, 1) * 5)) {
+    doc.setDrawColor(...colors.border)
+    doc.line(contentX, y, pageWidth - contentX, y)
+    y += 11
+  }
 
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(8)
   doc.setTextColor(...colors.muted)
-  doc.text('NOTES', contentX, notesBoxY)
+  doc.text('NOTES', contentX, y)
+  y += 10
 
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(10)
   doc.setTextColor(...colors.dim)
-  const noteText = [invoice.notes, readTerms(invoice.terms).instructions || invoice.settings.payment_note].filter(Boolean).join('\n\n') || 'No notes provided.'
-  const noteLines = splitParagraph(doc, noteText, contentW)
-  // Keep the payment and signature blocks anchored to the notes we actually
-  // render. Previously the notes were visually capped at five lines but their
-  // full length was still used to calculate paymentY, pushing the lower
-  // content into the footer on long invoices.
-  const visibleNoteLines = noteLines.slice(0, 5)
-  visibleNoteLines.forEach((line, index) => {
-    doc.text(line, contentX, notesBoxY + 10 + (index * 5))
+  noteLines.forEach((line) => {
+    ensureSpace(0)
+    doc.text(line, contentX, y)
+    y += 5
   })
+  y += 5
 
   const account = invoice.bankAccount || {}
   const bankLines = [
@@ -436,20 +467,19 @@ export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pd
     (account.account_number || invoice.settings.account_number) && `Account number: ${account.account_number || invoice.settings.account_number}`,
     // invoice.terms,
   ].filter(Boolean).join('\n')
-  const paymentY = notesBoxY + Math.max(18, visibleNoteLines.length * 5 + 15)
+  const paymentLines = splitParagraph(doc, bankLines || 'No payment details provided.', contentW - 60)
+  // The payment details and the signature beside them move to the next page as one block.
+  ensureSpace(Math.max(10 + (paymentLines.length - 1) * 5, signatureData ? 36 : 0))
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(8)
   doc.setTextColor(...colors.muted)
-  doc.text('PAYMENT DETAILS', contentX, paymentY)
-  const termsLines = splitParagraph(doc, bankLines || 'No payment details provided.', contentW - 60)
-  termsLines.slice(0, 5).forEach((line, index) => {
-    doc.setFont('helvetica', 'normal')
-    doc.setFontSize(10)
-    doc.setTextColor(...colors.text)
-    doc.text(line, contentX, paymentY + 10 + (index * 5))
-  })
+  doc.text('PAYMENT DETAILS', contentX, y)
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(10)
+  doc.setTextColor(...colors.text)
+  paymentLines.forEach((line, index) => doc.text(line, contentX, y + 10 + (index * 5)))
   if (signatureData) {
-    const signatureBlockY = paymentY + 5
+    const signatureBlockY = y + 5
     const signatureX = pageWidth - contentX - 42
     const signatureRendered = addImageSafely(doc, signatureData, 'e-signature', workspaceId, signatureX, signatureBlockY, 42, 22)
     if (signatureRendered) {
@@ -463,14 +493,18 @@ export async function generateInvoicePdf(invoiceResponse, filename = 'invoice.pd
     }
   }
 
-  doc.setDrawColor(...colors.border)
-  doc.line(contentX, pageHeight - 19, pageWidth - contentX, pageHeight - 19)
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(8.5)
-  doc.setTextColor(...colors.muted)
-  doc.text(firmName, contentX, pageHeight - 10)
-  doc.setFont('helvetica', 'normal')
-  doc.text(`Generated via Legal World  |  ${formatDate(new Date().toISOString())}`, pageWidth - contentX, pageHeight - 10, { align: 'right' })
+  const pageCount = doc.getNumberOfPages()
+  for (let page = 1; page <= pageCount; page += 1) {
+    doc.setPage(page)
+    doc.setLineWidth(0.2)
+    doc.setDrawColor(...colors.border)
+    doc.line(contentX, pageHeight - 19, pageWidth - contentX, pageHeight - 19)
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(8.5)
+    doc.setTextColor(...colors.muted)
+    doc.text(firmName, contentX, pageHeight - 10)
+    doc.text(`${pageCount > 1 ? `${invoice.invoiceNumber}  |  Page ${page} of ${pageCount}  |  ` : ''}Generated via Legal World  |  ${formatDate(new Date().toISOString())}`, pageWidth - contentX, pageHeight - 10, { align: 'right' })
+  }
 
   if (options.output === 'blob') return doc.output('blob')
   doc.save(filename.endsWith('.pdf') ? filename : `${filename}.pdf`)

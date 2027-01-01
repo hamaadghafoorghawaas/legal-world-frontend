@@ -2,7 +2,7 @@ import { useState } from 'react'
 import Dialog from '../../components/Dialog'
 import DateInput from '../../components/DateInput'
 import Sym from '../../components/Sym'
-import { formatPakistanDateTime, pakistanToday } from '../../utils/pakistanTime'
+import { formatPakistanDateTime, pakistanToday, taskDateError, taskDateRange } from '../../utils/pakistanTime'
 import { Field } from '../billing/BillingParts'
 import { Chip, Chips } from '../case-management/CaseParts'
 import { plural } from '../clients/clientData'
@@ -44,17 +44,18 @@ export function Reschedule({ tasks, run, onClose }) {
   const today = pakistanToday()
   const [date, setDate] = useState(tasks.length === 1 && !isLate(tasks[0]) ? tasks[0].due_date : addDays(today, 1))
   const [busy, setBusy] = useState(false)
+  const problem = taskDateError(date) || (date && date < today ? 'Choose today or a later day' : '')
   const submit = async () => {
-    if (!date || date < today) return
+    if (!date || problem) return
     setBusy(true)
     await run(date)
     onClose()
   }
   return (
-    <Dialog busy={busy} className="is-small" footer={<button className="lw-btn is-primary" disabled={busy || !date || date < today} type="submit">{busy ? 'Saving…' : 'Reschedule'}</button>} onClose={onClose} onSubmit={submit} title={tasks.length === 1 ? 'Reschedule task' : `Reschedule ${plural(tasks.length, 'task')}`}>
+    <Dialog busy={busy} className="is-small" footer={<button className="lw-btn is-primary" disabled={busy || !date || Boolean(problem)} type="submit">{busy ? 'Saving…' : 'Reschedule'}</button>} onClose={onClose} onSubmit={submit} title={tasks.length === 1 ? 'Reschedule task' : `Reschedule ${plural(tasks.length, 'task')}`}>
       {tasks.length === 1 && <p>{nameOf(tasks[0])}</p>}
       <Chips label="New due date" onPick={setDate} options={[[today, 'Today'], [addDays(today, 1), 'Tomorrow'], [addDays(today, 7), 'In a week']]} value={date} />
-      <Field error={date && date < today ? 'Choose today or a later day' : ''} hint={date ? fromToday(date) : ''} label="Due date" required><DateInput min={today} name="date" onChange={(event) => setDate(event.target.value)} value={date} /></Field>
+      <Field error={problem} hint={date ? fromToday(date) : ''} label="Due date" required><DateInput max={taskDateRange().max} min={today} name="date" onChange={(event) => setDate(event.target.value)} value={date} /></Field>
       <p className="cs-hint"><Sym name="info" size={18} />The time stays the same. If a reminder would already be over, we remind you on the due date instead.</p>
     </Dialog>
   )

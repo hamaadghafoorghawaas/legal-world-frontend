@@ -38,7 +38,8 @@ function SettingsForm({ tab, start }) {
   const values = { ...saved, ...edits }
   const changed = (FIELDS[tab] || []).filter(([name]) => name in edits && !same(edits[name], saved[name]))
   const names = changed.map(([name]) => name)
-  const hasPassword = tab === 'security' && Object.values(password).some(Boolean)
+  // Browsers fill in the current password by themselves, so only a new one counts as a change.
+  const hasPassword = tab === 'security' && Boolean(password.new_password || password.confirm_password)
   const isDirty = names.length > 0 || hasPassword
 
   const clear = (keys) => setErrors((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !keys.some((name) => key === name || (name === 'bank_accounts' && /-\d+$/.test(key))))))

@@ -65,7 +65,7 @@ function identityError(value) {
   return text.replace(/\D/g, '').length === 13 ? '' : 'Enter 13 digits, e.g. 35202-1234567-1'
 }
 
-function phoneError(value, company) {
+export function phoneError(value, company) {
   if (!String(value || '').trim()) return ''
   const digits = nationalDigits(value)
   if (!company) return /^3\d{9}$/.test(digits) ? '' : 'Enter a 10-digit mobile number, e.g. 300 1234567'
