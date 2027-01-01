@@ -95,6 +95,19 @@ export async function fetchTask(taskId) {
   return request(`/task-reminder/tasks/${taskId}/`, {}, 'load the task')
 }
 
+/**
+ * "Default task priority" from Settings > Preferences. The account settings call the middle one "Normal", tasks call it "Medium".
+ * If it can't be read, new tasks start as Medium.
+ */
+export async function fetchDefaultPriority() {
+  try {
+    const saved = (await request('/account/settings/')).task_default_priority
+    return { Low: 'Low', High: 'High', Urgent: 'High' }[saved] || 'Medium'
+  } catch {
+    return 'Medium'
+  }
+}
+
 export async function createTask(payload) {
   const idempotencyKey = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`
   return request('/task-reminder/tasks/', { method: 'POST', headers: { 'X-Idempotency-Key': idempotencyKey }, body: JSON.stringify(payload) }, 'save the task')
