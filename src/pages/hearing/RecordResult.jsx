@@ -3,7 +3,7 @@ import Dialog from '../../components/Dialog'
 import DateInput from '../../components/DateInput'
 import Sym from '../../components/Sym'
 import { updateHearing } from '../../services/hearingService'
-import { createTask } from '../../services/taskReminderService'
+import { createTask, fetchDefaultPriority } from '../../services/taskReminderService'
 import { hearingCourt, hearingDateError, hearingDateRange, pakistanDateKey, pakistanDateTimeValue, pakistanTimeValue, pakistanToday } from '../../utils/pakistanTime'
 import { Field } from '../billing/BillingParts'
 import { Chips } from '../case-management/CaseParts'
@@ -60,7 +60,7 @@ function RecordResult({ hearing, nextOnly = false, onClose, onDone }) {
         if (form.task) {
           await createTask({
             title: `Prepare for ${caseName(hearing)}`, task_type: 'hearing_prep', hearing_id: created.id, case_id: hearing.case_id || null, client_id: hearing.client_id || null,
-            due_date: prepDay(form.date), reminder: 'none', repeat: 'none', priority: 'Medium',
+            due_date: prepDay(form.date), reminder: 'none', repeat: 'none', priority: await fetchDefaultPriority(),
           }).catch(() => { missed = joinDots(missed, 'the preparation task could not be created') })
         }
       }

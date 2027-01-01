@@ -16,6 +16,7 @@ import { Link, useLocation } from 'react-router-dom'
 import AuthShell from '../components/AuthShell'
 import { baseUrl } from '../@utils/constants'
 import { ACCOUNT_TYPES, saveSubscriptionPayload, setCurrentWorkspace } from '../data/workspaceAccess'
+import { isSitePath } from '../routes/siteAddress'
 import { trackEvent } from '../utils/analytics'
 import { clearFieldProblem, isEmail, isPhone, showFieldProblem } from '../utils/formChecks'
 import { requestErrorMessage } from '../utils/requestError'
@@ -167,8 +168,16 @@ function sanitizeNextPath(path) {
   // Only allow same-site relative paths, never a protocol-relative ("//host/...")
   // or absolute URL, since this value can come from an attacker-controlled
   // ?next= query param and is used for a hard navigation.
-  if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//')) return ''
-  return path
+  if (typeof path !== 'string' || !path.startsWith('/')) return ''
+  try {
+    const url = new URL(path, window.location.origin)
+    if (url.origin !== window.location.origin) return ''
+    // A session can end while a public page (home, sign-in, blog) is open.
+    // Signing in should then open the dashboard, not go back to that page.
+    return isSitePath(url.pathname.replace(/\/+$/, '').toLowerCase() || '/') ? '' : path
+  } catch {
+    return ''
+  }
 }
 
 function setWorkspaceAndEnter(workspaceKey, target = '/dashboard', shouldWriteWorkspace = true, authData = null) {

@@ -1,5 +1,5 @@
 // Settings: loading, saving and naming the values of every tab.
-import { baseUrl, baseUrlNoApi, isLoggedIn } from '../../@utils/constants'
+import { baseUrl, isLoggedIn } from '../../@utils/constants'
 import { normalizeProvince } from '../../data/profileOptions'
 import { fetchNotificationPreferences, updateNotificationPreferences } from '../../services/notificationService'
 import { DATE_FORMAT_OPTIONS, setDatePreferences } from '../../utils/datePreferences'
@@ -24,14 +24,14 @@ export const FIELDS = {
   notifications: [['task_reminders_email', 'Email reminders'], ['task_reminders_in_app', 'In-app reminders']],
   preferences: [
     ['timezone', 'Time zone'], ['date_format', 'Date format'], ['notification_channel', 'Notification channel'], ['hearing_reminder_days', 'Hearing reminder'],
-    ['task_default_priority', 'Task priority'], ['default_jurisdiction', 'Jurisdiction'], ['case_default_status', 'Case status'], ['ai_default_mode', 'Lex AI mode'],
-    ['document_indexing', 'Document indexing'], ['audit_sensitive_actions', 'Audit'], ['currency', 'Currency'], ['default_tax', 'Tax'], ['payment_due_days', 'Payment due'],
+    ['task_default_priority', 'Task priority'],
+    ['currency', 'Currency'], ['default_tax', 'Tax'], ['payment_due_days', 'Payment due'],
   ],
 }
 
 const ACCOUNT_DEFAULTS = {
-  mfa_enabled: false, date_format: DATE_FORMAT_OPTIONS[0], timezone: 'Asia/Karachi', default_jurisdiction: 'Pakistan', notification_channel: 'Email and in-app', case_default_status: 'Draft',
-  hearing_reminder_days: '1 day before', task_default_priority: 'Normal', document_indexing: 'On upload', ai_default_mode: 'Research and drafting', audit_sensitive_actions: 'Enabled',
+  mfa_enabled: false, date_format: DATE_FORMAT_OPTIONS[0], timezone: 'Asia/Karachi', notification_channel: 'Email and in-app',
+  hearing_reminder_days: '1 day before', task_default_priority: 'Normal',
 }
 const FILES = ['chamber_logo', 'e_signature']
 const ME = FIELDS.profile.map(([name]) => name)
@@ -70,16 +70,22 @@ function profileValues(user) {
 }
 
 function accountValues(data) {
-  return Object.fromEntries(Object.entries(ACCOUNT_DEFAULTS).map(([name, value]) => [name, data[name] ?? value]))
+  const values = Object.fromEntries(Object.entries(ACCOUNT_DEFAULTS).map(([name, value]) => [name, data[name] ?? value]))
+  // "Urgent" is an old choice that tasks do not have.
+  return { ...values, task_default_priority: values.task_default_priority === 'Urgent' ? 'High' : values.task_default_priority }
 }
 
-/** The logo and signature keep one address when they change, so the time is added to load the new picture. */
-const fileUrl = (value) => (value ? `${new URL(value, baseUrlNoApi)}#${Date.now()}` : '')
+/**
+ * The logo and signature always load through this API. The address the server sends back can start with http://
+ * or point to the file storage, and the browser then refuses to load the picture.
+ * They keep one address when they change, so the time is added to load the new picture.
+ */
+const fileUrl = (value, type) => (value ? `${baseUrl}/billing-invoice/invoice-assets/${type}/#${Date.now()}` : '')
 
 function invoiceValues(data) {
   const accounts = (data.bank_accounts || []).map((account) => ({ ...newAccount(), ...Object.fromEntries(Object.entries(account).map(([key, value]) => [key, value ?? ''])) }))
   return {
-    ...Object.fromEntries(INVOICE.map((name) => [name, data[name] ?? ''])), chamber_logo: fileUrl(data.chamber_logo), e_signature: fileUrl(data.e_signature),
+    ...Object.fromEntries(INVOICE.map((name) => [name, data[name] ?? ''])), chamber_logo: fileUrl(data.chamber_logo, 'logo'), e_signature: fileUrl(data.e_signature, 'signature'),
     auto_apply_signature: Boolean(data.auto_apply_signature), bank_accounts: accounts.length ? accounts : [newAccount()],
     currency: data.currency || 'PKR', default_tax: String(data.default_tax ?? '0.00'), payment_due_days: String(data.payment_due_days ?? 7),
   }

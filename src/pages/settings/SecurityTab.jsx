@@ -21,7 +21,9 @@ function Password({ password, user, busy, onSave }) {
   const field = (name) => ({ error: errors[name], name, value: values[name], onChange: (value) => set({ [name]: value }) })
   return (
     <Section detail={user.password_changed_at ? `Last changed ${formatDateTime(user.password_changed_at, '')}.` : 'Use one you do not use anywhere else.'} title="Change password">
-      <div className="st-password">
+      {/* Its own form, with the email it belongs to: otherwise the browser's password manager types the email into the search at the top. */}
+      <form className="st-password" onSubmit={(event) => event.preventDefault()}>
+        <input autoComplete="username" hidden name="username" readOnly type="email" value={user.email || ''} />
         <div>
           <PasswordField label="Current password" {...field('current_password')} />
           <PasswordField autoComplete="new-password" label="New password" {...field('new_password')} />
@@ -35,7 +37,7 @@ function Password({ password, user, busy, onSave }) {
           </div>
           <button className="lw-btn is-outline" disabled={busy || !(values.new_password || values.confirm_password)} onClick={onSave} type="button"><Sym name="lock" size={20} />{busy ? 'Updating…' : 'Update password'}</button>
         </div>
-      </div>
+      </form>
     </Section>
   )
 }

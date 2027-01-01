@@ -155,6 +155,9 @@ function GlobalSearch() {
         aria-controls="global-search-results"
         aria-expanded={showPanel}
         aria-label="Search cases, clients, documents"
+        autoComplete="off"
+        data-1p-ignore
+        data-lpignore="true"
         onChange={(event) => { setQuery(event.target.value); setActiveIndex(-1); setOpen(true) }}
         onFocus={() => setOpen(true)}
         onKeyDown={handleKeyDown}

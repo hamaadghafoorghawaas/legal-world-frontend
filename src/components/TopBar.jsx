@@ -215,7 +215,6 @@ function TopBar({ activeLabel, onMenuClick, showMenuButton }) {
               <span className="lw-avatar">{profileImage ? <img alt="" src={profileImage} /> : currentWorkspace.initials}</span>
               <div>
                 <b>{currentWorkspace.userName}</b>
-                <span>{currentWorkspace.workspaceName}</span>
                 <span>{profilePlanLabel}</span>
               </div>
             </div>

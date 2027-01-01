@@ -31,9 +31,8 @@ function BankAccounts({ form }) {
   )
 }
 
-function InvoiceTab({ form, isFirm }) {
+function InvoiceTab({ form }) {
   const { values } = form
-  const word = isFirm ? 'Firm' : 'Practice'
   const logo = usePicture(values.chamber_logo, true)
   const today = pakistanToday()
   const tax = Math.min(100, Math.max(0, Number(values.default_tax) || 0))
@@ -48,12 +47,12 @@ function InvoiceTab({ form, isFirm }) {
     <div className="st-invoice">
       <div>
         <Section detail="Appear on every invoice PDF." title="Logo and signature">
-          <PictureField detail="PNG or JPG, up to 2 MB" form={form} isPrivate name="chamber_logo" title={`${word} logo`} types={IMAGES} />
+          <PictureField detail="PNG or JPG, up to 2 MB" form={form} isPrivate name="chamber_logo" title="Law Firm logo" types={IMAGES} />
           <PictureField detail="A PNG with a clear background works best" form={form} isPrivate name="e_signature" title="Signature" types={IMAGES} />
           <Switch checked={values.auto_apply_signature} detail={values.e_signature ? 'Signs each invoice PDF for you.' : 'Upload a signature first.'} disabled={!values.e_signature && !values.auto_apply_signature} onChange={(checked) => form.set({ auto_apply_signature: checked })} title="Add my signature to invoices" />
         </Section>
-        <Section detail="Printed in the invoice header." title={`${word} details`}>
-          <TextField form={form} label={`${word} name`} maxLength={150} name="chamber_name" />
+        <Section detail="Printed in the invoice header." title="Law Firm details">
+          <TextField form={form} label="Law Firm name" maxLength={150} name="chamber_name" />
           <TextField form={form} label="Address" name="chamber_address" />
           <TextField form={form} hint="e.g. 042-35760000" inputMode="tel" label="Phone" name="chamber_phone" />
           <TextField form={form} label="Billing email" name="chamber_email" type="email" />
@@ -67,7 +66,7 @@ function InvoiceTab({ form, isFirm }) {
           {!values.payment_note.trim() && <button className="lw-btn is-tonal" onClick={() => form.set({ payment_note: suggested })} type="button">Use our suggested note</button>}
         </Section>
       </div>
-      <aside><p><Sym name="visibility" size={18} />Live preview, with a sample client</p><InvoicePaper paper={paper} settings={{ ...values, chamber_name: values.chamber_name || `Your ${word.toLowerCase()} name`, chamber_logo: logo }} /></aside>
+      <aside><p><Sym name="visibility" size={18} />Live preview, with a sample client</p><InvoicePaper paper={paper} settings={{ ...values, chamber_name: values.chamber_name || 'Your law firm name', chamber_logo: logo }} /></aside>
     </div>
   )
 }

@@ -4,7 +4,7 @@ import DateInput from '../../components/DateInput'
 import Sym from '../../components/Sym'
 import { COURT_OPTIONS } from '../../data/courtOptions'
 import { createHearing, fetchCustomCourts, fetchDefaultReminder, fetchHearingClashes } from '../../services/hearingService'
-import { createTask } from '../../services/taskReminderService'
+import { createTask, fetchDefaultPriority } from '../../services/taskReminderService'
 import { formatPakistanDate, hearingDateError, hearingDateRange, pakistanDateTimeValue, pakistanToday, taskDateError, taskDateRange } from '../../utils/pakistanTime'
 import { reminderMoments } from '../../utils/taskSchedule'
 import { joinDots, plural, useLoad } from '../clients/clientData'
@@ -187,8 +187,10 @@ export function HearingDialog({ item, onClose, onDone }) {
 const TASK_REMINDERS = [['none', 'No reminder'], ['same day', 'On the due date'], ['1 day before', '1 day before'], ['3 days before', '3 days before'], ['7 days before', '7 days before'], ['multiple', '3 days, 1 day and on the day']]
 
 export function TaskDialog({ item, onClose, onDone }) {
-  const [form, setForm] = useState({ title: '', type: 'general', priority: 'Medium', date: '', time: '', reminder: '1 day before', repeat: 'none', notes: '' })
+  const [form, setForm] = useState({ title: '', type: 'general', priority: '', date: '', time: '', reminder: '1 day before', repeat: 'none', notes: '' })
   const set = (field) => (event) => setForm({ ...form, [field]: event.target.value })
+  const defaultPriority = useLoad(fetchDefaultPriority)
+  const priority = form.priority || defaultPriority.data || ''
   // A repeating task follows its repeat, so the one-time reminder is not used.
   const repeats = form.repeat !== 'none'
   const moments = reminderMoments({ dueDate: form.date, dueTime: form.time, reminder: repeats ? 'none' : form.reminder })
@@ -202,7 +204,7 @@ export function TaskDialog({ item, onClose, onDone }) {
       title: form.title.trim(), task_type: form.type, description: form.notes.trim(), client_id: item.client || null, case_id: Number(item.id), hearing_id: null,
       court_forum: item.court || '', case_number: item.case_number || '', due_date: form.date, due_time: form.time || null,
       reminder: form.reminder, reminders: form.reminder === 'multiple' ? [3, 1, 0] : undefined, custom_reminder_days: null, repeat: form.repeat,
-      priority: form.priority, status: 'Pending', assigned: null, support: null, notify: 'Lawyer only', internal_note: '',
+      priority: priority || await fetchDefaultPriority(), status: 'Pending', assigned: null, support: null, notify: 'Lawyer only', internal_note: '',
     })
     onDone('Task added.')
   })
@@ -213,7 +215,7 @@ export function TaskDialog({ item, onClose, onDone }) {
         <Field label="Task type"><select onChange={set('type')} value={form.type}>{TASK_TYPES.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}</select></Field>
         <Field label="Case"><input disabled value={item.name} /></Field>
       </div>
-      <div className="lx-field"><span>Priority</span><Chips label="Priority" onPick={(priority) => setForm({ ...form, priority })} options={['High', 'Medium', 'Low']} value={form.priority} /></div>
+      <div className="lx-field"><span>Priority</span><Chips label="Priority" onPick={(picked) => setForm({ ...form, priority: picked })} options={['High', 'Medium', 'Low']} value={priority} /></div>
       <div className="cl-pair">
         <Field label="Due date *"><DateInput {...taskDateRange()} onChange={set('date')} value={form.date} /></Field>
         <Field label="Due time"><input onChange={set('time')} type="time" value={form.time} /></Field>

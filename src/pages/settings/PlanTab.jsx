@@ -147,7 +147,6 @@ function PlanTab({ user, isFirm }) {
   const space = files.data || {}
   const people = Array.isArray(team.data) ? team.data.filter((member) => member?.is_active !== false).length : null
   const seats = number(plan.user_limit)
-  const caseLimit = number(plan.case_limit ?? plan.active_case_limit)
   const needsRenew = billing.data?.can_renew && (isOverdue || ['cancelled', 'trial_expired'].includes(String(plan.subscription_status).toLowerCase()))
   return (
     <>
@@ -164,7 +163,6 @@ function PlanTab({ user, isFirm }) {
           <Usage detail={space.storage_remaining_label} full="Storage is full. Delete files or upgrade to add more." icon="folder" limit={space.storage_limit_label} load={files} nearly={`Storage almost full · ${space.storage_remaining_label}`} percent={number(space.storage_usage_percent)} title="Storage" used={space.storage_used_label || '—'} />
           {isFirm && <Usage detail={seats !== null && people !== null ? `${plural(Math.max(0, seats - people), 'seat')} free` : ''} full="All seats in use. Upgrade to add people." icon="group" limit={seats && count(seats)} load={team} nearly={seats !== null && people !== null ? `${plural(Math.max(0, seats - people), 'seat')} free` : ''} percent={seats && people !== null ? (people / seats) * 100 : null} title="Team seats" used={people ?? '—'} />}
           <Usage detail={aiReset} full={joinDots('You have used all of this month’s AI allowance', aiReset)} icon="auto_awesome" load={ai} nearly={joinDots('Almost used up', aiReset)} percent={aiShare.percent} shareInTitle title="AI usage" used={number(summary.used_tokens) === null ? '—' : aiShare.label} />
-          <Usage detail={joinDots(`${count(space.active_cases ?? 0)} active`, `${count(space.archived_cases ?? 0)} archived`, !caseLimit && 'no limit')} full="You reached your case limit." icon="work" limit={caseLimit && count(caseLimit)} load={files} nearly="Close to your case limit" percent={caseLimit ? ((space.cases_count || 0) / caseLimit) * 100 : null} title="Cases" used={count(space.cases_count ?? 0)} />
         </div>
       </section>
       <History load={billing} />

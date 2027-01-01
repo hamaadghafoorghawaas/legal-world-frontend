@@ -5,7 +5,7 @@ import DateInput from '../../components/DateInput'
 import Sym from '../../components/Sym'
 import { isFirmWorkspace } from '../../data/workspaceAccess'
 import { fetchHearings } from '../../services/hearingService'
-import { createTask, fetchTask, fetchTaskUsers, updateTask } from '../../services/taskReminderService'
+import { createTask, fetchDefaultPriority, fetchTask, fetchTaskUsers, updateTask } from '../../services/taskReminderService'
 import { showSuccessToast } from '../../utils/appToast'
 import { taskDraft } from '../../utils/caseDraftStorage'
 import { formatDateTime } from '../../utils/datePreferences'
@@ -23,7 +23,8 @@ import { can, LIST, momentsOf, offsetsOf, offsetText, PRIORITIES, repeatOf, sche
 import { REPEAT_OPTIONS, TASK_TYPES } from './taskOptions'
 import { TaskHistory } from './TaskParts'
 
-const blank = { title: '', type: 'general', caseId: '', client: '', hearing: '', priority: 'Medium', status: 'Pending', date: '', time: '', reminder: '1', customDays: '', repeat: 'none', lawyer: '', support: '', notes: '' }
+// No priority yet: the one from Settings is used until another is picked.
+const blank = { title: '', type: 'general', caseId: '', client: '', hearing: '', priority: '', status: 'Pending', date: '', time: '', reminder: '1', customDays: '', repeat: 'none', lawyer: '', support: '', notes: '' }
 const FIELDS = Object.keys(blank)
 // The value of a choice is the days before the due date.
 const REMINDERS = [['', 'None'], ['1', '1 day before'], ['0', 'On due date'], ['3,1,0', '3 days + 1 day + due date'], ['custom', 'Custom']]
@@ -54,6 +55,7 @@ function formFromLink(params) {
 }
 
 const daysOf = (values) => (values.repeat !== 'none' ? [] : values.reminder === 'custom' ? (/^\d+$/.test(values.customDays) ? [Number(values.customDays)] : []) : values.reminder.split(',').filter(Boolean).map(Number))
+const withPriority = (values, priority) => values && { ...values, priority: values.priority || priority }
 const personName = (user) => user.name || user.full_name || user.email
 
 function PreparingFor({ hearing, values, moments }) {
@@ -96,11 +98,13 @@ function TaskForm({ id }) {
   const loaded = useLoad(() => fetchTask(id), isEdit)
   const cases = useLoad(() => fetchCases(false))
   const users = useLoad(fetchTaskUsers, isFirm)
+  const defaultPriority = useLoad(fetchDefaultPriority, !isEdit)
   const hearings = useLoad(fetchHearings, can.hearings())
 
   const saved = useMemo(() => (isEdit ? loaded.data && formFrom(loaded.data) : start), [isEdit, loaded.data, start])
-  const values = edited || saved
-  const changed = values ? FIELDS.filter((field) => values[field] !== saved[field]) : []
+  const values = useMemo(() => withPriority(edited || saved, defaultPriority.data || ''), [edited, saved, defaultPriority.data])
+  const initial = withPriority(saved, defaultPriority.data || '')
+  const changed = values ? FIELDS.filter((field) => values[field] !== initial[field]) : []
   const isDirty = changed.length > 0
   const autosaves = !isEdit && !draft
 
@@ -184,10 +188,12 @@ function TaskForm({ id }) {
     setAsking(false)
     setBusy(true)
     setSaveError('')
+    // Saved before the default arrived: wait for it.
+    const priority = values.priority || await fetchDefaultPriority()
     const hearingId = isPrepTask ? Number(values.hearing) || null : null
     const every = [
       [['title'], { title: values.title.trim() }], [['type'], { task_type: values.type }], [['type', 'hearing'], { hearing_id: hearingId }], [['caseId'], values.caseId ? { case_id: Number(values.caseId) } : { case_id: null, court_forum: '', case_number: '' }],
-      [['caseId', 'client'], { client_id: Number(values.client) || null }], [['priority'], { priority: values.priority }], [['status'], { status: values.status }], [['notes'], { description: values.notes.trim() }],
+      [['caseId', 'client'], { client_id: Number(values.client) || null }], [['priority'], { priority }], [['status'], { status: values.status }], [['notes'], { description: values.notes.trim() }],
       [['date', 'time'], { due_date: values.date, due_time: values.time || null }],
       // A reminder for a time that is over can never be sent, so work of the past is saved without one.
       [SCHEDULE, scheduleBody(isPast && allPast ? [] : offsets, values.repeat)],

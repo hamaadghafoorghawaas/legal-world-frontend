@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import Dialog from '../../components/Dialog'
 import Sym from '../../components/Sym'
 import { Field } from '../billing/BillingParts'
 import { initials } from '../clients/clientData'
@@ -43,11 +44,13 @@ export function SelectField({ form, name, label, hint, empty, options, wide, ...
   )
 }
 
+/** Options: values or [value, label] pairs. */
 export function Choice({ form, name, label, options }) {
+  const pairs = options.map((option) => (Array.isArray(option) ? option : [option, option]))
   return (
     <div className="cl-field"><span>{label}</span>
       <div aria-label={label} className="st-choice" role="radiogroup">
-        {options.map((option) => <label key={option}><input checked={form.values[name] === option} name={name} onChange={() => form.set({ [name]: option })} type="radio" />{form.values[name] === option && <Sym name="check" size={18} />}{option}</label>)}
+        {pairs.map(([key, text]) => <label key={key}><input checked={form.values[name] === key} name={name} onChange={() => form.set({ [name]: key })} type="radio" />{form.values[name] === key && <Sym name="check" size={18} />}{text}</label>)}
       </div>
     </div>
   )
@@ -106,12 +109,14 @@ export function TagPicker({ form, name, label, hint, options, custom, search }) 
   )
 }
 
-/** A picture with Upload / Remove. A new one is only sent with Save Changes. */
+/** A picture with Upload / Remove; click it to see it large. A new one is only sent with Save Changes. */
 export function PictureField({ form, name, title, detail, types, isPrivate, resolve = (url) => url, person, children }) {
   const input = useRef(null)
   const [bad, setBad] = useState('')
+  const [open, setOpen] = useState(false)
   const value = form.values[name]
   const url = resolve(usePicture(value, isPrivate))
+  const shown = url && bad !== url
   const choose = (event) => {
     const file = event.target.files?.[0]
     event.target.value = ''
@@ -122,11 +127,12 @@ export function PictureField({ form, name, title, detail, types, isPrivate, reso
   }
   return (
     <div className={`st-picture ${form.changed.includes(name) ? 'is-changed' : ''}`}>
-      <span className={person ? 'is-person' : undefined}>{url && bad !== url ? <img alt="" onError={() => setBad(url)} src={url} /> : person ? initials(person) : <Sym name="image" />}</span>
+      <span className={person ? 'is-person' : undefined}>{shown ? <button aria-label={`Preview ${title.toLowerCase()}`} onClick={() => setOpen(true)} type="button"><img alt="" onError={() => setBad(url)} src={url} /></button> : person ? initials(person) : <Sym name="image" />}</span>
       <div><b>{title}</b><small className={form.errors[name] ? 'is-alert' : undefined} role={form.errors[name] ? 'alert' : undefined}>{form.errors[name] || detail}</small>{children}</div>
       <input accept={types.join(',')} aria-label={`Choose ${title.toLowerCase()}`} hidden onChange={choose} ref={input} type="file" />
       <button className="lw-btn is-outline" name={name} onClick={() => input.current.click()} type="button"><Sym name="upload" size={20} />{person ? 'Upload photo' : value ? 'Replace' : 'Upload'}</button>
       {value && <button aria-label={`Remove ${title.toLowerCase()}`} className="lw-btn is-text" onClick={() => form.set({ [name]: '' })} type="button">Remove</button>}
+      {open && shown && <Dialog cancelLabel="Close" className="st-preview" onClose={() => setOpen(false)} onSubmit={() => setOpen(false)} title={title}><img alt={title} src={url} /></Dialog>}
     </div>
   )
 }

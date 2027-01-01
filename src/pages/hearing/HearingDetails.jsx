@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import Dialog from '../../components/Dialog'
 import Sym from '../../components/Sym'
 import { downloadHearingOrder, fetchHearing, fetchHearingActivity, fetchHearings, updateHearing } from '../../services/hearingService'
-import { completeTask, createTask, fetchTasks, reopenTask } from '../../services/taskReminderService'
+import { completeTask, createTask, fetchDefaultPriority, fetchTasks, reopenTask } from '../../services/taskReminderService'
 import { showSuccessToast } from '../../utils/appToast'
 import { formatPakistanDateTime, hearingCourt } from '../../utils/pakistanTime'
 import { Path } from '../briefcase/BriefcaseParts'
@@ -64,7 +64,7 @@ function Checklist({ hearing, say }) {
     event.preventDefault()
     const text = title.trim().replace(/\s+/g, ' ')
     if (text && !busy) run(async () => {
-      await createTask({ title: text, task_type: 'hearing_prep', hearing_id: hearing.id, case_id: hearing.case_id || null, client_id: hearing.client_id || null, due_date: prepDay(dayOf(hearing)), reminder: 'none', repeat: 'none', priority: 'Medium' })
+      await createTask({ title: text, task_type: 'hearing_prep', hearing_id: hearing.id, case_id: hearing.case_id || null, client_id: hearing.client_id || null, due_date: prepDay(dayOf(hearing)), reminder: 'none', repeat: 'none', priority: await fetchDefaultPriority() })
       setTitle('')
     })
   }
