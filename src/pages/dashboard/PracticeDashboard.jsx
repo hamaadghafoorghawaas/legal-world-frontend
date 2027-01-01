@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import Sym from '../../components/Sym'
 import { getCreateActions } from '../../data/createActions'
 import {
   canAccessRoute,
-  formatTokens,
   getCurrentWorkspace,
   getStoredSubscriptionState,
   getSubscriptionDetails,
@@ -16,8 +15,8 @@ import { completeTask, reopenTask } from '../../services/taskReminderService'
 import { showErrorToast } from '../../utils/appToast'
 import { displayCaseNumber } from '../../utils/caseNumber'
 import { hearingCaseTitle } from '../../utils/hearingCaseTitle'
-import { formatPakistanDate, formatPakistanDayDate, pakistanTimeValue, pakistanToday } from '../../utils/pakistanTime'
-import { tokenReset } from '../../utils/tokenReset'
+import { countsOnItsDay, formatPakistanDate, formatPakistanDayDate, pakistanTimeValue, pakistanToday } from '../../utils/pakistanTime'
+import { tokenReset, tokenShare } from '../../utils/tokenReset'
 import {
   activeCaseTrend, addDays, CASE_STAGES, compactNumber, dashboardRequests, hearingDay, isOpenHearing,
   isOverdueTask, minutesUntil, monthlyBilling, PRIORITIES, stageIcons, stageTone, taskDay, weekOf,
@@ -192,9 +191,9 @@ function LexCard() {
   )
 }
 
-function WeekCard({ hearings, today, now }) {
+function WeekCard({ counted, hearings, today, now }) {
   const days = weekOf(today)
-  const inWeek = hearings.filter((hearing) => days.includes(hearingDay(hearing)))
+  const inWeek = counted.filter((hearing) => days.includes(hearingDay(hearing)))
   const next = hearings.find((hearing) => !hearing.requires_review && (hearing.time_not_fixed ? hearingDay(hearing) >= today : minutesUntil(hearing, now) >= 0))
   const nextDay = next && hearingDay(next)
   return (
@@ -230,7 +229,7 @@ function PlanCard({ data }) {
   const { storage, ai, team } = data
   const storagePercent = Math.min(Math.round(Number(storage?.storage_usage_percent) || 0), 100)
   const tokens = ai?.summary
-  const tokenPercent = Math.min(Math.round(Number(tokens?.usage_percent) || 0), 100)
+  const aiShare = tokenShare(tokens)
   const seats = Array.isArray(team) ? team.filter((member) => member?.is_active !== false).length : null
   const seatLimit = typeof details.limits.users === 'number' ? details.limits.users : null
   const seatPercent = seatLimit ? Math.min(Math.round((seats / seatLimit) * 100), 100) : 0
@@ -241,8 +240,8 @@ function PlanCard({ data }) {
         label="Document storage" limit={storage.storage_limit_label} percent={storagePercent} used={storage.storage_used_label}
       />}
       {tokens && <Usage
-        detail={tokens.used_tokens ? joinDots(`${tokenPercent}% used`, tokenReset(tokens.period_start)) : 'Ask Lex AI to start using tokens'}
-        label="Lex AI tokens" limit={tokens.allocated_tokens ? formatTokens(tokens.allocated_tokens) : ''} percent={tokenPercent} used={formatTokens(tokens.used_tokens || 0)}
+        detail={tokens.used_tokens ? tokenReset(tokens.period_start) : 'Ask Lex AI a question to get started'}
+        label="Lex AI usage" limit="" percent={aiShare.percent ?? 0} used={aiShare.label}
       />}
       {seats !== null && <Usage detail={seatLimit ? `${Math.max(seatLimit - seats, 0)} seats left` : 'No seat limit'} label="Team members" limit={seatLimit} percent={seatPercent} used={seats} />}
       {!storage && !tokens && <p className="lw-note">Usage is not available right now.</p>}
@@ -305,6 +304,7 @@ function PracticeDashboard() {
   const [undo, setUndo] = useState(null)
   const [alertClosed, setAlertClosed] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
+  const createButton = useRef(null)
   const [now, setNow] = useState(() => Date.now())
 
   const load = useCallback((only) => {
@@ -317,6 +317,17 @@ function PracticeDashboard() {
     const timer = window.setInterval(() => setNow(Date.now()), 60_000)
     return () => window.clearInterval(timer)
   }, [])
+  // On the document, because a tap does not move focus into the menu in every browser.
+  useEffect(() => {
+    if (!createOpen) return undefined
+    const onKeyDown = (event) => {
+      if (event.key !== 'Escape') return
+      setCreateOpen(false)
+      createButton.current?.focus()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [createOpen])
   useEffect(() => {
     if (!undo) return undefined
     const timer = window.setTimeout(() => setUndo(null), 8000)
@@ -337,6 +348,8 @@ function PracticeDashboard() {
   const today = pakistanToday()
   const days = weekOf(today)
   const cases = data.cases || []
+  // Counts use every hearing that takes place; "Needs attention" and "Next" use the ones still open.
+  const countedHearings = (data.hearings || []).filter(countsOnItsDay)
   const hearings = (data.hearings || []).filter(isOpenHearing)
   const tasks = data.tasks || []
   const { invoices, storage } = data
@@ -344,15 +357,23 @@ function PracticeDashboard() {
   const activeCases = cases.filter((item) => item.status !== 'Closed')
   const courts = new Set(activeCases.map((item) => item.court).filter(Boolean)).size
   const todayHearings = hearings.filter((hearing) => hearingDay(hearing) === today)
+  const countedIn = { today: countedHearings.filter((hearing) => hearingDay(hearing) === today).length, week: countedHearings.filter((hearing) => days.includes(hearingDay(hearing))).length }
   const weekHearings = hearings.filter((hearing) => days.includes(hearingDay(hearing)))
   const overdueTasks = tasks.filter(isOverdueTask)
   const dueBy = (last) => tasks.filter((task) => !isOverdueTask(task) && taskDay(task) && taskDay(task) <= last)
   const todayTasks = dueBy(today)
   const attention = {
-    today: { hearings: todayHearings, tasks: [...overdueTasks, ...todayTasks] },
-    week: { hearings: weekHearings, tasks: [...overdueTasks, ...dueBy(days[6])] },
+    today: { hearings: todayHearings, tasks: todayTasks },
+    week: { hearings: weekHearings, tasks: dueBy(days[6]) },
   }
+  // Overdue tasks are not due today or this week, so they are always counted on their own.
+  const overdueText = overdueTasks.length > 0 && plural(overdueTasks.length, 'overdue task')
   const shown = attention[range]
+  const taskGroups = [
+    { title: 'Overdue tasks', list: overdueTasks, to: '/calendar?status=overdue', all: `View all ${overdueTasks.length} overdue tasks` },
+    { title: range === 'today' ? 'Tasks due today' : 'Tasks due this week', list: shown.tasks, to: '/calendar', all: 'View all tasks' },
+  ].filter((group) => group.list.length > 0)
+  const taskRows = taskGroups.length > 1 ? 4 : 6
   const attentionKeys = [can.hearings && 'hearings', can.tasks && 'tasks'].filter(Boolean)
   const attentionState = attentionKeys.some((key) => stateOf(key) === 'loading') ? 'loading'
     : attentionKeys.some((key) => stateOf(key) === 'error') ? 'error' : 'ready'
@@ -399,7 +420,7 @@ function PracticeDashboard() {
 
   const daySummary = attentionState === 'loading' ? 'Loading your day…'
     : isNew ? 'Let’s set up your workspace'
-      : attentionState === 'error' ? '' : `${plural(todayHearings.length, 'hearing')} and ${plural(attention.today.tasks.length, 'task')} today`
+      : attentionState === 'error' ? '' : joinDots(`${plural(countedIn.today, 'hearing')} and ${plural(todayTasks.length, 'task')} today`, overdueText)
 
   const markComplete = async (task) => {
     setCompleting((current) => [...current, task.id])
@@ -450,8 +471,8 @@ function PracticeDashboard() {
 
       <div className="lw-stats">
         {can.hearings && <Stat
-          alert={nextIn !== null && nextIn <= 120} icon="gavel" label="Hearings today" state={stateOf('hearings')} to="/court-deadlines" tone="blue" value={todayHearings.length}
-          detail={nextToday ? joinDots(`Next at ${clockText(nextToday)}`, nextIn <= 120 ? `in ${nextIn} min` : nextToday.court_forum) : todayHearings.length ? 'No more scheduled today' : 'None today'}
+          alert={nextIn !== null && nextIn <= 120} icon="gavel" label="Hearings today" state={stateOf('hearings')} to="/court-deadlines" tone="blue" value={countedIn.today}
+          detail={nextToday ? joinDots(`Next at ${clockText(nextToday)}`, nextIn <= 120 ? `in ${nextIn} min` : nextToday.court_forum) : countedIn.today ? 'No more scheduled today' : 'None today'}
         />}
         {can.cases && <Stat detail={courts ? `Across ${plural(courts, 'court')}` : 'None yet'} detailIcon="work" icon="work" label="Active cases" state={stateOf('cases')} to="/cases" tone="teal" value={activeCases.length}>
           {cases.length > 1 && <Sparkline label="Active cases over the last six months" values={activeCaseTrend(cases)} />}
@@ -470,8 +491,8 @@ function PracticeDashboard() {
       <div className="lw-grid">
         {attentionKeys.length > 0 && <Card
           className="lw-attention" title="Needs attention" link={can.hearings ? ['View all', '/court-deadlines'] : ['View all', '/calendar']}
-          detail={attentionState === 'loading' ? 'Loading hearings and tasks…' : attentionState === 'error' ? 'Something went wrong' : !shown.hearings.length && !shown.tasks.length ? `Nothing needs you ${range === 'today' ? 'today' : 'this week'}`
-            : `${plural(shown.hearings.length, 'hearing')} and ${plural(shown.tasks.length, 'task')} need you ${range === 'today' ? 'today' : 'this week'}`}
+          detail={attentionState === 'loading' ? 'Loading hearings and tasks…' : attentionState === 'error' ? 'Something went wrong' : !shown.hearings.length && !shown.tasks.length && !overdueText ? `Nothing needs you ${range === 'today' ? 'today' : 'this week'}`
+            : joinDots(`${plural(shown.hearings.length, 'open hearing')} and ${plural(shown.tasks.length, 'task')} ${range === 'today' ? 'today' : 'this week'}`, overdueText)}
         >
           <div aria-label="Period" className="lw-tabs" role="group">
             {[['today', 'Today'], ['week', 'This week']].map(([key, label]) => (
@@ -485,18 +506,18 @@ function PracticeDashboard() {
               <h3>{range === 'today' ? 'Hearings today' : 'Hearings this week'}<small>{plural(shown.hearings.length, 'hearing')}{range === 'today' && soon > 0 && ` · ${soon} within 2 hours`}</small></h3>
               <ul>{shown.hearings.slice(0, 4).map((hearing) => <HearingRow hearing={hearing} key={hearing.id} showDay={range === 'week'} />)}</ul>
               {shown.hearings.length > 4 && <Link className="lw-more" to="/court-deadlines">+{shown.hearings.length - 4} more hearings<Sym name="arrow_forward" size={20} /></Link>}
-            </> : <Empty action="Add hearing" icon="event_available" text={`No hearings ${range === 'today' ? 'today' : 'this week'}.`} to="/court-deadlines/new" />)}
-            {can.tasks && shown.tasks.length > 0 && <div className="lw-task-block">
-              <h3>Tasks<small>{shown.tasks.length} open{overdueTasks.length > 0 && ` · ${overdueTasks.length} overdue`}</small></h3>
-              <ul>{shown.tasks.slice(0, 6).map((task) => <TaskRow busy={completing.includes(task.id)} key={task.id} onComplete={markComplete} task={task} today={today} />)}</ul>
-              {shown.tasks.length > 6 && <Link className="lw-more" to="/calendar">View all {shown.tasks.length} tasks<Sym name="arrow_forward" size={20} /></Link>}
-            </div>}
+            </> : <Empty action="Add hearing" icon="event_available" text={`No ${countedIn[range] ? 'more hearings to attend' : 'hearings'} ${range === 'today' ? 'today' : 'this week'}.`} to="/court-deadlines/new" />)}
+            {can.tasks && taskGroups.map(({ title, list, to, all }) => <div className="lw-task-block" key={title}>
+              <h3>{title}<small>{plural(list.length, 'task')}</small></h3>
+              <ul>{list.slice(0, taskRows).map((task) => <TaskRow busy={completing.includes(task.id)} key={task.id} onComplete={markComplete} task={task} today={today} />)}</ul>
+              {list.length > taskRows && <Link className="lw-more" to={to}>{all}<Sym name="arrow_forward" size={20} /></Link>}
+            </div>)}
           </>}
         </Card>}
 
         <div className="lw-side-cards">
           {can.lex && <LexCard />}
-          {can.hearings && (stateOf('hearings') === 'loading' ? <SkeletonCard /> : data.hearings && <WeekCard hearings={hearings} now={now} today={today} />)}
+          {can.hearings && (stateOf('hearings') === 'loading' ? <SkeletonCard /> : data.hearings && <WeekCard counted={countedHearings} hearings={hearings} now={now} today={today} />)}
           {stateOf('ai') === 'loading' || (can.files && stateOf('storage') === 'loading') ? <SkeletonCard /> : <PlanCard data={data} />}
         </div>
       </div>
@@ -549,7 +570,7 @@ function PracticeDashboard() {
 
       {quickActions.length > 0 && <div className="lw-fab">
         {createOpen && <><button aria-label="Close create menu" className="lw-fab-scrim" onClick={() => setCreateOpen(false)} type="button" /><div className="lw-pop lw-pop-menu">{quickActions.map(({ label, to, icon }) => <Link key={to} to={to}><Sym name={icon} size={20} />{label}</Link>)}</div></>}
-        <button aria-expanded={createOpen} className="lw-btn is-primary" onClick={() => setCreateOpen(!createOpen)} type="button"><Sym name="add" size={20} />Create</button>
+        <button aria-expanded={createOpen} className="lw-btn is-primary" onClick={() => setCreateOpen(!createOpen)} ref={createButton} type="button"><Sym name="add" size={20} />Create</button>
       </div>}
       {undo && <div className="lw-snack" role="status"><span>“{undo.title}” completed</span><button onClick={undoComplete} type="button">Undo</button></div>}
     </div>

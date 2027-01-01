@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import WatchGuide from '../../components/WatchGuide'
 import { showSuccessToast } from '../../utils/appToast'
 import { assignWork, fetchAssignWorkOptions, fetchLawFirmTeamMembers } from '../../services/lawFirmService'
+import { taskDateRange } from '../../utils/pakistanTime'
 
 const sections = [
   ['assign-member', 'Member', UserRound],
@@ -159,7 +160,7 @@ function AssignWork() {
                 <div className="form-grid case-form-grid">
                   <label><span>Existing work type *</span><select name="type" onChange={(event) => updateField('type', event.target.value)} required value={type}><option value="" disabled>Select work type</option><option>Case</option><option>Task</option><option>Hearing</option><option>Document review</option><option>Billing follow-up</option></select></label>
                   <label><span>{dependentLabel}{['Task', 'Hearing', 'Case'].includes(type) ? ' *' : ''}</span><select name="work" disabled={!['Task', 'Hearing', 'Case'].includes(type)} onChange={(event) => updateField('work', event.target.value)} required={['Task', 'Hearing', 'Case'].includes(type)} value={work}><option value="" disabled>{optionsLoading ? 'Loading…' : options.length ? dependentPlaceholder : type ? 'No existing items found' : dependentPlaceholder}</option>{options.map((item) => <option key={item.id} value={item.id}>{item.name ?? item.title ?? item.case_title ?? item.matter}</option>)}</select></label>
-                  <label><span>Due Date</span><input type="date" value={dueDate} onChange={(event) => updateField('dueDate', event.target.value)} /></label>
+                  <label><span>Due Date</span><input {...taskDateRange()} type="date" value={dueDate} onChange={(event) => updateField('dueDate', event.target.value)} /></label>
                   <label><span>Reminder</span><select value={reminder} onChange={(event) => updateField('reminder', event.target.value)}><option>Same day</option><option>1 day before</option><option>3 days before</option></select></label>
                   <label className="case-wide"><span>Instructions</span><textarea placeholder="Short instructions for the team member..." value={instructions} onChange={(event) => updateField('instructions', event.target.value)} /></label>
                 </div>

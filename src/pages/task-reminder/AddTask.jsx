@@ -9,7 +9,7 @@ import { createTask, fetchTask, fetchTaskUsers, updateTask } from '../../service
 import { showSuccessToast } from '../../utils/appToast'
 import { taskDraft } from '../../utils/caseDraftStorage'
 import { formatDateTime } from '../../utils/datePreferences'
-import { formatPakistanTime, hearingCourt, pakistanToday } from '../../utils/pakistanTime'
+import { formatPakistanTime, hearingCourt, pakistanToday, taskDateError, taskDateRange } from '../../utils/pakistanTime'
 import { clockTime, dayMonthYearTime, isPastDue, taskDueLabel } from '../../utils/taskSchedule'
 import { Field } from '../billing/BillingParts'
 import { Path } from '../briefcase/BriefcaseParts'
@@ -159,14 +159,16 @@ function TaskForm({ id }) {
   }
 
   const offsets = daysOf(values)
-  const moments = momentsOf(offsets, values.date, values.time)
   const scheduleChanged = !isEdit || changed.some((field) => SCHEDULE.includes(field))
   const checks = scheduleChanged && values.status !== 'Completed'
-  const isPast = isPastDue(values.date, values.time)
+  // Also true for a moment while a year is typed (0002, 0020, 0202), so it is only shown on saving.
+  const oddYear = !isEdit || changed.includes('date') ? taskDateError(values.date) : ''
+  const isPast = !oddYear && isPastDue(values.date, values.time)
+  const moments = oddYear ? [] : momentsOf(offsets, values.date, values.time)
   const allPast = moments.length > 0 && moments.every((moment) => moment.past)
   const errors = {
     title: !values.title.trim() && 'Enter a task title',
-    date: !values.date && 'Choose a due date',
+    date: values.date ? oddYear : 'Choose a due date',
     lawyer: isFirm && !values.lawyer && 'Choose the lawyer who will do this',
     customDays: values.reminder === 'custom' && values.repeat === 'none' && !(/^\d{1,4}$/.test(values.customDays) && Number(values.customDays) <= 3650) && 'Enter the number of days, up to 3650',
   }
@@ -246,7 +248,7 @@ function TaskForm({ id }) {
           <div className="cs-fields">
             <div className="lx-field"><span>Priority</span><Chips label="Priority" onPick={(priority) => set({ priority })} options={PRIORITIES} value={values.priority} /></div>
             <div className="lx-field"><span>Status</span><Chips label="Status" onPick={(next) => set({ status: next })} options={['Pending', 'In Progress', ...(saved.status === 'Completed' ? ['Completed'] : [])]} value={values.status} /></div>
-            <Field error={errorOf('date')} hint={values.date ? `${fromToday(values.date)}${isPast && checks ? ' · this has already passed' : ''}` : ''} label="Due date" required><DateInput aria-invalid={Boolean(errorOf('date'))} name="date" onChange={input('date')} value={values.date} /></Field>
+            <Field error={errorOf('date')} hint={values.date && !oddYear ? `${fromToday(values.date)}${isPast && checks ? ' · this has already passed' : ''}` : ''} label="Due date" required><DateInput {...taskDateRange()} aria-invalid={Boolean(errorOf('date'))} name="date" onChange={input('date')} value={values.date} /></Field>
             <Field hint="Optional · Pakistan time (PKT)" label="Due time"><input name="time" onChange={input('time')} type="time" value={values.time} /></Field>
           </div>
 

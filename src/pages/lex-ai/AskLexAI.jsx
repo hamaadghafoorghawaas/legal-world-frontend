@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { baseUrl, isLoggedIn, socketUrl } from '../../@utils/constants'
 import { NEW_CHAT_EVENT } from '../../@utils/lexAiEvents'
 import Sym from '../../components/Sym'
-import { formatTokens } from '../../data/workspaceAccess'
+import { tokenReset, tokenShare } from '../../utils/tokenReset'
 import { clearAIUsageCache, fetchWorkspaceAIUsage } from '../../services/aiUsageService'
 import { FileChip, LexAnswer, LexError, LexQuestion, LexWriting } from './LexAnswer'
 import { LexChatList, RenameField } from './LexChatList'
@@ -191,9 +191,14 @@ function AskLexAI() {
   const refreshHistoryRef = useRef(refreshHistory)
   useEffect(() => { refreshHistoryRef.current = refreshHistory })
 
-  const createChatId = async () => {
-    const data = await apiRequest('/ai/chat/get/id/', { method: 'POST', body: JSON.stringify({}) })
-    return data.id
+  // Opening the page and a question brought from another page can both ask for
+  // a blank chat at once; they get the same one.
+  const newChatRef = useRef(null)
+  const createChatId = () => {
+    newChatRef.current ||= apiRequest('/ai/chat/get/id/', { method: 'POST', body: JSON.stringify({}) })
+      .then((data) => data.id)
+      .finally(() => { newChatRef.current = null })
+    return newChatRef.current
   }
 
   const loadUsage = () => {
@@ -849,7 +854,7 @@ function AskLexAI() {
   const chatTitle = activeChat?.name || (firstQuestion && readQuestion(firstQuestion).text.slice(0, 80)) || 'New chat'
   const lastMessage = messages.at(-1)
   const started = chatTime(messages[0]?.created_at)
-  const usedPercent = Math.round(Number(usage?.usage_percent) || 0)
+  const usedPercent = tokenShare(usage).percent ?? 0
   const canSend = !uploading && !isRecording && Boolean(prompt.trim() || attachments.length)
 
   const answerActions = {
@@ -925,8 +930,7 @@ function AskLexAI() {
             <div className="lx-empty"><i><Sym name="fact_check" /></i><b>Document Review</b><p>Ask about the attached file. You can get a summary, risks and key clauses.</p></div>
           ) : (
             <div className="lx-intro">
-              <i><Sym name="auto_awesome" size={30} /></i>
-              <h1>Ask Lex AI</h1>
+              <div className="lx-intro-title"><i><Sym name="auto_awesome" size={30} /></i><h1>Ask Lex AI</h1></div>
               <p>Research Pakistani law, draft documents, review files and plan strategy, in English or Urdu.</p>
               {!tipDismissed && (
                 <div className="lx-tip" role="note">
@@ -935,13 +939,13 @@ function AskLexAI() {
                   <button aria-label="Dismiss tip" className="lw-icon-btn" onClick={dismissTip} type="button"><Sym name="close" size={20} /></button>
                 </div>
               )}
-              <div aria-label="What Lex AI can do" className="lx-modes" role="group">
+              <ul aria-label="What Lex AI can do" className="lx-modes">
                 {lexModes.map((mode) => (
-                  <button aria-pressed={prompt.startsWith(mode.prompt.trim())} key={mode.title} onClick={() => fillPrompt(mode.prompt)} type="button">
+                  <li key={mode.title}>
                     <i><Sym name={mode.icon} /></i><b>{mode.title}</b><span>{mode.detail}</span>
-                  </button>
+                  </li>
                 ))}
-              </div>
+              </ul>
             </div>
           )}
         </div>
@@ -950,7 +954,7 @@ function AskLexAI() {
           {usedPercent >= 80 && usage?.allocated_tokens > 0 && (
             <div className="lx-limit" role="note">
               <Sym name="data_usage" />
-              <p><b>You have used {usedPercent}% of this month’s AI tokens</b>{typeof usage.remaining_tokens === 'number' && <small>About {formatTokens(Math.max(0, usage.remaining_tokens))} tokens left.</small>}</p>
+              <p><b>You have used {usedPercent}% of this month’s AI usage</b>{tokenReset(usage.period_start) && <small>{tokenReset(usage.period_start)}</small>}</p>
               <Link className="lw-btn is-primary" to="/settings/upgrade"><Sym name="bolt" size={20} />Upgrade plan</Link>
             </div>
           )}

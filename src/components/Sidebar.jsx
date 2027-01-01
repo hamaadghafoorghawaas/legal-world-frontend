@@ -145,6 +145,7 @@ function Sidebar({ isOpen, onClose, onOpen }) {
               ...subscription,
               account_type: user.workspace?.account_type || subscription.account_type,
               plan_type: subscription.plan_type || user.workspace?.account_type,
+              workspace_type: user.workspace?.workspace_type,
               workspace_id: user.workspace?.workspace_id || subscription.workspace_id,
             })
           }

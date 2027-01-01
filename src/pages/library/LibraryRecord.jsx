@@ -57,7 +57,7 @@ export default function LibraryRecord() {
       // lets the reader copy it by hand. replaceState rather than setting
       // location.hash, so this does not pile up history entries the back
       // button then has to be pressed through.
-      window.history.replaceState(null, '', `#${anchor}`)
+      window.history.replaceState(window.history.state, '', `#${anchor}`)
       setActiveAnchor(anchor)
     }
   }

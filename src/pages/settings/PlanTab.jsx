@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import Dialog from '../../components/Dialog'
 import Sym from '../../components/Sym'
-import { PLAN_CONFIG, formatTokens, normalizePlanType } from '../../data/workspaceAccess'
+import { PLAN_CONFIG, normalizePlanType } from '../../data/workspaceAccess'
 import { fetchWorkspaceAIUsage } from '../../services/aiUsageService'
 import { fetchBriefcaseSummary } from '../../services/briefcaseService'
 import { fetchLawFirmTeamMembers } from '../../services/lawFirmService'
@@ -10,7 +10,7 @@ import { cancelSubscription, downloadReceipt, fetchBilling, resumeSubscription }
 import { showErrorToast, showSuccessToast } from '../../utils/appToast'
 import { formatDate, isPastDay } from '../../utils/datePreferences'
 import { pakistanToday } from '../../utils/pakistanTime'
-import { tokenReset } from '../../utils/tokenReset'
+import { tokenReset, tokenShare } from '../../utils/tokenReset'
 import { Chip } from '../case-management/CaseParts'
 import { joinDots, plural, useLoad } from '../clients/clientData'
 import { EmptyState, Panel } from '../clients/ClientParts'
@@ -19,7 +19,8 @@ const words = (value) => String(value || '').replace(/[_-]+/g, ' ').trim().repla
 const number = (value) => (value === null || value === undefined || value === '' || !Number.isFinite(Number(value)) ? null : Number(value))
 const count = (value) => Number(value).toLocaleString('en-US')
 
-function statusOf(plan, billing) {
+function statusOf(plan, billing, overdue) {
+  if (overdue) return ['high', 'error', 'Renewal overdue']
   const status = String(plan.subscription_status || '').toLowerCase()
   if (status === 'active') return billing?.cancelled_at ? ['medium', 'schedule', 'Ends soon'] : ['low', 'check_circle', 'Active']
   if (status === 'trial_active') return ['new', 'hourglass_top', 'Free trial']
@@ -36,7 +37,7 @@ function priceOf(plan) {
 }
 
 /** A bar that turns amber from 80% and red when nothing is left. */
-function Usage({ load, icon, title, used, limit, percent, detail, full, nearly }) {
+function Usage({ load, icon, title, used, limit, percent, detail, full, nearly, shareInTitle = false }) {
   const share = percent === null || percent === undefined ? null : Math.min(100, Math.max(0, percent))
   const tone = share >= 100 ? 'is-full' : share >= 80 ? 'is-near' : ''
   return (
@@ -44,7 +45,7 @@ function Usage({ load, icon, title, used, limit, percent, detail, full, nearly }
       <header><Sym name={icon} size={20} /><b>{title}</b><span>{load.loading ? 'Loading…' : load.error ? 'Not available' : limit ? <><b>{used}</b> of {limit}</> : <b>{used}</b>}</span></header>
       {!load.loading && !load.error && <>
         {share !== null && <div aria-label={`${title}: ${Math.round(share)}% used`} aria-valuemax={100} aria-valuemin={0} aria-valuenow={Math.round(share)} className="st-bar" role="progressbar"><i style={{ width: `${share}%` }} /></div>}
-        <small>{tone && <Sym name={share >= 100 ? 'error' : 'warning'} size={16} />}{joinDots(share !== null && `${share < 10 ? Number(share.toFixed(1)) : Math.round(share)}% used`, tone === 'is-full' ? full : tone === 'is-near' ? nearly : detail)}</small>
+        <small>{tone && <Sym name={share >= 100 ? 'error' : 'warning'} size={16} />}{joinDots(!shareInTitle && share !== null && `${share < 10 ? Number(share.toFixed(1)) : Math.round(share)}% used`, tone === 'is-full' ? full : tone === 'is-near' ? nearly : detail)}</small>
       </>}
       {load.error && <button className="lw-link" onClick={load.reload} type="button">Try again</button>}
     </article>
@@ -120,8 +121,12 @@ function PlanTab({ user, isFirm }) {
   const files = useLoad(fetchBriefcaseSummary)
   const team = useLoad(fetchLawFirmTeamMembers, isFirm)
   const plan = user.workspace?.subscription || {}
-  const type = plan.plan_type ? normalizePlanType(plan.plan_type) : ''
-  const [tone, icon, status] = statusOf(plan, billing.data)
+  const type = plan.plan_type ? normalizePlanType(plan.plan_type, user.workspace?.workspace_type) : ''
+  const renewalDate = billing.data?.renewal_date || plan.renewal_date
+  // The server's renewal_due is also true in the week before the date, so
+  // overdue goes by the date itself, as the sidebar does.
+  const isOverdue = String(plan.subscription_status).toLowerCase() === 'active' && !billing.data?.cancelled_at && isPastDay(renewalDate)
+  const [tone, icon, status] = statusOf(plan, billing.data, isOverdue)
   const isTrial = String(plan.subscription_status).toLowerCase() === 'trial_active'
   const daysLeft = number(plan.trial_days_remaining)
   // An expired plan has no scheduled renewal to show; a cancelled one still
@@ -133,21 +138,24 @@ function PlanTab({ user, isFirm }) {
       ? [['Trial left', daysLeft === null ? '—' : plural(daysLeft, 'day')], ['Trial ends', plan.trial_end ? formatDate(plan.trial_end) : '—']]
       : [
           ['Payment', billing.data?.payment_method ? `Card ending ${billing.data.payment_method.last4}` : '—'],
-          ...(hasScheduledBilling ? [[billing.data?.cancelled_at ? 'Access until' : 'Next billing date', plan.renewal_date ? formatDate(plan.renewal_date) : '—']] : []),
+          ...(hasScheduledBilling ? [[billing.data?.cancelled_at ? 'Access until' : isOverdue ? 'Renewal was due' : 'Next billing date', renewalDate ? formatDate(renewalDate) : '—']] : []),
         ]),
   ]
   const summary = ai.data?.summary || {}
-  const tokensLeft = joinDots(summary.remaining_tokens_label && `${summary.remaining_tokens_label} left`, tokenReset(summary.period_start))
+  const aiShare = tokenShare(summary)
+  const aiReset = tokenReset(summary.period_start)
   const space = files.data || {}
   const people = Array.isArray(team.data) ? team.data.filter((member) => member?.is_active !== false).length : null
   const seats = number(plan.user_limit)
   const caseLimit = number(plan.case_limit ?? plan.active_case_limit)
-  const needsRenew = billing.data?.can_renew && ['cancelled', 'trial_expired'].includes(String(plan.subscription_status).toLowerCase())
+  const needsRenew = billing.data?.can_renew && (isOverdue || ['cancelled', 'trial_expired'].includes(String(plan.subscription_status).toLowerCase()))
   return (
     <>
       <section className="lw-card st-plan">
         <header><div><small>CURRENT PLAN</small><h2>{type ? `${PLAN_CONFIG[type]?.packageName || words(plan.plan_type)} plan` : 'No plan yet'}{plan.subscription_status && <Chip icon={icon} tone={tone}>{status}</Chip>}</h2></div>
           <div className="cl-actions"><button className="lw-btn is-outline" disabled={!billing.data} onClick={() => setManaging(true)} type="button">Manage billing</button><Link className="lw-btn is-primary" to="/settings/upgrade"><Sym name="bolt" size={20} />{needsRenew ? 'Renew plan' : 'Upgrade plan'}</Link></div></header>
+        {isOverdue && <div className="cl-banner is-error st-overdue" role="status"><Sym name="error" size={20} /><p>Your renewal was due on <b>{formatDate(renewalDate)}</b> and has not been paid.{' '}
+          {!billing.data ? '' : billing.data.can_renew ? 'Plans do not renew on their own. Choose Renew plan to pay and continue.' : billing.data.can_manage ? 'Contact Legal World to renew this plan.' : 'Ask the workspace owner to renew it.'}</p></div>}
         <dl className="st-facts">{facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
       </section>
       <section className="lw-card">
@@ -155,7 +163,7 @@ function PlanTab({ user, isFirm }) {
         <div className="st-usages">
           <Usage detail={space.storage_remaining_label} full="Storage is full. Delete files or upgrade to add more." icon="folder" limit={space.storage_limit_label} load={files} nearly={`Storage almost full · ${space.storage_remaining_label}`} percent={number(space.storage_usage_percent)} title="Storage" used={space.storage_used_label || '—'} />
           {isFirm && <Usage detail={seats !== null && people !== null ? `${plural(Math.max(0, seats - people), 'seat')} free` : ''} full="All seats in use. Upgrade to add people." icon="group" limit={seats && count(seats)} load={team} nearly={seats !== null && people !== null ? `${plural(Math.max(0, seats - people), 'seat')} free` : ''} percent={seats && people !== null ? (people / seats) * 100 : null} title="Team seats" used={people ?? '—'} />}
-          <Usage detail={tokensLeft} full={joinDots('All AI tokens are used', tokenReset(summary.period_start))} icon="auto_awesome" limit={summary.allocated_tokens_label || plan.ai_token_limit} load={ai} nearly={tokensLeft} percent={number(summary.usage_percent)} title="AI tokens" used={number(summary.used_tokens) === null ? '—' : formatTokens(summary.used_tokens)} />
+          <Usage detail={aiReset} full={joinDots('You have used all of this month’s AI allowance', aiReset)} icon="auto_awesome" load={ai} nearly={joinDots('Almost used up', aiReset)} percent={aiShare.percent} shareInTitle title="AI usage" used={number(summary.used_tokens) === null ? '—' : aiShare.label} />
           <Usage detail={joinDots(`${count(space.active_cases ?? 0)} active`, `${count(space.archived_cases ?? 0)} archived`, !caseLimit && 'no limit')} full="You reached your case limit." icon="work" limit={caseLimit && count(caseLimit)} load={files} nearly="Close to your case limit" percent={caseLimit ? ((space.cases_count || 0) / caseLimit) * 100 : null} title="Cases" used={count(space.cases_count ?? 0)} />
         </div>
       </section>

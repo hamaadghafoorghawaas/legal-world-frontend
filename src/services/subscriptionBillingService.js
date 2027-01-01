@@ -2,6 +2,7 @@
 // subscription; client invoices live in billingService.js).
 import { baseUrl, getAuthHeaders } from '../@utils/constants'
 import { loadJsPdf } from '../pages/billing/invoicePdf'
+import { addUrduSupport } from '../utils/pdfUrdu'
 
 async function request(path, options = {}) {
   const response = await fetch(`${baseUrl}${path}`, {
@@ -37,6 +38,7 @@ export async function downloadReceipt(paymentId) {
   const receipt = await request(`/account/billing/receipts/${paymentId}/`)
   const JsPdf = await loadJsPdf()
   const doc = new JsPdf({ unit: 'pt', format: 'a4' })
+  await addUrduSupport(doc, receipt)
   const left = 56
   let y = 72
 

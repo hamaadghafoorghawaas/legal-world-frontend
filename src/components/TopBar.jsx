@@ -48,6 +48,8 @@ function TopBar({ activeLabel, onMenuClick, showMenuButton }) {
 
     function handleEscape(event) {
       if (event.key === 'Escape') {
+        // Focus goes back to the button of the menu that closes.
+        actionsRef.current?.querySelector('[aria-expanded="true"]')?.focus()
         setOpenMenu(null)
       }
     }

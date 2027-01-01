@@ -34,6 +34,8 @@ function Reply({ ticket, onSent }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const files = useTicketFiles()
+  // A state update is too late for a second click in the same instant; this ref is not.
+  const running = useRef(false)
   const allowsFiles = takesFiles(ticket)
   const hasFiles = files.rows.length > 0
   const isEmpty = !text.trim() && !hasFiles
@@ -45,8 +47,9 @@ function Reply({ ticket, onSent }) {
   }, [isEmpty])
   const send = async (event) => {
     event.preventDefault()
-    if (busy || isEmpty) return
+    if (running.current || isEmpty) return
     if (files.rows.some((row) => row.status === 'refused')) { setError('Remove the files that cannot be sent.'); return }
+    running.current = true
     setBusy(true)
     setError('')
     try {
@@ -57,7 +60,7 @@ function Reply({ ticket, onSent }) {
       onSent()
     } catch (problem) {
       setError(problem instanceof TypeError ? 'Your reply was not sent. Check your connection and try again.' : problem.message)
-    } finally { setBusy(false) }
+    } finally { running.current = false; setBusy(false) }
   }
   return (
     <form className="fb-reply" onSubmit={send}>

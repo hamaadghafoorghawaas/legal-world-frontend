@@ -1,4 +1,5 @@
 import { drawRoundedPanel, loadJsPdf, splitParagraph } from './invoicePdf'
+import { addUrduSupport } from '../../utils/pdfUrdu'
 import { formatDate as formatPreferredDate } from '../../utils/datePreferences'
 import { formatMoney } from '../../utils/money'
 
@@ -137,6 +138,7 @@ export async function generateBillingReportPdf(report, options = {}) {
   const activeTab = options.activeTab || 'overview'
   const filters = options.filters || {}
   const table = reportTable(report, activeTab)
+  await addUrduSupport(doc, table, filters)
   let y = 16
 
   doc.setFont('helvetica', 'normal')

@@ -45,12 +45,12 @@ function QuickClient({ onClose, onCreated }) {
     }
   }
 
-  const field = (name, label, { hint, wide, ...props } = {}) => {
+  const field = (name, label, { hint, required, wide, ...props } = {}) => {
     const problem = showErrors ? errors[name] : ''
     return (
       <label className={`lx-field ${wide ? 'is-wide' : ''}`}>
-        <span>{label}</span>
-        <input aria-invalid={Boolean(problem)} name={name} onChange={(event) => set(name, event.target.value)} value={form[name]} {...props} />
+        <span>{label}{required && ' *'}</span>
+        <input aria-invalid={Boolean(problem)} aria-required={required} name={name} onChange={(event) => set(name, event.target.value)} value={form[name]} {...props} />
         {(problem || hint) && <small className={problem ? 'is-alert' : undefined} role={problem ? 'alert' : undefined}>{problem || hint}</small>}
       </label>
     )
@@ -58,11 +58,11 @@ function QuickClient({ onClose, onCreated }) {
 
   return (
     <Dialog busy={busy} footer={<button className="lw-btn is-primary" disabled={busy} type="submit"><Sym className={busy ? 'lw-spin' : ''} name={busy ? 'progress_activity' : 'person_add'} size={20} />{busy ? 'Saving…' : matches.length ? 'Add anyway' : 'Add client'}</button>} onClose={onClose} onSubmit={save} title="Quick Add Client">
-      <Segmented label="Client type" name="quick-client-type" onChange={changeType} options={[['individual', 'Individual', 'person'], ['company', 'Company', 'domain']]} value={form.clientType} />
-      {field('name', company ? 'Company name *' : 'Full name *', { maxLength: 220, placeholder: company ? 'Raza & Co. (Pvt.) Ltd.' : 'Ahmed Raza' })}
+      <Segmented label="Client type" name="quick-client-type" onChange={changeType} options={[['individual', 'Individual', 'person'], ['company', 'Company', 'domain']]} required value={form.clientType} />
+      {field('name', company ? 'Company name' : 'Full name', { required: true, maxLength: 220, placeholder: company ? 'Raza & Co. (Pvt.) Ltd.' : 'Ahmed Raza' })}
       <div className="cl-pair">
-        {field('phone', 'Phone *', { hint: 'Used for calls and WhatsApp', inputMode: 'tel', value: localPhone(form.phone), placeholder: company ? '51 1234567' : '300 1234567', onChange: (event) => { const local = localPhone(event.target.value); set('phone', local && `+92 ${local}`) } })}
-        {company ? field('email', 'Email *', { placeholder: 'info@company.com', type: 'email' }) : field('cnic_number', 'CNIC / Passport *', { autoCapitalize: 'characters', placeholder: '35202-1234567-1', onChange: (event) => set('cnic_number', formatIdentity(event.target.value)) })}
+        {field('phone', 'Phone', { required: true, hint: 'Used for calls and WhatsApp', inputMode: 'tel', value: localPhone(form.phone), placeholder: company ? '51 1234567' : '300 1234567', onChange: (event) => { const local = localPhone(event.target.value); set('phone', local && `+92 ${local}`) } })}
+        {company ? field('email', 'Email', { required: true, placeholder: 'info@company.com', type: 'email' }) : field('cnic_number', 'CNIC / Passport', { required: true, autoCapitalize: 'characters', placeholder: '35202-1234567-1', onChange: (event) => set('cnic_number', formatIdentity(event.target.value)) })}
         {!company && field('email', 'Email', { placeholder: 'name@example.com', type: 'email' })}
         {field('city', 'City', { placeholder: 'e.g. Lahore', wide: company })}
       </div>

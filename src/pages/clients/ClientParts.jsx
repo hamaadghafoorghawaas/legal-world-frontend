@@ -27,12 +27,29 @@ export function EmptyState({ icon, title, children, action }) {
 export function MoreMenu({ label = 'More actions', items, up = false, text, icon }) {
   const [open, setOpen] = useState(false)
   const root = useRef(null)
+  const options = () => [...root.current.querySelectorAll('[role="menuitem"]')]
+  const toTrigger = () => root.current?.querySelector('button')?.focus()
+  // A menu takes the focus when it opens; the arrow keys then move along it.
+  useEffect(() => { if (open) options()[0]?.focus() }, [open])
+  const onKeyDown = (event) => {
+    if (event.key === 'Tab') {
+      toTrigger()
+      setOpen(false)
+      return
+    }
+    const all = options()
+    const at = all.indexOf(document.activeElement)
+    const next = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[event.key]
+    if (next === undefined) return
+    event.preventDefault()
+    all[(next + all.length) % all.length]?.focus()
+  }
   useEffect(() => {
     if (!open) return undefined
     const close = (event) => {
       if (event.type === 'keydown' ? event.key === 'Escape' : !root.current?.contains(event.target)) {
         setOpen(false)
-        if (event.type === 'keydown') root.current?.querySelector('button')?.focus()
+        if (event.type === 'keydown') toTrigger()
       }
     }
     document.addEventListener('mousedown', close)
@@ -44,13 +61,13 @@ export function MoreMenu({ label = 'More actions', items, up = false, text, icon
   }, [open])
   return (
     <div className={`lw-menu cl-more ${text ? 'is-text' : ''}`} ref={root}>
-      {text ? <button aria-expanded={open} className="lw-btn is-outline" onClick={() => setOpen(!open)} type="button"><Sym name={icon} size={20} />{text}</button>
-        : <button aria-expanded={open} aria-label={label} className="lw-icon-btn" onClick={() => setOpen(!open)} type="button"><Sym name="more_vert" size={20} /></button>}
-      {open && <div className={`lw-pop lw-pop-menu ${up ? 'is-up' : ''}`}>
+      {text ? <button aria-expanded={open} aria-haspopup="menu" className="lw-btn is-outline" onClick={() => setOpen(!open)} type="button"><Sym name={icon} size={20} />{text}</button>
+        : <button aria-expanded={open} aria-haspopup="menu" aria-label={label} className="lw-icon-btn" onClick={() => setOpen(!open)} type="button"><Sym name="more_vert" size={20} /></button>}
+      {open && <div aria-label={text || label} className={`lw-pop lw-pop-menu ${up ? 'is-up' : ''}`} onKeyDown={onKeyDown} role="menu">
         {items.filter((item) => !item.hidden).map(({ label: name, icon: sign, to, href, onClick, danger }) => (to
-          ? <Link key={name} onClick={() => setOpen(false)} to={to}><Sym name={sign} size={20} />{name}</Link>
-          : href ? <a href={href} key={name} onClick={() => setOpen(false)} rel="noreferrer" target={href.startsWith('http') ? '_blank' : undefined}><Sym name={sign} size={20} />{name}</a>
-          : <button className={danger ? 'is-danger' : undefined} key={name} onClick={(event) => { setOpen(false); onClick(root.current?.querySelector('button') || event.currentTarget) }} type="button"><Sym name={sign} size={20} />{name}</button>))}
+          ? <Link key={name} onClick={() => setOpen(false)} role="menuitem" tabIndex={-1} to={to}><Sym name={sign} size={20} />{name}</Link>
+          : href ? <a href={href} key={name} onClick={() => setOpen(false)} rel="noreferrer" role="menuitem" tabIndex={-1} target={href.startsWith('http') ? '_blank' : undefined}><Sym name={sign} size={20} />{name}</a>
+          : <button className={danger ? 'is-danger' : undefined} key={name} onClick={(event) => { toTrigger(); setOpen(false); onClick(root.current?.querySelector('button') || event.currentTarget) }} role="menuitem" tabIndex={-1} type="button"><Sym name={sign} size={20} />{name}</button>))}
       </div>}
     </div>
   )
@@ -87,9 +104,9 @@ export function Tabs({ label, tabs, value, onChange, className = '' }) {
 }
 
 /** Two or three choices in one rounded bar. Options: [value, label, icon]. */
-export function Segmented({ label, name, value, options, onChange, disabled }) {
+export function Segmented({ label, name, value, options, onChange, disabled, required }) {
   return (
-    <div aria-label={label} className="cl-segment" role="radiogroup">
+    <div aria-label={label} aria-required={required} className="cl-segment" role="radiogroup">
       {options.map(([key, text, icon]) => (
         <label key={key}><input checked={value === key} disabled={disabled} name={name} onChange={() => onChange(key)} type="radio" /><Sym fill={value === key} name={icon} size={18} />{text}</label>
       ))}
@@ -109,7 +126,7 @@ export function Panel({ title, detail, action, load, empty, className = '', chil
   return (
     <section className={`lw-card ${className}`}>
       <header className="lw-card-head"><div><h2>{title}</h2>{detail && <p>{detail}</p>}</div>{action}</header>
-      {load?.error ? <EmptyState action={<button className="lw-btn is-tonal" onClick={load.reload} type="button"><Sym name="refresh" size={20} />Try again</button>} icon="cloud_off" title="Couldn’t load this">Check your internet connection and try again.</EmptyState>
+      {load?.error ? <EmptyState action={<button className="lw-btn is-tonal" onClick={load.reload} type="button"><Sym name="refresh" size={20} />Try again</button>} icon="cloud_off" title="Couldn’t load this">{load.offline ? 'Check your internet connection and try again.' : 'Something went wrong on our side. Try again in a moment.'}</EmptyState>
         : load?.loading ? <div aria-label={`Loading ${title}`} className="lw-skeleton-rows" role="status">{[1, 2, 3].map((row) => <div key={row}><i /><span><b /><b /></span></div>)}</div>
           : empty || children}
     </section>

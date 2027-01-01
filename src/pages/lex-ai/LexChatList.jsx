@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import Sym from '../../components/Sym'
-import { formatTokens } from '../../data/workspaceAccess'
-import { tokenReset } from '../../utils/tokenReset'
+import { tokenReset, tokenShare } from '../../utils/tokenReset'
 import { chatTime } from './lexData'
 
 const activityOf = (chat) => chat.last_activity_at || chat.updated_at || chat.created_at
@@ -64,14 +63,15 @@ function ChatRow({ chat, active, actions }) {
 
 export function TokenMeter({ usage }) {
   if (!usage) return null
-  const percent = Math.min(Math.round(Number(usage.usage_percent) || 0), 100)
+  const { percent, label } = tokenShare(usage)
+  const reset = tokenReset(usage.period_start)
   const level = percent >= 95 ? 'is-full' : percent >= 80 ? 'is-high' : ''
   return (
     <div className={`lx-meter ${level}`}>
-      <p><span>AI tokens this month</span><b>{usage.allocated_tokens ? `${formatTokens(usage.used_tokens || 0)} of ${formatTokens(usage.allocated_tokens)}` : formatTokens(usage.used_tokens || 0)}</b></p>
-      {usage.allocated_tokens > 0 && <>
-        <div aria-label="AI tokens used" aria-valuemax={100} aria-valuemin={0} aria-valuenow={percent} role="progressbar"><i style={{ width: `${percent}%` }} /></div>
-        <small>{level && <Sym name="warning" size={16} />}{percent}% used{tokenReset(usage.period_start) && ` · ${tokenReset(usage.period_start)}`}{level && <> · <Link to="/settings/upgrade">Upgrade plan</Link></>}</small>
+      <p><span>AI usage this month</span><b>{label}</b></p>
+      {percent !== null && <>
+        <div aria-label="AI usage this month" aria-valuemax={100} aria-valuemin={0} aria-valuenow={percent} role="progressbar"><i style={{ width: `${percent}%` }} /></div>
+        {(reset || level) && <small>{level && <Sym name="warning" size={16} />}{reset}{level && <>{reset && ' · '}<Link to="/settings/upgrade">Upgrade plan</Link></>}</small>}
       </>}
     </div>
   )

@@ -33,7 +33,7 @@ function Password({ password, user, busy, onSave }) {
             <span aria-live="polite">{STRENGTH[met]}</span>
             <ul>{rules.map((rule) => <li className={rule.met ? 'is-met' : undefined} key={rule.key}><Sym name={rule.met ? 'check_circle' : 'radio_button_unchecked'} size={18} />{rule.label}<span className="cl-hidden">{rule.met ? ' – done' : ' – missing'}</span></li>)}</ul>
           </div>
-          <button className="lw-btn is-outline" disabled={busy || !Object.values(values).some(Boolean)} onClick={onSave} type="button"><Sym name="lock" size={20} />{busy ? 'Updating…' : 'Update password'}</button>
+          <button className="lw-btn is-outline" disabled={busy || !(values.new_password || values.confirm_password)} onClick={onSave} type="button"><Sym name="lock" size={20} />{busy ? 'Updating…' : 'Update password'}</button>
         </div>
       </div>
     </Section>

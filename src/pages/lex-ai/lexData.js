@@ -3,16 +3,12 @@ import { formatPakistanDate, pakistanDateKey, pakistanToday } from '../../utils/
 
 // What the Ask Lex AI page reads out of a stored message.
 
-/**
- * The four starting points, each with the prompt it writes into the composer.
- * A card only fills the prompt box and focuses it: it never sends on its own,
- * so the lawyer still edits the question before asking it.
- */
+/** What Lex AI can do, shown on the first screen. Information only: not clickable. */
 export const lexModes = [
-  { title: 'Legal Research', icon: 'travel_explore', prompt: 'Research for me: ', detail: 'Find statutes, case law and procedure with cited sources.' },
-  { title: 'Drafting', icon: 'edit_document', prompt: 'Draft for me: ', detail: 'Draft notices, petitions, agreements and letters.' },
-  { title: 'Document Review', icon: 'fact_check', prompt: 'Review this document and list the risks and key clauses: ', detail: 'Upload a contract or order to get a summary, risks and key clauses.' },
-  { title: 'Legal Strategy', icon: 'lightbulb', prompt: 'These are the facts of my case. Give me the arguments, defences and strategy: ', detail: 'Weigh options, arguments and next steps for a matter.' },
+  { title: 'Legal Research', icon: 'travel_explore', detail: 'Find statutes, case law and procedure with cited sources.' },
+  { title: 'Drafting', icon: 'edit_document', detail: 'Draft notices, petitions, agreements and letters.' },
+  { title: 'Document Review', icon: 'fact_check', detail: 'Upload a contract or order to get a summary, risks and key clauses.' },
+  { title: 'Legal Strategy', icon: 'lightbulb', detail: 'Weigh options, arguments and next steps for a matter.' },
 ]
 
 /** A turn where the model returned nothing: an error, not an answer. */
