@@ -7,6 +7,7 @@ import TopBar from '../components/TopBar'
 import { getLimitReachedMessage, getStoredSubscriptionState, isUsageLimitReached, syncAccountPayload } from '../data/workspaceAccess'
 import ReportProblem from '../pages/feedback/ReportProblem'
 import { appRoutes } from '../routes/appRoutes'
+import { isSitePath } from '../routes/siteAddress'
 import { fetchCurrentAccount } from '../services/paymentService'
 import { getDatePreferences, loadDatePreferences } from '../utils/datePreferences'
 
@@ -107,23 +108,7 @@ function MainLayout() {
   const [subscriptionState, setSubscriptionState] = useState(() => getStoredSubscriptionState())
   const location = useLocation()
   const navigate = useNavigate()
-  const isPublicEntryPage =
-    location.pathname === '/' ||
-    location.pathname === '/website' ||
-    location.pathname === '/home' ||
-    location.pathname === '/blog' ||
-    location.pathname.startsWith('/blog/') ||
-    location.pathname === '/watch-guides' ||
-    location.pathname.startsWith('/watch-guides/') ||
-    location.pathname.startsWith('/website/') ||
-    location.pathname === '/login' ||
-    location.pathname === '/verify-otp' ||
-    location.pathname === '/signup/individual' ||
-    location.pathname === '/signup/law-firm' ||
-    location.pathname === '/pricing' ||
-    location.pathname === '/product' ||
-    location.pathname === '/solutions' ||
-    location.pathname === '/super-admin/login'
+  const isPublicEntryPage = isSitePath(location.pathname)
   const activeRoute =
     [...appRoutes]
       .sort((first, second) => second.path.length - first.path.length)
@@ -304,9 +289,9 @@ function MainLayout() {
   if (isPublicEntryPage) {
     return (
       <div className="public-entry-shell">
-        <main className="public-entry-content">
+        <div className="public-entry-content">
           <Outlet />
-        </main>
+        </div>
       </div>
     )
   }

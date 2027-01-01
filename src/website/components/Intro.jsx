@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { appPoints, appStores, features, heroModules, lexPoints, links, modules, problems, tourTabs } from '../content'
 import { StoreButton } from './StoreButton'
-import { Button, Chips, Heading, HeroScreen, Icon, Screen, TextLink } from './ui'
+import { Button, Chips, Fold, Heading, HeroScreen, Icon, Screen, TextLink, TourScreen } from './ui'
 
 export function Hero({ theme }) {
   return (
@@ -170,7 +170,7 @@ export function Features() {
         <Heading title="Everything legal teams need in one secure place">
           Legal World brings AI, matter management, documents, clients, billing, and daily legal operations into one connected platform.
         </Heading>
-        <div className="ws-grid ws-cols-4">
+        <Fold className="ws-grid ws-cols-4 ws-mini" more={`See all ${features.length} features`}>
           {features.map(([icon, title, text]) => (
             <article className="ws-card ws-feature" key={title}>
               <span className="ws-icon-circle">
@@ -180,7 +180,7 @@ export function Features() {
               <p>{text}</p>
             </article>
           ))}
-        </div>
+        </Fold>
       </div>
     </section>
   )
@@ -196,7 +196,7 @@ export function Tour({ theme }) {
           Click a module to see the real Legal World screens, then jump into the live demo.
         </Heading>
         <Chips label="Module" items={tourTabs} value={tab} onChange={setTab} />
-        <Screen className="ws-tour-screen" name={`tour-${tab}`} theme={theme} alt={`${label} screen`} />
+        <TourScreen name={tab} theme={theme} alt={`${label} screen`} />
         <Button href="/website/contact" size="l">See live demo</Button>
       </div>
     </section>

@@ -38,6 +38,8 @@ import { sendContactEmail } from '../services/publicWebsiteService'
 import { trackConversion, trackEvent } from '../utils/analytics'
 import PricingTerms from '../components/PricingTerms'
 import Site from '../website/Site'
+import { blogPosts, watchGuides } from '../website/articles'
+import { defaultSeo, getPageSeo, seoBaseUrl, seoShareImage } from '../website/seo'
 
 const features = [
   ['Ask Lex AI', Bot, 'Legal research, drafting, review, and matter intelligence in one assistant.'],
@@ -90,236 +92,6 @@ const socialLinks = [
   ['YouTube'],
 ]
 
-const blogPosts = [
-  {
-    slug: 'legal-ai-for-pakistani-lawyers',
-    category: 'Legal AI',
-    type: 'Blog',
-    date: 'May 28, 2026',
-    readTime: '5 min read',
-    icon: FileText,
-    title: 'How Legal AI Helps Pakistani Lawyers Save Time',
-    description: 'Practical ways lawyers can use Ask Lex AI for research, drafting, document review, and daily legal work.',
-    points: ['Legal research support for statutes, case law, and precedents.', 'Drafting support for notices, petitions, replies, contracts, and applications.', 'Document review support for summaries, risks, clauses, and key facts.'],
-    sections: [
-      ['Why this matters', 'Legal work in Pakistan often requires careful research, repeated drafting, document review, client coordination, and hearing preparation. Legal AI helps lawyers reduce repetitive work while keeping professional judgment at the center.'],
-      ['Practical use cases', 'Lawyers can use Ask Lex AI to research legal issues, prepare first drafts, summarize documents, compare facts, organize arguments, and create matter notes that can be reviewed before use.'],
-      ['Professional control', 'AI should support lawyers, not replace them. Every AI-generated result should be reviewed, verified, and adapted to the facts, court, forum, and professional obligations of the matter.'],
-    ],
-  },
-  {
-    slug: 'connected-law-firm-workspace',
-    category: 'Law Firm Management',
-    type: 'Article',
-    date: 'May 25, 2026',
-    readTime: '7 min read',
-    icon: BriefcaseBusiness,
-    title: 'Why Law Firms Need One Connected Workspace',
-    description: 'How firms can manage cases, clients, documents, billing, hearings, teams, and permissions in one place.',
-    points: ['Shared matter records for partners, associates, and staff.', 'Central document storage with client and case links.', 'Billing, hearings, tasks, approvals, and reports connected to the same workspace.'],
-    sections: [
-      ['The problem with scattered tools', 'Many firms rely on separate files, chats, spreadsheets, paper diaries, and disconnected billing records. This makes it harder to track responsibility, deadlines, documents, and client communication.'],
-      ['Connected legal operations', 'A connected workspace links clients, cases, documents, hearings, tasks, invoices, approvals, and reports so the firm can work from one reliable system.'],
-      ['Better accountability', 'When work is assigned, tracked, and reviewed inside one workspace, partners and administrators can see progress, reduce missed follow-ups, and improve service quality.'],
-    ],
-  },
-  {
-    slug: 'secure-client-data',
-    category: 'Client Data & Security',
-    type: 'Blog',
-    date: 'May 20, 2026',
-    readTime: '6 min read',
-    icon: ShieldCheck,
-    title: 'Client Data, Security, and Legal Practice Management',
-    description: 'A simple guide to protecting client records, documents, access, audit logs, and workspace data.',
-    points: ['Tenant-specific workspaces for individuals and law firms.', 'Role-based access for law firm teams.', 'Audit logs, secure storage, and permission controls for sensitive legal data.'],
-    sections: [
-      ['Client confidentiality', 'Legal professionals handle sensitive client facts, documents, identity records, billing information, and strategy notes. A legal platform must keep this information separated and controlled.'],
-      ['Workspace isolation', 'Each individual lawyer, law firm, and enterprise customer should have a separate workspace so cases, clients, documents, invoices, AI chats, and settings are not mixed with another tenant.'],
-      ['Access control', 'Role-based permissions help firms decide who can view, edit, approve, download, bill, assign, or manage work across the organization.'],
-    ],
-  },
-  {
-    slug: 'court-deadline-management',
-    category: 'Case Management',
-    type: 'Article',
-    date: 'May 15, 2026',
-    readTime: '4 min read',
-    icon: CalendarCheck,
-    title: 'Court Deadline Management Made Easy',
-    description: 'Never miss a deadline again. Automate reminders, hearings, tasks, and follow-ups effortlessly.',
-    points: ['Track hearings and filing dates in one calendar.', 'Create reminders for lawyers and support staff.', 'Connect deadlines with cases, clients, and documents.'],
-    sections: [
-      ['Deadline discipline', 'Court work depends on timely filing, preparation, client coordination, and evidence collection. A missed date can create risk for the client and the lawyer.'],
-      ['Connected reminders', 'Legal World connects hearings, tasks, deadlines, documents, and responsible people so preparation is easier to track.'],
-      ['Daily visibility', 'Dashboards and reminders help lawyers see urgent work first and keep routine follow-ups from disappearing.'],
-    ],
-  },
-  {
-    slug: 'scaling-law-firms',
-    category: 'Law Firm Management',
-    type: 'Blog',
-    date: 'May 12, 2026',
-    readTime: '9 min read',
-    icon: UsersRound,
-    title: 'Best Practices for Scaling Your Law Firm',
-    description: 'Proven strategies to improve productivity, team collaboration, and client satisfaction.',
-    points: ['Create clear roles and responsibilities.', 'Use shared matter workflows.', 'Review performance, billing, deadlines, and workload regularly.'],
-    sections: [
-      ['Standardize the workflow', 'Growing firms need repeatable systems for intake, conflict checks, case opening, document storage, billing, approvals, and reporting.'],
-      ['Control access', 'Not every team member needs access to every document or invoice. Permissions protect sensitive work and make collaboration more professional.'],
-      ['Measure performance', 'Firm reports help leadership understand workload, revenue, overdue work, and team activity.'],
-    ],
-  },
-  {
-    slug: 'ai-drafting-vs-manual-drafting',
-    category: 'Legal Drafting',
-    type: 'Article',
-    date: 'May 08, 2026',
-    readTime: '6 min read',
-    icon: FileCheck2,
-    title: 'AI Drafting vs Manual Drafting: What Lawyers Should Know',
-    description: 'A comparison of AI-powered drafting and traditional drafting to help you choose the right approach.',
-    points: ['AI can prepare structured first drafts quickly.', 'Manual review remains essential.', 'Lawyers should adapt every draft to facts, forum, law, and strategy.'],
-    sections: [
-      ['Speed and structure', 'AI drafting can help create first versions of notices, applications, replies, petitions, and agreements faster than starting from a blank page.'],
-      ['Professional review', 'AI drafting does not remove the lawyer’s responsibility to check law, facts, court rules, tone, and client instructions.'],
-      ['Best approach', 'Use AI for speed and structure, then apply legal judgment for final accuracy and strategy.'],
-    ],
-  },
-  {
-    slug: 'smart-billing-for-law-firms',
-    category: 'Billing & Invoices',
-    type: 'Blog',
-    date: 'May 05, 2026',
-    readTime: '6 min read',
-    icon: BadgeDollarSign,
-    title: 'Smart Billing & Invoicing for Law Firms',
-    description: 'How automated billing, time tracking, and invoicing can improve cash flow and reduce administrative work.',
-    points: ['Create invoices linked to cases and clients.', 'Track payments and outstanding amounts.', 'Send reminders and keep billing records clear.'],
-    sections: [
-      ['Billing clarity', 'Professional invoices help clients understand fees, services, payments, and outstanding balances.'],
-      ['Connected ledgers', 'Linking invoices with cases, clients, payments, and reminders creates a clear financial record for the firm.'],
-      ['Better follow-up', 'Payment reminders and ledgers reduce manual tracking and help firms keep cash flow visible.'],
-    ],
-  },
-  {
-    slug: 'ask-lex-ai-legal-assistant',
-    category: 'Legal AI',
-    type: 'Article',
-    date: 'Apr 30, 2026',
-    readTime: '6 min read',
-    icon: Bot,
-    title: 'Ask Lex AI: Your 24/7 Legal Assistant',
-    description: 'Research faster, draft smarter, and review documents instantly with your AI legal assistant.',
-    points: ['Use legal research, drafting, document review, and strategy modes.', 'Upload documents for review.', 'Save useful outputs into legal workflows.'],
-    sections: [
-      ['One AI workspace', 'Ask Lex AI is designed as a legal command center for research, drafting, review, strategy, and matter intelligence.'],
-      ['Document-aware work', 'Lawyers can upload documents, summarize content, identify risks, extract key facts, and turn findings into drafts or notes.'],
-      ['Case connection', 'AI conversations become more useful when linked with cases, clients, documents, and tasks.'],
-    ],
-  },
-  {
-    slug: 'legal-world-may-2026-update',
-    category: 'Updates',
-    type: 'Blog',
-    date: 'Apr 28, 2026',
-    readTime: '5 min read',
-    icon: Bot,
-    title: "What's New in Legal World: May 2026 Update",
-    description: 'New features, performance improvements, and updates to help you work more efficiently.',
-    points: ['Improved dashboard visibility.', 'Better responsive design for mobile users.', 'More complete workflows across cases, clients, documents, billing, and AI.'],
-    sections: [
-      ['Workspace improvements', 'Legal World continues to improve workspace separation, navigation, responsiveness, and module consistency for individual lawyers and law firms.'],
-      ['Workflow improvements', 'Case, client, document, billing, task, approval, and AI workflows are becoming more complete and easier to follow.'],
-      ['What comes next', 'Future improvements will continue focusing on reliability, role-based access, mobile usability, and professional legal operations.'],
-    ],
-  },
-]
-
-const watchGuides = [
-  {
-    slug: 'getting-started',
-    duration: '03:45',
-    stepCount: '6 Steps',
-    title: 'Getting Started with Legal World',
-    description: 'Learn how to sign in, choose your workspace, and open the right dashboard.',
-    steps: ['Select Individual Lawyer or Law Firm workspace.', 'Open the dashboard and review daily work.', 'Use the sidebar to access cases, clients, documents, billing, and AI tools.'],
-  },
-  {
-    slug: 'cases-and-clients',
-    duration: '05:20',
-    stepCount: '8 Steps',
-    title: 'Managing Cases and Clients',
-    description: 'See how to create matters, manage client records, and connect documents, billing, and tasks.',
-    steps: ['Create or open a client profile.', 'Create a case and link client, court, parties, hearings, documents, and billing.', 'Use tasks and reminders to keep matter work moving.'],
-  },
-  {
-    slug: 'ask-lex-ai',
-    duration: '06:30',
-    stepCount: '9 Steps',
-    title: 'Using Ask Lex AI',
-    description: 'Learn how to use Legal Research, Drafting, Document Review, and Legal Strategy from the AI workspace.',
-    steps: ['Choose Legal Research, Drafting, Document Review, or Legal Strategy.', 'Ask your question or upload a document.', 'Save useful AI output to the relevant case or document workflow.'],
-  },
-  {
-    slug: 'billing-payments',
-    duration: '04:15',
-    stepCount: '7 Steps',
-    title: 'Billing, Invoices, and Payments',
-    description: 'Watch how to create invoices, record payments, send reminders, and review billing activity.',
-    steps: ['Create an invoice linked to a client or case.', 'Record payments and update ledger status.', 'Send reminders and review billing reports.'],
-  },
-  {
-    slug: 'document-management',
-    duration: '04:00',
-    stepCount: '6 Steps',
-    title: 'Document Management',
-    description: 'Organize, upload, share, and manage documents securely across your workspace.',
-    steps: ['Open My Briefcase.', 'Create a folder or upload documents.', 'Link files with clients, cases, and permissions.'],
-  },
-  {
-    slug: 'task-calendar-management',
-    duration: '03:50',
-    stepCount: '6 Steps',
-    title: 'Task and Calendar Management',
-    description: 'Learn how to create tasks, set reminders, manage deadlines, and sync your calendar.',
-    steps: ['Create a task or deadline.', 'Assign responsible people.', 'Track reminders from the dashboard and calendar.'],
-  },
-  {
-    slug: 'user-management-permissions',
-    duration: '04:40',
-    stepCount: '7 Steps',
-    title: 'User Management and Permissions',
-    description: 'Add team members, assign roles, and control access with workspace permissions.',
-    steps: ['Open Team & Users.', 'Add a lawyer or staff member.', 'Assign permissions and review access before saving.'],
-  },
-  {
-    slug: 'reports-analytics',
-    duration: '04:30',
-    stepCount: '6 Steps',
-    title: 'Reports and Analytics',
-    description: "Explore how to generate insightful reports and track your firm's performance.",
-    steps: ['Open Firm Reports.', 'Review case, billing, team, and workload insights.', 'Export or share reports where needed.'],
-  },
-  {
-    slug: 'mobile-app-overview',
-    duration: '03:20',
-    stepCount: '5 Steps',
-    title: 'Mobile App Overview',
-    description: 'Get started with the Legal World mobile app and access your workspace on the go.',
-    steps: ['Open Legal World on mobile.', 'Use responsive navigation.', 'Review urgent cases, reminders, and client updates.'],
-  },
-  {
-    slug: 'security-data-protection',
-    duration: '04:10',
-    stepCount: '6 Steps',
-    title: 'Security and Data Protection',
-    description: 'Understand how Legal World keeps your data secure, private, and always protected.',
-    steps: ['Review workspace isolation.', 'Use role-based permissions.', 'Check audit logs and sensitive access controls.'],
-  },
-]
-
 const socialMeta = {
   Facebook: { id: 'facebook', description: 'Follow us on Facebook', href: 'https://www.facebook.com/legalworldOS' },
   X: { id: 'x', description: 'Follow us on X', href: 'https://x.com/Legalworldos' },
@@ -330,7 +102,6 @@ const socialMeta = {
 }
 
 const whatsappNumber = '923019775260'
-const seoBaseUrl = 'https://legalworld.ai'
 const seoLogoUrl = `${seoBaseUrl}/legal-world-logo.jpg`
 const seoKeywords = 'AI Legal Software Pakistan, Legal Operating System, Legal Technology Platform, AI Lawyer Assistant, Case Management Software, Legal Document Automation, Legal CRM, Law Firm Management Software, Legal Research Platform, Pakistan Legal Database, Legal AI Pakistan, Legal World'
 const seoSocialProfiles = Object.values(socialMeta).map((item) => item.href)
@@ -1482,86 +1253,6 @@ const pageMap = {
   getStarted: GetStartedPage,
 }
 
-const defaultSeo = {
-  title: "Legal World | Pakistan's AI-Powered Legal Operating System",
-  description: "Legal World helps Pakistan's lawyers and law firms manage cases, clients, documents, billing, legal research, drafting, and secure AI workflows.",
-}
-
-const pageSeo = {
-  home: defaultSeo,
-  product: { title: 'Product | Legal World', description: defaultSeo.description },
-  solutions: { title: 'Solutions | Legal World', description: defaultSeo.description },
-  pricing: { title: 'Pricing | Legal World', description: defaultSeo.description },
-  features: {
-    title: 'Legal Technology Features | Legal World',
-    description: 'Explore Legal World features for AI legal research, drafting, case management, clients, documents, billing, tasks, and secure law firm workflows.',
-  },
-  individual: {
-    title: 'AI Legal Software for Individual Lawyers | Legal World',
-    description: 'Legal World helps solo lawyers manage cases, clients, documents, billing, reminders, calendar work, and Ask Lex AI in one secure workspace.',
-  },
-  firm: {
-    title: 'Law Firm Management Software Pakistan | Legal World',
-    description: 'Legal World gives law firms shared workspaces for teams, cases, clients, documents, billing, permissions, reports, and AI legal workflows.',
-  },
-  askLex: {
-    title: 'Ask Lex AI | AI Lawyer Assistant Pakistan',
-    description: 'Ask Lex AI supports legal research, drafting, document review, case strategy, legal arguments, and matter intelligence for lawyers.',
-  },
-  security: {
-    title: 'Legal Data Security & Compliance | Legal World',
-    description: 'Learn how Legal World supports workspace isolation, role-based permissions, audit logs, secure storage, and encrypted legal data.',
-  },
-  about: {
-    title: "About Legal World | Pakistan's AI Legal Platform",
-    description: 'Legal World is an AI-powered Legal Operating System built for lawyers, law firms, legal teams, and legal professionals in Pakistan.',
-  },
-  contact: {
-    title: 'Contact Legal World | AI Legal Software Pakistan',
-    description: 'Contact Legal World for support, demos, sales questions, WhatsApp help, and guidance for your legal operating system workspace.',
-  },
-  faq: {
-    title: 'Legal World FAQ | AI Legal Software Questions',
-    description: 'Find answers to common questions about Legal World workspaces, AI legal tools, billing, invoices, data security, and getting started.',
-  },
-  blog: {
-    title: 'Legal World Blog | Legal News & Insights',
-    description: 'Read Legal World articles, legal technology insights, AI guidance, and practice management resources for lawyers and law firms.',
-  },
-  watchGuides: {
-    title: 'Legal World Watch Guides | Legal Software Tutorials',
-    description: 'Watch short Legal World video guides that help users understand each legal software module and workspace workflow step by step.',
-  },
-  privacyPolicy: {
-    title: 'Privacy Policy | Legal World',
-    description: 'Read the Legal World Privacy Policy for information about data collection, usage, privacy, cookies, security, and user rights.',
-  },
-  termsOfServices: {
-    title: 'Terms of Services | Legal World',
-    description: 'Read the Legal World Terms of Services for platform access, subscriptions, user responsibilities, and service terms.',
-  },
-  disclaimer: {
-    title: 'Disclaimer | Legal World',
-    description: 'Read the Legal World Disclaimer about professional legal judgment, AI assistance, legal content verification, and platform use.',
-  },
-  cookiesPolicy: {
-    title: 'Cookies Policy | Legal World',
-    description: 'Read the Legal World Cookies Policy for details about cookies, preferences, analytics, and secure platform access.',
-  },
-  refundPolicy: {
-    title: 'Refund Policy | Legal World',
-    description: 'Read the Legal World Refund Policy for free trials, subscription refunds, duplicate payments, cancellations, and refund processing times.',
-  },
-  notFound: {
-    title: 'Page Not Found | Legal World',
-    description: 'This page could not be found on Legal World.',
-  },
-  getStarted: {
-    title: 'Get Started with Legal World | AI Legal Platform',
-    description: 'Choose your Legal World workspace and start with the right plan for an individual lawyer, law firm, or enterprise legal team.',
-  },
-}
-
 function getSeoPath(pathname) {
   const cleanPath = pathname.replace(/\/+$/, '') || '/'
   // /home and /website are aliases for the public homepage. Every other
@@ -1634,34 +1325,6 @@ function upsertMeta(attribute, key, content) {
 
 function upsertCanonical(href) {
   upsertLink('canonical', href)
-}
-
-function getDynamicSeo(page, location) {
-  const slug = location.pathname.split('/').filter(Boolean).at(-1)
-
-  if (page === 'blogArticle' || page.startsWith('blog')) {
-    const post = blogPosts.find((item) => item.slug === slug)
-
-    if (post) {
-      return {
-        title: `${post.title} | Legal World Blog`,
-        description: post.description,
-      }
-    }
-  }
-
-  if (page === 'watchGuideDetail' || page.startsWith('guide')) {
-    const guide = watchGuides.find((item) => item.slug === slug)
-
-    if (guide) {
-      return {
-        title: `${guide.title} | Legal World Watch Guides`,
-        description: guide.description,
-      }
-    }
-  }
-
-  return pageSeo[page] || defaultSeo
 }
 
 function getPageLabel(page, location) {
@@ -1945,7 +1608,7 @@ function updateWebsiteSchemas(page, location, seo, canonicalUrl) {
 function updateWebsiteSeo(page, location) {
   if (typeof document === 'undefined') return
 
-  const seo = getDynamicSeo(page, location)
+  const seo = getPageSeo(page, location.pathname)
   const canonicalUrl = getCanonicalUrl(location)
 
   document.title = seo.title
@@ -1961,14 +1624,16 @@ function updateWebsiteSeo(page, location) {
   upsertMeta('property', 'og:title', seo.title)
   upsertMeta('property', 'og:description', seo.description)
   upsertMeta('property', 'og:url', canonicalUrl)
-  upsertMeta('property', 'og:image', seoLogoUrl)
-  upsertMeta('property', 'og:image:alt', 'Legal World logo')
+  upsertMeta('property', 'og:image', seoShareImage.url)
+  upsertMeta('property', 'og:image:width', seoShareImage.width)
+  upsertMeta('property', 'og:image:height', seoShareImage.height)
+  upsertMeta('property', 'og:image:alt', seoShareImage.alt)
   upsertMeta('name', 'twitter:card', 'summary_large_image')
   upsertMeta('name', 'twitter:site', '@Legalworldos')
   upsertMeta('name', 'twitter:title', seo.title)
   upsertMeta('name', 'twitter:description', seo.description)
-  upsertMeta('name', 'twitter:image', seoLogoUrl)
-  upsertMeta('name', 'twitter:image:alt', 'Legal World logo')
+  upsertMeta('name', 'twitter:image', seoShareImage.url)
+  upsertMeta('name', 'twitter:image:alt', seoShareImage.alt)
   upsertCanonical(canonicalUrl)
   updateWebsiteSchemas(page, location, seo, canonicalUrl)
 }

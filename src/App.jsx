@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react'
 import { ShieldAlert } from 'lucide-react'
-import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { matchPath, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import PublicSharedItem from './pages/briefcase/PublicSharedItem'
 import MainLayout from './layouts/MainLayout'
 import { appRoutes } from './routes/appRoutes'
+import { isSitePath, siteRedirect } from './routes/siteAddress'
 import { canAccessRoute } from './data/workspaceAccess'
 import PublicInvoicePdf from './pages/billing/PublicInvoicePdf'
 import PublicWebsite from './pages/PublicWebsite'
 import NotFound from './pages/NotFound'
+import PaymentSignedOut from './pages/PaymentSignedOut'
 import { initializeAnalytics, subscribeAnalyticsSettings, trackPageView } from './utils/analytics'
 import { SESSION_EXPIRED_EVENT } from './utils/authSession'
 
@@ -16,24 +18,7 @@ function App() {
   const navigate = useNavigate()
   const [sessionExpiredMessage, setSessionExpiredMessage] = useState('')
   const isPublicInvoicePath = location.pathname === '/invoice/view' || location.pathname.startsWith('/invoice/view/')
-  const isPublicPath = isPublicInvoicePath
-    || location.pathname === '/'
-    || location.pathname === '/website'
-    || location.pathname === '/home'
-    || location.pathname === '/blog'
-    || location.pathname.startsWith('/blog/')
-    || location.pathname === '/watch-guides'
-    || location.pathname.startsWith('/watch-guides/')
-    || location.pathname.startsWith('/website/')
-    || location.pathname === '/login'
-    || location.pathname === '/verify-otp'
-    || location.pathname === '/signup/individual'
-    || location.pathname === '/signup/law-firm'
-    || location.pathname === '/pricing'
-    || location.pathname === '/product'
-    || location.pathname === '/solutions'
-    || location.pathname === '/super-admin/login'
-    || location.pathname.startsWith('/s/')
+  const isPublicPath = isPublicInvoicePath || isSitePath(location.pathname) || location.pathname.startsWith('/s/')
   const hasAccessToken = Boolean(window.localStorage.getItem('access_token'))
 
   useEffect(() => {
@@ -87,7 +72,12 @@ function App() {
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired)
   }, [navigate])
 
+  const redirect = siteRedirect(location)
+  if (redirect) return <Navigate replace state={location.state} to={redirect} />
+
   if (!isPublicPath && !hasAccessToken) {
+    if (/^\/payment\/(success|cancel)(\/|$)/.test(location.pathname)) return <PaymentSignedOut />
+    if (!appRoutes.some(({ path }) => matchPath(`/${path}`, location.pathname))) return <PublicWebsite page="notFound" />
     return <Navigate replace state={{ from: `${location.pathname}${location.search}` }} to={location.pathname.startsWith('/super-admin') ? '/super-admin/login' : '/login'} />
   }
 

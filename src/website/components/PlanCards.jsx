@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { links } from '../content'
 import { usePlans } from '../useLive'
+import { MoreButton } from './ui'
 
 const TEAM_MIN = 5
 const TEAM_MONTHLY = 2500
@@ -39,6 +40,8 @@ function Feature({ icon, children, strong }) {
 }
 
 function Card({ type, name, tag, text, price, yearly, note, storage, details, cta, href, filled, small }) {
+  const listId = useId()
+  const [open, setOpen] = useState(false)
   return (
     <article className={`ws-pc ${tag ? 'ws-pc-pro' : ''} ${details ? 'ws-pc-team' : ''}`}>
       <p className="ws-pc-type">{type}</p>
@@ -48,15 +51,22 @@ function Card({ type, name, tag, text, price, yearly, note, storage, details, ct
       </div>
       <p className="ws-pc-text">{text}</p>
       <p className="ws-pc-price" aria-live="polite">
-        PKR <strong>{price}</strong> / {yearly ? 'year' : 'month'}
+        PKR <strong>{price}</strong> <span>/ {yearly ? 'year' : 'month'}</span>
       </p>
       <p className="ws-pc-note">{note}</p>
       <div className="ws-pc-section ws-pc-core">
         <h4>Core features</h4>
-        <ul>
+        <ul id={listId} className={open ? 'ws-open' : ''}>
           {features.map(([label, icon]) => <Feature key={label} icon={icon}>{label}</Feature>)}
           <Feature icon={storageIcon} strong>{storage}</Feature>
         </ul>
+        <MoreButton
+          open={open}
+          setOpen={setOpen}
+          controls={listId}
+          more={<>Show all {features.length + 1} features<span className="ws-sr"> of {name}</span></>}
+          less={<>Show fewer features<span className="ws-sr"> of {name}</span></>}
+        />
       </div>
       {details}
       <div className="ws-pc-action">

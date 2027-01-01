@@ -26,6 +26,12 @@
 .lwa :focus-visible { outline: 2px solid var(--a-primary); outline-offset: 2px; }
 .lwa strong { font-weight: 500; }
 .lwa em { font-style: normal; }
+/* global.css gives bare elements the app's own font, partly with !important. */
+.lwa, .lwa * { font-family: 'Google Sans Flex', 'Google Sans', system-ui, sans-serif !important; }
+.lwa-payment-reference { border: 1px solid var(--a-divider); border-radius: 12px; color: var(--a-soft); font-size: 14px; }
+.lwa p.lwa-payment-reference { padding: 12px 16px; }
+.lwa-payment-reference strong { color: var(--a-text); display: block; font-size: 16px; overflow-wrap: anywhere; }
+.lwa a.lwa-primary { color: var(--a-on-primary); }
 
 .lwa-pane { display: flex; justify-content: center; min-width: 0; padding: 32px 24px 48px; }
 .lwa-column { max-width: 440px; position: relative; width: 100%; }
@@ -91,7 +97,8 @@ button.lwa-section-heading { cursor: default; }
 .lwa-input:focus-within, .lwa-otp-password-field > div:focus-within, .lwa .field:focus-within { border-color: var(--a-primary); box-shadow: inset 0 0 0 1px var(--a-primary); }
 .lwa-input input, .lwa-otp-password-field input, .lwa .field input, .lwa textarea { background: transparent; border: 0; box-shadow: none; color: var(--a-text); flex: 1; font: 400 16px 'Google Sans Flex', system-ui, sans-serif; min-height: 0; min-width: 0; outline: 0; padding: 0; width: 100%; }
 .lwa .lwa-input input:focus, .lwa .lwa-input input:focus-visible, .lwa .field input:focus-visible, .lwa .lwa-otp-password-field input:focus-visible { outline: 0; }
-.lwa input::placeholder, .lwa textarea::placeholder { color: var(--a-soft); }
+:root .lwa.lwa ::placeholder { color: var(--a-soft); opacity: 1; }
+:root[data-theme='light'] .lwa small { color: var(--a-soft); }
 .lwa input:-webkit-autofill { -webkit-box-shadow: 0 0 0 100px var(--a-bg) inset; -webkit-text-fill-color: var(--a-text); }
 .lwa textarea { border: 1px solid var(--a-outline); border-radius: 4px; min-height: 96px; padding: 14px; resize: vertical; }
 .lwa-password-toggle { background: transparent; border: 0; color: var(--a-soft); display: grid; flex: none; padding: 4px; }

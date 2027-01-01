@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import founder from '../assets/home/founder.png'
+import founder from '../assets/home/founder.webp'
 import { sendContactEmail } from '../../services/publicWebsiteService'
 import { trackConversion } from '../../utils/analytics'
-import { nationalDigits } from '../../utils/phoneNumber'
+import { clearFieldProblem, isEmail, isPhone, showFieldProblem } from '../../utils/formChecks'
 import { requestErrorMessage } from '../../utils/requestError'
 import { about, audiences, footerColumns, links, security, socials } from '../content'
 import { BrandIcon } from './BrandIcon'
@@ -51,7 +51,7 @@ export function Security({ theme }) {
         <Heading title="Your clients' data stays protected">
           Security is built in from the start, for solo lawyers and for firms.
         </Heading>
-        <div className="ws-grid ws-cols-4">
+        <div className="ws-grid ws-cols-4 ws-secure">
           {security.map(([icon, title, text]) => (
             <article className="ws-card ws-outline ws-feature" key={title}>
               <span className="ws-icon-circle">
@@ -152,17 +152,10 @@ export function Faq() {
   )
 }
 
-function isPhone(value) {
-  if (!/^\+?[\d\s().-]+$/.test(value)) return false
-  const digits = value.replace(/\D/g, '')
-  const foreign = /^(\+|00)/.test(value) && !/^(\+|00)\s*92/.test(value)
-  return foreign ? digits.length >= 8 && digits.length <= 15 : /^[1-9]\d{8,9}$/.test(nationalDigits(value))
-}
-
 // The browser already checks for empty fields; these catch what it lets through.
 function findContactProblem({ name, email, phone, message }) {
   if (!name) return ['name', 'Please enter your name.']
-  if (!/^[^\s@]+@([a-z\d-]+\.)+[a-z]{2,}$/i.test(email)) return ['email', 'Please enter a full email address, such as name@firm.pk.']
+  if (!isEmail(email)) return ['email', 'Please enter a full email address, such as name@firm.pk.']
   if (!isPhone(phone)) return ['phone', 'Please enter a valid phone number, such as +92 300 1234567.']
   if (!message) return ['message', 'Please write a message.']
   return null
@@ -177,9 +170,7 @@ export function ContactForm({ detailed = false }) {
     const data = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]))
     const problem = findContactProblem(data)
     if (problem) {
-      const field = form.elements[problem[0]]
-      field.setCustomValidity(problem[1])
-      field.reportValidity()
+      showFieldProblem(form, problem)
       return
     }
     setStatus({ state: 'sending', message: '' })
@@ -193,7 +184,7 @@ export function ContactForm({ detailed = false }) {
     }
   }
   return (
-    <form className={`ws-form ${detailed ? 'ws-detailed' : ''}`} onSubmit={onSubmit} onInput={(e) => e.target.setCustomValidity('')}>
+    <form className={`ws-form ${detailed ? 'ws-detailed' : ''}`} onSubmit={onSubmit} onInput={clearFieldProblem}>
       {detailed && (
         <div className="ws-wide">
           <h2>Book a demo for your firm</h2>
@@ -307,7 +298,7 @@ export function Footer() {
           <nav className="ws-footer-columns" aria-label="Footer">
             {footerColumns.map(([title, items]) => (
               <div key={title}>
-                <h4>{title}</h4>
+                <h2>{title}</h2>
                 <ul>
                   {items.map(([text, href]) => <li key={text}><a href={href}>{text}</a></li>)}
                 </ul>
@@ -317,7 +308,7 @@ export function Footer() {
         </div>
         <div className="ws-footer-connect">
           <div>
-            <h4>Need help?</h4>
+            <h2>Need help?</h2>
             <p>Message Legal World directly on WhatsApp. Our team is here to help you with anything you need.</p>
             <Button href={links.whatsapp} variant="outlined">
               <BrandIcon name="WhatsApp" />
@@ -325,7 +316,7 @@ export function Footer() {
             </Button>
           </div>
           <div>
-            <h4>Follow Legal World</h4>
+            <h2>Follow Legal World</h2>
             <p>Stay connected with Legal World across social platforms.</p>
             <ul className="ws-socials">
               {socials.map(([name, text, href]) => (

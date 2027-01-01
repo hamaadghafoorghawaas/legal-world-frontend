@@ -1,8 +1,8 @@
 import { Check, Moon, Sun } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { applyTheme, setTheme } from '../utils/theme'
-import phoneDark from '../website/assets/pages/phone-dashboard-dark.png'
-import phoneLight from '../website/assets/pages/phone-dashboard-light.png'
+import phoneDark from '../website/assets/pages/phone-dashboard-dark.webp'
+import phoneLight from '../website/assets/pages/phone-dashboard-light.webp'
 import '../styles/auth-figma.css'
 
 const points = [

@@ -1,6 +1,6 @@
 import { ArrowLeft, ArrowRight, CheckCircle2, Circle, Eye, EyeOff, Loader2, Lock } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { baseUrl } from '../@utils/constants'
 import AuthShell from '../components/AuthShell'
 import OtpInput from '../components/OtpInput'
@@ -342,6 +342,11 @@ function OtpVerification() {
     }
   }
 
+  // Opened directly, with no code on its way: start from the beginning instead.
+  if (!pendingOtp.verification_token && !pendingOtp.mfa_token && !pendingOtp.email) {
+    return <Navigate replace to={isResetPasswordFlow || flow === 'mfa' ? '/login' : '/signup/individual'} />
+  }
+
   return (
     <AuthShell label="OTP verification">
       <div className="lwa-code-page">
@@ -352,7 +357,7 @@ function OtpVerification() {
           </Link>
         </header>
 
-        <div className="lwa-otp-shell">
+        <main className="lwa-otp-shell">
           {passwordStatus === 'success' ? (
             <article className="lwa-otp-card">
               <span className="lwa-done"><CheckCircle2 size={28} /></span>
@@ -428,7 +433,7 @@ function OtpVerification() {
               </div>
             </article>
           )}
-        </div>
+        </main>
 
         <footer className="lwa-register-footer">
           &copy; 2026 Legal World. All Rights Reserved. · <Link to="/website/privacy-policy">Privacy Policy</Link> · <Link to="/website/terms-of-services">Terms of Services</Link>

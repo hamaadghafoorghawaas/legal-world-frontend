@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import pageTags from './scripts/page-tags.js'
 
 // Invoice links are opened at nested public URLs such as
 // `/invoice/view/<token>`.  Relative asset paths make browsers request
@@ -13,5 +14,7 @@ export default defineConfig({
     host: true,
     port: 8001,
   },
-  plugins: [react()],
+  // iPhones and Macs that stopped at Safari 15 can still open the site.
+  build: { target: ['es2020', 'safari15', 'chrome100', 'firefox100', 'edge100'] },
+  plugins: [react(), pageTags()],
 })

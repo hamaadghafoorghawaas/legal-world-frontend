@@ -76,7 +76,7 @@
 .ws-site.ws-site {
   .ws-about-story { grid-template-columns: 616fr 520fr; gap: 64px; }
   .ws-about-story .ws-card { padding: 48px; }
-  .ws-about-story h3 { font-size: 28px; line-height: 36px; }
+  .ws-about-story h2 { font-size: 28px; line-height: 36px; }
   .ws-about-story p { font-size: 18px; line-height: 28px; }
   .ws-leader { gap: 48px; padding: 40px; }
   .ws-leader img { width: 240px; height: 280px; object-fit: cover; border-radius: 28px; }

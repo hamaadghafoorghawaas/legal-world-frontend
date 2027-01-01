@@ -23,6 +23,7 @@ export default function Pricing({ theme }) {
     <>
       <PageHero badge="Secure. Trusted. Built for Legal Professionals." title="Choose the Right Plan for Your Legal Practice" text="Start with a 7-day free trial. Cancel anytime. All prices in PKR.">
         <BillingToggle yearly={yearly} setYearly={setYearly} />
+        <h2 className="ws-sr">Plans</h2>
         <PlanCards yearly={yearly} />
         <ul className="ws-trust">
           {trust.map(([icon, title, text, href]) => (
