@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import founder from '../assets/home/founder.png'
-import emblem from '../assets/home/emblem.png'
+import founder from '../assets/home/founder.webp'
+import emblem from '../assets/home/emblem.webp'
 import { ContactForm, Faq as SiteFaq, Practise } from '../components/Outro'
 import { Accordion, Button, Chips, Icon, TextLink } from '../components/ui'
 import { about, faqs as homeFaqs, links, socials } from '../content'
@@ -50,11 +50,11 @@ export function About() {
         <div className="ws-container ws-grid ws-cols-2 ws-top ws-about-story">
           <article className="ws-card">
             <Icon name="flag" size={24} />
-            <h3>Our mission</h3>
+            <h2>Our mission</h2>
             <p className="ws-muted">To help legal professionals work smarter and faster, and to contribute to the timely and effective delivery of justice.</p>
           </article>
           <div className="ws-copy">
-            <h3>Our story</h3>
+            <h2>Our story</h2>
             {[story, ...about.slice(1)].map((p) => <p className="ws-muted" key={p}>{p}</p>)}
           </div>
         </div>
@@ -193,6 +193,7 @@ export function ContactUs() {
           <span className="ws-badge ws-tonal">Contact · Book a Demo</span>
           <h1>Talk to Legal World</h1>
           <p className="ws-lead">Send your details and our team will help you choose the right workspace for your practice.</p>
+          <h2 className="ws-sr">Other ways to start</h2>
           <IconCard icon="person" title="Individual lawyer?">
             <p>You do not need a demo. Start your 7-day free trial now.</p>
             <Button href={links.signUp} variant="outlined">Start Free Trial</Button>
@@ -241,6 +242,7 @@ export function Blog({ posts }) {
   const [category, setCategory] = useState('All')
   const [limit, setLimit] = useState(9)
   const categories = ['All', ...new Set(posts.map((p) => p.category).filter(Boolean))]
+  const filtering = category !== 'All' || query.trim() !== ''
   const matching = posts.filter((p) => (category === 'All' || p.category === category) && `${p.title} ${p.description}`.toLowerCase().includes(query.trim().toLowerCase()))
   return (
     <>
@@ -250,6 +252,7 @@ export function Blog({ posts }) {
       </ListHero>
       <section className="ws-section ws-tint">
         <div className="ws-container ws-stack">
+          {!filtering && (
           <article className="ws-card ws-featured">
             <span className="ws-thumb"><Icon name="event" size={32} /></span>
             <div className="ws-prose">
@@ -260,6 +263,8 @@ export function Blog({ posts }) {
               <TextLink href={`/blog/${posts[0].slug}`}>Read Article</TextLink>
             </div>
           </article>
+          )}
+          {!matching.length && <p className="ws-muted ws-center" role="status">No articles match your search.</p>}
           <div className="ws-grid ws-cols-3">{matching.slice(0, limit).map((post) => <PostCard post={post} key={post.slug} />)}</div>
           {matching.length > limit && (
             <div><button type="button" className="ws-btn ws-btn-outlined btn-m" onClick={() => setLimit(limit + 9)}>Load More Articles</button></div>
@@ -354,7 +359,9 @@ export function Guides({ guides }) {
       </ListHero>
       <section className="ws-section ws-tint">
         <div className="ws-container ws-stack">
+          <h2 className="ws-sr">All guides</h2>
           <p className="ws-start"><Icon name="play_circle" size={20} />Start here: {guides.length} guides · about {minutes} minutes</p>
+          {!shown.length && <p className="ws-muted ws-center" role="status">No guides match your search.</p>}
           <div className="ws-grid ws-cols-3">
             {shown.map((guide) => (
               <a className="ws-card ws-guide" href={`/watch-guides/${guide.slug}`} key={guide.slug}>
@@ -458,7 +465,12 @@ export function Legal({ documents, type }) {
 }
 
 export function GetStarted() {
-  return <Practise />
+  return (
+    <>
+      <h1 className="ws-sr">Get started with Legal World</h1>
+      <Practise />
+    </>
+  )
 }
 
 export function NotFound() {

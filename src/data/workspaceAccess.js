@@ -478,7 +478,7 @@ function formatStatus(value) {
     trial_active: 'Trial Active',
   }
 
-  if (!value) return 'Active'
+  if (!value) return 'Unknown'
 
   return statusMap[String(value).toLowerCase()] ?? value
 }
@@ -597,10 +597,10 @@ export function getCurrentWorkspace() {
     subscription: {
       accountType: subscriptionPayload?.account_type || plan.userType,
       billingCycle: subscriptionPayload?.billing_cycle === 'yearly' ? 'yearly' : subscriptionPayload?.billing_cycle === 'enterprise' ? 'enterprise' : 'monthly',
-      paymentStatus: subscriptionPayload?.payment_status || (subscriptionType === ACCOUNT_TYPES.enterprise ? 'sales_requested' : 'paid'),
+      paymentStatus: subscriptionPayload?.payment_status || (subscriptionType === ACCOUNT_TYPES.enterprise ? 'sales_requested' : ''),
       price: subscriptionPayload?.selected_price ?? getBillingPrice(plan, subscriptionPayload?.billing_cycle),
-      renewalDate: subscriptionPayload?.renewal_date || '05 Jul 2026',
-      status: formatStatus(subscriptionPayload?.subscription_status || (subscriptionType === ACCOUNT_TYPES.enterprise ? 'Sales Review' : 'Active')),
+      renewalDate: subscriptionPayload?.renewal_date || '',
+      status: formatStatus(subscriptionPayload?.subscription_status || (subscriptionType === ACCOUNT_TYPES.enterprise ? 'Sales Review' : '')),
       subscriptionPeriod: subscriptionPayload?.subscription_period || (subscriptionPayload?.billing_cycle === 'yearly' ? 'year' : 'month'),
       workspaceId: subscriptionPayload?.workspace_id || workspace.workspaceId,
     },
@@ -667,9 +667,9 @@ export function setCurrentWorkspace(accountType, roleKey, workspaceType) {
     user_limit: plan.seats,
     storage_limit: plan.storageGb,
     ai_token_limit: plan.aiTokens,
-    payment_status: subscriptionType === ACCOUNT_TYPES.enterprise ? 'sales_requested' : 'paid',
-    subscription_status: subscriptionType === ACCOUNT_TYPES.enterprise ? 'Sales Review' : 'Active',
-    renewal_date: '05 Jul 2026',
+    payment_status: subscriptionType === ACCOUNT_TYPES.enterprise ? 'sales_requested' : '',
+    subscription_status: subscriptionType === ACCOUNT_TYPES.enterprise ? 'Sales Review' : '',
+    renewal_date: '',
   }))
 
   if (roleKey) {
@@ -696,8 +696,8 @@ export function saveSubscriptionPayload(payload) {
     storage_limit: payload.storage_limit ?? plan.storageGb,
     ai_token_limit: payload.ai_token_limit ?? plan.aiTokens,
     workspace_id: payload.workspace_id,
-    payment_status: payload.payment_status || (billingCycle === 'enterprise' ? 'sales_requested' : 'paid'),
-    subscription_status: payload.subscription_status || (billingCycle === 'enterprise' ? 'Sales Review' : 'Active'),
+    payment_status: payload.payment_status || (billingCycle === 'enterprise' ? 'sales_requested' : ''),
+    subscription_status: payload.subscription_status || (billingCycle === 'enterprise' ? 'Sales Review' : ''),
     renewal_date: payload.renewal_date || '',
     paid_through: payload.paid_through || '',
     trial_end: payload.trial_end || '',
@@ -787,9 +787,9 @@ export function getSubscriptionDetails(workspace = getCurrentWorkspace()) {
     packageName: plan.packageName,
     price,
     priceLabel,
-    renewalDate: workspace.subscription?.renewalDate ?? '05 Jul 2026',
-    status: formatStatus(workspace.subscription?.status ?? 'Active'),
-    paymentStatus: formatStatus(workspace.subscription?.paymentStatus ?? 'paid'),
+    renewalDate: workspace.subscription?.renewalDate ?? '',
+    status: formatStatus(workspace.subscription?.status),
+    paymentStatus: formatStatus(workspace.subscription?.paymentStatus),
     limits: {
       users: plan.seats,
       usersLabel: plan.seatsLabel,

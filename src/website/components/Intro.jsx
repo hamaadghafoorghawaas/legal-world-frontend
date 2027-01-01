@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { features, heroModules, lexPoints, links, modules, problems, stats, tourTabs } from '../content'
-import { Button, Chips, Heading, HeroScreen, Icon, Screen, TextLink } from './ui'
+import { appPoints, appStores, features, heroModules, lexPoints, links, modules, problems, tourTabs } from '../content'
+import { StoreButton } from './StoreButton'
+import { Button, Chips, Fold, Heading, HeroScreen, Icon, Screen, TextLink, TourScreen } from './ui'
 
 export function Hero({ theme }) {
   return (
@@ -34,17 +35,29 @@ export function Hero({ theme }) {
   )
 }
 
-export function Trust() {
+export function MobileApp({ theme }) {
   return (
-    <section className="ws-section ws-tint">
-      <div className="ws-container">
-        <Heading title="Trusted by legal professionals across Pakistan" />
-        <div className="ws-grid ws-cols-4">
-          {stats.map(([value, label]) => (
-            <div className="ws-card ws-stat" key={label}>
-              <strong>{value}</strong>
-              <span>{label}</span>
-            </div>
+    <section className="ws-section ws-tint" id="mobile-app">
+      <div className="ws-container ws-app">
+        <div>
+          <p className="ws-eyebrow">Mobile app</p>
+          <h2>Your legal practice, now in your pocket</h2>
+          <p className="ws-lead">The same Legal World workspace on your phone, for Android and iPhone.</p>
+          <ul>
+            {appPoints.map(([icon, text]) => (
+              <li key={text}>
+                <Icon name={icon} size={24} />
+                {text}
+              </li>
+            ))}
+          </ul>
+          <div className="ws-stores">
+            {appStores.map(([name, href]) => <StoreButton key={name} name={name} href={href} />)}
+          </div>
+        </div>
+        <div className="ws-app-phones">
+          {['agenda', 'dashboard', 'lex'].map((name) => (
+            <Screen key={name} name={`phone-${name}`} theme={theme} alt={`Legal World mobile app, ${name} screen`} />
           ))}
         </div>
       </div>
@@ -157,7 +170,7 @@ export function Features() {
         <Heading title="Everything legal teams need in one secure place">
           Legal World brings AI, matter management, documents, clients, billing, and daily legal operations into one connected platform.
         </Heading>
-        <div className="ws-grid ws-cols-4">
+        <Fold className="ws-grid ws-cols-4 ws-mini" more={`See all ${features.length} features`}>
           {features.map(([icon, title, text]) => (
             <article className="ws-card ws-feature" key={title}>
               <span className="ws-icon-circle">
@@ -167,7 +180,7 @@ export function Features() {
               <p>{text}</p>
             </article>
           ))}
-        </div>
+        </Fold>
       </div>
     </section>
   )
@@ -183,7 +196,7 @@ export function Tour({ theme }) {
           Click a module to see the real Legal World screens, then jump into the live demo.
         </Heading>
         <Chips label="Module" items={tourTabs} value={tab} onChange={setTab} />
-        <Screen className="ws-tour-screen" name={`tour-${tab}`} theme={theme} alt={`${label} screen`} />
+        <TourScreen name={tab} theme={theme} alt={`${label} screen`} />
         <Button href="/website/contact" size="l">See live demo</Button>
       </div>
     </section>

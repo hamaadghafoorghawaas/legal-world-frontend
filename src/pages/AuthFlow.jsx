@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
   Building2,
@@ -17,7 +17,10 @@ import AuthShell from '../components/AuthShell'
 import { baseUrl } from '../@utils/constants'
 import { ACCOUNT_TYPES, saveSubscriptionPayload, setCurrentWorkspace } from '../data/workspaceAccess'
 import { trackEvent } from '../utils/analytics'
-const authSeoBaseUrl = 'https://admin.pakistanilaws.com'
+import { clearFieldProblem, isEmail, isPhone, showFieldProblem } from '../utils/formChecks'
+import { requestErrorMessage } from '../utils/requestError'
+
+const authSeoBaseUrl = 'https://legalworld.ai'
 const authSeoLogoUrl = `${authSeoBaseUrl}/legal-world-logo.jpg`
 const PENDING_OTP_KEY = 'legal-world-pending-otp'
 
@@ -86,6 +89,17 @@ function maskEmail(email = '') {
 
 function normalizeEmail(value = '') {
   return String(value).trim().toLowerCase()
+}
+
+// Empty fields are caught by the browser; these catch what it lets through.
+function findSignupProblem(formData, isFirm) {
+  const value = (name) => String(formData.get(name) || '').trim()
+  if (isFirm && !value('law_firm_name')) return ['law_firm_name', 'Please enter your firm name.']
+  if (!value('full_name')) return ['full_name', 'Please enter your full name.']
+  if (!isEmail(value('email'))) return ['email', 'Please enter a full email address, such as name@firm.pk.']
+  if (!isFirm && !isPhone(value('phone'))) return ['phone', 'Please enter a valid phone number, such as +92 300 1234567.']
+  if (String(formData.get('password') || '').length < 8) return ['password', 'Your password needs at least 8 characters.']
+  return null
 }
 
 function getWorkspaceKeyFromAuth(data, fallback) {
@@ -266,7 +280,24 @@ function AuthFlow({ mode = '/login' }) {
   const [signupLoading, setSignupLoading] = useState(false)
   const [resetEmail, setResetEmail] = useState('')
   const [showForgotPassword, setShowForgotPassword] = useState(false)
-  
+  const forgotButtonRef = useRef(null)
+
+  const closeForgotPassword = () => {
+    setShowForgotPassword(false)
+    forgotButtonRef.current?.focus()
+  }
+
+  useEffect(() => {
+    if (!showForgotPassword) return undefined
+    const onKeyDown = (event) => {
+      if (event.key !== 'Escape') return
+      setShowForgotPassword(false)
+      forgotButtonRef.current?.focus()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [showForgotPassword])
+
   const showTemporaryNotice = (message) => {
     setAuthNotice(message)
     window.setTimeout(() => setAuthNotice(''), 2800)
@@ -293,6 +324,12 @@ function AuthFlow({ mode = '/login' }) {
 
   const submitSignup = async (event) => {
     event.preventDefault()
+    const formData = new FormData(event.currentTarget)
+    const problem = findSignupProblem(formData, isFirm)
+    if (problem) {
+      showFieldProblem(event.currentTarget, problem)
+      return
+    }
     trackEvent('sign_up_click', {
       account_type: isFirm ? 'law_firm' : 'individual',
       plan_name: isFirm ? 'Starter' : 'Basic',
@@ -307,7 +344,6 @@ function AuthFlow({ mode = '/login' }) {
 
     setSignupLoading(true)
     setAuthNotice('')
-    const formData = new FormData(event.currentTarget)
     const password = String(formData.get('password') || '')
     // The backend fills in the plan's price and limits from account_type.
     const payload = {
@@ -335,7 +371,7 @@ function AuthFlow({ mode = '/login' }) {
       const workspaceKey = getWorkspaceKeyFromAuth(data, ACCOUNT_TYPES.individualBasic)
       setPendingOtpAndEnter(workspaceKey, '/verify-otp?next=/dashboard&flow=signup', data)
     } catch (error) {
-      showTemporaryNotice(error.message || 'Unable to create your account. Please try again.')
+      showTemporaryNotice(requestErrorMessage(error, 'Unable to create your account. Please try again.'))
       setSignupLoading(false)
     }
   }
@@ -375,7 +411,7 @@ function AuthFlow({ mode = '/login' }) {
         setWorkspaceAndEnter(getWorkspaceKeyFromAuth(data, workspace), target, true, data)
       }
     } catch (error) {
-      showTemporaryNotice(error.message || 'Unable to sign in. Please try again.')
+      showTemporaryNotice(requestErrorMessage(error, 'Unable to sign in. Please try again.'))
       setSignInLoading(false)
     }
   }
@@ -402,7 +438,7 @@ function AuthFlow({ mode = '/login' }) {
       setShowForgotPassword(false)
       setPendingPasswordResetOtp(normalizedResetEmail, data)
     } catch (error) {
-      showTemporaryNotice(error.message || 'Unable to prepare password reset. Please try again.')
+      showTemporaryNotice(requestErrorMessage(error, 'Unable to prepare password reset. Please try again.'))
     }
   }
 
@@ -415,7 +451,7 @@ function AuthFlow({ mode = '/login' }) {
               <BrandBlock />
               <Link to="/login">Sign In</Link>
             </header>
-            <div className="lwa-form-zone">
+            <main className="lwa-form-zone">
               <h1>Super Admin Login</h1>
               <p>Access platform administration securely.</p>
               <form onSubmit={(event) => submitSignIn(event, { source: 'super_admin_login_submit', target: '/super-admin', workspace: 'superAdmin' })}>
@@ -423,7 +459,7 @@ function AuthFlow({ mode = '/login' }) {
                 <label><span>Password</span><PasswordInput required placeholder="Enter your password" /></label>
                 <button className="lwa-primary" disabled={signInLoading} type="submit">{signInLoading ? 'Signing In...' : 'Sign In'}</button>
               </form>
-            </div>
+            </main>
           </article>
         </div>
       </AuthShell>
@@ -439,18 +475,19 @@ function AuthFlow({ mode = '/login' }) {
             {showForgotPassword && (
               <div className="action-modal-backdrop lwa-reset" role="presentation">
                 <section className="action-modal" aria-label="Forgot password" aria-modal="true" role="dialog">
-                  <button className="lwa-reset-back" onClick={() => setShowForgotPassword(false)} type="button"><ArrowLeft size={16} />Back to sign in</button>
+                  <button className="lwa-reset-back" onClick={closeForgotPassword} type="button"><ArrowLeft size={16} />Back to sign in</button>
                   <div className="action-modal-heading">
                     <div><strong>Reset your password</strong><p>Enter the email you sign in with. We will send you a 6-digit code.</p></div>
                   </div>
+                  {authNotice && <div className="lwa-alert" role="alert"><CircleAlert size={18} /><strong>{authNotice}</strong></div>}
                   <label className="lwa-reset-label">
                     <span>Email</span>
-                    <div className="lwa-input"><input onChange={(event) => setResetEmail(event.target.value)} placeholder="name@firm.pk" type="email" value={resetEmail} /></div>
+                    <div className="lwa-input"><input autoFocus onChange={(event) => setResetEmail(event.target.value)} placeholder="name@firm.pk" type="email" value={resetEmail} /></div>
                   </label>
                   <div className="action-modal-actions">
                     <button className="primary-button" onClick={submitPasswordReset} type="button"><Mail size={16} />Send code</button>
                   </div>
-                  <p className="lwa-switch">Remembered it? <button className="link-button" onClick={() => setShowForgotPassword(false)} type="button">Sign in</button></p>
+                  <p className="lwa-switch">Remembered it? <button className="link-button" onClick={closeForgotPassword} type="button">Sign in</button></p>
                 </section>
               </div>
             )}
@@ -487,7 +524,7 @@ function AuthFlow({ mode = '/login' }) {
 
               <div className="lwa-row">
                 <label className="lwa-check"><input defaultChecked type="checkbox" />Remember me</label>
-                <button className="link-button" onClick={() => setShowForgotPassword(true)} type="button">Forgot password? <ChevronRight size={16} /></button>
+                <button className="link-button" onClick={() => setShowForgotPassword(true)} ref={forgotButtonRef} type="button">Forgot password? <ChevronRight size={16} /></button>
               </div>
 
               <button className="lwa-primary" disabled={signInLoading} type="submit">
@@ -522,7 +559,7 @@ function AuthFlow({ mode = '/login' }) {
 
             <AccountTypeCards active={isFirm ? 'lawFirm' : 'individual'} />
 
-            <form className="lwa-register-form" onSubmit={submitSignup}>
+            <form className="lwa-register-form" onInput={clearFieldProblem} onSubmit={submitSignup}>
               {authNotice && <div className="lwa-alert" role="alert"><CircleAlert size={18} /><strong>{authNotice}</strong></div>}
               <div className="lwa-two-col">
                 {isFirm ? (

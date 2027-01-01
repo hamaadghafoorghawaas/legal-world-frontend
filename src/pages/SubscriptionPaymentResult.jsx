@@ -1,22 +1,16 @@
 import { AlertTriangle, CheckCircle2, Clock3, Headphones, Loader2, RotateCcw, XCircle } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { fetchCurrentAccount, fetchSafepayPaymentStatus, retrySafepayCheckout } from '../services/paymentService'
 import { syncAccountPayload } from '../data/workspaceAccess'
+import { paymentReference } from '../utils/paymentReference'
 
 const MAX_POLLS = 15
 
 function SubscriptionPaymentResult({ cancelled = false }) {
   const location = useLocation()
   const { paymentId: paymentIdFromPath } = useParams()
-  const paymentId = useMemo(() => {
-    if (paymentIdFromPath) return paymentIdFromPath
-    // Back-compat for in-flight checkouts built before payment_id moved into the path.
-    // Safepay appends its own callback query string with a bare "?", so if payment_id
-    // was itself a query param this collides into "payment_id=<id>?tracker=...".
-    const fromQuery = new URLSearchParams(location.search).get('payment_id') || ''
-    return fromQuery.split('?')[0]
-  }, [paymentIdFromPath, location.search])
+  const paymentId = paymentReference(paymentIdFromPath, location.search)
   const [payment, setPayment] = useState(null)
   const [state, setState] = useState(paymentId ? 'checking' : 'invalid')
   const [message, setMessage] = useState(paymentId ? '' : 'The payment reference is missing from this return link.')

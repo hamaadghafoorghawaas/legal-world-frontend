@@ -1,8 +1,8 @@
-import { useState } from 'react'
-import emblem from '../assets/home/emblem.png'
+import { useId, useState } from 'react'
+import emblem from '../assets/home/emblem.webp'
 
-const images = import.meta.glob('../assets/{home,pages}/*.png', { eager: true, import: 'default' })
-const find = (name) => images[`../assets/home/${name}.png`] || images[`../assets/pages/${name}.png`]
+const images = import.meta.glob('../assets/{home,pages}/*.webp', { eager: true, import: 'default' })
+const find = (name) => images[`../assets/home/${name}.webp`] || images[`../assets/pages/${name}.webp`]
 
 // Intrinsic sizes reserve space before an image loads, so links to a section land in the right place.
 const sizes = { tour: [1200, 792], lex: [720, 500], security: [588, 404], 'screen-usage': [1600, 434], phone: [416, 721] }
@@ -25,9 +25,21 @@ export function Screen({ name, theme, alt, className = '' }) {
 export function HeroScreen({ theme }) {
   return (
     <picture>
-      <source media="(max-width: 760px)" srcSet={find(`hero-mobile-${theme}`)} />
-      <img className="ws-hero-screen" src={find(`hero-${theme}`)} alt="Legal World dashboard on desktop and mobile" />
+      <source media="(max-width: 760px)" width={652} height={1129} srcSet={find(`hero-mobile-${theme}`)} />
+      <img className="ws-hero-screen" width={2400} height={1512} src={find(`hero-${theme}`)} alt="Legal World dashboard on desktop and mobile" />
     </picture>
+  )
+}
+
+// The product tour shows the desktop screen, or the app's phone screen on phones.
+export function TourScreen({ name, theme, alt }) {
+  return (
+    <div className="ws-tour-frame">
+      <picture>
+        <source media="(max-width: 760px)" width={780} height={1436} srcSet={find(`tour-mobile-${name}-${theme}`)} />
+        <Screen className="ws-tour-screen" name={`tour-${name}`} theme={theme} alt={alt} />
+      </picture>
+    </div>
   )
 }
 
@@ -78,6 +90,28 @@ export function Chips({ items, value, onChange, label }) {
         </button>
       ))}
     </div>
+  )
+}
+
+// Phones only (hidden by CSS on wider screens): opens the part of a section that is folded away to keep the page short.
+export function MoreButton({ open, setOpen, controls, more, less }) {
+  return (
+    <button className="ws-more" type="button" aria-expanded={open} aria-controls={controls} onClick={() => setOpen(!open)}>
+      {open ? less : more}
+      <Icon name={open ? 'expand_less' : 'expand_more'} />
+    </button>
+  )
+}
+
+// Phones show a short version of the content with a "see all" button; wider screens always show everything.
+export function Fold({ className = '', more, less = 'Show less', children }) {
+  const id = useId()
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <div id={id} className={`${className} ws-fold ${open ? 'ws-open' : ''}`}>{children}</div>
+      <MoreButton open={open} setOpen={setOpen} controls={id} more={more} less={less} />
+    </>
   )
 }
 

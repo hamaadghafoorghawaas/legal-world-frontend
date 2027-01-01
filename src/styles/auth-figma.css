@@ -26,6 +26,12 @@
 .lwa :focus-visible { outline: 2px solid var(--a-primary); outline-offset: 2px; }
 .lwa strong { font-weight: 500; }
 .lwa em { font-style: normal; }
+/* global.css gives bare elements the app's own font, partly with !important. */
+.lwa, .lwa * { font-family: 'Google Sans Flex', 'Google Sans', system-ui, sans-serif !important; }
+.lwa-payment-reference { border: 1px solid var(--a-divider); border-radius: 12px; color: var(--a-soft); font-size: 14px; }
+.lwa p.lwa-payment-reference { padding: 12px 16px; }
+.lwa-payment-reference strong { color: var(--a-text); display: block; font-size: 16px; overflow-wrap: anywhere; }
+.lwa a.lwa-primary { color: var(--a-on-primary); }
 
 .lwa-pane { display: flex; justify-content: center; min-width: 0; padding: 32px 24px 48px; }
 .lwa-column { max-width: 440px; position: relative; width: 100%; }
@@ -46,7 +52,7 @@
 .lwa .lwa-brand:hover { text-decoration: none; }
 .lwa-brand img { border-radius: 50%; height: 34px; width: 34px; }
 .lwa-brand strong { display: block; font-size: 13px; letter-spacing: .12em; }
-.lwa-brand span { color: var(--a-soft); display: block; font-size: 11px; font-weight: 400; }
+.lwa-brand span { color: var(--a-soft); display: block; font-size: 12px; font-weight: 400; }
 .lwa-register-title, .lwa-form-zone > h1 { margin-bottom: 24px; }
 .lwa h1 { color: var(--a-text); font: 400 36px/44px 'Google Sans Flex', 'Google Sans', system-ui, sans-serif; }
 .lwa-register-title p, .lwa-form-zone > p { color: var(--a-soft); font-size: 16px; line-height: 24px; margin-top: 12px; }
@@ -55,7 +61,7 @@
 /* Steps */
 .lwa-flow-section { border: 1px solid var(--a-divider); border-radius: 16px; margin-bottom: 16px; padding: 16px; }
 .lwa-section-heading { align-items: flex-start; background: transparent; border: 0; color: inherit; display: flex; gap: 12px; margin-bottom: 14px; padding: 0; text-align: left; width: 100%; }
-.lwa-section-heading > span { background: var(--a-high); border-radius: 999px; flex: none; font-size: 11px; font-weight: 500; padding: 4px 10px; text-transform: uppercase; }
+.lwa-section-heading > span { background: var(--a-high); border-radius: 999px; flex: none; font-size: 12px; font-weight: 500; padding: 4px 10px; text-transform: uppercase; }
 .lwa-section-heading strong { display: block; font-size: 16px; }
 .lwa-section-heading small { color: var(--a-soft); display: block; font-size: 13px; margin-top: 2px; }
 button.lwa-section-heading { cursor: default; }
@@ -72,7 +78,7 @@ button.lwa-section-heading { cursor: default; }
 .lwa-plan-card { display: grid; gap: 6px; justify-items: start; padding: 14px; }
 .lwa-plan-card strong { font-size: 16px; }
 .lwa-plan-card em { font-size: 14px; font-weight: 500; }
-.lwa-plan-card mark, .lwa-billing-toggle span { background: #18803824; border-radius: 999px; color: var(--a-success); font-size: 11px; padding: 2px 8px; }
+.lwa-plan-card mark, .lwa-billing-toggle span { background: #18803824; border-radius: 999px; color: var(--a-success); font-size: 12px; padding: 2px 8px; }
 .lwa-plan-card small { align-items: center; color: var(--a-soft); display: flex; font-size: 12px; gap: 6px; }
 .lwa-plan-note, .lwa-trial-note { color: var(--a-soft); font-size: 12px; line-height: 18px; text-align: center; }
 .lwa-plan-note { margin-top: 12px; }
@@ -91,11 +97,12 @@ button.lwa-section-heading { cursor: default; }
 .lwa-input:focus-within, .lwa-otp-password-field > div:focus-within, .lwa .field:focus-within { border-color: var(--a-primary); box-shadow: inset 0 0 0 1px var(--a-primary); }
 .lwa-input input, .lwa-otp-password-field input, .lwa .field input, .lwa textarea { background: transparent; border: 0; box-shadow: none; color: var(--a-text); flex: 1; font: 400 16px 'Google Sans Flex', system-ui, sans-serif; min-height: 0; min-width: 0; outline: 0; padding: 0; width: 100%; }
 .lwa .lwa-input input:focus, .lwa .lwa-input input:focus-visible, .lwa .field input:focus-visible, .lwa .lwa-otp-password-field input:focus-visible { outline: 0; }
-.lwa input::placeholder, .lwa textarea::placeholder { color: var(--a-soft); }
+:root .lwa.lwa ::placeholder { color: var(--a-soft); opacity: 1; }
+:root[data-theme='light'] .lwa small { color: var(--a-soft); }
 .lwa input:-webkit-autofill { -webkit-box-shadow: 0 0 0 100px var(--a-bg) inset; -webkit-text-fill-color: var(--a-text); }
 .lwa textarea { border: 1px solid var(--a-outline); border-radius: 4px; min-height: 96px; padding: 14px; resize: vertical; }
 .lwa-password-toggle { background: transparent; border: 0; color: var(--a-soft); display: grid; flex: none; padding: 4px; }
-.lwa-card-logos { display: flex; font-size: 10px; gap: 6px; }
+.lwa-card-logos { display: flex; font-size: 12px; gap: 6px; }
 .lwa-row { align-items: center; display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; margin: 16px 0; }
 .lwa-check { align-items: center; color: var(--a-text); display: flex; flex-wrap: wrap; font-size: 14px; font-weight: 400; gap: 4px; }
 .lwa-check input { accent-color: var(--a-primary); height: 16px; margin: 0 8px 0 0; width: 16px; }
@@ -107,6 +114,8 @@ button.lwa-section-heading { cursor: default; }
 .lwa-primary, .lwa .primary-button { background: var(--a-primary); border: 1px solid var(--a-primary); box-shadow: none; color: var(--a-on-primary); }
 .lwa-primary:hover:not(:disabled), .lwa .primary-button:hover { background: var(--a-primary-hover); }
 .lwa-google, .lwa-secondary-action, .lwa .secondary-button { background: transparent; border: 1px solid var(--a-outline); box-shadow: none; color: var(--a-text); }
+.lwa-google:hover, .lwa-secondary-action:hover, .lwa .secondary-button:hover, .lwa .lwa-types a:hover { background: var(--a-high); }
+.lwa .link-button:hover { text-decoration: underline; }
 .lwa-google span { font-weight: 700; }
 .lwa-divider { align-items: center; color: var(--a-soft); display: flex; font-size: 12px; gap: 12px; margin: 16px 0; }
 .lwa-divider span { background: var(--a-divider); flex: 1; height: 1px; }
@@ -130,7 +139,7 @@ button.lwa-section-heading { cursor: default; }
 .lwa-trust { align-items: center; color: var(--a-soft); display: grid; font-size: 12px; gap: 12px; justify-items: center; margin: 20px 0; text-align: center; }
 .lwa-trust-line { display: none; }
 .lwa-avatar-row { display: flex; }
-.lwa-avatar-row > * { background: var(--a-box); border: 2px solid var(--a-bg); border-radius: 50%; color: var(--a-text); display: grid; font-size: 11px; height: 32px; margin-left: -6px; place-items: center; width: 32px; }
+.lwa-avatar-row > * { background: var(--a-box); border: 2px solid var(--a-bg); border-radius: 50%; color: var(--a-text); display: grid; font-size: 12px; height: 32px; margin-left: -6px; place-items: center; width: 32px; }
 .lwa-illustration { display: none; }
 .lwa-summary-sidebar, .lwa-login-side { display: grid; gap: 12px; margin-top: 28px; }
 .lwa-stepper { display: flex; gap: 8px; justify-content: space-between; }
@@ -229,6 +238,8 @@ button.lwa-section-heading { cursor: default; }
 .lwa .link-button { color: var(--a-text) !important; }
 .lwa .lwa-reset p, .lwa .lwa-reset label span { color: var(--a-soft) !important; }
 .lwa .lwa-reset strong { color: var(--a-text) !important; }
+.lwa .lwa-reset .lwa-alert { margin: 0; }
+.lwa .lwa-reset .lwa-alert strong { color: var(--a-error) !important; font-size: 14px; line-height: 20px; }
 .lwa .lwa-reset .action-modal-actions { display: grid !important; grid-template-columns: 1fr; }
 .lwa .lwa-reset .action-modal-actions button { width: 100% !important; }
 .lwa .lwa-reset strong { font-family: 'Google Sans Flex', 'Google Sans', system-ui, sans-serif !important; font-weight: 400 !important; }

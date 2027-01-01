@@ -57,6 +57,9 @@ html:has(.ws-site) { scroll-behavior: smooth; scroll-padding-top: 72px; }
 .ws-site.ws-site h3 { font-size: 22px; line-height: 28px; }
 .ws-site.ws-site h4 { font-size: 14px; line-height: 20px; font-weight: 500; }
 .ws-site.ws-site small { font-size: 12px; line-height: 16px; letter-spacing: 0.2px; color: var(--text-2); }
+/* The app's light theme greys small text and placeholders below readable contrast. */
+:root .ws-site.ws-site small { color: var(--text-2); }
+:root .ws-site.ws-site ::placeholder { color: var(--text-2); opacity: 1; }
 .ws-site.ws-site .ws-lead { font-size: 18px; line-height: 28px; color: var(--text-2); }
 .ws-site.ws-site .ws-icon {
   font-family: 'Material Symbols Rounded';
@@ -136,10 +139,21 @@ html:has(.ws-site) { scroll-behavior: smooth; scroll-padding-top: 72px; }
 .ws-site.ws-site .ws-hero-actions > div { display: grid; justify-items: center; gap: 8px; }
 .ws-site.ws-site .ws-module-pills { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 32px; }
 .ws-site.ws-site .ws-module-pills li, .ws-site.ws-site .ws-tags li { padding: 6px 14px; border-radius: 999px; background: var(--primary-container); font-size: 14px; line-height: 20px; }
-.ws-site.ws-site .ws-hero-screen { width: 100%; margin-top: 48px; }
-.ws-site.ws-site .ws-stat { display: grid; padding: 24px; }
-.ws-site.ws-site .ws-stat strong { font-size: 36px; line-height: 44px; font-weight: 400; }
-.ws-site.ws-site .ws-stat span { color: var(--text-2); }
+.ws-site.ws-site .ws-hero-screen { width: 100%; height: auto; margin-top: 48px; }
+.ws-site.ws-site .ws-app { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 64px; align-items: center; }
+.ws-site.ws-site .ws-app > div:first-child { display: grid; gap: 16px; justify-items: start; }
+.ws-site.ws-site .ws-app .ws-eyebrow { margin: 0; }
+.ws-site.ws-site .ws-app ul { display: grid; gap: 12px; margin: 8px 0; }
+.ws-site.ws-site .ws-app li { display: flex; align-items: center; gap: 12px; }
+.ws-site.ws-site .ws-stores { display: flex; flex-wrap: wrap; gap: 12px; }
+.ws-site.ws-site .ws-store { display: inline-flex; align-items: center; gap: 12px; min-width: 184px; padding: 9px 20px 9px 16px; border: 1px solid #a6a6a6; border-radius: 12px; background: #000; color: #fff; text-decoration: none; }
+.ws-site.ws-site .ws-store svg { flex: none; }
+.ws-site.ws-site .ws-store > span { display: grid; }
+.ws-site.ws-site .ws-store small { color: #fff; }
+.ws-site.ws-site .ws-store strong { font-size: 20px; line-height: 24px; font-weight: 500; color: #fff; }
+.ws-site.ws-site a.ws-store:hover { opacity: 0.85; }
+.ws-site.ws-site .ws-app-phones { display: grid; grid-template-columns: 1fr 1.15fr 1fr; gap: 16px; align-items: center; }
+.ws-site.ws-site .ws-app-phones img { width: 100%; height: auto; border-radius: 12.2% / 7.05%; }
 .ws-site.ws-site .ws-problem { border: 1px solid var(--divider); border-radius: 24px; overflow: hidden; background: var(--card); display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 0; }
 .ws-site.ws-site .ws-problem-before { padding: 32px; background: var(--bg-tint); border-bottom: 1px solid var(--divider); display: grid; gap: 8px; justify-items: start; align-content: start; }
 .ws-site.ws-site .ws-problem-before h3 { font-size: 16px; line-height: 24px; font-weight: 500; }
@@ -182,23 +196,59 @@ html:has(.ws-site) { scroll-behavior: smooth; scroll-padding-top: 72px; }
 .ws-site.ws-site .ws-segmented button { display: inline-flex; align-items: center; gap: 8px; padding: 12px 24px; font-weight: 500; }
 .ws-site.ws-site .ws-segmented button + button { border-left: 1px solid var(--outline); }
 .ws-site.ws-site .ws-segmented button[aria-pressed='true'] { background: var(--primary-container); }
-.ws-site.ws-site .ws-plans { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; align-items: stretch; text-align: left; }
-.ws-site.ws-site .ws-plan { display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--divider); border-radius: 24px; overflow: hidden; }
-.ws-site.ws-site .ws-plan.ws-popular { border: 2px solid var(--primary); }
-.ws-site.ws-site .ws-plan-head { display: grid; gap: 4px; align-content: start; padding: 24px 20px; min-height: 196px; }
-.ws-site.ws-site .ws-popular .ws-plan-head { background: var(--primary); color: var(--on-primary); }
-.ws-site.ws-site .ws-popular .ws-plan-head small { color: inherit; }
-.ws-site.ws-site .ws-popular .ws-plan-head .ws-badge { background: var(--on-primary); color: var(--primary); }
-.ws-site.ws-site .ws-plan-head h3 { font-size: 28px; line-height: 36px; }
-.ws-site.ws-site .ws-price { font-size: 14px; padding-top: 8px; }
-.ws-site.ws-site .ws-price strong { font-size: 22px; line-height: 28px; font-weight: 400; }
-.ws-site.ws-site .ws-plan-body { flex: 1; display: flex; flex-direction: column; gap: 16px; padding: 20px; }
-.ws-site.ws-site .ws-plan-body > small { text-align: center; }
-.ws-site.ws-site .ws-specs, .ws-site.ws-site .ws-included { display: grid; gap: 12px; }
-.ws-site.ws-site .ws-specs li { display: flex; gap: 10px; align-items: center; font-size: 14px; line-height: 20px; }
-.ws-site.ws-site .ws-specs .ws-usage { color: var(--text-2); font-size: 12px; line-height: 16px; min-height: 48px; }
-.ws-site.ws-site .ws-included { flex: 1; align-content: start; gap: 6px; padding-top: 16px; border-top: 1px solid var(--divider); }
-.ws-site.ws-site .ws-included li { display: flex; gap: 8px; font-size: 13px; line-height: 18px; color: var(--text-2); }
+.ws-site.ws-site .ws-pcs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 16px; text-align: left; }
+.ws-site.ws-site .ws-pc { display: grid; grid-template-rows: subgrid; grid-row: span 8; min-width: 0; padding: 24px; border: 1px solid var(--divider); border-radius: 15px; background: var(--card); color: var(--text); }
+.ws-site.ws-site .ws-pc.ws-pc-pro { border-color: var(--primary); }
+.ws-site.ws-site .ws-pc-type { margin-bottom: 4px; font-size: 13px; line-height: 20px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; color: var(--text-2); }
+.ws-site.ws-site .ws-pc-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.ws-site.ws-site .ws-pc-title h3 { font-size: 29px; line-height: 36px; font-weight: 700; letter-spacing: -1px; color: var(--text); }
+.ws-site.ws-site .ws-pc-title span { padding: 4px 8px; border-radius: 4px; background: var(--primary); color: var(--on-primary); font-size: 12px; line-height: 16px; font-weight: 700; white-space: nowrap; }
+.ws-site.ws-site .ws-pc-text { margin: 6px 0 19px; font-size: 14px; line-height: 21px; color: var(--text-2); }
+.ws-site.ws-site .ws-pc-price { font-size: 14px; line-height: 48px; color: var(--text-2); }
+.ws-site.ws-site .ws-pc-price strong { font-size: clamp(27px, 3vw, 42px); font-weight: 650; letter-spacing: -1.6px; color: var(--text); overflow-wrap: anywhere; }
+.ws-site.ws-site .ws-pc-note { margin: 8px 0 19px; font-size: 12px; line-height: 18px; color: var(--text-2); }
+.ws-site.ws-site .ws-pc-section { padding-top: 18px; border-top: 1px solid var(--divider); }
+.ws-site.ws-site .ws-pc-section h4 { margin-bottom: 14px; font-size: 14px; line-height: 20px; font-weight: 650; color: var(--text); }
+.ws-site.ws-site .ws-pc-core { grid-row: 6; }
+.ws-site.ws-site .ws-pc-core ul { display: grid; gap: 10px; }
+.ws-site.ws-site .ws-pc-core li { display: flex; align-items: center; gap: 10px; min-height: 25px; font-size: 14px; line-height: 21px; }
+.ws-site.ws-site .ws-pc-core li::after { content: '\2713'; margin-left: auto; font-size: 12px; color: var(--text-2); }
+.ws-site.ws-site .ws-pc-core svg { flex: none; width: 17px; height: 17px; color: var(--text-2); }
+.ws-site.ws-site .ws-pc-storage { font-weight: 700; }
+.ws-site.ws-site .ws-pc-details { grid-row: 7; margin-top: 14px; padding-top: 14px; }
+.ws-site.ws-site .ws-pc-details h4 { margin-bottom: 8px; }
+.ws-site.ws-site .ws-pc-users { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; font-size: 14px; }
+.ws-site.ws-site .ws-pc-users label { line-height: 44px; color: var(--text-2); }
+.ws-site.ws-site .ws-pc-users > div { width: min(180px, 68%); }
+.ws-site.ws-site .ws-pc-users p { margin-top: 5px; font-size: 12px; line-height: 16px; text-align: right; color: var(--text-2); }
+.ws-site.ws-site .ws-pc-users .ws-pc-error { color: #c62828; }
+.ws-site.ws-site .ws-pc-stepper { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; border: 1px solid var(--outline); border-radius: 7px; overflow: hidden; }
+.ws-site.ws-site .ws-pc-stepper button { height: 44px; font-size: 23px; color: var(--text); }
+.ws-site.ws-site .ws-pc-stepper button:hover:not(:disabled) { background: var(--primary-container); }
+.ws-site.ws-site .ws-pc-stepper button:disabled { opacity: 0.3; cursor: not-allowed; }
+.ws-site.ws-site .ws-pc-stepper input { width: 100%; min-width: 0; height: 44px; padding: 0; border: 0; border-inline: 1px solid var(--divider); border-radius: 0; background: var(--bg-tint); color: var(--text); font-size: 17px; font-weight: 650; text-align: center; }
+.ws-site.ws-site .ws-pc-stepper :focus-visible { outline-offset: -2px; }
+.ws-site.ws-site .ws-pc-details dl { display: grid; gap: 4px; margin: 10px 0 0; padding: 8px 12px; border: 1px solid var(--divider); border-radius: 9px; background: var(--bg-tint); font-size: 12px; line-height: 20px; }
+.ws-site.ws-site .ws-pc-details dl > div { display: flex; justify-content: space-between; gap: 8px; color: var(--text-2); }
+.ws-site.ws-site .ws-pc-details dl > div + div { margin-top: 1px; padding-top: 6px; border-top: 1px solid var(--divider); color: var(--text); font-weight: 600; }
+.ws-site.ws-site .ws-pc-details dd { margin: 0; font-weight: 600; text-align: right; color: var(--text); overflow-wrap: anywhere; }
+.ws-site.ws-site .ws-pc-action { grid-row: 8; align-self: end; padding-top: 24px; text-align: center; }
+.ws-site.ws-site .ws-pc-action a { display: block; padding: 11px 10px; border: 1px solid var(--outline); border-radius: 7px; font-size: 14px; line-height: 21px; font-weight: 650; text-decoration: none; color: var(--text); }
+.ws-site.ws-site .ws-pc-action a:hover { background: var(--primary-container); }
+.ws-site.ws-site .ws-pc-action a.ws-pc-filled { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
+.ws-site.ws-site .ws-pc-action a.ws-pc-filled:hover { opacity: 0.85; }
+.ws-site.ws-site .ws-pc-action p { margin-top: 8px; font-size: 12px; line-height: 18px; color: var(--text-2); }
+:root[data-theme='dark'] .ws-site.ws-site .ws-pc-users .ws-pc-error { color: #ff9696; }
+@media (max-width: 840px) {
+.ws-site.ws-site .ws-pcs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.ws-site.ws-site .ws-pc { display: flex; flex-direction: column; }
+.ws-site.ws-site .ws-pc.ws-pc-team { grid-column: 1 / -1; }
+.ws-site.ws-site .ws-pc-action { align-self: stretch; margin-top: auto; }
+}
+@media (max-width: 550px) {
+.ws-site.ws-site .ws-pcs { grid-template-columns: minmax(0, 1fr); }
+.ws-site.ws-site .ws-pc-price strong { font-size: 39px; }
+}
 .ws-site.ws-site .ws-fineprint { max-width: 960px; margin: 32px auto 0; font-size: 14px; line-height: 20px; color: var(--text-2); }
 .ws-site.ws-site .ws-fineprint + .ws-fineprint { margin-top: 12px; }
 .ws-site.ws-site .ws-about { display: grid; grid-template-columns: 2fr 3fr; gap: 64px; align-items: center; }
@@ -221,21 +271,36 @@ html:has(.ws-site) { scroll-behavior: smooth; scroll-padding-top: 72px; }
 .ws-site.ws-site .ws-cta-section { padding-top: 0; }
 .ws-site.ws-site .ws-cta { display: flex; justify-content: space-between; align-items: center; gap: 32px; padding: 64px; border-radius: 28px; background: var(--bg-tint); }
 .ws-site.ws-site .ws-cta > div:first-child { display: grid; gap: 16px; max-width: 680px; }
-.ws-site.ws-site .ws-footer { background: var(--bg-tint); border-top: 1px solid var(--divider); padding: 80px 0 104px; font-size: 14px; line-height: 20px; }
-.ws-site.ws-site .ws-footer p, .ws-site.ws-site .ws-footer small { color: var(--text-2); }
-.ws-site.ws-site .ws-footer > .ws-container { display: grid; gap: 48px; }
-.ws-site.ws-site .ws-footer-top { display: grid; grid-template-columns: 320px 1fr; gap: 48px; }
-.ws-site.ws-site .ws-footer-brand { display: grid; gap: 16px; justify-items: start; align-content: start; }
+.ws-site.ws-site .ws-footer { background: var(--bg-tint); border-top: 1px solid var(--divider); padding: 72px 0 32px; font-size: 14px; line-height: 20px; }
+.ws-site.ws-site .ws-footer :is(p, li, a:not(.ws-logo, .ws-btn)) { font-size: 14px; line-height: 22px; }
+.ws-site.ws-site .ws-footer .ws-tags li { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; font-size: 12px; line-height: 16px; }
+.ws-site.ws-site .ws-footer p { color: var(--text-2); }
+.ws-site.ws-site .ws-footer a:not(.ws-logo, .ws-btn) { color: var(--text-2); text-decoration: none; transition: color .15s, background-color .15s, border-color .15s; }
+.ws-site.ws-site .ws-footer a:not(.ws-logo, .ws-btn):hover { color: var(--text); }
+.ws-site.ws-site .ws-footer-top { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 64px; padding-bottom: 48px; }
+.ws-site.ws-site .ws-footer-brand { display: grid; gap: 24px; justify-items: start; align-content: start; }
 .ws-site.ws-site .ws-tags { display: flex; gap: 8px; flex-wrap: wrap; }
-.ws-site.ws-site .ws-footer-columns { display: grid; grid-template-columns: repeat(5, 1fr); gap: 24px; align-items: start; }
-.ws-site.ws-site .ws-footer-columns > div { display: grid; gap: 12px; }
-.ws-site.ws-site .ws-footer-columns a { text-decoration: none; color: var(--text-2); }
-.ws-site.ws-site .ws-footer a:hover:not(.ws-btn) { text-decoration: underline; }
-.ws-site.ws-site .ws-socials { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
-.ws-site.ws-site .ws-socials a { display: grid; padding: 8px 16px; border: 1px solid var(--outline); border-radius: 16px; text-decoration: none; }
-.ws-site.ws-site .ws-socials strong { font-weight: 500; }
-.ws-site.ws-site .ws-footer-bottom { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding-top: 24px; border-top: 1px solid var(--divider); font-size: 12px; color: var(--text-2); }
-.ws-site.ws-site .ws-whatsapp-fab { position: fixed; right: 24px; bottom: 24px; z-index: 20; display: inline-flex; align-items: center; gap: 8px; height: 56px; padding: 0 20px; border-radius: 999px; background: var(--primary); color: var(--on-primary); font-weight: 500; text-decoration: none; box-shadow: 0 6px 20px #00000033; }
+.ws-site.ws-site .ws-footer-contact { display: grid; gap: 4px; }
+.ws-site.ws-site .ws-footer-contact a { display: inline-flex; align-items: center; gap: 12px; padding: 4px 0; }
+.ws-site.ws-site .ws-socials { display: flex; flex-wrap: wrap; gap: 8px; }
+.ws-site.ws-site .ws-socials a { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border: 1px solid var(--divider); border-radius: 999px; background: var(--card); font-weight: 500; }
+.ws-site.ws-site .ws-footer .ws-socials a:hover { background: var(--primary-container); border-color: var(--outline); color: var(--text); }
+.ws-site.ws-site .ws-footer-columns { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 24px; align-items: start; }
+.ws-site.ws-site .ws-footer h2 { font-size: 14px; line-height: 20px; font-weight: 500; }
+.ws-site.ws-site .ws-footer-columns h2 { margin-bottom: 16px; color: var(--text); }
+.ws-site.ws-site .ws-footer-columns ul { display: grid; gap: 4px; }
+.ws-site.ws-site .ws-footer-columns a { display: inline-block; padding: 4px 0; }
+.ws-site.ws-site .ws-footer-connect { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 64px; padding: 40px 0; border-top: 1px solid var(--divider); }
+.ws-site.ws-site .ws-footer-connect > div { display: grid; gap: 8px; justify-items: start; align-content: start; }
+.ws-site.ws-site .ws-footer-connect .ws-btn, .ws-site.ws-site .ws-footer-connect .ws-socials { margin-top: 8px; }
+.ws-site.ws-site .ws-footer-bottom { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 32px; padding: 24px 72px 0 0; border-top: 1px solid var(--divider); font-size: 13px; line-height: 20px; color: var(--text-2); }
+.ws-site.ws-site .ws-footer .ws-footer-bottom a:not(.ws-logo, .ws-btn) { display: inline-flex; align-items: center; gap: 4px; padding: 4px 0; font-size: 13px; }
+.ws-site.ws-site .ws-whatsapp-fab { position: fixed; right: 24px; bottom: 24px; z-index: 20; display: grid; place-items: center; width: 48px; height: 48px; border: 1px solid var(--divider); border-radius: 999px; background: var(--card); box-shadow: 0 6px 20px #00000033; transition: opacity .15s; }
+.ws-site.ws-site .ws-whatsapp-fab.ws-hidden { visibility: hidden; opacity: 0; }
+.ws-site.ws-site .ws-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ws-site.ws-site .ws-skip { position: fixed; left: 16px; top: -80px; z-index: 40; padding: 12px 20px; border-radius: 999px; background: var(--primary); color: var(--on-primary); font-weight: 500; text-decoration: none; }
+.ws-site.ws-site .ws-skip:focus { top: 12px; }
+.ws-site.ws-site main:focus-visible { outline: none; }
 
 @media (max-width: 1180px) {
 .ws-site.ws-site .ws-nav, .ws-site.ws-site .ws-topbar-actions { display: none; }
@@ -245,11 +310,11 @@ html:has(.ws-site) { scroll-behavior: smooth; scroll-padding-top: 72px; }
 .ws-site.ws-site .ws-mobile-menu summary { list-style: none; }
 .ws-site.ws-site .ws-mobile-menu .ws-theme-toggle { justify-self: start; }
 .ws-site.ws-site .ws-cols-4 { grid-template-columns: repeat(2, 1fr); }
-.ws-site.ws-site .ws-plans { grid-template-columns: repeat(3, 1fr); }
-.ws-site.ws-site .ws-lex, .ws-site.ws-site .ws-module, .ws-site.ws-site .ws-module:nth-of-type(even), .ws-site.ws-site .ws-about, .ws-site.ws-site .ws-faq { grid-template-columns: 1fr; gap: 32px; }
+.ws-site.ws-site .ws-app, .ws-site.ws-site .ws-lex, .ws-site.ws-site .ws-module, .ws-site.ws-site .ws-module:nth-of-type(even), .ws-site.ws-site .ws-about, .ws-site.ws-site .ws-faq { grid-template-columns: 1fr; gap: 32px; }
 .ws-site.ws-site .ws-module:nth-of-type(even) .ws-module-panel { order: 0; }
-.ws-site.ws-site .ws-footer-top { grid-template-columns: 1fr; }
-.ws-site.ws-site .ws-footer-columns { grid-template-columns: repeat(3, 1fr); }
+.ws-site.ws-site .ws-footer-top { grid-template-columns: 1fr; gap: 48px; }
+.ws-site.ws-site .ws-footer-connect { grid-template-columns: 1fr 1fr; gap: 32px; }
+.ws-site.ws-site .ws-footer-columns { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px 24px; }
 .ws-site.ws-site .ws-cta { flex-direction: column; align-items: flex-start; }
 }
 
@@ -267,19 +332,18 @@ html:has(.ws-site) { scroll-padding-top: 64px; }
 .ws-site.ws-site .ws-hero-actions { flex-direction: column; align-items: stretch; gap: 16px; }
 .ws-site.ws-site .ws-hero-actions .ws-btn { width: 100%; }
 .ws-site.ws-site .ws-hero-screen { max-width: 360px; margin-inline: auto; }
-.ws-site.ws-site .ws-cols-2, .ws-site.ws-site .ws-cols-3, .ws-site.ws-site .ws-cols-4, .ws-site.ws-site .ws-plans, .ws-site.ws-site .ws-form { grid-template-columns: 1fr; }
-.ws-site.ws-site .ws-stat { padding: 20px; }
+.ws-site.ws-site .ws-cols-2, .ws-site.ws-site .ws-cols-3, .ws-site.ws-site .ws-cols-4, .ws-site.ws-site .ws-form { grid-template-columns: 1fr; }
 .ws-site.ws-site .ws-card, .ws-site.ws-site .ws-audience, .ws-site.ws-site .ws-problem-before, .ws-site.ws-site .ws-problem-after { padding: 24px; }
 .ws-site.ws-site .ws-module { margin-bottom: 48px; }
 .ws-site.ws-site .ws-module-panel { padding: 12px; }
 .ws-site.ws-site #tour .ws-chips { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; padding-bottom: 4px; }
 .ws-site.ws-site #tour .ws-chip { flex: none; }
-.ws-site.ws-site .ws-plan-head { min-height: 0; }
-.ws-site.ws-site .ws-specs .ws-usage { min-height: 0; }
 .ws-site.ws-site .ws-cta { padding: 32px 24px; }
-.ws-site.ws-site .ws-footer-columns { grid-template-columns: repeat(2, 1fr); }
-.ws-site.ws-site .ws-whatsapp-fab { right: 16px; bottom: 16px; width: 56px; padding: 0; justify-content: center; }
-.ws-site.ws-site .ws-whatsapp-fab span:last-child { display: none; }
+.ws-site.ws-site .ws-footer-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 24px; }
+.ws-site.ws-site .ws-footer { padding-top: 56px; }
+.ws-site.ws-site .ws-footer-bottom { flex-direction: column; align-items: flex-start; padding-right: 72px; }
+.ws-site.ws-site .ws-footer-connect { grid-template-columns: 1fr; }
+.ws-site.ws-site .ws-whatsapp-fab { right: 16px; bottom: 16px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -312,12 +376,6 @@ html:has(.ws-site) { scroll-behavior: auto; }
 .ws-site.ws-site .ws-shot { display: grid; gap: 16px; padding: 24px; align-content: start; }
 .ws-site.ws-site .ws-mobile-app { margin-top: 24px; min-width: 0; }
 .ws-site.ws-site .ws-phones { display: grid; grid-template-columns: repeat(5, 1fr); gap: 24px; margin-top: 24px; align-items: start; }
-.ws-site.ws-site .ws-plan-groups { display: grid; grid-template-columns: 2fr 3fr; gap: 24px; text-align: left; }
-.ws-site.ws-site .ws-plan-group { display: grid; grid-template-rows: auto 1fr; gap: 16px; min-width: 0; }
-.ws-site.ws-site .ws-plan-group header { padding-bottom: 16px; border-bottom: 1px solid var(--divider); }
-.ws-site.ws-site .ws-plan-group header p { color: var(--text-2); font-size: 14px; }
-.ws-site.ws-site .ws-plan-group > div { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
-.ws-site.ws-site .ws-plan-group.ws-firms > div { grid-template-columns: repeat(3, 1fr); }
 .ws-site.ws-site .ws-tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; }
 .ws-site.ws-site .ws-tiles li { display: flex; align-items: center; gap: 12px; padding: 16px 20px; border-radius: 24px; background: var(--card); }
 .ws-site.ws-site .ws-section.ws-flush { padding-top: 0; }
@@ -335,7 +393,7 @@ html:has(.ws-site) { scroll-behavior: auto; }
 .ws-site.ws-site .ws-usage-panel p { max-width: 800px; margin: 0 auto; color: var(--text-2); font-size: 14px; line-height: 20px; }
 
 @media (max-width: 1180px) {
-.ws-site.ws-site .ws-split, .ws-site.ws-site .ws-split.ws-flip, .ws-site.ws-site .ws-plan-groups { grid-template-columns: 1fr; gap: 32px; }
+.ws-site.ws-site .ws-split, .ws-site.ws-site .ws-split.ws-flip { grid-template-columns: 1fr; gap: 32px; }
 .ws-site.ws-site .ws-split.ws-flip .ws-panel { order: 0; }
 .ws-site.ws-site .ws-tiles { grid-template-columns: repeat(3, 1fr); }
 }
@@ -345,6 +403,141 @@ html:has(.ws-site) { scroll-behavior: auto; }
 .ws-site.ws-site .ws-panel { padding: 12px; }
 .ws-site.ws-site .ws-phones { display: flex; overflow-x: auto; gap: 16px; }
 .ws-site.ws-site .ws-phones img { width: 180px; flex: none; }
-.ws-site.ws-site .ws-plan-group > div, .ws-site.ws-site .ws-plan-group.ws-firms > div { grid-template-columns: 1fr; }
 .ws-site.ws-site .ws-tiles { grid-template-columns: 1fr; }
+}
+
+/* Phones, to the Figma mobile home screen (10 Home, Home / Mobile). Wider screens never see these. */
+.ws-site.ws-site .ws-more { display: none; }
+@media (max-width: 760px) {
+.ws-site.ws-site main:has(> .ws-hero) > .ws-section { padding: 64px 0; }
+.ws-site.ws-site main:has(> .ws-hero) > .ws-cta-section { padding-top: 0; }
+.ws-site.ws-site main:has(> .ws-hero) .ws-heading { gap: 12px; margin-bottom: 32px; }
+.ws-site.ws-site main:has(> .ws-hero) .ws-lead { font-size: 18px; line-height: 28px; }
+.ws-site.ws-site main:has(> .ws-hero) .ws-row { gap: 16px; }
+.ws-site.ws-site .ws-burger { width: 48px; height: 48px; margin-right: -12px; }
+
+.ws-site.ws-site .ws-hero { padding: 48px 0 64px; }
+.ws-site.ws-site .ws-hero h1 { font-size: 40px; line-height: 48px; letter-spacing: -0.25px; }
+.ws-site.ws-site .ws-hero .ws-pill { gap: 6px; padding: 8px 12px; font-size: 14px; line-height: 20px; letter-spacing: 0; white-space: nowrap; }
+.ws-site.ws-site .ws-hero picture { display: block; margin-top: 40px; padding: 16px; border-radius: 28px; background: var(--bg-tint); }
+.ws-site.ws-site .ws-hero .ws-hero-screen { max-width: 326px; margin-top: 0; }
+
+.ws-site.ws-site .ws-problem-after h4 { font-size: 20px; line-height: 28px; }
+.ws-site.ws-site .ws-with { font-size: 12px; line-height: 16px; letter-spacing: 0.4px; }
+.ws-site.ws-site .ws-with .ws-icon { color: var(--text); }
+
+.ws-site.ws-site .ws-chip { padding: 7px 15px; font-size: 14px; line-height: 20px; }
+.ws-site.ws-site .ws-lex > div:first-child { gap: 20px; }
+.ws-site.ws-site .ws-lex > .lex-demo { gap: 16px; }
+
+.ws-site.ws-site .ws-module { gap: 24px; margin-bottom: 48px; }
+.ws-site.ws-site .ws-module:has(+ .ws-center) { margin-bottom: 32px; }
+.ws-site.ws-site .ws-module-panel { padding: 12px; border-radius: 28px; }
+.ws-site.ws-site .ws-module-copy .ws-eyebrow { line-height: 16px; letter-spacing: 0.4px; }
+.ws-site.ws-site .ws-module-copy h3 { font-size: 24px; line-height: 32px; }
+
+.ws-site.ws-site #tour .ws-chips { margin-bottom: 24px; }
+.ws-site.ws-site .ws-tour-frame { max-width: 326px; margin: 0 auto 24px; border: 1px solid var(--outline); border-radius: 28px; overflow: hidden; }
+.ws-site.ws-site .ws-tour-frame::before { content: ''; display: block; height: 28px; background: radial-gradient(circle at 21px 14px, var(--outline) 5px, transparent 5.5px), radial-gradient(circle at 39px 14px, var(--outline) 5px, transparent 5.5px), radial-gradient(circle at 57px 14px, var(--outline) 5px, transparent 5.5px), var(--container); }
+.ws-site.ws-site .ws-tour-frame .ws-tour-screen { margin: 0; }
+
+.ws-site.ws-site .ws-audience { gap: 20px; padding: 24px; }
+.ws-site.ws-site .ws-audience h3 { font-size: 24px; line-height: 32px; }
+.ws-site.ws-site .ws-audience .ws-checks { padding-bottom: 20px; }
+.ws-site.ws-site .ws-audience .ws-checks li { align-items: flex-start; font-size: 16px; line-height: 24px; }
+.ws-site.ws-site .ws-audience > .ws-btn { padding: 15px 31px; }
+
+/* The Figma phone frame squeezes these four cards into one row, so they sit two by two here. */
+.ws-site.ws-site .ws-secure { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ws-site.ws-site .ws-secure .ws-card.ws-feature { gap: 12px; padding: 16px; }
+.ws-site.ws-site .ws-secure h3 { font-size: 18px; line-height: 24px; }
+.ws-site.ws-site .ws-secure p { font-size: 14px; line-height: 20px; }
+.ws-site.ws-site .ws-security-screens { gap: 16px; margin-top: 32px; }
+
+/* The features list is not in the Figma phone frame: small cards, two in a row. */
+.ws-site.ws-site .ws-more { position: relative; display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; min-height: 48px; margin-top: 16px; border: 1px solid var(--outline); border-radius: 999px; font-weight: 500; }
+.ws-site.ws-site .ws-mini { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.ws-site.ws-site .ws-mini .ws-card.ws-feature { gap: 8px; padding: 16px; }
+.ws-site.ws-site .ws-mini .ws-icon-circle { width: 40px; height: 40px; }
+.ws-site.ws-site .ws-mini h3 { font-size: 16px; line-height: 24px; font-weight: 500; }
+.ws-site.ws-site .ws-mini p { font-size: 14px; line-height: 20px; }
+.ws-site.ws-site .ws-fold:not(.ws-open) .ws-feature p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.ws-site.ws-site .ws-fold:not(.ws-open) > .ws-feature:nth-child(n + 7) { display: none; }
+
+.ws-site.ws-site .ws-billing { margin-bottom: 32px; }
+.ws-site.ws-site .ws-pcs { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.ws-site.ws-site .ws-pc { position: relative; padding: 0 0 24px; border-radius: 24px; overflow: hidden; }
+.ws-site.ws-site .ws-pc.ws-pc-pro { border-width: 2px; }
+.ws-site.ws-site .ws-pc-type { margin: 0; padding: 24px 24px 0; font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.4px; text-transform: none; }
+.ws-site.ws-site .ws-pc-title { padding: 4px 24px 0; }
+.ws-site.ws-site .ws-pc-title h3 { font-size: 28px; font-weight: 400; letter-spacing: 0; }
+.ws-site.ws-site .ws-pc-title span { position: absolute; top: 20px; left: 144px; padding: 4px 12px; border-radius: 999px; font-weight: 500; letter-spacing: 0.4px; }
+.ws-site.ws-site .ws-pc-text { margin: 0; padding: 4px 24px 0; line-height: 20px; }
+.ws-site.ws-site .ws-pc-price { padding: 12px 24px 0; font-size: 22px; line-height: 28px; color: var(--text); }
+.ws-site.ws-site .ws-pc-price strong { font-size: 22px; font-weight: 400; letter-spacing: 0; }
+.ws-site.ws-site .ws-pc-price span { font-size: 14px; color: var(--text-2); }
+.ws-site.ws-site .ws-pc-note { margin: 0; padding: 4px 24px 24px; line-height: 16px; letter-spacing: 0.2px; }
+.ws-site.ws-site .ws-pc-pro > :is(.ws-pc-type, .ws-pc-title, .ws-pc-text, .ws-pc-price, .ws-pc-note), .ws-site.ws-site .ws-pc-pro .ws-pc-title h3, .ws-site.ws-site .ws-pc-pro .ws-pc-price :is(strong, span) { background: var(--primary); color: var(--on-primary); }
+.ws-site.ws-site .ws-pc-pro .ws-pc-title span { background: var(--on-primary); color: var(--primary); }
+.ws-site.ws-site .ws-pc-core { padding: 0 24px; border-top: 0; }
+.ws-site.ws-site .ws-pc-pro .ws-pc-core { padding-top: 24px; }
+.ws-site.ws-site .ws-pc-core h4 { margin-bottom: 12px; font-weight: 500; }
+.ws-site.ws-site .ws-pc-core ul { gap: 12px; }
+.ws-site.ws-site .ws-pc-core li { gap: 12px; min-height: 24px; font-size: 16px; line-height: 24px; }
+.ws-site.ws-site .ws-pc-core li::after { content: none; }
+.ws-site.ws-site .ws-pc-core svg { width: 20px; height: 20px; color: var(--text); }
+.ws-site.ws-site .ws-pc-storage { font-weight: 400; }
+.ws-site.ws-site .ws-pc-core ul:not(.ws-open) > li:nth-child(n + 4):not(:last-child) { display: none; }
+.ws-site.ws-site .ws-pc-core .ws-more { justify-content: flex-start; min-height: 40px; margin-top: 4px; border: 0; border-radius: 4px; font-size: 14px; line-height: 20px; }
+.ws-site.ws-site .ws-pc-details { margin: 12px 24px 0; padding: 16px 0 0; }
+.ws-site.ws-site .ws-pc-action { padding: 12px 24px 0; }
+.ws-site.ws-site .ws-pc-action a { padding: 11px 23px; border-radius: 999px; font-size: 16px; line-height: 24px; font-weight: 500; }
+.ws-site.ws-site .ws-pc-action p { margin-top: 12px; line-height: 16px; letter-spacing: 0.2px; }
+
+.ws-site.ws-site .ws-faq { gap: 24px; }
+.ws-site.ws-site .ws-accordion { padding: 0; }
+.ws-site.ws-site .ws-accordion button { padding: 24px 0; }
+.ws-site.ws-site .ws-accordion p { margin-top: -16px; padding-bottom: 24px; }
+
+.ws-site.ws-site .ws-cta { gap: 32px; padding: 32px; }
+.ws-site.ws-site .ws-cta > div:first-child { gap: 12px; }
+.ws-site.ws-site main .ws-cta .ws-row { gap: 12px; }
+
+.ws-site.ws-site .ws-footer { padding: 48px 0 32px; }
+.ws-site.ws-site .ws-footer-top { gap: 32px; padding-bottom: 32px; }
+.ws-site.ws-site .ws-footer-brand { gap: 16px; }
+.ws-site.ws-site .ws-footer .ws-logo-name { font-size: 16px; line-height: 24px; }
+.ws-site.ws-site .ws-footer :is(p, li, a:not(.ws-logo, .ws-btn)) { line-height: 20px; letter-spacing: 0.1px; }
+.ws-site.ws-site .ws-footer-contact { gap: 0; }
+.ws-site.ws-site .ws-footer-contact a { padding: 6px 0; }
+.ws-site.ws-site .ws-footer-columns { gap: 26px 24px; }
+.ws-site.ws-site .ws-footer-columns h2 { margin-bottom: 6px; }
+.ws-site.ws-site .ws-footer-columns ul { gap: 0; }
+.ws-site.ws-site .ws-footer-columns a { display: block; padding: 6px 0; }
+.ws-site.ws-site .ws-footer-connect { gap: 24px; padding: 0 0 32px; border-top: 0; }
+.ws-site.ws-site .ws-footer-connect .ws-btn { padding: 11px 15px; font-size: 14px; line-height: 20px; }
+.ws-site.ws-site .ws-socials a { height: 32px; padding: 0 12px; border-color: var(--outline); background: none; }
+.ws-site.ws-site .ws-footer .ws-socials a:not(.ws-logo, .ws-btn) { font-size: 12px; line-height: 16px; letter-spacing: 0.4px; color: var(--text); }
+.ws-site.ws-site .ws-footer-bottom { gap: 8px; font-size: 12px; line-height: 16px; letter-spacing: 0.2px; }
+.ws-site.ws-site .ws-footer .ws-footer-bottom a:not(.ws-logo, .ws-btn) { padding: 6px 0; font-size: 12px; }
+.ws-site.ws-site .ws-whatsapp-fab { width: 56px; height: 56px; }
+}
+
+/* Small phones: the one-line label above the headline gets a little smaller so it still fits. */
+@media (max-width: 380px) {
+.ws-site.ws-site .ws-hero .ws-pill { gap: 4px; padding: 8px 10px; font-size: 12px; }
+.ws-site.ws-site .ws-hero .ws-pill .ws-icon { font-size: 16px !important; }
+}
+
+/* The narrowest phones: slimmer feature cards so long words fit. */
+@media (max-width: 350px) {
+.ws-site.ws-site .ws-mini { gap: 12px; }
+.ws-site.ws-site .ws-mini .ws-card.ws-feature { padding: 12px; }
+.ws-site.ws-site .ws-mini h3 { font-size: 15px; }
+}
+
+/* A phone held sideways: keep the headline above the fold. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .ws-site.ws-site .ws-hero { padding-top: 24px; }
+  .ws-site.ws-site .ws-hero h1 { margin: 16px auto; font-size: 36px; line-height: 44px; }
 }

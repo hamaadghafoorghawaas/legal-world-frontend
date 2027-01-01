@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react'
 import Header from './components/Header'
-import { Features, Hero, Lex, Modules, Problems, Tour, Trust } from './components/Intro'
-import { About, Contact, Faq, FinalCta, Footer, Practise, Pricing, Security } from './components/Outro'
-import { Icon } from './components/ui'
+import { Features, Hero, Lex, MobileApp, Modules, Problems, Tour } from './components/Intro'
+import { About, Contact, Faq, FinalCta, Footer, Pricing, Security } from './components/Outro'
+import { WhatsAppFab } from './components/WhatsAppFab'
 import * as Extra from './pages/Extra'
-import { links } from './content'
 import PricingPage from './pages/Pricing'
 import Product from './pages/Product'
 import Solutions from './pages/Solutions'
@@ -19,13 +18,14 @@ function Home({ theme }) {
   return (
     <>
       <Hero theme={theme} />
-      <Trust />
+      <MobileApp theme={theme} />
       <Problems />
       <Lex theme={theme} />
       <Modules theme={theme} />
       <Features />
       <Tour theme={theme} />
-      <Practise />
+      {/* Hidden: it repeats the prices shown in the Pricing section. To bring it back, also import Practise from './components/Outro'. */}
+      {/* <Practise /> */}
       <Security theme={theme} />
       <Pricing />
       <About />
@@ -61,15 +61,13 @@ export default function Site({ page, ...data }) {
 
   return (
     <div className="ws-site" id="top">
+      <a className="ws-skip" href="#content">Skip to content</a>
       <Header theme={theme} setTheme={chooseTheme} path={path} />
-      <main>
+      <main id="content" tabIndex={-1}>
         <Page theme={theme} {...data} slug={data.slug || path.split('/').pop()} />
       </main>
       <Footer />
-      <a className="ws-whatsapp-fab" href={links.whatsapp} target="_blank" rel="noreferrer" aria-label="Chat on WhatsApp">
-        <Icon name="chat" size={24} />
-        <span>Chat on WhatsApp</span>
-      </a>
+      <WhatsAppFab path={path} />
     </div>
   )
 }
