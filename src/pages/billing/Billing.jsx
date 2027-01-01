@@ -112,7 +112,7 @@ function InvoiceList({ archived }) {
   )
 
   const data = summary.data
-  const fresh = data && !data.archived_invoices && counts.data?.[0] === 0
+  const fresh = data && !data.archived_invoices && !data.deleted_drafts && counts.data?.[0] === 0
   const month = new Date(`${pakistanToday()}T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' })
   const stats = data && [
     ['Outstanding (PKR)', 'account_balance_wallet', money(data.total_unpaid_amount), fresh ? 'Nothing yet' : data.outstanding_invoices ? `Across ${plural(data.outstanding_invoices, 'unpaid invoice')}` : 'Nothing to collect'],
@@ -141,7 +141,7 @@ function InvoiceList({ archived }) {
         </>}</div>
       </header>
 
-      {archived ? <p className="bl-note"><Sym name="archive" size={20} /><span>{data ? joinDots(plural(data.archived_invoices || 0, 'archived invoice'), `${money(data.archived_unpaid_amount)} unpaid`) : 'Archived invoices'}. Archived invoices don’t count in totals or reminders.</span></p>
+      {archived ? <p className="bl-note"><Sym name="archive" size={20} /><span>{data ? joinDots(plural(data.archived_invoices || 0, 'archived invoice'), `${money(data.archived_unpaid_amount)} unpaid`, data.deleted_drafts > 0 && plural(data.deleted_drafts, 'deleted draft')) : 'Archived invoices'}. Archived invoices don’t count in totals or reminders.</span></p>
         : <div className="lw-stats">{summary.loading ? [1, 2, 3, 4].map((key) => <StatSkeleton key={key} />)
           : (stats || [['Outstanding (PKR)', 'account_balance_wallet'], ['Collected (this month)', 'payments'], ['Overdue', 'schedule'], ['Archived unpaid balance', 'archive']].map((item) => [...item, '—', 'Couldn’t load'])).map(([label, icon, value, detail, alert]) => <Stat alert={alert} detail={detail} icon={icon} key={label} label={label} value={value} />)}</div>}
 

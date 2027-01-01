@@ -57,6 +57,7 @@ async function request(path, options = {}) {
   if (!response.ok) {
     const errorData = typeof data === 'string' ? { message: data } : data
     const error = new Error(getErrorMessage(errorData, 'Unable to process billing request.'))
+    error.status = response.status
     error.data = errorData
     error.fieldErrors = Object.fromEntries(
       Object.entries(errorData || {}).flatMap(([field, value]) => {
@@ -523,7 +524,8 @@ export async function printInvoice(invoiceId) {
   const data = await request(`/billing-invoice/invoices/${invoiceId}/download/`)
   const blob = await generateInvoicePdf(data, `${data.invoice_number || 'invoice'}.pdf`, { output: 'blob' })
   const url = URL.createObjectURL(blob)
-  const printWindow = window.open(url, '_blank', 'noopener,noreferrer')
+  // Without "noopener", which makes window.open return nothing. The window only holds our own PDF.
+  const printWindow = window.open(url, '_blank')
   if (!printWindow) {
     URL.revokeObjectURL(url)
     throw new Error('Allow pop-ups to print this invoice.')

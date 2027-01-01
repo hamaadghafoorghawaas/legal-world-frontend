@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import Sym from '../../components/Sym'
-import { previewIdentityDocument, removeIdentityDocument, updateClient, uploadIdentityDocument } from '../../services/clientService'
+import { openDocument, previewIdentityDocument, removeIdentityDocument, updateClient, uploadIdentityDocument } from '../../services/clientService'
 import { showSuccessToast } from '../../utils/appToast'
 import { CLIENT_IDENTITY_DOCUMENT_ACCEPT, CLIENT_IDENTITY_DOCUMENT_RULE, validateClientIdentityDocument } from '../../utils/clientIdentityDocuments'
 import { formatDateTime } from '../../utils/datePreferences'
@@ -54,17 +54,9 @@ function ClientIdentity({ client, onChange }) {
 
   const preview = async (item) => {
     setError('')
-    const page = window.open('', '_blank')
-    if (!page) {
-      setError('Your browser blocked the document tab. Allow pop-ups and try again.')
-      return
-    }
     try {
-      const url = URL.createObjectURL(await previewIdentityDocument(client.id, item.id))
-      page.location.href = url
-      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      await openDocument(item.name, () => previewIdentityDocument(client.id, item.id))
     } catch (reason) {
-      page.close()
       setError(reason.message || 'Could not open this document.')
     }
   }

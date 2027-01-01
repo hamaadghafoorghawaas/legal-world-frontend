@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { cloneElement, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import Dialog from '../../components/Dialog'
 import DateInput from '../../components/DateInput'
@@ -20,14 +20,15 @@ import QuickClient from './QuickClient'
 const LAWYER_ROLES = ['admin', 'partner', 'lawyer', 'associate']
 const SUMMARY_LIMIT = 1000
 
-/** A labelled field. On an edit it also shows what the saved value was. */
+/** A labelled field. On an edit it also shows what the saved value was.
+ *  A required field has one child, its input. */
 function Field({ label, required, hint, error, was, wide, action, children }) {
   return (
     <div className={`cl-field ${error ? 'has-error' : ''} ${was ? 'is-changed' : ''} ${wide ? 'is-wide' : ''}`}>
       {was && <span className="cs-was"><span className="lw-chip tone-new"><Sym name="edit" size={16} />Changed</span><small>Was: {was}</small></span>}
       <label>
         <span>{label}{required && ' *'}</span>
-        <div className="cl-control">{children}{error && <Sym name="error" size={20} />}</div>
+        <div className="cl-control">{required ? cloneElement(children, { 'aria-required': true }) : children}{error && <Sym name="error" size={20} />}</div>
       </label>
       {action}
       <small role={error ? 'alert' : undefined}>{error || hint}</small>
@@ -167,6 +168,12 @@ function CaseForm({ id }) {
       // An individual lawyer is responsible for all of their own cases.
       const lawyer = values.responsible_lawyer || (!isFirm && team.data?.[0] ? String(team.data[0].id) : '')
       const payload = payloadFromCase({ ...values, court: known || court, responsible_lawyer: lawyer }, client)
+      if (isEdit) {
+        // The stage is changed on the case page. Sending the one loaded here
+        // could reopen a case that was closed while this form was open.
+        delete payload.status
+        delete payload.matter_status
+      }
       const result = isEdit ? await updateCase(id, payload) : await createCase(payload)
       if (autosaves) clearCaseDraft()
       showSuccessToast(`Case ${isEdit ? 'updated' : 'created'} successfully.`)

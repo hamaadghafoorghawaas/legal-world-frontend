@@ -139,10 +139,40 @@ export function removeIdentityDocument(clientId, documentId) {
   return request(`/billing-invoice/clients/${clientId}/identity-documents/${documentId}/`, { method: 'DELETE' })
 }
 
-export async function previewIdentityDocument(clientId, documentId) {
-  const response = await fetch(`${baseUrl}/billing-invoice/clients/${clientId}/identity-documents/${documentId}/`, authHeaders)
-  if (!response.ok) throw new Error('Unable to open this document.')
+// Client files open only for a signed-in member, so they are fetched with the
+// session and shown from memory: a plain link to them would be refused.
+async function fetchDocument(path) {
+  const response = await fetch(`${baseUrl}/billing-invoice/clients/${path}/`, { headers: { Authorization: `Bearer ${isLoggedIn()}` } })
+  if (!response.ok) throw new Error(response.status === 404 ? 'This document is no longer available.' : 'Could not open this document. Try again.')
   return response.blob()
+}
+
+export const previewIdentityDocument = (clientId, documentId) => fetchDocument(`${clientId}/identity-documents/${documentId}`)
+export const fetchCompanyDocument = (clientId, documentId) => fetchDocument(`${clientId}/company-documents/${documentId}`)
+
+const SHOWN_IN_BROWSER = ['application/pdf', 'image/png', 'image/jpeg']
+
+/** Opens a file in a new tab, or downloads it when a browser cannot show it. Call it straight from the click. */
+export async function openDocument(name, load) {
+  const shown = /\.(pdf|png|jpe?g)$/i.test(name || '')
+  const page = shown ? window.open('', '_blank') : null
+  if (shown && !page) throw new Error('Your browser blocked the document tab. Allow pop-ups and try again.')
+  try {
+    const blob = await load()
+    const url = URL.createObjectURL(blob)
+    if (page && SHOWN_IN_BROWSER.includes(blob.type)) page.location.href = url
+    else {
+      page?.close()
+      const link = document.createElement('a')
+      link.href = url
+      link.download = name || 'document'
+      link.click()
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  } catch (error) {
+    page?.close()
+    throw error
+  }
 }
 
 export async function fetchResponsibleLawyers() {

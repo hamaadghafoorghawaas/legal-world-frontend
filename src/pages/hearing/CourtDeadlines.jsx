@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import Sym from '../../components/Sym'
 import { fetchCustomCourts } from '../../services/hearingService'
-import { hearingCourt, pakistanToday } from '../../utils/pakistanTime'
+import { countsOnItsDay, hearingCourt, pakistanToday } from '../../utils/pakistanTime'
 import { Stat, StatSkeleton } from '../billing/BillingParts'
 import { Snack } from '../case-management/CaseParts'
 import { joinDots, plural, useLoad } from '../clients/clientData'
@@ -10,7 +10,7 @@ import { Breadcrumb, EmptyState, Segmented } from '../clients/ClientParts'
 import useNarrow from '../clients/useNarrow'
 import useRetry from '../clients/useRetry'
 import Agenda from './Agenda'
-import { addDays, byTime, can, chipOf, courtTones, dayOf, isResolved, loadClientNames, loadHearings, loadPreparation, timeText } from './hearingData'
+import { addDays, byTime, can, chipOf, courtTones, dayOf, hasPassed, isResolved, loadClientNames, loadHearings, loadPreparation, timeText } from './hearingData'
 import HearingList from './HearingList'
 import OfficialCauseLists from './OfficialCauseLists'
 import useHearingActions from './useHearingActions'
@@ -22,7 +22,7 @@ function Stats({ load, preparation }) {
   const lost = { value: '—', detail: 'Not available right now' }
   const today = pakistanToday()
   const hearings = [...(load.data || [])].sort(byTime)
-  const inCourt = hearings.filter((hearing) => dayOf(hearing) === today && hearing.status !== 'Cancelled')
+  const inCourt = hearings.filter((hearing) => dayOf(hearing) === today && countsOnItsDay(hearing))
   const left = inCourt.filter((hearing) => !hearing.requires_review && !isResolved(hearing))
   const next = left.find((hearing) => !hearing.time_not_fixed) || left[0]
   const review = hearings.filter((hearing) => hearing.requires_review)
@@ -33,7 +33,7 @@ function Stats({ load, preparation }) {
   const soon = tasks.filter((task) => task.due_date <= today).length
   return (
     <div className="lw-stats">
-      <Stat icon="gavel" label="Hearings Today" {...(!load.data ? lost : { value: inCourt.length, detail: next ? joinDots(`Next: ${timeText(next)}`, hearingCourt(next)) : inCourt.length ? 'All of today’s hearings are over' : 'Nothing in court today' })} />
+      <Stat icon="gavel" label="Hearings Today" {...(!load.data ? lost : { value: inCourt.length, detail: next ? joinDots(`Next: ${timeText(next)}`, hearingCourt(next)) : inCourt.length ? (inCourt.every(hasPassed) ? 'All of today’s hearings are over' : 'Nothing left to attend today') : 'Nothing in court today' })} />
       <Stat icon="history" label="Past Hearings to Review" {...(!load.data ? lost : { value: review.length, detail: review.length ? 'Record results to keep cases current' : 'All results recorded' })} />
       {can.tasks() && <Stat icon="checklist" label="Pending Preparation" {...(!preparation.data ? { ...lost, detail: preparation.error ? lost.detail : 'Loading…' } : { value: tasks.length, detail: soon ? `${soon} due before tomorrow` : tasks.length ? 'None due before tomorrow' : 'Nothing to prepare' })} />}
       <Stat icon="event" label="Upcoming Hearings" {...(!load.data ? lost : { value: coming.length, detail: coming.length ? `Next 7 days · across ${plural(courts, 'court')}` : 'No hearings in the next 7 days' })} />

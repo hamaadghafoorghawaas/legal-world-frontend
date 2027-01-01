@@ -141,6 +141,15 @@ export async function fetchHearingStaff(params = {}) {
   return cachedRequest(`/case-management/users/${toQuery({ ...params, role_key: 'staff' })}`).then(normalize)
 }
 
+/** "Default hearing reminder" from Settings > Preferences. If it can't be read, the setting's own default is used. */
+export async function fetchDefaultReminder() {
+  try {
+    return (await request('/account/settings/')).hearing_reminder_days || '1 day before'
+  } catch {
+    return '1 day before'
+  }
+}
+
 export async function createHearing(payload) {
   const result = await request('/hearing/hearings/', {
     method: 'POST',

@@ -1,4 +1,5 @@
 import { clearAccountSession } from '../data/workspaceAccess'
+import { shareReads } from './sharedReads'
 
 export const SESSION_EXPIRED_EVENT = 'legal-world:session-expired'
 
@@ -15,7 +16,7 @@ export function installAuthSessionInterceptor() {
   installed = true
 
   const originalFetch = window.fetch.bind(window)
-  window.fetch = async (...args) => {
+  window.fetch = shareReads(async (...args) => {
     const requestToken = window.localStorage.getItem('access_token') || ''
     const response = await originalFetch(...args)
 
@@ -44,5 +45,5 @@ export function installAuthSessionInterceptor() {
     }
 
     return response
-  }
+  })
 }

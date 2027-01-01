@@ -35,7 +35,12 @@ export const dayOf = (hearing) => pakistanDateKey(hearing.hearing_datetime)
 export const benchLine = (hearing) => joinDots(hearing.bench, hearing.judge_bench_officer)
 export const lawyerOf = (hearing) => hearing.appearing_lawyer?.name || hearing.lawyer || ''
 export const isResolved = (hearing) => ['Completed', 'Adjourned', 'Postponed', 'Cancelled'].includes(hearing.status)
-export const isHeard = (hearing) => isResolved(hearing) && hearing.status !== 'Cancelled'
+/** On a later Pakistan day. Courts can call a case before its listed time, so a hearing of today is not "later". */
+export const isLater = (hearing) => dayOf(hearing) > pakistanToday()
+/** Its court time is over; without a fixed time, its day is. */
+export const hasPassed = (hearing) => (hearing.time_not_fixed ? dayOf(hearing) < pakistanToday() : new Date(hearing.hearing_datetime) < new Date())
+/** Dealt with, and its day has come: it can have a result. */
+export const isHeard = (hearing) => isResolved(hearing) && hearing.status !== 'Cancelled' && !isLater(hearing)
 export const byTime = (a, b) => new Date(a.hearing_datetime) - new Date(b.hearing_datetime)
 export const minutesOf = (hearing) => {
   const [hour, minute] = pakistanTimeValue(hearing.hearing_datetime).split(':').map(Number)
@@ -72,6 +77,14 @@ export function fromToday(key) {
   const count = Math.abs(days)
   const text = count % 7 === 0 ? `${count / 7} ${count === 7 ? 'week' : 'weeks'}` : `${count} days`
   return days > 0 ? `${text} from today` : `${text} ago`
+}
+
+/** For a hearing that is dealt with: "Heard 3 days ago", or its date when it was not, or not yet, held. */
+export function heldText(hearing) {
+  const day = dayOf(hearing)
+  if (hearing.status === 'Completed' ? !isLater(hearing) : hearing.status === 'Adjourned' && hasPassed(hearing)) return `Heard ${fromToday(day).toLowerCase()}`
+  const date = longDay(hearing.hearing_datetime)
+  return hearing.status === 'Completed' ? `Scheduled for ${date}, not held yet` : `Was scheduled for ${date}`
 }
 
 /* ---------- Result ---------- */
